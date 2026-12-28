@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { ShareButton } from "~/components/ShareButton";
+
 import { shuffleLetters } from "../../../games/anagram/letters";
 import { outcomeOf } from "../../../games/anagram/outcome";
 import { startProgress, submitWord, type AnagramProgress } from "../../../games/anagram/progress";
@@ -9,7 +11,6 @@ import { feedbackFor, type SubmissionFeedback } from "./feedback";
 import { FoundWordsList } from "./FoundWordsList";
 import { LetterTiles } from "./LetterTiles";
 import { MilestoneTrack } from "./MilestoneTrack";
-import { ShareButton } from "./ShareButton";
 import { usePhysicalKeyboard } from "./usePhysicalKeyboard";
 
 const MAX_WORD_LENGTH = 20;
