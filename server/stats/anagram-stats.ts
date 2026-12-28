@@ -1,5 +1,5 @@
 import { hasReachedMilestone, MILESTONES, type MilestoneId } from "../../games/anagram/milestones";
-import { type AnagramOutcome, countsForStreak, hasStarted } from "../../games/anagram/outcome";
+import { type AnagramOutcome, countsForStreak } from "../../games/anagram/outcome";
 import type { PlaySummary } from "../plays/plays";
 import type { GameStats } from "./game-stats";
 import { average, percentage, sum } from "./numbers";
@@ -22,7 +22,6 @@ export interface AnagramPuzzleStats {
 const outcomeOf = (play: PlaySummary) => play.outcome as AnagramOutcome;
 
 export const anagramStats: GameStats<AnagramPlayerStats, AnagramPuzzleStats> = {
-  hasStarted: (play) => hasStarted(outcomeOf(play)),
   isCompleted: (play) => countsForStreak(outcomeOf(play)),
 
   playerStats(plays) {

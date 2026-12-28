@@ -1,5 +1,5 @@
 import { findMilestone, SCORING_MILESTONES } from "../../../games/anagram/milestones";
-import { foundEveryWord, hasStarted } from "../../../games/anagram/outcome";
+import { foundEveryWord } from "../../../games/anagram/outcome";
 import { BarChart } from "../../components/BarChart";
 import { pluralise } from "../../components/numbers";
 import { StatTiles } from "../../components/StatTiles";
@@ -18,7 +18,7 @@ export const wordsmithUi: GameUi<"anagram"> = {
   theme,
 
   describePlay(play) {
-    if (!play || !hasStarted(play.outcome)) return NOT_STARTED;
+    if (!play) return NOT_STARTED;
     const { milestone, words } = play.outcome;
     const detail = `${findMilestone(milestone).name} · ${pluralise(words, "word")}`;
     return { state: foundEveryWord(play.outcome) ? "done" : "in-progress", detail };

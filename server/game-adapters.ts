@@ -1,11 +1,16 @@
 import { countsForStreak, outcomeOf } from "../games/anagram/outcome";
-import { type AnagramProgress, validateProgress as validateAnagramProgress } from "../games/anagram/progress";
+import {
+  type AnagramProgress,
+  hasStarted as anagramHasStarted,
+  validateProgress as validateAnagramProgress,
+} from "../games/anagram/progress";
 import { parsePuzzle as parseAnagramPuzzle } from "../games/anagram/puzzle";
 import type { GameSlug } from "../games/catalog";
 import {
   countsTowardStreak as wordGuessCountsTowardStreak,
   gameOutcome,
   gameStatus,
+  hasStarted as wordGuessHasStarted,
   validateProgress as validateWordGuessProgress,
   type WordGuessProgress,
 } from "../games/word-guess/game";
@@ -17,6 +22,8 @@ interface GameRules<Puzzle, Progress> {
   parseDefinition(definition: unknown): Puzzle | undefined;
   /** Replays a client's snapshot through the rules: the normalised progress, or why it was refused. */
   validateProgress(puzzle: Puzzle, snapshot: unknown): { valid: true; progress: Progress } | { valid: false };
+  /** True once the player has made a move; a play with none is never saved. */
+  hasStarted(progress: Progress): boolean;
   /** True when `next` only adds to `stored`, never rewriting what was already played. */
   extendsProgress(stored: Progress, next: Progress): boolean;
   isFinished(puzzle: Puzzle, progress: Progress): boolean;
@@ -33,7 +40,7 @@ export interface ProgressState {
 
 export type ProgressCheck = { accepted: true; state: ProgressState } | { accepted: false; reason: ProgressRejection };
 
-export type ProgressRejection = "invalid_progress" | "progress_rewound";
+export type ProgressRejection = "invalid_progress" | "no_moves" | "progress_rewound";
 
 /** What every context needs from a game, without knowing which game it is. */
 export interface GameAdapter {
@@ -51,6 +58,7 @@ function adapt<Puzzle, Progress>(rules: GameRules<Puzzle, Progress>): GameAdapte
       const validation = puzzle && rules.validateProgress(puzzle, snapshot);
       if (!puzzle || !validation?.valid) return { accepted: false, reason: "invalid_progress" };
       const { progress } = validation;
+      if (storedProgress === undefined && !rules.hasStarted(progress)) return { accepted: false, reason: "no_moves" };
       if (storedProgress !== undefined && !rules.extendsProgress(storedProgress as Progress, progress)) {
         return { accepted: false, reason: "progress_rewound" };
       }
@@ -75,6 +83,7 @@ const gameAdapters: Record<GameSlug, GameAdapter> = {
   "word-guess": adapt({
     parseDefinition: parseWordGuessPuzzle,
     validateProgress: (puzzle, snapshot) => validateWordGuessProgress(puzzle, snapshot, isValidWordGuess),
+    hasStarted: wordGuessHasStarted,
     extendsProgress: (stored: WordGuessProgress, next) => startsWith(next.guesses, stored.guesses),
     isFinished: (puzzle, progress) => gameStatus(puzzle, progress) !== "in_progress",
     outcome: gameOutcome,
@@ -83,6 +92,7 @@ const gameAdapters: Record<GameSlug, GameAdapter> = {
   anagram: adapt({
     parseDefinition: parseAnagramPuzzle,
     validateProgress: validateAnagramProgress,
+    hasStarted: anagramHasStarted,
     extendsProgress: (stored: AnagramProgress, next) => startsWith(next.foundWords, stored.foundWords),
     isFinished: () => false,
     outcome: outcomeOf,

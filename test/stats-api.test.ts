@@ -255,14 +255,6 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
     });
   });
 
-  it("leaves out plays with no moves yet", async () => {
-    await playByNewPlayers("word-guess", today(), [solvedInTwo, { guesses: [] }]);
-
-    const response = await puzzleStats("word-guess", today());
-
-    expect(await response.json()).toMatchObject({ stats: { players: 1, completions: 1, solveRate: 100 } });
-  });
-
   it("serves recently worked-out stats for a short while", async () => {
     await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne));
     const first = await puzzleStats("word-guess", today());

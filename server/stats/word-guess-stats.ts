@@ -1,4 +1,4 @@
-import { hasStarted, type WordGuessOutcome } from "../../games/word-guess/game";
+import type { WordGuessOutcome } from "../../games/word-guess/game";
 import { MAX_GUESSES } from "../../games/word-guess/puzzle";
 import type { PlaySummary } from "../plays/plays";
 import type { CalendarDate } from "../shared/calendar-date";
@@ -30,7 +30,6 @@ const isFinished = (play: PlaySummary) => play.status === "finished";
 const isSolved = (play: PlaySummary) => outcomeOf(play).solved;
 
 export const wordGuessStats: GameStats<WordGuessPlayerStats, WordGuessPuzzleStats> = {
-  hasStarted: (play) => hasStarted(outcomeOf(play)),
   isCompleted: isFinished,
 
   playerStats(plays, today) {

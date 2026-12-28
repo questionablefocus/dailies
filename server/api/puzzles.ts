@@ -1,6 +1,6 @@
 import { findGame } from "../../games/catalog";
 import { isTodaySomewhere } from "../players/local-date";
-import type { Play } from "../plays/plays";
+import type { Play, SaveRejection } from "../plays/plays";
 import type { PublishedPuzzle } from "../puzzles/puzzle-catalog";
 import type { Services } from "../services";
 import { type CalendarDate, isCalendarDate } from "../shared/calendar-date";
@@ -10,6 +10,14 @@ export interface PuzzleParams {
   game: string;
   date: string;
 }
+
+/** Progress the game's rules refuse is unprocessable; progress that clashes with what's saved is a conflict. */
+const SAVE_REJECTION_STATUS: Record<SaveRejection, number> = {
+  invalid_progress: 422,
+  no_moves: 422,
+  progress_rewound: 409,
+  conflict: 409,
+};
 
 type OpenPuzzleResult = { puzzle: PublishedPuzzle } | { refusal: Response };
 
@@ -38,7 +46,7 @@ export function savePlay(request: Request, params: PuzzleParams, services: Servi
       { playerId: player.playerId, puzzle: opened.puzzle, snapshot: body.progress, localDate: body.localDate },
       now,
     );
-    if (!result.saved) return json({ error: result.reason }, result.reason === "invalid_progress" ? 422 : 409);
+    if (!result.saved) return json({ error: result.reason }, SAVE_REJECTION_STATUS[result.reason]);
     return json({ play: playView(result.play) });
   });
 }

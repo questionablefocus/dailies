@@ -59,9 +59,9 @@ export function gameOutcome(puzzle: WordGuessPuzzle, progress: WordGuessProgress
   return { solved: gameStatus(puzzle, progress) === "won", guesses: progress.guesses.length };
 }
 
-/** A play has started once a guess has been made; until then it's as if the puzzle hasn't been opened. */
-export function hasStarted(outcome: WordGuessOutcome): boolean {
-  return outcome.guesses > 0;
+/** A play has started once a guess has been made; until then there is nothing to save. */
+export function hasStarted(progress: WordGuessProgress): boolean {
+  return progress.guesses.length > 0;
 }
 
 /** A Guesswork play counts toward the daily streak once it is finished, whether won or lost. */

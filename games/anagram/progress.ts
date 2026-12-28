@@ -11,6 +11,11 @@ export function startProgress(): AnagramProgress {
   return { foundWords: [] };
 }
 
+/** A play has started once a word has been found; until then there is nothing to save. */
+export function hasStarted(progress: AnagramProgress): boolean {
+  return progress.foundWords.length > 0;
+}
+
 /** Checks a word and, if it is accepted, adds it to the player's found words. */
 export function submitWord(
   puzzle: AnagramPuzzle,

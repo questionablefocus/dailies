@@ -64,6 +64,19 @@ describe("saving progress", () => {
   });
 
   it.each([
+    ["word-guess", { guesses: [] }],
+    ["anagram", { foundWords: [] }],
+  ] as const)("refuses to start a %s play with no moves", async (game, progress) => {
+    const player = await newPlayer();
+
+    const response = await player.saveProgress(game, today(), progress);
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "no_moves" });
+    expect(await (await player.loadPuzzle(game, today())).json()).toMatchObject({ play: null });
+  });
+
+  it.each([
     ["a guess that is not a word", "word-guess", { guesses: ["xyzzy"] }],
     ["guesses after the game is won", "word-guess", { guesses: ["crane", "slate"] }],
     ["a word that is not in the puzzle", "anagram", { foundWords: ["clean"] }],

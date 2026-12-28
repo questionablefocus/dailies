@@ -6,8 +6,6 @@ import { type WordGuessPlayerStats, type WordGuessPuzzleStats, wordGuessStats } 
 
 /** One game's stats, worked out from its plays' outcomes. */
 export interface GameStats<PlayerStats, PuzzleStats> {
-  /** True once the player has made a move; a saved play with no moves isn't counted anywhere. */
-  hasStarted(play: PlaySummary): boolean;
   /** True once a play has done enough to count toward the streak, whichever day it was played. */
   isCompleted(play: PlaySummary): boolean;
   /** Game-specific stats over one player's plays of this game. */
