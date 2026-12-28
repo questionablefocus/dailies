@@ -1,6 +1,6 @@
 import type { PublishedPuzzle } from "../puzzles/puzzle-catalog";
 import type { Services } from "../services";
-import type { PuzzleStatsOf } from "../stats/stats";
+import type { PuzzleStats } from "../stats/stats";
 import { json, respondToPlayer } from "./player-request";
 import { openPuzzle, type PuzzleParams } from "./puzzles";
 
@@ -42,11 +42,11 @@ async function puzzleStatsCachedAtTheEdge(
   puzzle: PublishedPuzzle,
   request: Request,
   services: Services,
-): Promise<PuzzleStatsOf<PublishedPuzzle["game"]>> {
+): Promise<PuzzleStats> {
   const cacheKey = new URL(`/api/v1/puzzle-stats-cache/${puzzle.id}`, request.url).toString();
   const cache = await caches.open("puzzle-stats");
   const cached = await cache.match(cacheKey);
-  if (cached) return cached.json<PuzzleStatsOf<PublishedPuzzle["game"]>>();
+  if (cached) return cached.json<PuzzleStats>();
 
   const stats = await services.stats.forPuzzle(puzzle);
   await cache.put(

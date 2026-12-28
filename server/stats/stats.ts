@@ -35,11 +35,7 @@ export function createStats(plays: Plays) {
     /** The player's stats for every game, with streaks measured up to their local `today`. */
     forPlayer(playerId: string, today: CalendarDate): Promise<PlayerGameStats[]> {
       return Promise.all(
-        games.map(
-          async ({ slug }) =>
-            // Each game's stats are worked out by that game's rules, so they match its slug.
-            playerGameStats(slug, await plays.listByPlayer(playerId, slug), today) as PlayerGameStats,
-        ),
+        games.map(async ({ slug }) => playerGameStats(slug, await plays.listByPlayer(playerId, slug), today)),
       );
     },
 
@@ -49,30 +45,30 @@ export function createStats(plays: Plays) {
     },
 
     /** Everyone's stats for one puzzle. */
-    async forPuzzle<G extends GameSlug>(puzzle: { id: string; game: G }): Promise<PuzzleStatsOf<G>> {
+    async forPuzzle(puzzle: { id: string; game: GameSlug }): Promise<PuzzleStats> {
       const puzzlePlays = await plays.listByPuzzle(puzzle.id);
       const rules = statsFor(puzzle.game);
-      return Object.assign(rules.puzzleStats(puzzlePlays), {
+      // The game-specific stats come from `puzzle.game`'s own rules, so they match its slug.
+      return {
         game: puzzle.game,
         players: puzzlePlays.length,
         completions: puzzlePlays.filter(rules.isCompleted).length,
-      });
+        ...rules.puzzleStats(puzzlePlays),
+      } as PuzzleStats;
     },
   };
 }
 
-function playerGameStats<G extends GameSlug>(
-  game: G,
-  plays: readonly PlaySummary[],
-  today: CalendarDate,
-): PlayerGameStatsOf<G> {
+function playerGameStats(game: GameSlug, plays: readonly PlaySummary[], today: CalendarDate): PlayerGameStats {
   const streak = dailyStreaks(plays, today);
-  return Object.assign(statsFor(game).playerStats(plays, today), {
+  // The game-specific stats come from `game`'s own rules, so they match its slug.
+  return {
     game,
     puzzlesPlayed: plays.length,
     currentStreak: streak.current,
     bestStreak: streak.best,
-  });
+    ...statsFor(game).playerStats(plays, today),
+  } as PlayerGameStats;
 }
 
 /** Runs of consecutive puzzle dates whose play counted toward the streak on the day. */
