@@ -22,6 +22,8 @@ export const publishPuzzlesOnSchedule: ExportedHandlerScheduledHandler<Env> = as
     seeder,
   );
   const summary = logSummary(run);
+  // The AggregateError's message is only the summary, so log each failed game's error, cause included.
+  for (const error of run.errors) console.error(error);
   const skipped = run.outcomes.filter((outcome) => outcome.status === "skipped");
   // Generation is deterministic, so an invalid puzzle fails again every hour until the generator changes.
   if (run.errors.length > 0 || skipped.length > 0) throw new AggregateError(run.errors, summary);

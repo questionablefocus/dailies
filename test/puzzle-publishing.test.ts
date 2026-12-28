@@ -1,6 +1,6 @@
 import { createExecutionContext, createScheduledController } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { parsePuzzle as parseAnagramPuzzle } from "../games/anagram/puzzle";
 import { earliestFirstPuzzleDate, type GameSlug, games } from "../games/catalog";
@@ -140,6 +140,7 @@ describe("the hourly puzzle publishing run", () => {
       ),
     );
 
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
     const run = runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
 
     const failure = await run.then(
@@ -151,6 +152,10 @@ describe("the hourly puzzle publishing run", () => {
       message: "Published 15 puzzles, skipped 0, 1 games failed",
       errors: [{ message: "Publishing word-guess failed", cause: { message: "Every Guesswork answer has been used" } }],
     });
+    expect(logError).toHaveBeenCalledWith(
+      expect.objectContaining({ cause: expect.objectContaining({ message: "Every Guesswork answer has been used" }) }),
+    );
+    logError.mockRestore();
     expect(datesOf(await publishedPuzzles("anagram"))).toMatchObject({ count: 15 });
   });
 });
