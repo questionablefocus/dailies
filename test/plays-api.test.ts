@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import type { GameSlug } from "../games/catalog";
-import { daysFromToday, playerIdFrom, publishFixturePuzzle, requestAsPlayer } from "./support";
+import { daysFromToday, newPlayer, publishFixturePuzzle } from "./support";
 
 const today = () => daysFromToday(0);
 
@@ -11,20 +10,6 @@ interface PlayView {
   outcome: unknown;
   onTheDay: boolean;
   finishedAt: string | null;
-}
-
-/** A player with their own identity cookie, who plays puzzles through the API. */
-async function newPlayer() {
-  const playerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
-  const cookies = { dailies_player: playerId, dailies_tz: "UTC" };
-  return {
-    loadPuzzle: (game: GameSlug, date: string) => requestAsPlayer(`/api/v1/games/${game}/puzzles/${date}`, cookies),
-    saveProgress: (game: GameSlug, date: string, progress: unknown, localDate = today()) =>
-      requestAsPlayer(`/api/v1/games/${game}/puzzles/${date}/play`, cookies, {
-        method: "PUT",
-        body: JSON.stringify({ progress, localDate }),
-      }),
-  };
 }
 
 async function playFrom(response: Response): Promise<PlayView> {

@@ -33,6 +33,13 @@ interface PlayRow {
   finished_at: string | null;
 }
 
+/** What Stats needs from a play: its puzzle's date, how far it got, and whether it counted on the day. */
+export type PlaySummary = Pick<PlayRecord, "game" | "puzzleDate" | "status" | "outcome" | "onTheDay">;
+
+type PlaySummaryRow = Pick<PlayRow, "game" | "puzzle_date" | "status" | "outcome" | "on_the_day">;
+
+const PLAY_SUMMARY_COLUMNS = "game, puzzle_date, status, outcome, on_the_day";
+
 const PLAY_COLUMNS =
   "id, player_id, puzzle_id, game, puzzle_date, status, progress, outcome, on_the_day, started_at, updated_at, finished_at";
 
@@ -44,6 +51,22 @@ export function createPlayRepository(db: D1Database) {
         .bind(playerId, puzzleId)
         .first<PlayRow>();
       return row ? fromRow(row) : undefined;
+    },
+
+    async listSummariesByPlayer(playerId: string, game: GameSlug): Promise<PlaySummary[]> {
+      const { results } = await db
+        .prepare(`SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE player_id = ? AND game = ? ORDER BY puzzle_date`)
+        .bind(playerId, game)
+        .all<PlaySummaryRow>();
+      return results.map(summaryFromRow);
+    },
+
+    async listSummariesByPuzzle(puzzleId: string): Promise<PlaySummary[]> {
+      const { results } = await db
+        .prepare(`SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE puzzle_id = ?`)
+        .bind(puzzleId)
+        .all<PlaySummaryRow>();
+      return results.map(summaryFromRow);
     },
 
     /** Inserts a new play. Returns false if the player already has a play for this puzzle. */
@@ -107,5 +130,15 @@ function fromRow(row: PlayRow): PlayRecord {
     startedAt: row.started_at,
     updatedAt: row.updated_at,
     finishedAt: row.finished_at,
+  };
+}
+
+function summaryFromRow(row: PlaySummaryRow): PlaySummary {
+  return {
+    game: row.game,
+    puzzleDate: row.puzzle_date,
+    status: row.status,
+    outcome: JSON.parse(row.outcome),
+    onTheDay: row.on_the_day === 1,
   };
 }
