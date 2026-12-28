@@ -1,0 +1,275 @@
+import { beforeEach, describe, expect, it } from "vitest";
+
+import type { GameSlug } from "../games/catalog";
+import { daysFromToday, newPlayer, publishFixturePuzzle, requestAsPlayer } from "./support";
+
+const today = () => daysFromToday(0);
+
+/** The fixture Guesswork answer is "crane". */
+const solvedInOne = { guesses: ["crane"] };
+const solvedInTwo = { guesses: ["slate", "crane"] };
+const solvedInFour = { guesses: ["slate", "pious", "house", "crane"] };
+const lost = { guesses: ["slate", "pious", "house", "plant", "mouse", "light"] };
+const stillGuessing = { guesses: ["slate"] };
+
+/** Fixture Wordsmith puzzle: max score 39, so "Getting going" is 2 points and "Wordy" 12. */
+const pangramOnly = { foundWords: ["central"] }; // 14 points: Wordy
+const twoShortWords = { foundWords: ["acre", "care"] }; // 2 points: Getting going
+const oneShortWord = { foundWords: ["acre"] }; // 1 point: Warming up
+
+type Player = Awaited<ReturnType<typeof newPlayer>>;
+
+async function expectSaved(response: Promise<Response>) {
+  expect((await response).status).toBe(200);
+}
+
+/** Plays each day in turn: saving on the day moves the shared clock, so the saves can't overlap. */
+async function playOnTheDay(player: Player, game: GameSlug, daysAgo: number[], progress: unknown) {
+  await daysAgo.reduce(
+    (previous, days) =>
+      previous.then(() => expectSaved(player.saveProgressOnTheDay(game, daysFromToday(-days), progress))),
+    Promise.resolve(),
+  );
+}
+
+async function playByNewPlayers(game: GameSlug, date: string, progresses: unknown[]) {
+  await Promise.all(
+    progresses.map(async (progress) => expectSaved((await newPlayer()).saveProgress(game, date, progress))),
+  );
+}
+
+async function statsOf(player: Player, game: GameSlug) {
+  const response = await player.stats();
+  expect(response.status).toBe(200);
+  const { games } = await response.json<{ games: { game: GameSlug }[] }>();
+  return games.find((stats) => stats.game === game);
+}
+
+async function puzzleStats(game: string, date: string) {
+  return requestAsPlayer(`/api/v1/games/${game}/puzzles/${date}/stats`);
+}
+
+beforeEach(async () => {
+  const dates = [0, 1, 2, 3, 4, 5].map((days) => daysFromToday(-days));
+  await Promise.all(
+    dates.flatMap((date) => [publishFixturePuzzle("word-guess", date), publishFixturePuzzle("anagram", date)]),
+  );
+});
+
+describe("GET /api/v1/me/stats", () => {
+  it("starts every game at zero for a new player", async () => {
+    const player = await newPlayer();
+
+    const response = await player.stats();
+
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toEqual({
+      games: [
+        {
+          game: "word-guess",
+          puzzlesPlayed: 0,
+          currentStreak: 0,
+          bestStreak: 0,
+          finished: 0,
+          wins: 0,
+          winPercentage: 0,
+          guessDistribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, X: 0 },
+          currentWinStreak: 0,
+          bestWinStreak: 0,
+        },
+        {
+          game: "anagram",
+          puzzlesPlayed: 0,
+          currentStreak: 0,
+          bestStreak: 0,
+          totalWordsFound: 0,
+          pangramsFound: 0,
+          bestScore: 0,
+          puzzlesReachingMilestone: {
+            "warming-up": 0,
+            "getting-going": 0,
+            "on-a-roll": 0,
+            wordy: 0,
+            wordsmith: 0,
+            lexicon: 0,
+            "every-word": 0,
+          },
+        },
+      ],
+    });
+  });
+
+  it("counts consecutive days played on the day, up to today", async () => {
+    const player = await newPlayer();
+    await playOnTheDay(player, "word-guess", [3, 2, 1, 0], solvedInOne);
+
+    expect(await statsOf(player, "word-guess")).toMatchObject({ puzzlesPlayed: 4, currentStreak: 4, bestStreak: 4 });
+  });
+
+  it("keeps the streak alive while today's puzzle isn't done yet", async () => {
+    const player = await newPlayer();
+    await playOnTheDay(player, "word-guess", [2, 1], solvedInOne);
+    await expectSaved(player.saveProgress("word-guess", today(), stillGuessing));
+
+    expect(await statsOf(player, "word-guess")).toMatchObject({ currentStreak: 2, bestStreak: 2 });
+  });
+
+  it("breaks the streak on a missed day but remembers the best one", async () => {
+    const player = await newPlayer();
+    await playOnTheDay(player, "word-guess", [5, 4, 3, 1], solvedInOne);
+
+    expect(await statsOf(player, "word-guess")).toMatchObject({ currentStreak: 1, bestStreak: 3 });
+  });
+
+  it("ends the streak once yesterday was missed", async () => {
+    const player = await newPlayer();
+    await playOnTheDay(player, "word-guess", [3, 2], solvedInOne);
+
+    expect(await statsOf(player, "word-guess")).toMatchObject({ currentStreak: 0, bestStreak: 2 });
+  });
+
+  it("doesn't count an earlier puzzle played later toward the streak", async () => {
+    const player = await newPlayer();
+    await playOnTheDay(player, "word-guess", [2], solvedInOne);
+    await expectSaved(player.saveProgress("word-guess", daysFromToday(-1), solvedInOne));
+
+    expect(await statsOf(player, "word-guess")).toMatchObject({ puzzlesPlayed: 2, currentStreak: 0, bestStreak: 1 });
+  });
+
+  it("reports Guesswork wins, win percentage, guess distribution and win streaks", async () => {
+    const player = await newPlayer();
+    await playOnTheDay(player, "word-guess", [4], solvedInTwo);
+    await playOnTheDay(player, "word-guess", [3], lost);
+    await playOnTheDay(player, "word-guess", [2], solvedInOne);
+    await playOnTheDay(player, "word-guess", [1], solvedInFour);
+    await playOnTheDay(player, "word-guess", [0], solvedInTwo);
+
+    expect(await statsOf(player, "word-guess")).toEqual({
+      game: "word-guess",
+      puzzlesPlayed: 5,
+      currentStreak: 5,
+      bestStreak: 5,
+      finished: 5,
+      wins: 4,
+      winPercentage: 80,
+      guessDistribution: { 1: 1, 2: 2, 3: 0, 4: 1, 5: 0, 6: 0, X: 1 },
+      currentWinStreak: 3,
+      bestWinStreak: 3,
+    });
+  });
+
+  it("ends the win streak when today's puzzle is lost, but not the daily streak", async () => {
+    const player = await newPlayer();
+    await playOnTheDay(player, "word-guess", [2, 1], solvedInOne);
+    await playOnTheDay(player, "word-guess", [0], lost);
+
+    expect(await statsOf(player, "word-guess")).toMatchObject({
+      currentStreak: 3,
+      currentWinStreak: 0,
+      bestWinStreak: 2,
+    });
+  });
+
+  it("reports Wordsmith words, pangrams, best score and the milestones each puzzle reached", async () => {
+    const player = await newPlayer();
+    await playOnTheDay(player, "anagram", [2], pangramOnly);
+    await playOnTheDay(player, "anagram", [1], twoShortWords);
+    await playOnTheDay(player, "anagram", [0], oneShortWord);
+
+    expect(await statsOf(player, "anagram")).toEqual({
+      game: "anagram",
+      puzzlesPlayed: 3,
+      currentStreak: 2,
+      bestStreak: 2,
+      totalWordsFound: 4,
+      pangramsFound: 1,
+      bestScore: 14,
+      puzzlesReachingMilestone: {
+        "warming-up": 3,
+        "getting-going": 2,
+        "on-a-roll": 1,
+        wordy: 1,
+        wordsmith: 0,
+        lexicon: 0,
+        "every-word": 0,
+      },
+    });
+  });
+
+  it("measures streaks up to the player's local today", async () => {
+    const player = await newPlayer();
+    await playOnTheDay(player, "word-guess", [1], solvedInOne);
+
+    // At noon UTC it is already tomorrow in Kiritimati (UTC+14), so yesterday's puzzle is two days back there.
+    const response = await requestAsPlayer("/api/v1/me/stats", {
+      dailies_player: player.playerId,
+      dailies_tz: "Pacific/Kiritimati",
+    });
+    const { games } = await response.json<{ games: { currentStreak: number }[] }>();
+
+    expect(games[0]?.currentStreak).toBe(0);
+  });
+});
+
+describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
+  it("aggregates every player's Guesswork play of the puzzle", async () => {
+    await playByNewPlayers("word-guess", today(), [solvedInTwo, solvedInTwo, lost, stillGuessing]);
+
+    const response = await puzzleStats("word-guess", today());
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      puzzle: { game: "word-guess", date: today(), number: expect.any(Number) },
+      stats: {
+        players: 4,
+        completions: 3,
+        solveRate: 67,
+        guessDistribution: { 1: 0, 2: 2, 3: 0, 4: 0, 5: 0, 6: 0, X: 1 },
+      },
+    });
+  });
+
+  it("aggregates every player's Wordsmith play of the puzzle", async () => {
+    await playByNewPlayers("anagram", daysFromToday(-1), [pangramOnly, twoShortWords, oneShortWord]);
+
+    const response = await puzzleStats("anagram", daysFromToday(-1));
+
+    expect(await response.json()).toMatchObject({
+      stats: {
+        players: 3,
+        completions: 2,
+        averageScore: 5.7,
+        averageWords: 1.3,
+        shareReachingMilestone: {
+          "warming-up": 100,
+          "getting-going": 67,
+          "on-a-roll": 33,
+          wordy: 33,
+          wordsmith: 0,
+          lexicon: 0,
+          "every-word": 0,
+        },
+      },
+    });
+  });
+
+  it("serves recently worked-out stats for a short while", async () => {
+    await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne));
+    const first = await puzzleStats("word-guess", today());
+    await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne));
+
+    const second = await puzzleStats("word-guess", today());
+
+    expect(first.headers.get("cache-control")).toBe("private, max-age=60");
+    expect(await second.json()).toMatchObject({ stats: { players: 1 } });
+  });
+
+  it("follows the same access rules as the puzzle", async () => {
+    await publishFixturePuzzle("word-guess", daysFromToday(-8));
+
+    expect((await puzzleStats("word-guess", daysFromToday(-8))).status).toBe(403);
+    expect((await puzzleStats("word-guess", daysFromToday(1))).status).toBe(404);
+    expect((await puzzleStats("word-guess", daysFromToday(-6))).status).toBe(404);
+    expect((await puzzleStats("chess", today())).status).toBe(404);
+  });
+});

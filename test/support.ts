@@ -1,4 +1,5 @@
 import { env, exports } from "cloudflare:workers";
+import { vi } from "vitest";
 
 import { centralPuzzle } from "../games/anagram/test-puzzles";
 import type { GameSlug } from "../games/catalog";
@@ -43,4 +44,35 @@ export function requestAsPlayer(
 
 export function playerIdFrom(response: Response): string | undefined {
   return response.headers.get("set-cookie")?.match(/dailies_player=([0-9A-Z]{26})/)?.[1];
+}
+
+/** A player with their own identity cookie, who plays puzzles through the API. */
+export async function newPlayer() {
+  const playerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
+  const cookies = { dailies_player: playerId, dailies_tz: "UTC" };
+  const saveProgress = (game: GameSlug, date: string, progress: unknown, localDate = daysFromToday(0)) =>
+    requestAsPlayer(`/api/v1/games/${game}/puzzles/${date}/play`, cookies, {
+      method: "PUT",
+      body: JSON.stringify({ progress, localDate }),
+    });
+  return {
+    playerId,
+    loadPuzzle: (game: GameSlug, date: string) => requestAsPlayer(`/api/v1/games/${game}/puzzles/${date}`, cookies),
+    saveProgress,
+    /** Saves progress at noon (UTC) on the puzzle's own date, so it counts as played on the day. */
+    saveProgressOnTheDay: (game: GameSlug, date: string, progress: unknown) =>
+      atNoonOn(date, () => saveProgress(game, date, progress, date)),
+    stats: () => requestAsPlayer("/api/v1/me/stats", cookies),
+  };
+}
+
+/** Runs `action` with the clock moved to noon UTC on `date`, then puts the clock back. */
+async function atNoonOn<T>(date: string, action: () => Promise<T>): Promise<T> {
+  const now = new Date();
+  vi.setSystemTime(new Date(`${date}T12:00:00Z`));
+  try {
+    return await action();
+  } finally {
+    vi.setSystemTime(now);
+  }
 }

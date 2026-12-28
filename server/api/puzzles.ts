@@ -6,7 +6,7 @@ import type { Services } from "../services";
 import { type CalendarDate, isCalendarDate } from "../shared/calendar-date";
 import { json, respondToPlayer } from "./player-request";
 
-interface PuzzleParams {
+export interface PuzzleParams {
   game: string;
   date: string;
 }
@@ -43,7 +43,8 @@ export function savePlay(request: Request, params: PuzzleParams, services: Servi
   });
 }
 
-async function openPuzzle(
+/** Finds a published puzzle the player may open on their `playerToday`, or the response refusing it. */
+export async function openPuzzle(
   params: PuzzleParams,
   playerId: string,
   playerToday: CalendarDate,
