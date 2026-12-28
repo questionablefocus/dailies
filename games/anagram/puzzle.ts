@@ -12,3 +12,19 @@ export interface AnagramPuzzle {
 
 export const LETTER_COUNT = 7;
 export const MIN_WORD_LENGTH = 4;
+
+/** Reads a stored or submitted definition, returning it only if it has the shape of a Wordsmith puzzle. */
+export function parsePuzzle(definition: unknown): AnagramPuzzle | undefined {
+  if (typeof definition !== "object" || definition === null) return undefined;
+  const { letters, words, pangrams, maxScore } = definition as Record<string, unknown>;
+  if (!isListOf(letters, (letter) => /^[a-z]$/.test(letter)) || new Set(letters).size !== LETTER_COUNT)
+    return undefined;
+  if (!isListOf(words, (word) => /^[a-z]+$/.test(word))) return undefined;
+  if (!isListOf(pangrams, (pangram) => words.includes(pangram)) || pangrams.length === 0) return undefined;
+  if (typeof maxScore !== "number" || !Number.isInteger(maxScore) || maxScore <= 0) return undefined;
+  return { letters, words, pangrams, maxScore };
+}
+
+function isListOf(value: unknown, isValidItem: (item: string) => boolean): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string" && isValidItem(item));
+}

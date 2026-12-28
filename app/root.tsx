@@ -1,5 +1,6 @@
 import { isRouteErrorResponse, Link, Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 
+import { timeZoneCookieScript } from "../server/players/local-date";
 import type { Route } from "./+types/root";
 
 import "./app.css";
@@ -12,6 +13,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <Meta />
         <Links />
+        <script dangerouslySetInnerHTML={{ __html: timeZoneCookieScript }} />
       </head>
       <body>
         <div className="flex min-h-dvh flex-col">

@@ -16,6 +16,7 @@
     "e2e": "playwright test",
     "db:migrate:local": "node scripts/apply-d1-migrations.ts local",
     "db:migrate:production": "node scripts/apply-d1-migrations.ts production",
+    "db:seed:local": "node --import ./generator/node/resolve-extensionless-imports.ts scripts/seed-local-puzzles.ts",
     "deploy:production": "pnpm build && wrangler deploy --tag \"$(git rev-parse --short HEAD)\"",
     "words:build": "node generator/words/build-word-lists.ts",
     "puzzles:generate": "node --import ./generator/node/resolve-extensionless-imports.ts generator/cli.ts generate",

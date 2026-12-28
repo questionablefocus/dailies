@@ -22,6 +22,8 @@ Built:
 - Wordsmith game (`app/games/anagram/`, at `/anagram`): tap the seven letter tiles or type on a keyboard, Delete, Shuffle and Enter; feedback for every word (points, a "Pangram!" moment, or why it wasn't accepted, announced to screen readers); score, current milestone and a milestone track with the points to the next; found words listed alphabetically; share your result (Web Share, or copy to the clipboard); an "Every word" celebration at 100%. For now `/anagram` plays a fixed practice puzzle and progress isn't saved; daily puzzles and saved progress come with the persistence wiring.
 - Puzzle generators and validators for both games: deterministic per date, never repeating a Guesswork answer or a Wordsmith letter set, and every Wordsmith puzzle checked to list exactly the dictionary words its letters make (20–80 words). Run them with `pnpm puzzles:generate` and `pnpm puzzles:validate`.
 
+- Storage and API v1 (first part): D1 tables for puzzles, players and plays; publishing puzzles (numbered from each game's first day, duplicates and malformed definitions refused); an anonymous player cookie for every visitor; the 7-day free window (older puzzles are locked, future ones are not available yet), following the player's local date. Endpoints: `GET /api/v1/games` (each game with today's puzzle) and `GET /api/v1/games/:game/puzzles/:date`.
+
 Planned:
 
 - Home page with each game's daily puzzle and your status for today
@@ -59,6 +61,7 @@ Requirements: Node 24 (see `.nvmrc`) and pnpm.
 ```sh
 pnpm install
 pnpm db:migrate:local   # apply D1 migrations to the local database
+pnpm db:seed:local      # publish generated puzzles locally, up to a week ahead
 pnpm dev                # http://localhost:5173, served by workerd with local bindings
 ```
 
@@ -75,7 +78,7 @@ pnpm puzzles:generate --game anagram --from 2027-01-01 --days 7 > puzzles.json
 pnpm puzzles:validate puzzles.json
 ```
 
-TypeScript is split in two: `tsconfig.node.json` (tooling, scripts, generator, e2e) and `tsconfig.cloudflare.json` (app, Worker, Worker tests). `games/` is in both, because the UI, the server and the generator all use it.
+TypeScript is split in two: `tsconfig.node.json` (tooling, scripts, generator, e2e) and `tsconfig.cloudflare.json` (app, Worker, `server/`, Worker tests). `games/` is in both, because the UI, the server and the generator all use it.
 
 ## Deployment
 

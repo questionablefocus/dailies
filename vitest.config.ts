@@ -1,4 +1,4 @@
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -7,7 +7,7 @@ export default defineConfig({
       {
         test: {
           name: "domain",
-          include: ["games/**/*.test.ts", "generator/**/*.test.ts"],
+          include: ["games/**/*.test.ts", "generator/**/*.test.ts", "server/**/*.test.ts"],
           environment: "node",
         },
       },
@@ -15,14 +15,16 @@ export default defineConfig({
         // Worker tests run against the built Worker (`pnpm build` first), so they exercise
         // the same server bundle and generated config that gets deployed.
         plugins: [
-          cloudflareTest({
+          cloudflareTest(async () => ({
             wrangler: { configPath: "./build/server/wrangler.json" },
             remoteBindings: false,
-          }),
+            miniflare: { bindings: { TEST_MIGRATIONS: await readD1Migrations("./migrations") } },
+          })),
         ],
         test: {
           name: "worker",
           include: ["test/**/*.test.ts"],
+          setupFiles: ["./test/database-setup.ts"],
         },
       },
     ],
