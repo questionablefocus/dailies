@@ -22,13 +22,13 @@ Built:
 - Wordsmith game (`app/games/anagram/`, at `/anagram`): tap the seven letter tiles or type on a keyboard, Delete, Shuffle and Enter; feedback for every word (points, a "Pangram!" moment, or why it wasn't accepted, announced to screen readers); score, current milestone and a milestone track with the points to the next; found words listed alphabetically; share your result (Web Share, or copy to the clipboard); an "Every word" celebration at 100%. For now `/anagram` plays a fixed practice puzzle and progress isn't saved; daily puzzles and saved progress come with the persistence wiring.
 - Puzzle generators and validators for both games: deterministic per date, never repeating a Guesswork answer or a Wordsmith letter set, and every Wordsmith puzzle checked to list exactly the dictionary words its letters make (20–80 words). Run them with `pnpm puzzles:generate` and `pnpm puzzles:validate`.
 
-- Storage and API v1 (first part): D1 tables for puzzles, players and plays; publishing puzzles (numbered from each game's first day, duplicates and malformed definitions refused); an anonymous player cookie for every visitor; the 7-day free window (older puzzles are locked, future ones are not available yet), following the player's local date. Endpoints: `GET /api/v1/games` (each game with today's puzzle) and `GET /api/v1/games/:game/puzzles/:date`.
+- Storage and API v1: D1 tables for puzzles, players and plays; publishing puzzles (numbered from each game's first day, duplicates and malformed definitions refused); an anonymous player cookie for every visitor; the 7-day free window (older puzzles are locked, future ones are not available yet), following the player's local date; saving progress, re-checked on the server with the game's rules, which can only move forward, plus the daily-streak flag. Endpoints: `GET /api/v1/games` (each game with today's puzzle), `GET /api/v1/games/:game/puzzles/:date` (puzzle and your play) and `PUT /api/v1/games/:game/puzzles/:date/play`.
 
 Planned:
 
 - Home page with each game's daily puzzle and your status for today
 - The latest 7 days of puzzles free to play; older puzzles in a paid archive later
-- Progress saved automatically, with no sign-up (anonymous player); accounts later for syncing across devices
+- Accounts for syncing progress across devices (progress is already saved for anonymous players)
 - Stats per game: daily streaks plus game-specific stats (guess distribution, words found, milestones reached), and global stats per puzzle
 - Puzzles published automatically each day by a Cron Trigger, 14 days ahead
 

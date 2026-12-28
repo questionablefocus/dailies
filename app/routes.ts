@@ -7,4 +7,5 @@ export default [
   route("api/health", "routes/api.health.ts"),
   route("api/v1/games", "routes/api.v1.games.ts"),
   route("api/v1/games/:game/puzzles/:date", "routes/api.v1.games.$game.puzzles.$date.ts"),
+  route("api/v1/games/:game/puzzles/:date/play", "routes/api.v1.games.$game.puzzles.$date.play.ts"),
 ] satisfies RouteConfig;
