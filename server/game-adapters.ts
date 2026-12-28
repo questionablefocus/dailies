@@ -14,7 +14,7 @@ import {
   validateProgress as validateWordGuessProgress,
   type WordGuessProgress,
 } from "../games/word-guess/game";
-import { parsePuzzle as parseWordGuessPuzzle } from "../games/word-guess/puzzle";
+import { isFiveLetterWord, parsePuzzle as parseWordGuessPuzzle } from "../games/word-guess/puzzle";
 import { isValidWordGuess } from "./word-lists";
 
 /** One game's rules, as the server needs them. */
@@ -96,10 +96,6 @@ function adapt<Puzzle, Progress>(rules: GameRules<Puzzle, Progress>): GameAdapte
       };
     },
   };
-}
-
-function isFiveLetterWord(word: string): boolean {
-  return /^[a-z]{5}$/.test(word);
 }
 
 function startsWith(list: readonly string[], prefix: readonly string[]): boolean {

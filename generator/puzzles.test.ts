@@ -9,11 +9,10 @@ import {
   createPuzzleMakers,
   findScheduleProblems,
   generateSchedule,
-  isRejected,
-  isScheduled,
   type PuzzleMakers,
   type ScheduledPuzzle,
   usedRepeatKeys,
+  validPuzzlesOf,
 } from "./puzzles";
 import { createPuzzleSeeder, type PuzzleSeeder } from "./seeded-random";
 
@@ -34,8 +33,8 @@ async function generateDays(
 ): Promise<ScheduledPuzzle[]> {
   const dates = datesBetween(fromDate, addDays(fromDate, days - 1));
   const schedule = await generateSchedule(makers[game], seeder, game, dates, earlier);
-  expect(schedule.filter(isRejected)).toEqual([]);
-  return schedule.filter(isScheduled);
+  expect(schedule.filter((generated) => generated.status === "invalid")).toEqual([]);
+  return validPuzzlesOf(schedule);
 }
 
 function generateYear(game: GameSlug, fromDate = "2027-01-01") {

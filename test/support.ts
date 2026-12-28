@@ -21,14 +21,13 @@ export function puzzleCatalog() {
 }
 
 export async function publishFixturePuzzle(game: GameSlug, date: string) {
-  const result = await puzzleCatalog().publish({
-    game,
-    date,
-    definition: fixtureDefinitions[game],
-    generatorVersion: "test",
-  });
+  const result = await puzzleCatalog().publish([
+    { game, date, definition: fixtureDefinitions[game], generatorVersion: "test" },
+  ]);
   if (!result.published) throw new Error(`Could not publish ${game} ${date}: ${result.reason}`);
-  return result.puzzle;
+  const [puzzle] = result.puzzles;
+  if (!puzzle) throw new Error(`Publishing ${game} ${date} returned no puzzle`);
+  return puzzle;
 }
 
 export function requestAsPlayer(

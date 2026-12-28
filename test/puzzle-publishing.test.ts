@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { parsePuzzle as parseAnagramPuzzle } from "../games/anagram/puzzle";
-import { type GameSlug, games } from "../games/catalog";
+import { earliestFirstPuzzleDate, type GameSlug, games } from "../games/catalog";
 import { parsePuzzle as parseWordGuessPuzzle } from "../games/word-guess/puzzle";
 import { createPuzzleMakers, findScheduleProblems } from "../generator/puzzles";
 import { createPuzzleSeeder } from "../generator/seeded-random";
@@ -20,10 +20,8 @@ interface PublishedRow {
   generatorVersion: string;
 }
 
-/** The earliest first puzzle day in the catalog: the day the first hourly run in production could publish. */
-const FIRST_PUZZLE_DAY = games
-  .map((game) => game.firstPuzzleDate)
-  .reduce((earliest, date) => (date < earliest ? date : earliest));
+/** The day the first hourly run in production could publish. */
+const FIRST_PUZZLE_DAY = earliestFirstPuzzleDate();
 
 /** Runs the Worker's own scheduled export, as the hourly Cron Trigger would at `instant`. */
 async function runHourlyCronAt(instant: string, workerEnv: Env = env) {
@@ -121,9 +119,38 @@ describe("the hourly puzzle publishing run", () => {
        VALUES ('01JZZZZZZZZZZZZZZZZZZZZZZZ', 'word-guess', '2099-01-01', 3, '{"answer":"crane"}', 'test', '')`,
     ).run();
 
-    await expect(runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`)).rejects.toThrow("15 puzzles were not published");
+    await expect(runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`)).rejects.toThrow(
+      "Published 15 puzzles, skipped 15, 0 games failed",
+    );
 
     expect(datesOf(await publishedPuzzles("word-guess"))).toMatchObject({ count: 1, first: "2099-01-01" });
+    expect(datesOf(await publishedPuzzles("anagram"))).toMatchObject({ count: 15 });
+  });
+
+  it("fails when a game's generation throws, still publishing the other game", async () => {
+    // Every Guesswork answer is already used, so the Guesswork generator has nothing left to pick.
+    const answers = bundledWordLists().wordGuessAnswers;
+    const insert = env.DB.prepare(
+      `INSERT INTO puzzles (id, game, puzzle_date, number, definition, generator_version, created_at)
+       VALUES (?, 'word-guess', ?, ?, ?, 'test', '')`,
+    );
+    await env.DB.batch(
+      answers.map((answer, index) =>
+        insert.bind(`used-${index}`, addDays("2000-01-01", index), -index, JSON.stringify({ answer })),
+      ),
+    );
+
+    const run = runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
+
+    const failure = await run.then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(AggregateError);
+    expect(failure).toMatchObject({
+      message: "Published 15 puzzles, skipped 0, 1 games failed",
+      errors: [{ message: "Publishing word-guess failed", cause: { message: "Every Guesswork answer has been used" } }],
+    });
     expect(datesOf(await publishedPuzzles("anagram"))).toMatchObject({ count: 15 });
   });
 });
@@ -138,8 +165,9 @@ describe("publishing a date range", () => {
     const first = await publishing.publishMissing(range, seeder);
     const second = await publishing.publishMissing(range, seeder);
 
-    expect(first).toHaveLength(10);
-    expect(first.every((outcome) => outcome.status === "published")).toBe(true);
-    expect(second).toEqual([]);
+    expect(first.errors).toEqual([]);
+    expect(first.outcomes).toHaveLength(10);
+    expect(first.outcomes.every((outcome) => outcome.status === "published")).toBe(true);
+    expect(second).toEqual({ outcomes: [], errors: [] });
   });
 });

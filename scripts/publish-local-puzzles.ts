@@ -54,14 +54,16 @@ async function publishThrough(baseUrl: string, days: CalendarDate[]) {
 
 async function publishWithLocalWorker(days: CalendarDate[]) {
   execFileSync("pnpm", ["build"], { stdio: "inherit" });
-  const worker = spawn(
-    "wrangler",
-    ["dev", "--config", "build/server/wrangler.json", "--persist-to", ".wrangler/state"].concat([
-      "--port",
-      String(LOCAL_WORKER_PORT),
-    ]),
-    { stdio: "inherit" },
-  );
+  const wranglerDevArgs = [
+    "dev",
+    "--config",
+    "build/server/wrangler.json",
+    "--persist-to",
+    ".wrangler/state",
+    "--port",
+    String(LOCAL_WORKER_PORT),
+  ];
+  const worker = spawn("wrangler", wranglerDevArgs, { stdio: "inherit" });
   try {
     const baseUrl = `http://localhost:${LOCAL_WORKER_PORT}`;
     await waitUntilServing(baseUrl);

@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 
 import type { FullConfig } from "@playwright/test";
 
-import { games } from "../games/catalog";
+import { earliestFirstPuzzleDate } from "../games/catalog";
+import { toCalendarDate } from "../server/shared/calendar-date";
 
 /**
  * Gets the local D1 database ready before any test runs: migrations, then every game's puzzles from its first
@@ -12,10 +13,8 @@ import { games } from "../games/catalog";
 export default function prepareLocalDatabase(config: FullConfig) {
   const serverUrl = config.webServer?.url;
   if (!serverUrl) throw new Error("playwright.config.ts must configure webServer.url");
-  const firstPuzzleDay = games
-    .map((game) => game.firstPuzzleDate)
-    .reduce((earliest, date) => (date < earliest ? date : earliest));
-  const today = new Date().toISOString().slice(0, 10);
+  const firstPuzzleDay = earliestFirstPuzzleDate();
+  const today = toCalendarDate(new Date());
 
   execFileSync("pnpm", ["db:migrate:local"], { stdio: "inherit" });
   execFileSync(

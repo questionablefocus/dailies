@@ -1,12 +1,10 @@
 import { type Game, type GameSlug, games } from "../../games/catalog";
 import {
+  type GeneratedPuzzle,
   generateSchedule,
-  isRejected,
-  isScheduled,
   type PuzzleMaker,
   type PuzzleMakers,
-  type RejectedPuzzle,
-  type ScheduledPuzzle,
+  validPuzzlesOf,
 } from "../../generator/puzzles";
 import type { PuzzleSeeder } from "../../generator/seeded-random";
 import type { PuzzleCatalog } from "../puzzles/puzzle-catalog";
@@ -20,6 +18,13 @@ export interface DateRange {
 export type PublishingOutcome =
   | { game: GameSlug; date: CalendarDate; status: "published" }
   | { game: GameSlug; date: CalendarDate; status: "skipped"; reasons: string[] };
+
+export interface PublishingRun {
+  /** One per missing date of every game that ran to the end. */
+  outcomes: PublishingOutcome[];
+  /** One per game that failed, each wrapping the original error as its cause. */
+  errors: unknown[];
+}
 
 interface GameToTopUp {
   game: Game;
@@ -45,47 +50,47 @@ export function createPuzzlePublishing(puzzles: PuzzleCatalog, loadMakers: () =>
   ): Promise<PublishingOutcome[]> {
     const earlierDefinitions = await puzzles.listUsedDefinitions(game.slug);
     const schedule = await generateSchedule(maker, seeder, game.slug, missingDates, earlierDefinitions);
-    const valid = schedule.filter(isScheduled);
     // If another run published any of these dates first, the whole batch fails and the next run retries with
     // an up-to-date list of earlier puzzles, so answers and letter sets can't repeat.
-    const result = await puzzles.publishAll(valid);
+    const result = await puzzles.publish(validPuzzlesOf(schedule));
     const refusal = result.published ? undefined : `catalog refused: ${result.reason}`;
-    return schedule.map((puzzle) => outcomeOf(puzzle, refusal));
-  }
-
-  /** Tops up one game, turning any error into skipped outcomes so the other games still publish. */
-  async function topUpGameSafely(topUp: GameToTopUp, maker: PuzzleMaker, seeder: PuzzleSeeder) {
-    try {
-      return await topUpGame(topUp, maker, seeder);
-    } catch (error) {
-      const reasons = [`failed: ${String(error)}`];
-      return topUp.missingDates.map((date) => skipped(topUp.game.slug, date, reasons));
-    }
+    return schedule.map((generated) => outcomeOf(generated, refusal));
   }
 
   return {
-    /** Publishes every game's missing puzzles from `range.from` to `range.to`, never before a game's first day. */
-    async publishMissing(range: DateRange, seeder: PuzzleSeeder): Promise<PublishingOutcome[]> {
+    /**
+     * Publishes every game's missing puzzles from `range.from` to `range.to`, never before a game's first day.
+     * Games are published independently: one game's error is returned in `errors` while the others still publish.
+     */
+    async publishMissing(range: DateRange, seeder: PuzzleSeeder): Promise<PublishingRun> {
       const gamesToTopUp = await Promise.all(
         games.map(async (game) => ({ game, missingDates: await findMissingDates(game, range) })),
       );
       const withMissingDates = gamesToTopUp.filter(({ missingDates }) => missingDates.length > 0);
-      if (withMissingDates.length === 0) return [];
+      if (withMissingDates.length === 0) return { outcomes: [], errors: [] };
 
       // Indexing the Wordsmith dictionary is the costly part of a run, so it only happens when something is due.
       const makers = loadMakers();
-      const outcomesPerGame = await Promise.all(
-        withMissingDates.map((topUp) => topUpGameSafely(topUp, makers[topUp.game.slug], seeder)),
+      const results = await Promise.allSettled(
+        withMissingDates.map((topUp) =>
+          topUpGame(topUp, makers[topUp.game.slug], seeder).catch((cause: unknown) => {
+            throw new Error(`Publishing ${topUp.game.slug} failed`, { cause });
+          }),
+        ),
       );
-      return outcomesPerGame.flat();
+      return {
+        outcomes: results.flatMap((result) => (result.status === "fulfilled" ? result.value : [])),
+        errors: results.flatMap((result) => (result.status === "rejected" ? [result.reason] : [])),
+      };
     },
   };
 }
 
-function outcomeOf(puzzle: ScheduledPuzzle | RejectedPuzzle, refusal: string | undefined): PublishingOutcome {
-  if (isRejected(puzzle)) return skipped(puzzle.game, puzzle.date, puzzle.problems);
-  if (refusal) return skipped(puzzle.game, puzzle.date, [refusal]);
-  return { game: puzzle.game, date: puzzle.date, status: "published" };
+function outcomeOf(generated: GeneratedPuzzle, refusal: string | undefined): PublishingOutcome {
+  if (generated.status === "invalid") return skipped(generated.game, generated.date, generated.problems);
+  const { game, date } = generated.puzzle;
+  if (refusal) return skipped(game, date, [refusal]);
+  return { game, date, status: "published" };
 }
 
 function skipped(game: GameSlug, date: CalendarDate, reasons: string[]): PublishingOutcome {

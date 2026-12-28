@@ -65,12 +65,10 @@ export function usedRepeatKeys(maker: PuzzleMaker, definitions: readonly unknown
   return new Set(definitions.flatMap((definition) => maker.repeatKeyOf(definition) ?? []));
 }
 
-/** A date whose generated puzzle failed validation, so it must not be published. */
-export interface RejectedPuzzle {
-  game: GameSlug;
-  date: CalendarDate;
-  problems: string[];
-}
+/** One date of a generated schedule: a valid puzzle, or the problems that keep it from being published. */
+export type GeneratedPuzzle =
+  | { status: "valid"; puzzle: ScheduledPuzzle }
+  | { status: "invalid"; game: GameSlug; date: CalendarDate; problems: string[] };
 
 /**
  * Generates a puzzle for each date in order and validates it against every earlier puzzle of the game,
@@ -82,29 +80,26 @@ export async function generateSchedule(
   game: GameSlug,
   dates: readonly CalendarDate[],
   earlierDefinitions: readonly unknown[] = [],
-): Promise<Array<ScheduledPuzzle | RejectedPuzzle>> {
+): Promise<GeneratedPuzzle[]> {
   const usedKeys = usedRepeatKeys(maker, earlierDefinitions);
-  const schedule: Array<ScheduledPuzzle | RejectedPuzzle> = [];
+  const schedule: GeneratedPuzzle[] = [];
   for (const date of dates) {
     // oxlint-disable-next-line no-await-in-loop -- each puzzle must not repeat the ones before it
     const definition = maker.generate(await seeder(game, date), usedKeys);
     const problems = maker.validate(definition, usedKeys);
     if (problems.length > 0) {
-      schedule.push({ game, date, problems });
+      schedule.push({ status: "invalid", game, date, problems });
       continue;
     }
     rememberRepeatKey(maker, definition, usedKeys);
-    schedule.push({ game, date, generatorVersion: maker.generatorVersion, definition });
+    schedule.push({ status: "valid", puzzle: { game, date, generatorVersion: maker.generatorVersion, definition } });
   }
   return schedule;
 }
 
-export function isRejected(puzzle: ScheduledPuzzle | RejectedPuzzle): puzzle is RejectedPuzzle {
-  return "problems" in puzzle;
-}
-
-export function isScheduled(puzzle: ScheduledPuzzle | RejectedPuzzle): puzzle is ScheduledPuzzle {
-  return !isRejected(puzzle);
+/** The valid puzzles of a generated schedule, ready to publish. */
+export function validPuzzlesOf(schedule: readonly GeneratedPuzzle[]): ScheduledPuzzle[] {
+  return schedule.flatMap((generated) => (generated.status === "valid" ? [generated.puzzle] : []));
 }
 
 /**

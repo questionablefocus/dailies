@@ -17,17 +17,10 @@ export interface PuzzleToPublish {
 export type PublishRejection = "invalid_date" | "before_first_puzzle" | "invalid_definition" | "already_published";
 
 export type PublishResult =
-  | { published: true; puzzle: PublishedPuzzle }
+  | { published: true; puzzles: PublishedPuzzle[] }
   | { published: false; reason: PublishRejection };
 
-export type PublishAllResult =
-  | { published: true; puzzles: PublishedPuzzle[] }
-  | { published: false; reason: "already_published" }
-  | { published: false; reason: Exclude<PublishRejection, "already_published">; date: CalendarDate };
-
-type PreparedPuzzle =
-  | { valid: true; puzzle: PublishedPuzzle }
-  | { valid: false; reason: Exclude<PublishRejection, "already_published"> };
+type PreparedPuzzle = { valid: true; puzzle: PublishedPuzzle } | { valid: false; reason: PublishRejection };
 
 /** Checks a puzzle against the catalog's rules and gives it its ID and number, ready to store. */
 function preparePuzzle(request: PuzzleToPublish, now: Date): PreparedPuzzle {
@@ -57,24 +50,15 @@ export function createPuzzleCatalog(db: D1Database) {
   const repository = createPuzzleRepository(db);
 
   return {
-    async publish(request: PuzzleToPublish, now: Date = new Date()): Promise<PublishResult> {
-      const prepared = preparePuzzle(request, now);
-      if (!prepared.valid) return { published: false, reason: prepared.reason };
-      const inserted = await repository.insertIfAbsent(prepared.puzzle);
-      return inserted
-        ? { published: true, puzzle: prepared.puzzle }
-        : { published: false, reason: "already_published" };
-    },
-
     /**
-     * Publishes several puzzles all or nothing. If any is invalid, or any date or number is already published
-     * (for example by an overlapping run), none are published.
+     * Publishes puzzles all or nothing: if any is invalid, or any date or number is already published (for
+     * example by an overlapping run), none are.
      */
-    async publishAll(requests: readonly PuzzleToPublish[], now: Date = new Date()): Promise<PublishAllResult> {
+    async publish(requests: readonly PuzzleToPublish[], now: Date = new Date()): Promise<PublishResult> {
       const prepared: PublishedPuzzle[] = [];
       for (const request of requests) {
         const result = preparePuzzle(request, now);
-        if (!result.valid) return { published: false, reason: result.reason, date: request.date };
+        if (!result.valid) return { published: false, reason: result.reason };
         prepared.push(result.puzzle);
       }
       if (prepared.length === 0) return { published: true, puzzles: [] };

@@ -31,3 +31,8 @@ export const games: readonly Game[] = Object.values(gameBySlug);
 export function findGame(slug: string): Game | undefined {
   return games.find((game) => game.slug === slug);
 }
+
+/** The first day any game had a puzzle, as `YYYY-MM-DD`. */
+export function earliestFirstPuzzleDate(): string {
+  return games.map((game) => game.firstPuzzleDate).reduce((earliest, date) => (date < earliest ? date : earliest));
+}

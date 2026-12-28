@@ -13,8 +13,8 @@ import {
   createPuzzleMakers,
   findScheduleProblems,
   generateSchedule,
-  isRejected,
   type ScheduledPuzzle,
+  validPuzzlesOf,
 } from "../puzzles";
 import { createPuzzleSeeder } from "../seeded-random";
 import { loadWordLists } from "./load-word-lists";
@@ -41,11 +41,11 @@ async function generate(args: string[]): Promise<number> {
   const seeder = await createPuzzleSeeder(process.env.PUZZLE_SEED_SECRET ?? "");
   const dates = datesBetween(values.from, addDays(values.from, days - 1));
   const schedule = await generateSchedule(createPuzzleMakers(loadWordLists())[game.slug], seeder, game.slug, dates);
-  const rejected = schedule.filter(isRejected);
-  if (reportProblems(rejected.flatMap(({ date, problems }) => problems.map((problem) => `${date}: ${problem}`)))) {
-    return 1;
-  }
-  console.log(JSON.stringify(schedule, null, 2));
+  const problems = schedule.flatMap((generated) =>
+    generated.status === "invalid" ? generated.problems.map((problem) => `${generated.date}: ${problem}`) : [],
+  );
+  if (reportProblems(problems)) return 1;
+  console.log(JSON.stringify(validPuzzlesOf(schedule), null, 2));
   return 0;
 }
 
