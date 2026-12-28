@@ -1,0 +1,111 @@
+import type { GameSlug } from "../../games/catalog";
+import type { CalendarDate } from "../shared/calendar-date";
+
+export type PlayStatus = "in_progress" | "finished";
+
+export interface PlayRecord {
+  id: string;
+  playerId: string;
+  puzzleId: string;
+  game: GameSlug;
+  puzzleDate: CalendarDate;
+  status: PlayStatus;
+  progress: unknown;
+  outcome: unknown;
+  onTheDay: boolean;
+  startedAt: string;
+  updatedAt: string;
+  finishedAt: string | null;
+}
+
+interface PlayRow {
+  id: string;
+  player_id: string;
+  puzzle_id: string;
+  game: GameSlug;
+  puzzle_date: string;
+  status: PlayStatus;
+  progress: string;
+  outcome: string;
+  on_the_day: number;
+  started_at: string;
+  updated_at: string;
+  finished_at: string | null;
+}
+
+const PLAY_COLUMNS =
+  "id, player_id, puzzle_id, game, puzzle_date, status, progress, outcome, on_the_day, started_at, updated_at, finished_at";
+
+export function createPlayRepository(db: D1Database) {
+  return {
+    async find(playerId: string, puzzleId: string): Promise<PlayRecord | undefined> {
+      const row = await db
+        .prepare(`SELECT ${PLAY_COLUMNS} FROM plays WHERE player_id = ? AND puzzle_id = ?`)
+        .bind(playerId, puzzleId)
+        .first<PlayRow>();
+      return row ? fromRow(row) : undefined;
+    },
+
+    /** Inserts a new play. Returns false if the player already has a play for this puzzle. */
+    async insert(play: PlayRecord): Promise<boolean> {
+      const result = await db
+        .prepare(
+          `INSERT INTO plays (${PLAY_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+        )
+        .bind(
+          play.id,
+          play.playerId,
+          play.puzzleId,
+          play.game,
+          play.puzzleDate,
+          play.status,
+          JSON.stringify(play.progress),
+          JSON.stringify(play.outcome),
+          play.onTheDay ? 1 : 0,
+          play.startedAt,
+          play.updatedAt,
+          play.finishedAt,
+        )
+        .run();
+      return result.meta.changes > 0;
+    },
+
+    /** Updates a play only if its progress is still `expectedProgress`, so concurrent saves can't overwrite each other. */
+    async update(play: PlayRecord, expectedProgress: unknown): Promise<boolean> {
+      const result = await db
+        .prepare(
+          `UPDATE plays SET status = ?, progress = ?, outcome = ?, on_the_day = ?, updated_at = ?, finished_at = ?
+           WHERE id = ? AND progress = ?`,
+        )
+        .bind(
+          play.status,
+          JSON.stringify(play.progress),
+          JSON.stringify(play.outcome),
+          play.onTheDay ? 1 : 0,
+          play.updatedAt,
+          play.finishedAt,
+          play.id,
+          JSON.stringify(expectedProgress),
+        )
+        .run();
+      return result.meta.changes > 0;
+    },
+  };
+}
+
+function fromRow(row: PlayRow): PlayRecord {
+  return {
+    id: row.id,
+    playerId: row.player_id,
+    puzzleId: row.puzzle_id,
+    game: row.game,
+    puzzleDate: row.puzzle_date,
+    status: row.status,
+    progress: JSON.parse(row.progress),
+    outcome: JSON.parse(row.outcome),
+    onTheDay: row.on_the_day === 1,
+    startedAt: row.started_at,
+    updatedAt: row.updated_at,
+    finishedAt: row.finished_at,
+  };
+}

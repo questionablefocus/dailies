@@ -30,11 +30,15 @@ export async function publishFixturePuzzle(game: GameSlug, date: string) {
   return result.puzzle;
 }
 
-export function requestAsPlayer(path: string, cookies: Record<string, string> = { dailies_tz: "UTC" }) {
+export function requestAsPlayer(
+  path: string,
+  cookies: Record<string, string> = { dailies_tz: "UTC" },
+  init: RequestInit = {},
+) {
   const cookie = Object.entries(cookies)
     .map(([name, value]) => `${name}=${value}`)
     .join("; ");
-  return exports.default.fetch(`https://dailies.test${path}`, { headers: { cookie } });
+  return exports.default.fetch(`https://dailies.test${path}`, { ...init, headers: { cookie } });
 }
 
 export function playerIdFrom(response: Response): string | undefined {

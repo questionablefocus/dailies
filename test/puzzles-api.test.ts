@@ -41,6 +41,7 @@ describe("GET /api/v1/games/:game/puzzles/:date", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       puzzle: { game: "anagram", date: today, number: published.number, definition: fixtureDefinitions.anagram },
+      play: null,
     });
   });
 

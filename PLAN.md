@@ -208,9 +208,9 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 - [x] **Guesswork rules** (`games/word-guess`): guess evaluation, game state, share text
 - [x] **Wordsmith rules** (`games/anagram`): word checks, scoring, milestones
 - [x] **Word lists + generators + validators** (`generator/`, `data/words/`), CLI
-- [ ] **Persistence**: D1 schema for puzzles, players, plays; repositories; access policy; API v1
+- [x] **Persistence**: D1 schema for puzzles, players, plays; repositories; access policy; API v1
   - [x] Schema, Puzzle Catalog, Players, Access, read endpoints, local seed
-  - [ ] Plays: save progress, re-validated by the game rules
+  - [x] Plays: save progress, re-validated by the game rules
 - [ ] **Puzzle publishing**: Cron Trigger tops up 14 days; initial publish
 - [ ] **Home page**: one card per game with today's status
 - [ ] **Guesswork UI**: board, on-screen keyboard, progress saved, share result
@@ -258,3 +258,5 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-28 | The player's local date comes from a `dailies_tz` cookie (their IANA time zone, set by an inline script in the page head); without it the server uses UTC, and it never serves a date later than today in UTC+14. The player identity cookie is `dailies_player` (HttpOnly, Secure, SameSite=Lax, 400 days), reissued with `last_seen_at` at most once a day. |
 | 2026-12-28 | Puzzle API: a future or unpublished puzzle is `404 { "error": "not_available" }`; a published archive puzzle outside the free window is `403 { "error": "locked" }`. Access is a pure policy taking the player's entitlements, so an Entitlements context can open the archive later without changing callers. |
 | 2026-12-28 | Each game's `puzzle.ts` exports `parsePuzzle`, the shape check the Puzzle Catalog runs before publishing. Full validation (word lists, repeats) stays in the generator. |
+| 2026-12-28 | Saving a play (`PUT .../play` with `{ progress, localDate }`): `localDate` must be today somewhere on Earth and decides access. The snapshot is replayed through the game's rules (`422 invalid_progress` if it fails) and must extend the saved one: Guesswork guesses and Wordsmith found words keep their saved prefix (`409 progress_rewound` otherwise). Saves are conditional on the stored progress, so a concurrent save gets `409 conflict` instead of overwriting. `on_the_day` becomes 1 the first time the play counts toward the streak while `localDate` equals the puzzle date, and never goes back to 0. |
+| 2026-12-28 | Each game plugs into the server through `server/game-adapters.ts` (parse definition, validate progress, progress extension, finished, outcome, streak), so contexts never branch on the game. Guesswork's valid-guess list is bundled into the Worker with a Vite `?raw` import. |
