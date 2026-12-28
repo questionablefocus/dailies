@@ -1,0 +1,185 @@
+/**
+ * Rebuilds the word lists in `data/words/` from their upstream sources.
+ * Run with `pnpm words:build`. Sources are downloaded once into
+ * `node_modules/.cache/word-sources/` and checked against pinned hashes,
+ * so the output is reproducible. See `data/words/README.md`.
+ */
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+interface Source {
+  fileName: string;
+  url: string;
+  sha256: string;
+}
+
+const sources = {
+  scowl: {
+    fileName: "scowl-2020.12.07.tar.gz",
+    url: "https://downloads.sourceforge.net/project/wordlist/SCOWL/2020.12.07/scowl-2020.12.07.tar.gz",
+    sha256: "5587667caa20c4891390c2d42dbb4d5c4c3f41bee77af1457ece3ba23fb859cc",
+  },
+  twelveDicts: {
+    fileName: "12dicts-6.0.2.zip",
+    url: "https://downloads.sourceforge.net/project/wordlist/12Dicts/6.0/12dicts-6.0.2.zip",
+    sha256: "64ac1d35acb66b550c7ebc56e080b62e0bad8f5984d72059dc2e05ac48780e52",
+  },
+  enable: {
+    fileName: "enable1.txt",
+    url: "https://raw.githubusercontent.com/dolph/dictionary/233d25a56b9ac8bef906916ccf091a976995cce0/enable1.txt",
+    sha256: "3f16130220645692ed49c7134e24a18504c2ca55b3c012f7290e3e77c63b1a89",
+  },
+  blockedWords: {
+    fileName: "ldnoobw-en.txt",
+    url: "https://raw.githubusercontent.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/5faf2ba42d7b1c0977169ec3611df25a3c08eb13/en",
+    sha256: "af851ecef1d5f212caba17339b12ac39cc2fef7d78c74876f67237644fcee8bd",
+  },
+} satisfies Record<string, Source>;
+
+/** SCOWL size levels: 35 is "small" (common words), 70 is "large" (most dictionary words). */
+const ANAGRAM_DICTIONARY_MAX_SCOWL_LEVEL = 35;
+const GUESS_LIST_MAX_SCOWL_LEVEL = 80;
+/** 12dicts frequency tiers run from 1 (most frequent) to 21. */
+const ANSWER_MAX_FREQUENCY_TIER = 18;
+const ANSWER_MAX_SCOWL_LEVEL = 50;
+
+const SCOWL_LEVELS = [10, 20, 35, 40, 50, 55, 60, 70, 80];
+const SCOWL_SPELLINGS = ["english", "american", "british"];
+
+const repoRoot = join(import.meta.dirname, "..", "..");
+const outputDir = join(repoRoot, "data", "words");
+const cacheDir = join(repoRoot, "node_modules", ".cache", "word-sources");
+
+const LOWERCASE_WORD = /^[a-z]+$/;
+
+async function main(): Promise<void> {
+  mkdirSync(cacheDir, { recursive: true });
+  const scowlDir = await downloadAndExtract(sources.scowl, (archive) => {
+    execFileSync("tar", ["-xzf", archive, "-C", cacheDir]);
+    return join(cacheDir, "scowl-2020.12.07", "final");
+  });
+  const twelveDictsDir = await downloadAndExtract(sources.twelveDicts, (archive) => {
+    const target = join(cacheDir, "12dicts-6.0.2");
+    execFileSync("unzip", ["-oq", archive, "-d", target]);
+    return target;
+  });
+  const enable = new Set(readWords(await download(sources.enable)));
+  const isBlocked = createBlockedWordCheck(await download(sources.blockedWords));
+  const isAllowed = (word: string) => enable.has(word) && !isBlocked(word);
+
+  const answers = buildAnswers(twelveDictsDir, scowlDir, isAllowed);
+  const guesses = buildGuesses(scowlDir, enable, isBlocked, answers);
+  const dictionary = buildAnagramDictionary(scowlDir, isAllowed);
+
+  writeWordList("word-guess-answers.txt", answers);
+  writeWordList("word-guess-guesses.txt", guesses);
+  writeWordList("anagram-dictionary.txt", dictionary);
+}
+
+/** Familiar 5-letter base forms (no plurals or past tenses), most frequent first. */
+function buildAnswers(twelveDictsDir: string, scowlDir: string, isAllowed: (word: string) => boolean): string[] {
+  const commonSpellings = readScowlWords(scowlDir, ["english"], ANSWER_MAX_SCOWL_LEVEL);
+  const lemmas = readFrequentLemmas(join(twelveDictsDir, "Lemmatized", "2+2+3frq.txt"), ANSWER_MAX_FREQUENCY_TIER);
+  return lemmas.filter((word) => word.length === 5 && commonSpellings.has(word) && isAllowed(word));
+}
+
+/** Every reasonable 5-letter word, including inflections and less common words. */
+function buildGuesses(
+  scowlDir: string,
+  enable: Set<string>,
+  isBlocked: (word: string) => boolean,
+  answers: string[],
+): string[] {
+  const scowl = readScowlWords(scowlDir, SCOWL_SPELLINGS, GUESS_LIST_MAX_SCOWL_LEVEL);
+  const candidates = new Set([...enable, ...scowl, ...answers]);
+  return [...candidates].filter((word) => word.length === 5 && !isBlocked(word));
+}
+
+/** Common words of 4+ letters, in any of the main English spellings. */
+function buildAnagramDictionary(scowlDir: string, isAllowed: (word: string) => boolean): string[] {
+  const scowl = readScowlWords(scowlDir, SCOWL_SPELLINGS, ANAGRAM_DICTIONARY_MAX_SCOWL_LEVEL);
+  return [...scowl].filter((word) => word.length >= 4 && isAllowed(word));
+}
+
+function readScowlWords(scowlDir: string, spellings: string[], maxLevel: number): Set<string> {
+  const words = new Set<string>();
+  for (const spelling of spellings) {
+    for (const level of SCOWL_LEVELS.filter((candidate) => candidate <= maxLevel)) {
+      const file = join(scowlDir, `${spelling}-words.${level}`);
+      if (!existsSync(file)) continue;
+      for (const word of readWords(file, "latin1")) words.add(word);
+    }
+  }
+  return words;
+}
+
+/**
+ * Reads the headwords (lemmas) of the 12dicts frequency list. Headwords are unindented;
+ * their inflections are indented beneath them; tiers are separated by "----- N -----".
+ */
+function readFrequentLemmas(file: string, maxTier: number): string[] {
+  const lemmas: string[] = [];
+  let tier = 0;
+  for (const line of readFileSync(file, "latin1").split(/\r?\n/)) {
+    const tierHeading = /^-----\s*(\d+)\s*-----/.exec(line);
+    if (tierHeading) {
+      tier = Number(tierHeading[1]);
+      continue;
+    }
+    if (tier > maxTier) break;
+    if (LOWERCASE_WORD.test(line)) lemmas.push(line);
+  }
+  return [...new Set(lemmas)];
+}
+
+const INFLECTION_SUFFIXES = ["s", "es", "d", "ed", "ing"];
+
+/**
+ * Blocks single words from the LDNOOBW blocklist and the hand-curated `excluded.txt`,
+ * plus their simple inflections ("whores", "raped"), except innocent words the
+ * inflection rule would catch by mistake, listed in `allowed.txt` ("spices").
+ */
+function createBlockedWordCheck(blocklistFile: string): (word: string) => boolean {
+  const blocked = new Set([...readWords(blocklistFile), ...readWords(join(outputDir, "excluded.txt"))]);
+  const allowed = new Set(readWords(join(outputDir, "allowed.txt")));
+  const isInflectionOfBlockedWord = (word: string) =>
+    INFLECTION_SUFFIXES.some((suffix) => word.endsWith(suffix) && blocked.has(word.slice(0, -suffix.length)));
+  return (word) => blocked.has(word) || (isInflectionOfBlockedWord(word) && !allowed.has(word));
+}
+
+function readWords(file: string, encoding: BufferEncoding = "utf8"): string[] {
+  return readFileSync(file, encoding)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => LOWERCASE_WORD.test(line));
+}
+
+function writeWordList(fileName: string, words: string[]): void {
+  const sorted = [...new Set(words)];
+  sorted.sort();
+  writeFileSync(join(outputDir, fileName), `${sorted.join("\n")}\n`);
+  console.log(`${fileName}: ${sorted.length} words`);
+}
+
+async function downloadAndExtract(source: Source, extract: (archive: string) => string): Promise<string> {
+  return extract(await download(source));
+}
+
+async function download(source: Source): Promise<string> {
+  const target = join(cacheDir, source.fileName);
+  if (!existsSync(target)) {
+    console.log(`Downloading ${source.url}`);
+    const response = await fetch(source.url);
+    if (!response.ok) throw new Error(`Download failed (${response.status}): ${source.url}`);
+    writeFileSync(target, Buffer.from(await response.arrayBuffer()));
+  }
+  const actualHash = createHash("sha256").update(readFileSync(target)).digest("hex");
+  if (actualHash !== source.sha256) {
+    throw new Error(`${source.fileName} has sha256 ${actualHash}, expected ${source.sha256}`);
+  }
+  return target;
+}
+
+await main();

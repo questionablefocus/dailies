@@ -1,0 +1,42 @@
+import { readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { loadWordLists, parseWordList } from "./word-lists";
+
+const wordsDir = join(import.meta.dirname, "..", "..", "data", "words");
+const { wordGuessAnswers, wordGuessGuesses, anagramDictionary } = loadWordLists();
+const excluded = parseWordList(readFileSync(join(wordsDir, "excluded.txt"), "utf8")).filter(
+  (line) => !line.startsWith("#"),
+);
+
+describe("word lists", () => {
+  it("has a couple of thousand five-letter Guesswork answers", () => {
+    expect(wordGuessAnswers.length).toBeGreaterThanOrEqual(2000);
+    expect(wordGuessAnswers.length).toBeLessThanOrEqual(2500);
+    expect(wordGuessAnswers.every((word) => /^[a-z]{5}$/.test(word))).toBe(true);
+  });
+
+  it("accepts every Guesswork answer as a guess, among many more words", () => {
+    const guesses = new Set(wordGuessGuesses);
+    expect(wordGuessAnswers.filter((answer) => !guesses.has(answer))).toEqual([]);
+    expect(wordGuessGuesses.length).toBeGreaterThanOrEqual(10_000);
+    expect(wordGuessGuesses.every((word) => /^[a-z]{5}$/.test(word))).toBe(true);
+  });
+
+  it("has a Wordsmith dictionary of lowercase words with four or more letters", () => {
+    expect(anagramDictionary.every((word) => /^[a-z]{4,}$/.test(word))).toBe(true);
+  });
+
+  it("leaves out excluded words", () => {
+    const allWords = new Set([...wordGuessAnswers, ...wordGuessGuesses, ...anagramDictionary]);
+    expect(excluded.filter((word) => allWords.has(word))).toEqual([]);
+  });
+
+  it("is small enough to bundle into the Worker", () => {
+    const listFiles = ["word-guess-answers.txt", "word-guess-guesses.txt", "anagram-dictionary.txt"];
+    const totalBytes = listFiles.reduce((sum, file) => sum + statSync(join(wordsDir, file)).size, 0);
+    expect(totalBytes).toBeLessThan(1_500_000);
+  });
+});

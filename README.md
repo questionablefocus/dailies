@@ -43,6 +43,7 @@ The code is organised by domain (see [PLAN.md](PLAN.md) §1.4–1.5):
 | `games/` | Pure game rules, shared by the UI, the server and the puzzle generator |
 | `server/` | Bounded contexts: Puzzle Catalog, Access, Players, Plays, Stats, plus the `/api/v1` adapters |
 | `generator/` | Puzzle generators, validators and word-list tooling |
+| `data/words/` | Word lists (Guesswork answers and guesses, Wordsmith dictionary) with their sources and licences |
 | `app/` | React Router routes and components |
 | `workers/app.ts` | Worker entry point |
 | `migrations/` | D1 migrations (database `dailies`, binding `DB`) |
@@ -67,6 +68,7 @@ pnpm format        # oxfmt (pnpm format:check in CI)
 pnpm typecheck     # generates Worker and route types, then tsc -b
 pnpm test          # builds the Worker, then Vitest: domain tests (node) and Worker tests (workerd)
 pnpm e2e           # Playwright (run `pnpm exec playwright install chromium` once first)
+pnpm words:build   # rebuild data/words/ from the pinned upstream sources
 ```
 
 TypeScript is split in two: `tsconfig.node.json` (tooling, scripts, generator, e2e) and `tsconfig.cloudflare.json` (app, Worker, Worker tests). `games/` is in both, because the UI, the server and the generator all use it.
