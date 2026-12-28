@@ -11,9 +11,10 @@ import {
 export interface ProgressSaver {
   /** Keeps progress in this browser straight away and sends it to the server. */
   save(progress: unknown): void;
-  /** Sends progress left unsent in this browser (on an earlier visit, or while offline), and keeps saving. */
-  sendUnsent(): void;
-  stop(): void;
+  /** Starts sending, or carries on after a pause: progress left unsent in this browser first. */
+  resume(): void;
+  /** Stops sending (and retrying) until resumed. Progress stays in this browser. */
+  pause(): void;
 }
 
 interface ProgressSaverOptions {
@@ -41,19 +42,21 @@ const LONGEST_RETRY_DELAY_MS = 60_000;
  * Progress stays in this browser until the server has it, and failed saves are retried with backoff.
  */
 export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: ProgressSaverOptions = {}): ProgressSaver {
-  let unsent: UnsentProgress | undefined;
+  /** Progress made on an earlier day and not sent yet: sent first, so it still counts on its own day. */
+  let fromAnEarlierDay: UnsentProgress | undefined;
+  let latest: UnsentProgress | undefined;
   let sending = false;
-  let stopped = false;
+  let paused = true;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let retryDelay = FIRST_RETRY_DELAY_MS;
 
-  async function sendLatest() {
-    if (stopped || sending || unsent === undefined) return;
+  async function sendNext() {
+    const next = fromAnEarlierDay ?? latest;
+    if (paused || sending || next === undefined) return;
     clearTimeout(retryTimer);
-    const sent = unsent;
 
     sending = true;
-    const attempt = await putProgress(puzzle, sent);
+    const attempt = await putProgress(puzzle, next);
     sending = false;
 
     if (attempt.result === "try_again_later") {
@@ -61,31 +64,38 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
       return;
     }
     retryDelay = FIRST_RETRY_DELAY_MS;
-    if (unsent === sent) unsent = undefined;
-    if (attempt.result !== "kept") forgetUnsentProgress(puzzle, sent);
-    if (attempt.result === "saved" && unsent === undefined) onServerProgress?.(attempt.serverProgress);
-    void sendLatest();
+    if (fromAnEarlierDay === next) fromAnEarlierDay = undefined;
+    if (latest === next) latest = undefined;
+    if (attempt.result !== "kept") forgetUnsentProgress(puzzle, next);
+    if (attempt.result === "saved" && !fromAnEarlierDay && !latest) onServerProgress?.(attempt.serverProgress);
+    void sendNext();
   }
 
   function retryLater() {
     clearTimeout(retryTimer);
-    retryTimer = setTimeout(() => void sendLatest(), retryDelay);
+    retryTimer = setTimeout(() => void sendNext(), retryDelay);
     retryDelay = Math.min(retryDelay * 2, LONGEST_RETRY_DELAY_MS);
   }
 
   return {
     save(progress) {
-      unsent = { progress, localDate: todayInThisBrowser() };
-      writeUnsentProgress(puzzle, unsent);
-      void sendLatest();
+      const today = todayInThisBrowser();
+      // Another tab may have made the latest unsent progress, so this browser's storage comes first.
+      const pending = readUnsentProgress(puzzle) ?? latest;
+      if (pending && pending.localDate !== today && isTodaySomewhere(pending.localDate, new Date())) {
+        fromAnEarlierDay = pending;
+      }
+      latest = { progress, localDate: today };
+      writeUnsentProgress(puzzle, latest);
+      void sendNext();
     },
-    sendUnsent() {
-      stopped = false;
-      unsent = readUnsentProgress(puzzle) ?? unsent;
-      void sendLatest();
+    resume() {
+      paused = false;
+      latest = readUnsentProgress(puzzle) ?? latest;
+      void sendNext();
     },
-    stop() {
-      stopped = true;
+    pause() {
+      paused = true;
       clearTimeout(retryTimer);
     },
   };
@@ -118,6 +128,6 @@ function attemptFrom(status: number, { error, play }: { error?: string; play?: {
   // Refused as rewinding the saved play: carry on from the saved play instead.
   if (play && (status < 300 || error === "progress_rewound")) return { result: "saved", serverProgress: play.progress };
   if (status >= 500 || (status === 409 && error === "conflict")) return { result: "try_again_later" };
-  if (status === 422 || status === 403 || status === 409) return { result: "refused" };
+  if (status === 422 || status === 403) return { result: "refused" };
   return { result: "kept" };
 }

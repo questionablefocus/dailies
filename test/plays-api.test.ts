@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { createPlayRepository } from "../server/plays/play-repository";
 import { daysFromToday, newPlayer, publishFixturePuzzle } from "./support";
 
 const today = () => daysFromToday(0);
@@ -188,5 +189,21 @@ describe("the daily streak flag", () => {
     );
 
     expect(play).toMatchObject({ onTheDay: true, outcome: { words: 3 } });
+  });
+
+  it("is never cleared by a save that read the play before it was earned", async () => {
+    const player = await newPlayer();
+    await playFrom(await player.saveProgress("anagram", today(), { foundWords: ["acre", "care"] }));
+    // As if a save from the next day had read the play just before the flag was set, and landed after.
+    const repository = createPlayRepository(env.DB);
+    const row = await env.DB.prepare("SELECT player_id, puzzle_id FROM plays").first<{
+      player_id: string;
+      puzzle_id: string;
+    }>();
+    const stored = row && (await repository.find(row.player_id, row.puzzle_id));
+    if (!stored?.onTheDay) throw new Error("Expected a play that counted on the day");
+    await repository.update({ ...stored, onTheDay: false }, stored.progress);
+
+    expect(await (await player.loadPuzzle("anagram", today())).json()).toMatchObject({ play: { onTheDay: true } });
   });
 });

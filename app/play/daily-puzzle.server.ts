@@ -11,8 +11,8 @@ import type { UnavailablePuzzle } from "./PuzzleUnavailable";
 /** What a daily puzzle page renders. */
 export interface DailyPuzzlePage<Puzzle, Progress> {
   puzzle: Puzzle;
-  /** The player's saved progress, if they've played. */
-  progress: Progress | undefined;
+  /** The player's saved progress, or the game's start if they haven't played. */
+  progress: Progress;
   number: number;
   date: CalendarDate;
   /** True on the game's page for today (no date in the URL), which follows the player's local date. */
@@ -48,8 +48,8 @@ export async function loadDailyPuzzle<Puzzle, Progress>(
   const puzzle = rules.parsePuzzle(opened.puzzle.definition);
   if (puzzle === undefined) throw new Error(`The stored ${game} puzzle for ${date} has an invalid definition`);
   const play = await services.plays.find(player.playerId, opened.puzzle.id);
-  const progress = play && rules.parseStoredProgress(puzzle, play.progress);
-  if (play && progress === undefined) throw new Error(`A saved ${game} play for ${date} has invalid progress`);
+  const progress = play ? rules.parseStoredProgress(puzzle, play.progress) : rules.startProgress();
+  if (progress === undefined) throw new Error(`A saved ${game} play for ${date} has invalid progress`);
 
   const page: DailyPuzzlePage<Puzzle, Progress> = {
     puzzle,

@@ -3,9 +3,12 @@ import { type ErrorResponse, isRouteErrorResponse, Link, useRevalidator } from "
 import { gameBySlug, type GameSlug } from "../../games/catalog";
 import type { PuzzleRefusal } from "../../server/open-puzzle";
 
-/** What a daily puzzle page's loader throws when the player can't open the puzzle. */
+/** Why a puzzle can't be shown: the server refused it, or the browser couldn't reach the server. */
+export type UnavailableReason = PuzzleRefusal | "unreachable";
+
+/** What a daily puzzle page's loaders throw when the puzzle can't be shown. */
 export interface UnavailablePuzzle {
-  unavailable: PuzzleRefusal;
+  unavailable: UnavailableReason;
   /** True when the puzzle is the player's today's. */
   isToday: boolean;
 }
@@ -16,21 +19,15 @@ export function isPuzzleUnavailable(error: unknown): error is ErrorResponse & { 
   );
 }
 
-/** The browser couldn't reach the server to load the page: it's offline, or the connection dropped. */
-function isLoadFailure(error: unknown): boolean {
-  // fetch reports a network failure as a TypeError; errors from the server come back as responses or plain errors.
-  return error instanceof TypeError;
-}
-
 /**
  * Friendly page for a puzzle that is locked in the archive or not out yet, or that couldn't be loaded (with a Try
  * again button). Anything else (a missing page, a broken puzzle, a bug) is rethrown to the site's error page.
  */
 export function PuzzleUnavailable({ error, game }: { error: unknown; game: GameSlug }) {
-  if (isLoadFailure(error)) return <CouldNotLoad />;
   if (!isPuzzleUnavailable(error)) throw error;
   const { name } = gameBySlug[game];
   const { unavailable, isToday } = error.data;
+  if (unavailable === "unreachable") return <CouldNotLoad />;
   const { title, message } = explain(unavailable, isToday, name);
 
   return (

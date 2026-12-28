@@ -85,6 +85,8 @@ pnpm puzzles:generate --game anagram --from 2027-01-01 --days 7 > puzzles.json
 pnpm puzzles:validate puzzles.json
 ```
 
+`pnpm e2e` serves the app on port 4180 and reuses a server already running there. When several worktrees run end-to-end tests at once, give each its own port, for example `PLAYWRIGHT_PORT=4181 pnpm e2e`.
+
 TypeScript is split in two: `tsconfig.node.json` (tooling, scripts, generator, e2e) and `tsconfig.cloudflare.json` (app, Worker, `server/`, Worker tests). `games/` is in both, because the UI, the server and the generator all use it.
 
 ## Deployment

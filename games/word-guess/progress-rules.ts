@@ -1,6 +1,6 @@
 import type { ProgressRules } from "../progress-rules";
 import { validProgress } from "../progress-rules";
-import { extendsProgress, validateProgress, type WordGuessProgress } from "./game";
+import { extendsProgress, NO_PROGRESS, validateProgress, type WordGuessProgress } from "./game";
 import { isFiveLetterWord, parsePuzzle, type WordGuessPuzzle } from "./puzzle";
 
 /**
@@ -9,6 +9,7 @@ import { isFiveLetterWord, parsePuzzle, type WordGuessPuzzle } from "./puzzle";
  */
 export const guessworkProgressRules: ProgressRules<WordGuessPuzzle, WordGuessProgress> = {
   game: "word-guess",
+  startProgress: () => NO_PROGRESS,
   parsePuzzle,
   parseStoredProgress: (puzzle, stored) => validProgress(validateProgress(puzzle, stored, isFiveLetterWord)),
   extendsProgress,

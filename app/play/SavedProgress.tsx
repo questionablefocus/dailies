@@ -9,10 +9,10 @@ interface SavedProgressProps<Puzzle, Progress> {
   rules: ProgressRules<Puzzle, Progress>;
   date: CalendarDate;
   puzzle: Puzzle;
-  /** The player's progress as saved on the server, from the page's loader. */
-  serverProgress: Progress | undefined;
+  /** The player's progress as saved on the server (the game's start if they haven't played), from the loader. */
+  serverProgress: Progress;
   /** Renders the game with the player's `progress`, calling `onProgress` whenever they make a move. */
-  children: (progress: Progress | undefined, onProgress: (progress: Progress) => void) => ReactNode;
+  children: (progress: Progress, onProgress: (progress: Progress) => void) => ReactNode;
 }
 
 /**
@@ -66,7 +66,7 @@ interface SavingStart<Puzzle, Progress> {
   rules: ProgressRules<Puzzle, Progress>;
   date: CalendarDate;
   puzzle: Puzzle;
-  serverProgress: Progress | undefined;
+  serverProgress: Progress;
   saver: ProgressSaver;
   resumeFrom: (progress: Progress) => void;
 }
@@ -86,10 +86,7 @@ function startSaving<Puzzle, Progress>({
   const thisPuzzle = { game: rules.game, date };
   // This browser's storage can only be read once hydrated, so the server's progress renders first.
   const browserProgress = unsentProgressOn(rules, puzzle, thisPuzzle);
-  if (
-    browserProgress !== undefined &&
-    (serverProgress === undefined || rules.extendsProgress(serverProgress, browserProgress))
-  ) {
+  if (browserProgress !== undefined && rules.extendsProgress(serverProgress, browserProgress)) {
     resumeFrom(browserProgress);
   }
 
@@ -97,12 +94,12 @@ function startSaving<Puzzle, Progress>({
     .filter((otherDate) => otherDate !== date)
     .map((otherDate) => createProgressSaver({ game: rules.game, date: otherDate }));
   const savers = [saver, ...otherDays];
-  const sendUnsent = () => savers.forEach((each) => each.sendUnsent());
-  sendUnsent();
-  window.addEventListener("online", sendUnsent);
+  const resumeSaving = () => savers.forEach((each) => each.resume());
+  resumeSaving();
+  window.addEventListener("online", resumeSaving);
   return () => {
-    window.removeEventListener("online", sendUnsent);
-    savers.forEach((each) => each.stop());
+    window.removeEventListener("online", resumeSaving);
+    savers.forEach((each) => each.pause());
   };
 }
 
@@ -131,6 +128,5 @@ function withUnsentProgressFromOtherTabs<Puzzle, Progress>(
 ): Progress {
   if (!rules.mergeProgress) return next;
   const unsent = unsentProgressOn(rules, puzzle, where);
-  if (unsent === undefined || rules.extendsProgress(unsent, next)) return next;
-  return rules.mergeProgress(puzzle, next, unsent);
+  return unsent === undefined ? next : rules.mergeProgress(puzzle, next, unsent);
 }

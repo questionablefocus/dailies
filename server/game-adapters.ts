@@ -1,9 +1,5 @@
 import { countsForStreak, outcomeOf } from "../games/anagram/outcome";
-import {
-  hasStarted as anagramHasStarted,
-  mergeProgress as mergeAnagramProgress,
-  validateProgress as validateAnagramProgress,
-} from "../games/anagram/progress";
+import { hasStarted as anagramHasStarted } from "../games/anagram/progress";
 import { wordsmithProgressRules } from "../games/anagram/progress-rules";
 import type { GameSlug } from "../games/catalog";
 import { type ProgressRules, validProgress } from "../games/progress-rules";
@@ -69,8 +65,9 @@ function adapt<Puzzle, Progress>(rules: GameRules<Puzzle, Progress>): GameAdapte
       const puzzle = rules.parsePuzzle(definition);
       if (!puzzle) throw new CorruptStoredDataError("A published puzzle definition no longer parses");
       const saved = storedProgress === undefined ? undefined : parseSavedProgress(puzzle, storedProgress);
-      const progress = rules.validateProgress(puzzle, snapshot, saved);
-      if (progress === undefined) return { accepted: false, reason: "invalid_progress" };
+      const checked = rules.validateProgress(puzzle, snapshot, saved);
+      if (checked === undefined) return { accepted: false, reason: "invalid_progress" };
+      const progress = saved && rules.mergeProgress ? rules.mergeProgress(puzzle, saved, checked) : checked;
       if (!saved && !rules.hasStarted(progress)) return { accepted: false, reason: "no_moves" };
       if (saved && !rules.extendsProgress(saved, progress)) return { accepted: false, reason: "progress_rewound" };
       return {
@@ -104,12 +101,8 @@ const gameAdapters: Record<GameSlug, GameAdapter> = {
   }),
   anagram: adapt({
     ...wordsmithProgressRules,
-    // Found words are a set: a save adds its words to the saved ones, so play from another tab or device is never
-    // refused as rewinding.
-    validateProgress(puzzle, snapshot, saved) {
-      const checked = validProgress(validateAnagramProgress(puzzle, snapshot));
-      return checked && saved ? mergeAnagramProgress(puzzle, saved, checked) : checked;
-    },
+    // A Wordsmith puzzle carries its own word list, so a snapshot is checked like stored progress.
+    validateProgress: (puzzle, snapshot) => wordsmithProgressRules.parseStoredProgress(puzzle, snapshot),
     hasStarted: anagramHasStarted,
     isFinished: () => false,
     outcome: outcomeOf,

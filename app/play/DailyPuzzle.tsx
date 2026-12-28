@@ -11,7 +11,7 @@ interface DailyPuzzleProps<Puzzle, Progress> {
   rules: ProgressRules<Puzzle, Progress>;
   page: DailyPuzzlePage<Puzzle, Progress>;
   /** Renders the game with the player's `progress`, calling `onProgress` whenever they make a move. */
-  children: (progress: Progress | undefined, onProgress: (progress: Progress) => void) => ReactNode;
+  children: (progress: Progress, onProgress: (progress: Progress) => void) => ReactNode;
 }
 
 const PUZZLE_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -45,16 +45,31 @@ function formatPuzzleDate(date: string): string {
 }
 
 /**
- * On a first visit the server doesn't know the player's time zone yet, so today's page shows the puzzle for today
- * in UTC. Once hydrated (the time zone cookie is set by then), load the puzzle for today in this browser instead.
+ * Today's page follows the player's local date, so reload its data whenever the date in this browser isn't the page's:
+ * once hydrated (on a first visit the server doesn't know the player's time zone yet, so it showed today in UTC), and
+ * whenever the player comes back to the tab (it may have been left open overnight).
  */
 function useTodayInThisBrowser({ isTodayPage, date }: { isTodayPage: boolean; date: string }) {
   const { revalidate } = useRevalidator();
-  const alreadyReloaded = useRef(false);
+  const checkedOnLoad = useRef(false);
 
   useEffect(() => {
-    if (!isTodayPage || alreadyReloaded.current || todayInThisBrowser() === date) return;
-    alreadyReloaded.current = true;
-    void revalidate();
+    if (!isTodayPage) return undefined;
+    const reloadIfTheDateChanged = () => {
+      if (todayInThisBrowser() !== date) void revalidate();
+    };
+    const reloadIfVisibleAgain = () => {
+      if (document.visibilityState === "visible") reloadIfTheDateChanged();
+    };
+    if (!checkedOnLoad.current) {
+      checkedOnLoad.current = true;
+      reloadIfTheDateChanged();
+    }
+    document.addEventListener("visibilitychange", reloadIfVisibleAgain);
+    window.addEventListener("focus", reloadIfTheDateChanged);
+    return () => {
+      document.removeEventListener("visibilitychange", reloadIfVisibleAgain);
+      window.removeEventListener("focus", reloadIfTheDateChanged);
+    };
   }, [isTodayPage, date, revalidate]);
 }

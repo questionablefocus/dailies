@@ -6,6 +6,8 @@ import type { GameSlug } from "./catalog";
  */
 export interface ProgressRules<Puzzle, Progress> {
   game: GameSlug;
+  /** Progress before the player's first move. */
+  startProgress(): Progress;
   /** The puzzle, if a stored definition has the shape this game's puzzles need. */
   parsePuzzle(definition: unknown): Puzzle | undefined;
   /**
@@ -16,8 +18,8 @@ export interface ProgressRules<Puzzle, Progress> {
   /** True when `next` only adds to `saved`, never rewriting what was already played. */
   extendsProgress(saved: Progress, next: Progress): boolean;
   /**
-   * Combines progress made in two places (another tab or device, or offline), for games where that can't clash.
-   * Games without it keep one or the other.
+   * Combines progress made in two places (another tab or device, or offline), for games where that can't clash: the
+   * server merges every save into the saved progress with it. Games without it keep one or the other.
    */
   mergeProgress?(puzzle: Puzzle, saved: Progress, other: Progress): Progress;
 }
