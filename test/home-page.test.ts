@@ -92,3 +92,46 @@ describe("home page", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 });
+
+function recentListText(html: string, gameName: string): string {
+  const list = html.match(new RegExp(`<ul aria-label="Recent ${gameName} puzzles".*?</ul>`, "s"))?.[0];
+  if (list === undefined) throw new Error(`No recent puzzles list for ${gameName}`);
+  return visibleText(list);
+}
+
+describe("recent puzzles on the home page", () => {
+  it("lists the last 7 days of each game, newest first, with how the player did on each", async () => {
+    await Promise.all(
+      [0, 1, 2, 3, 4, 5, 6, 7].flatMap((days) => [
+        publishFixturePuzzle("word-guess", daysFromToday(-days)),
+        publishFixturePuzzle("anagram", daysFromToday(-days)),
+      ]),
+    );
+    const player = await newPlayer();
+    await player.saveProgress("word-guess", daysFromToday(-1), solvedInFour);
+    await player.saveProgress("word-guess", daysFromToday(-2), threeGuesses);
+    await player.saveProgress("anagram", daysFromToday(-3), pangramOnly);
+
+    const html = await player.page("/");
+
+    expect(recentListText(html, "Guesswork")).toBe(
+      "#73 · Wed 10 Mar Play #72 · Tue 9 Mar Solved in 4 Done #71 · Mon 8 Mar 3 of 6 guesses In progress " +
+        "#70 · Sun 7 Mar Play #69 · Sat 6 Mar Play #68 · Fri 5 Mar Play #67 · Thu 4 Mar Play",
+    );
+    expect(recentListText(html, "Wordsmith")).toContain("#70 · Sun 7 Mar Wordy · 1 word In progress");
+    expect(html).toContain(`href="/word-guess/${daysFromToday(-1)}"`);
+    expect(html).toContain(`href="/anagram/${daysFromToday(-6)}"`);
+    expect(html).not.toContain(`/${daysFromToday(-7)}"`);
+    expect(visibleText(html)).toContain("Older puzzles: archive coming soon");
+  });
+
+  it("skips days with no published puzzle", async () => {
+    await publishFixturePuzzle("word-guess", daysFromToday(-2));
+    const player = await newPlayer();
+
+    const html = await player.page("/");
+
+    expect(recentListText(html, "Guesswork")).toBe("#71 · Mon 8 Mar Play");
+    expect(visibleText(html)).toContain("Wordsmith No puzzles yet.");
+  });
+});

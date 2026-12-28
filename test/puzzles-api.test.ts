@@ -17,11 +17,13 @@ describe("GET /api/v1/games", () => {
           slug: "word-guess",
           name: "Guesswork",
           today: { date: today, number: published.number, available: true, play: null },
+          recent: [{ date: today, number: published.number, play: null }],
           currentStreak: 0,
         }),
         expect.objectContaining({
           slug: "anagram",
           today: { date: today, number: null, available: false, play: null },
+          recent: [],
           currentStreak: 0,
         }),
       ],

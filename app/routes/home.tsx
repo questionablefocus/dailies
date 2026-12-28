@@ -8,6 +8,7 @@ import { todaysGames, type TodaysGameOf } from "../../server/today/todays-games"
 import { PlayStatusBadge } from "../components/PlayStatusBadge";
 import { puzzleLabel } from "../components/puzzle-label";
 import { gameUis } from "../games";
+import { RecentPuzzles } from "../home/RecentPuzzles";
 import type { Route } from "./+types/home";
 
 export function meta(): Route.MetaDescriptors {
@@ -39,6 +40,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
           </li>
         ))}
       </ul>
+      <RecentPuzzles games={loaderData.games} />
     </>
   );
 }

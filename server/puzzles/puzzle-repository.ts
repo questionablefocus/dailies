@@ -23,6 +23,12 @@ interface PuzzleRow {
 
 const PUZZLE_COLUMNS = "id, game, puzzle_date, number, definition, generator_version, created_at";
 
+/** A published puzzle's place in the calendar, without its definition. */
+export interface PublishedPuzzleSummary {
+  date: CalendarDate;
+  number: number;
+}
+
 export function createPuzzleRepository(db: D1Database) {
   return {
     /** Inserts all the puzzles in one transaction: if any of them conflicts with a published puzzle, none are. */
@@ -57,6 +63,16 @@ export function createPuzzleRepository(db: D1Database) {
         .bind(game, from, to)
         .all<{ puzzle_date: string }>();
       return results.map((row) => row.puzzle_date);
+    },
+
+    async listSummaries(game: GameSlug, from: CalendarDate, to: CalendarDate): Promise<PublishedPuzzleSummary[]> {
+      const { results } = await db
+        .prepare(
+          "SELECT puzzle_date, number FROM puzzles WHERE game = ? AND puzzle_date BETWEEN ? AND ? ORDER BY puzzle_date",
+        )
+        .bind(game, from, to)
+        .all<{ puzzle_date: string; number: number }>();
+      return results.map((row) => ({ date: row.puzzle_date, number: row.number }));
     },
 
     async listDefinitions(game: GameSlug): Promise<unknown[]> {
