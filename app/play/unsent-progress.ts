@@ -19,61 +19,104 @@ function storageKey({ game, date }: PuzzleRef): string {
 }
 
 /**
- * Progress kept in this browser until the server confirms it, so play survives reloads and going offline. An entry
- * that can't be read is removed. Storage can be unavailable (private browsing, blocked storage); play then carries on
- * without it.
+ * Progress on a puzzle kept in this browser until the server confirms it, so play survives reloads and going offline:
+ * a queue with the latest progress made on each local date, oldest first. Progress made before midnight is sent with
+ * its own date, so it still counts as played on the day. A queue that can't be read is removed.
  */
-export function readUnsentProgress(puzzle: PuzzleRef): UnsentProgress | undefined {
-  try {
-    const stored = window.localStorage.getItem(storageKey(puzzle));
-    if (stored === null) return undefined;
-    const unsent = parseUnsentProgress(stored);
-    if (!unsent) window.localStorage.removeItem(storageKey(puzzle));
-    return unsent;
-  } catch {
-    return undefined;
-  }
+export function readUnsentProgress(puzzle: PuzzleRef): UnsentProgress[] {
+  const stored = storage.get(storageKey(puzzle));
+  if (stored === undefined) return [];
+  const queue = parseQueue(stored);
+  if (!queue) storage.remove(storageKey(puzzle));
+  return queue ?? [];
 }
 
-export function writeUnsentProgress(puzzle: PuzzleRef, unsent: UnsentProgress): void {
-  try {
-    window.localStorage.setItem(storageKey(puzzle), JSON.stringify(unsent));
-  } catch {
-    // Storage is full or unavailable: progress is still sent to the server.
-  }
+/** The latest unsent progress on a puzzle, if there is any. */
+export function latestUnsentProgress(puzzle: PuzzleRef): UnsentProgress | undefined {
+  return readUnsentProgress(puzzle).at(-1);
 }
 
-/** Forgets unsent progress once it's settled, unless newer progress (say, from another tab) replaced it. */
-export function forgetUnsentProgress(puzzle: PuzzleRef, settled: UnsentProgress): void {
-  try {
-    const stored = readUnsentProgress(puzzle);
-    if (stored && JSON.stringify(stored.progress) === JSON.stringify(settled.progress)) {
-      window.localStorage.removeItem(storageKey(puzzle));
-    }
-  } catch {
-    // Nothing to forget.
-  }
+/** Queues progress made on `localDate`, replacing any unsent progress made earlier the same day. */
+export function queueUnsentProgress(puzzle: PuzzleRef, unsent: UnsentProgress): void {
+  const queue = readUnsentProgress(puzzle).filter((queued) => queued.localDate !== unsent.localDate);
+  writeQueue(
+    puzzle,
+    [...queue, unsent].toSorted((a, b) => a.localDate.localeCompare(b.localDate)),
+  );
+}
+
+/** Removes progress the server has settled, unless newer progress made the same day replaced it meanwhile. */
+export function settleUnsentProgress(puzzle: PuzzleRef, settled: UnsentProgress): void {
+  const settledProgress = JSON.stringify(settled.progress);
+  writeQueue(
+    puzzle,
+    readUnsentProgress(puzzle).filter(
+      (queued) => queued.localDate !== settled.localDate || JSON.stringify(queued.progress) !== settledProgress,
+    ),
+  );
 }
 
 /** Dates of a game's puzzles with progress this browser hasn't been able to send yet. */
 export function datesWithUnsentProgress(game: GameSlug): CalendarDate[] {
-  try {
-    const prefix = `${KEY_PREFIX}:${game}:`;
-    return Object.keys(window.localStorage)
-      .filter((key) => key.startsWith(prefix))
-      .map((key) => key.slice(prefix.length));
-  } catch {
-    return [];
-  }
+  const prefix = `${KEY_PREFIX}:${game}:`;
+  return storage
+    .keys()
+    .filter((key) => key.startsWith(prefix))
+    .map((key) => key.slice(prefix.length));
 }
 
-function parseUnsentProgress(stored: string): UnsentProgress | undefined {
+function writeQueue(puzzle: PuzzleRef, queue: UnsentProgress[]): void {
+  if (queue.length === 0) storage.remove(storageKey(puzzle));
+  else storage.set(storageKey(puzzle), JSON.stringify(queue));
+}
+
+function parseQueue(stored: string): UnsentProgress[] | undefined {
   try {
     const value: unknown = JSON.parse(stored);
-    if (typeof value !== "object" || value === null || !("progress" in value) || !("localDate" in value)) return;
-    const { progress, localDate } = value;
-    return progress !== undefined && isCalendarDate(localDate) ? { progress, localDate } : undefined;
+    return Array.isArray(value) && value.every(isUnsentProgress) ? value : undefined;
   } catch {
     return undefined;
   }
 }
+
+function isUnsentProgress(value: unknown): value is UnsentProgress {
+  if (typeof value !== "object" || value === null || !("progress" in value) || !("localDate" in value)) return false;
+  return value.progress !== undefined && isCalendarDate(value.localDate);
+}
+
+/**
+ * `localStorage`, or memory for this page when it's unavailable (private browsing, blocked or full storage), so
+ * progress is still sent, just not kept across reloads.
+ */
+const storage = (() => {
+  const inMemory = new Map<string, string>();
+  function attempt<T>(withLocalStorage: () => T, inMemoryInstead: () => T): T {
+    try {
+      return withLocalStorage();
+    } catch {
+      return inMemoryInstead();
+    }
+  }
+  return {
+    get: (key: string) =>
+      attempt(
+        () => window.localStorage.getItem(key) ?? undefined,
+        () => inMemory.get(key),
+      ),
+    set: (key: string, value: string) =>
+      attempt(
+        () => window.localStorage.setItem(key, value),
+        () => void inMemory.set(key, value),
+      ),
+    remove: (key: string) =>
+      attempt(
+        () => window.localStorage.removeItem(key),
+        () => void inMemory.delete(key),
+      ),
+    keys: () =>
+      attempt(
+        () => Object.keys(window.localStorage),
+        () => [...inMemory.keys()],
+      ),
+  };
+})();

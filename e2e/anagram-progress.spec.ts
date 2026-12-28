@@ -1,5 +1,7 @@
 import { expect } from "@playwright/test";
 
+import { countsForStreak, outcomeOf } from "../games/anagram/outcome";
+import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import { scoreWord } from "../games/anagram/scoring";
 import { earliestFirstPuzzleDate } from "../games/catalog";
 import { addDays, calendarDateIn, toCalendarDate } from "../server/shared/calendar-date";
@@ -106,10 +108,12 @@ test("words found in two tabs while offline are merged, not overwritten", async 
   await expect(feedback(otherTab)).toContainText(`+${scoreWord(secondWord!)}`);
   await expectFoundWords(otherTab, isMobile, [firstWord!, secondWord!]);
 
-  const saved = progressSaved(otherTab, today.date);
   await context.setOffline(false);
-  await saved;
-  expect((await savedFoundWords(page, today.date))?.toSorted()).toEqual([firstWord, secondWord].toSorted());
+
+  // Both tabs send this browser's unsent progress; whichever goes first saves both words.
+  await expect
+    .poll(async () => (await savedFoundWords(page, today.date))?.toSorted())
+    .toEqual([firstWord, secondWord].toSorted());
 });
 
 test("words left unsaved on an earlier day are saved the next time the game is opened", async ({ page, today }) => {
@@ -128,6 +132,82 @@ test("words left unsaved on an earlier day are saved the next time the game is o
   await openWordsmith(page);
   await saved;
   expect(await savedFoundWords(page, yesterday)).toEqual([word]);
+});
+
+/** Non-pangram words, in order, up to the first set that counts toward the daily streak. */
+function wordsThatCountForTheStreak(puzzle: AnagramPuzzle): string[] {
+  const words: string[] = [];
+  for (const word of shortWords(puzzle)) {
+    words.push(word);
+    if (countsForStreak(outcomeOf(puzzle, { foundWords: words }))) return words;
+  }
+  throw new Error("No set of short words reaches the streak milestone");
+}
+
+test("words found offline before midnight are saved with their own date, and still count on the day", async ({
+  browser,
+  baseURL,
+}) => {
+  // The day ending soonest anywhere on Earth: both it and the next day are "today" somewhere right now.
+  const day = toCalendarDate(new Date(Date.now() - 12 * 3_600_000));
+  const nextDay = addDays(day, 1);
+  test.skip(day < earliestFirstPuzzleDate(), "There is no puzzle before the first day");
+  const context = await browser.newContext({ baseURL, timezoneId: "UTC" });
+  const page = await context.newPage();
+  await page.clock.install({ time: new Date(`${day}T23:58:00Z`) });
+  const { definition } = await wordsmithPuzzle(page, day);
+  const beforeMidnight = wordsThatCountForTheStreak(definition);
+  const afterMidnight = shortWords(definition).find((word) => !beforeMidnight.includes(word))!;
+  const savedLocalDates: string[] = [];
+  context.on("response", (response) => {
+    const request = response.request();
+    if (request.method() === "PUT" && request.url().endsWith(`/${day}/play`) && response.ok()) {
+      savedLocalDates.push(request.postDataJSON().localDate);
+    }
+  });
+
+  await openWordsmith(page, `/anagram/${day}`);
+  await context.setOffline(true);
+  for (const word of beforeMidnight) {
+    // oxlint-disable-next-line no-await-in-loop -- words are found one after another
+    await enterWord(page, word);
+  }
+  await expect(feedback(page)).toContainText(`+${scoreWord(beforeMidnight.at(-1)!)}`);
+  await page.clock.setSystemTime(new Date(`${nextDay}T00:02:00Z`));
+  await enterWord(page, afterMidnight);
+  await expect(feedback(page)).toContainText(`+${scoreWord(afterMidnight)}`);
+  await page.close();
+
+  await context.setOffline(false);
+  await openWordsmith(await context.newPage(), `/anagram/${day}`);
+
+  await expect.poll(() => savedLocalDates).toEqual([day, nextDay]);
+  const { play } = await (await context.request.get(`/api/v1/games/anagram/puzzles/${day}`)).json();
+  expect(play).toMatchObject({ onTheDay: true, progress: { foundWords: [...beforeMidnight, afterMidnight] } });
+  await context.close();
+});
+
+test("a tab left open overnight shows the new day's puzzle when the player comes back to it", async ({
+  browser,
+  baseURL,
+}) => {
+  const timeZone = "Etc/GMT+12";
+  const day = calendarDateIn(timeZone, new Date())!;
+  const nextDay = addDays(day, 1);
+  test.skip(day < earliestFirstPuzzleDate(), "There is no puzzle before the first day");
+  const context = await browser.newContext({ baseURL, timezoneId: timeZone });
+  const page = await context.newPage();
+  await page.clock.install({ time: new Date(`${day}T23:58:00-12:00`) });
+  await openWordsmith(page);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(`· ${shortDate(day)}`);
+
+  // The server's clock is the real one, so move the player a day ahead (UTC+12) for the night to pass there too.
+  await context.addCookies([{ name: "dailies_tz", value: "Etc/GMT-12", url: baseURL! }]);
+  await page.clock.setSystemTime(new Date(`${nextDay}T00:02:00-12:00`));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(`· ${shortDate(nextDay)}`);
+  await context.close();
 });
 
 /** A time zone where the date isn't the date in UTC right now: UTC+14 from 10:00 UTC, otherwise UTC−12. */
@@ -154,6 +234,21 @@ test.describe("a first visit, before the server knows the player's time zone", (
     const saved = progressSaved(page, localDate);
     await enterWord(page, shortestWord(definition));
     await saved;
+    await page.context().close();
+  });
+
+  test("a server error while loading the player's own date reaches the site's error page", async ({
+    browser,
+    baseURL,
+  }) => {
+    const { timeZone } = timeZoneOnAnotherDate();
+    const page = await (await browser.newContext({ baseURL, timezoneId: timeZone })).newPage();
+    await page.route("**/anagram.data*", (route) => route.fulfill({ status: 500, body: "Server error" }));
+
+    await openWordsmith(page);
+
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Error");
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
     await page.context().close();
   });
 

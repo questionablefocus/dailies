@@ -196,11 +196,10 @@ describe("the daily streak flag", () => {
     await playFrom(await player.saveProgress("anagram", today(), { foundWords: ["acre", "care"] }));
     // As if a save from the next day had read the play just before the flag was set, and landed after.
     const repository = createPlayRepository(env.DB);
-    const row = await env.DB.prepare("SELECT player_id, puzzle_id FROM plays").first<{
-      player_id: string;
-      puzzle_id: string;
-    }>();
-    const stored = row && (await repository.find(row.player_id, row.puzzle_id));
+    const row = await env.DB.prepare("SELECT puzzle_id FROM plays WHERE player_id = ? AND game = 'anagram'")
+      .bind(player.playerId)
+      .first<{ puzzle_id: string }>();
+    const stored = row && (await repository.find(player.playerId, row.puzzle_id));
     if (!stored?.onTheDay) throw new Error("Expected a play that counted on the day");
     await repository.update({ ...stored, onTheDay: false }, stored.progress);
 

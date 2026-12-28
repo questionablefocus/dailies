@@ -47,29 +47,32 @@ function formatPuzzleDate(date: string): string {
 /**
  * Today's page follows the player's local date, so reload its data whenever the date in this browser isn't the page's:
  * once hydrated (on a first visit the server doesn't know the player's time zone yet, so it showed today in UTC), and
- * whenever the player comes back to the tab (it may have been left open overnight).
+ * whenever the player comes back to the tab or the browser comes back online (it may have been left open overnight).
+ * Reloads at most once for each date, so events firing together, or a server that still disagrees, don't repeat it.
  */
 function useTodayInThisBrowser({ isTodayPage, date }: { isTodayPage: boolean; date: string }) {
   const { revalidate } = useRevalidator();
-  const checkedOnLoad = useRef(false);
+  const reloadedFor = useRef<string>(undefined);
 
   useEffect(() => {
     if (!isTodayPage) return undefined;
     const reloadIfTheDateChanged = () => {
-      if (todayInThisBrowser() !== date) void revalidate();
+      const today = todayInThisBrowser();
+      if (today === date || today === reloadedFor.current || !navigator.onLine) return;
+      reloadedFor.current = today;
+      void revalidate();
     };
     const reloadIfVisibleAgain = () => {
       if (document.visibilityState === "visible") reloadIfTheDateChanged();
     };
-    if (!checkedOnLoad.current) {
-      checkedOnLoad.current = true;
-      reloadIfTheDateChanged();
-    }
+    reloadIfTheDateChanged();
     document.addEventListener("visibilitychange", reloadIfVisibleAgain);
     window.addEventListener("focus", reloadIfTheDateChanged);
+    window.addEventListener("online", reloadIfTheDateChanged);
     return () => {
       document.removeEventListener("visibilitychange", reloadIfVisibleAgain);
       window.removeEventListener("focus", reloadIfTheDateChanged);
+      window.removeEventListener("online", reloadIfTheDateChanged);
     };
   }, [isTodayPage, date, revalidate]);
 }

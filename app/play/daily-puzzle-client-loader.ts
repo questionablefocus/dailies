@@ -21,6 +21,8 @@ export async function loadDailyPuzzleInBrowser<PageData>({
     return await serverLoader();
   } catch (error) {
     if (!(error instanceof TypeError)) throw error;
+    // Keep the original error debuggable in development, in case it was a bug rather than the network.
+    if (import.meta.env.DEV) console.error(error);
     const isToday = params.date === undefined || params.date === todayInThisBrowser();
     const unreachable: UnavailablePuzzle = { unavailable: "unreachable", isToday };
     throw data(unreachable, { status: 503 });

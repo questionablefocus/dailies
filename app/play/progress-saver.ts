@@ -1,11 +1,11 @@
 import { isTodaySomewhere } from "../../server/players/local-date";
 import { todayInThisBrowser } from "./today-in-this-browser";
 import {
-  forgetUnsentProgress,
   type PuzzleRef,
+  queueUnsentProgress,
   readUnsentProgress,
+  settleUnsentProgress,
   type UnsentProgress,
-  writeUnsentProgress,
 } from "./unsent-progress";
 
 export interface ProgressSaver {
@@ -38,20 +38,17 @@ const FIRST_RETRY_DELAY_MS = 2_000;
 const LONGEST_RETRY_DELAY_MS = 60_000;
 
 /**
- * Saves a player's progress on one puzzle with the v1 API: one request at a time, always the latest progress.
- * Progress stays in this browser until the server has it, and failed saves are retried with backoff.
+ * Saves a player's progress on one puzzle with the v1 API, from the queue of unsent progress in this browser: one
+ * request at a time, oldest first, each removed once the server has settled it. Failed saves are retried with backoff.
  */
 export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: ProgressSaverOptions = {}): ProgressSaver {
-  /** Progress made on an earlier day and not sent yet: sent first, so it still counts on its own day. */
-  let fromAnEarlierDay: UnsentProgress | undefined;
-  let latest: UnsentProgress | undefined;
   let sending = false;
   let paused = true;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let retryDelay = FIRST_RETRY_DELAY_MS;
 
   async function sendNext() {
-    const next = fromAnEarlierDay ?? latest;
+    const [next] = readUnsentProgress(puzzle);
     if (paused || sending || next === undefined) return;
     clearTimeout(retryTimer);
 
@@ -64,10 +61,11 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
       return;
     }
     retryDelay = FIRST_RETRY_DELAY_MS;
-    if (fromAnEarlierDay === next) fromAnEarlierDay = undefined;
-    if (latest === next) latest = undefined;
-    if (attempt.result !== "kept") forgetUnsentProgress(puzzle, next);
-    if (attempt.result === "saved" && !fromAnEarlierDay && !latest) onServerProgress?.(attempt.serverProgress);
+    // Kept progress stays queued for the next visit; anything queued behind it waits too.
+    if (attempt.result === "kept") return;
+    settleUnsentProgress(puzzle, next);
+    const nothingNewer = readUnsentProgress(puzzle).length === 0;
+    if (attempt.result === "saved" && nothingNewer) onServerProgress?.(attempt.serverProgress);
     void sendNext();
   }
 
@@ -79,19 +77,11 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
 
   return {
     save(progress) {
-      const today = todayInThisBrowser();
-      // Another tab may have made the latest unsent progress, so this browser's storage comes first.
-      const pending = readUnsentProgress(puzzle) ?? latest;
-      if (pending && pending.localDate !== today && isTodaySomewhere(pending.localDate, new Date())) {
-        fromAnEarlierDay = pending;
-      }
-      latest = { progress, localDate: today };
-      writeUnsentProgress(puzzle, latest);
+      queueUnsentProgress(puzzle, { progress, localDate: todayInThisBrowser() });
       void sendNext();
     },
     resume() {
       paused = false;
-      latest = readUnsentProgress(puzzle) ?? latest;
       void sendNext();
     },
     pause() {
