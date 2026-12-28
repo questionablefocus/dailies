@@ -16,11 +16,11 @@
     "e2e": "playwright test",
     "db:migrate:local": "node scripts/apply-d1-migrations.ts local",
     "db:migrate:production": "node scripts/apply-d1-migrations.ts production",
-    "db:seed:local": "node --import ./generator/node/resolve-extensionless-imports.ts scripts/seed-local-puzzles.ts",
     "deploy:production": "pnpm build && wrangler deploy --tag \"$(git rev-parse --short HEAD)\"",
-    "words:build": "node generator/words/build-word-lists.ts",
-    "puzzles:generate": "node --import ./generator/node/resolve-extensionless-imports.ts generator/cli.ts generate",
-    "puzzles:validate": "node --import ./generator/node/resolve-extensionless-imports.ts generator/cli.ts validate"
+    "words:build": "node generator/node/build-word-lists.ts",
+    "puzzles:generate": "node --import ./generator/node/resolve-extensionless-imports.ts generator/node/cli.ts generate",
+    "puzzles:publish:local": "node --import ./generator/node/resolve-extensionless-imports.ts scripts/publish-local-puzzles.ts",
+    "puzzles:validate": "node --import ./generator/node/resolve-extensionless-imports.ts generator/node/cli.ts validate"
   },
   "dependencies": {
     "isbot": "^5.2.10",

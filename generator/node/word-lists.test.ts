@@ -3,7 +3,8 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { loadWordLists, parseWordList } from "./word-lists";
+import { parseWordList } from "../words/word-lists";
+import { loadWordLists } from "./load-word-lists";
 
 const wordsDir = join(import.meta.dirname, "..", "..", "data", "words");
 const { wordGuessAnswers, wordGuessGuesses, anagramDictionary } = loadWordLists();

@@ -1,65 +1,108 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
-import type { AnagramPuzzle } from "../games/anagram/puzzle";
-import type { WordGuessPuzzle } from "../games/word-guess/puzzle";
-import { createPuzzleMakers, findScheduleProblems, generateSchedule, type ScheduledPuzzle } from "./puzzles";
-import { loadWordLists } from "./words/word-lists";
+import { type AnagramPuzzle, parsePuzzle as parseAnagramPuzzle } from "../games/anagram/puzzle";
+import type { GameSlug } from "../games/catalog";
+import { parsePuzzle as parseWordGuessPuzzle } from "../games/word-guess/puzzle";
+import { addDays, datesBetween } from "../server/shared/calendar-date";
+import { loadWordLists } from "./node/load-word-lists";
+import {
+  createPuzzleMakers,
+  findScheduleProblems,
+  generateSchedule,
+  type PuzzleMakers,
+  type ScheduledPuzzle,
+  usedRepeatKeys,
+  validPuzzlesOf,
+} from "./puzzles";
+import { createPuzzleSeeder, type PuzzleSeeder } from "./seeded-random";
 
-let makers: ReturnType<typeof createPuzzleMakers>;
+let makers: PuzzleMakers;
+let testSeeder: PuzzleSeeder;
 
-beforeAll(() => {
+beforeAll(async () => {
   makers = createPuzzleMakers(loadWordLists());
+  testSeeder = await createPuzzleSeeder("test-seed-secret");
 });
 
-function generateYear(game: "word-guess" | "anagram", fromDate = "2027-01-01") {
-  return generateSchedule(makers[game], game, fromDate, 365);
+/** Generates `days` puzzles from `fromDate`, expecting every one of them to be valid. */
+async function generateDays(
+  game: GameSlug,
+  fromDate: string,
+  days: number,
+  { seeder = testSeeder, earlier = [] as unknown[] } = {},
+): Promise<ScheduledPuzzle[]> {
+  const dates = datesBetween(fromDate, addDays(fromDate, days - 1));
+  const schedule = await generateSchedule(makers[game], seeder, game, dates, earlier);
+  expect(schedule.filter((generated) => generated.status === "invalid")).toEqual([]);
+  return validPuzzlesOf(schedule);
+}
+
+function generateYear(game: GameSlug, fromDate = "2027-01-01") {
+  return generateDays(game, fromDate, 365);
 }
 
 function validateWordGuess(definition: unknown, earlier: unknown[] = []): string[] {
-  return makers["word-guess"].validate(definition, earlier);
+  return makers["word-guess"].validate(definition, usedRepeatKeys(makers["word-guess"], earlier));
 }
 
 function validateAnagram(definition: unknown, earlier: unknown[] = []): string[] {
-  return makers.anagram.validate(definition, earlier);
+  return makers.anagram.validate(definition, usedRepeatKeys(makers.anagram, earlier));
 }
 
 function answersOf(schedule: ScheduledPuzzle[]): string[] {
-  return schedule.map((puzzle) => (puzzle.definition as WordGuessPuzzle).answer);
+  return schedule.flatMap((puzzle) => parseWordGuessPuzzle(puzzle.definition)?.answer ?? []);
 }
 
 function letterSetsOf(schedule: ScheduledPuzzle[]): string[] {
-  return schedule.map((puzzle) => (puzzle.definition as AnagramPuzzle).letters.join(""));
+  return schedule.flatMap((puzzle) => parseAnagramPuzzle(puzzle.definition)?.letters.join("") ?? []);
 }
 
 describe.each(["word-guess", "anagram"] as const)("generating a year of %s puzzles", (game) => {
-  it("produces one valid puzzle per day", () => {
-    const schedule = generateYear(game);
+  it("produces one valid puzzle per day", async () => {
+    const schedule = await generateYear(game);
 
     expect(schedule).toHaveLength(365);
     expect(schedule.at(-1)?.date).toBe("2027-12-31");
     expect(findScheduleProblems(makers, schedule)).toEqual([]);
   });
 
-  it("produces the same puzzles for the same dates", () => {
-    expect(generateYear(game)).toEqual(generateYear(game));
+  it("produces the same puzzles for the same dates", async () => {
+    expect(await generateYear(game)).toEqual(await generateYear(game));
   });
 
-  it("produces different puzzles on different dates", () => {
-    const [today, tomorrow] = generateSchedule(makers[game], game, "2027-01-01", 2);
+  it("produces different puzzles on different dates", async () => {
+    const [today, tomorrow] = await generateDays(game, "2027-01-01", 2);
     expect(today?.definition).not.toEqual(tomorrow?.definition);
+  });
+
+  it("produces different puzzles with a different seed secret, so the source alone doesn't reveal them", async () => {
+    const otherSeeder = await createPuzzleSeeder("another-secret");
+
+    const withTestSecret = await generateDays(game, "2027-01-01", 5);
+    const withOtherSecret = await generateDays(game, "2027-01-01", 5, { seeder: otherSeeder });
+
+    expect(withOtherSecret.map((puzzle) => puzzle.definition)).not.toEqual(
+      withTestSecret.map((puzzle) => puzzle.definition),
+    );
+  });
+});
+
+describe("the seed secret", () => {
+  it("is required to seed puzzles", async () => {
+    await expect(createPuzzleSeeder("")).rejects.toThrow("PUZZLE_SEED_SECRET is not set");
   });
 });
 
 describe("Guesswork generation", () => {
-  it("never repeats an answer within a year", () => {
-    const answers = answersOf(generateYear("word-guess"));
+  it("never repeats an answer within a year", async () => {
+    const answers = answersOf(await generateYear("word-guess"));
     expect(new Set(answers).size).toBe(answers.length);
   });
 
-  it("never reuses the answer of an earlier puzzle", () => {
-    const lastYear = generateYear("word-guess", "2026-01-01");
+  it("never reuses the answer of an earlier puzzle", async () => {
+    const lastYear = await generateYear("word-guess", "2026-01-01");
     const lastYearDefinitions = lastYear.map((puzzle) => puzzle.definition);
-    const thisYear = generateSchedule(makers["word-guess"], "word-guess", "2027-01-01", 365, lastYearDefinitions);
+    const thisYear = await generateDays("word-guess", "2027-01-01", 365, { earlier: lastYearDefinitions });
 
     const lastYearAnswers = new Set(answersOf(lastYear));
     expect(answersOf(thisYear).filter((answer) => lastYearAnswers.has(answer))).toEqual([]);
@@ -67,13 +110,13 @@ describe("Guesswork generation", () => {
 });
 
 describe("Wordsmith generation", () => {
-  it("never repeats a letter set within a year", () => {
-    const letterSets = letterSetsOf(generateYear("anagram"));
+  it("never repeats a letter set within a year", async () => {
+    const letterSets = letterSetsOf(await generateYear("anagram"));
     expect(new Set(letterSets).size).toBe(letterSets.length);
   });
 
-  it("keeps every puzzle between 20 and 80 words with at least one pangram", () => {
-    for (const puzzle of generateYear("anagram")) {
+  it("keeps every puzzle between 20 and 80 words with at least one pangram", async () => {
+    for (const puzzle of await generateYear("anagram")) {
       const definition = puzzle.definition as AnagramPuzzle;
       expect(definition.words.length).toBeGreaterThanOrEqual(20);
       expect(definition.words.length).toBeLessThanOrEqual(80);
@@ -128,8 +171,8 @@ describe("validating Wordsmith puzzles", () => {
     return { ...puzzle, words };
   };
 
-  beforeAll(() => {
-    puzzle = generateSchedule(makers.anagram, "anagram", "2027-01-01", 1)[0]?.definition as AnagramPuzzle;
+  beforeAll(async () => {
+    puzzle = parseAnagramPuzzle((await generateDays("anagram", "2027-01-01", 1))[0]?.definition)!;
   });
 
   it("accepts a generated puzzle", () => {

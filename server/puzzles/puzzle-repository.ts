@@ -25,21 +25,22 @@ const PUZZLE_COLUMNS = "id, game, puzzle_date, number, definition, generator_ver
 
 export function createPuzzleRepository(db: D1Database) {
   return {
-    /** Inserts the puzzle unless that game already has one for that date or number. Returns whether it was inserted. */
-    async insertIfAbsent(puzzle: PuzzleRecord): Promise<boolean> {
-      const result = await db
-        .prepare(`INSERT INTO puzzles (${PUZZLE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
-        .bind(
-          puzzle.id,
-          puzzle.game,
-          puzzle.date,
-          puzzle.number,
-          JSON.stringify(puzzle.definition),
-          puzzle.generatorVersion,
-          puzzle.createdAt,
-        )
-        .run();
-      return result.meta.changes > 0;
+    /** Inserts all the puzzles in one transaction: if any of them conflicts with a published puzzle, none are. */
+    async insertAll(puzzles: readonly PuzzleRecord[]): Promise<void> {
+      const insert = db.prepare(`INSERT INTO puzzles (${PUZZLE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+      await db.batch(
+        puzzles.map((puzzle) =>
+          insert.bind(
+            puzzle.id,
+            puzzle.game,
+            puzzle.date,
+            puzzle.number,
+            JSON.stringify(puzzle.definition),
+            puzzle.generatorVersion,
+            puzzle.createdAt,
+          ),
+        ),
+      );
     },
 
     async findByDate(game: GameSlug, date: CalendarDate): Promise<PuzzleRecord | undefined> {

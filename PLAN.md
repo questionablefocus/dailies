@@ -57,11 +57,11 @@ Guesswork uses its own look (palette, layout, naming). It shares the guessing me
 
 ### 1.3 Puzzle generation and validation
 
-- Puzzles are generated ahead of time by deterministic generators (seeded by game + date), validated, then published.
+- Puzzles are generated ahead of time by deterministic generators (seeded by game + date, keyed with a secret so future puzzles can't be computed from the source), validated, then published.
 - **Validation is mandatory before publishing.** A validator proves the puzzle is solvable and well formed:
   - Guesswork: answer is 5 lowercase letters, in the answer list, in the guess list, and not used before.
   - Wordsmith: 7 distinct letters, every listed word is 4+ letters, uses only the puzzle's letters and is in the dictionary; the word list is *exactly* the set of dictionary words the letters can make (nothing missing, nothing extra); at least one pangram; word count and max score within playable bounds (for example 20–80 words).
-- A Worker **Cron Trigger** runs daily and tops up the schedule so the next 14 days are always published. The same generator and validator run from a CLI (`pnpm puzzles:generate`, `pnpm puzzles:validate`) for local work and backfills.
+- A Worker **Cron Trigger** runs hourly and tops up the schedule so yesterday (UTC, still today west of UTC), today and the next 14 days are always published. The same generator and validator run from a CLI (`pnpm puzzles:generate`, `pnpm puzzles:validate`) for local work and backfills.
 - Word lists live in `data/words/` with their source and licence noted. They are bundled into the Worker at build time.
 
 ### 1.4 Architecture
@@ -90,10 +90,11 @@ server/              Bounded contexts (application services + D1 repositories)
   access/            Access policy: which puzzles a player may open (free window, later entitlements)
   players/           Player identity (anonymous today, accounts later)
   plays/             A player's attempt at a puzzle: progress and outcome
+  publishing/        Tops up published puzzles (Cron Trigger), via the generator and the Puzzle Catalog
   stats/             Read models: player streaks and stats, global puzzle stats
   today/             Read model for the home page and /api/v1/games: today's puzzle, play and streak per game
   api/               HTTP adapters for /api/v1
-generator/           Puzzle generators, validators, word-list tooling, CLI
+generator/           Puzzle generators and validators (pure); generator/node/ has the CLI and word-list tooling
 data/words/          Word list sources
 migrations/          D1 migrations
 test/                Worker integration tests
@@ -212,7 +213,7 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 - [x] **Persistence**: D1 schema for puzzles, players, plays; repositories; access policy; API v1
   - [x] Schema, Puzzle Catalog, Players, Access, read endpoints, local seed
   - [x] Plays: save progress, re-validated by the game rules
-- [ ] **Puzzle publishing**: Cron Trigger tops up 14 days; initial publish
+- [x] **Puzzle publishing**: Cron Trigger tops up 14 days; initial publish
 - [x] **Home page**: one card per game with today's status
 - [x] **Guesswork UI**: board, on-screen keyboard, share result (playable practice puzzle at `/word-guess`)
 - [ ] **Guesswork wiring**: today's puzzle and saved progress through the API, replacing the practice puzzle
@@ -272,3 +273,6 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-28 | The home page and `GET /api/v1/games` share one read model, `server/today/` (each game's puzzle for the player's today, their play of it and their current streak), composed from the Puzzle Catalog, Access, Plays and Stats services. Pages never branch on the game: each game's UI module in `app/games/<game>/ui.tsx` provides its theme and describes a play ("3 of 6 guesses"), collected in `app/games/index.ts`. A play with no moves yet shows as not started; a Wordsmith play is "Done" only when every word is found (`foundEveryWord`). Per-player pages send `Cache-Control: private, no-store`. End-to-end tests migrate and publish puzzles to the local D1 database before starting `vite preview`. |
 | 2026-12-28 | Player and puzzle stats are unions discriminated by `game` (`PlayerGameStatsOf<G>`, `PuzzleStatsOf<G>`), and each game's stats module is a typed `GameStats<PlayerStats, PuzzleStats>`. Puzzle stats carry percentages (`solveRate`, `guessDistributionShare`, `shareReachingMilestone`) so clients do no arithmetic. The stats page renders each game's own stats with `gameUis[game].PlayerStatsDetail`; a player who hasn't played anything sees one "No stats yet" panel. Charts are plain HTML/CSS bars in each game's colours. Milestone charts show `SCORING_MILESTONES` ("Warming up" is left out, because every play reaches it). |
 | 2026-12-28 | A play with no moves (no guesses, no words) is never saved: each game's `hasStarted` rule is part of its server rules, and the first save of a play is refused with `422 no_moves` until it has a move (a stored play can't go back to empty, since progress only moves forward). So every stored play has started, and readers never filter. The puzzle-stats edge cache key is versioned (`/puzzle-stats-cache/v2/<id>`), so entries in an older shape are never served after a deploy. End-to-end tests prepare the local D1 database in Playwright's `globalSetup`, so a reused server on the test port gets it too. |
+| 2026-12-28 | The publishing Cron Trigger runs hourly (`0 * * * *`), not daily: a fresh deploy gets puzzles within the hour and a failed run is retried soon. Each run publishes only the missing days from yesterday (UTC) to +14 (yesterday in UTC is still today west of UTC, so a first run after midnight UTC must still publish it), never before a game's first puzzle day, each validated against every earlier puzzle of its game. A full top-up (15 days × 2 games) costs about 40 ms of CPU (mostly indexing the Wordsmith dictionary, done only when something is missing), so there is no per-run cap. Local dev publishes through the same scheduled handler (`pnpm puzzles:publish:local`), replacing the earlier seed script. |
+| 2026-12-28 | Puzzle seeds are HMAC-SHA256(`PUZZLE_SEED_SECRET`, `<game>:<date>`), replacing the plain `<game>:<date>` seed before any puzzle was published. Mixing the secret into the FNV-1a input would not be enough: FNV collapses any prefix into a 32-bit state that can be brute-forced from one published answer. The HMAC output is hashed into mulberry32 as before. Generation is async (WebCrypto) and needs the secret; validation needs no secret. Publishing fails without the secret rather than fall back to an unsalted seed. |
+| 2026-12-28 | Publishing structure: one pure makers registry (`createPuzzleMakers(wordLists)`: generate from a seed, validate), one secret holder (`createPuzzleSeeder(secret)`, built at the edge by the Worker handler and the CLI), and `generateSchedule`, which generates and validates each date against every earlier puzzle and returns a result per date. Publishing generates each game's missing dates and publishes the valid ones with the Puzzle Catalog's `publishAll`, a single all-or-nothing D1 batch: if an overlapping run published any of them first, the batch fails and the next hourly run retries with an up-to-date list of earlier puzzles, so answers and letter sets can't repeat. One game failing never stops the other. The cron handler logs every outcome and throws if the secret is missing or any puzzle was skipped, so failed runs show as failed in Cloudflare's cron history. Saved progress is re-read with the puzzle's own rules but not the word lists, and moves already saved stay valid for later saves, so a word-list rebuild can't break plays in progress. |

@@ -6,9 +6,12 @@
     "test/**/*",
     "games/**/*.ts",
     "server/**/*.ts",
+    "generator/**/*.ts",
     ".react-router/types/**/*",
     "worker-configuration.d.ts"
   ],
+  // Node-only generator code (CLI, word-list files) and the generator's Node tests belong to tsconfig.node.json.
+  "exclude": ["generator/node/**", "generator/**/*.test.ts"],
   "compilerOptions": {
     "composite": true,
     "tsBuildInfoFile": "./node_modules/.cache/tsconfig.cloudflare.tsbuildinfo",

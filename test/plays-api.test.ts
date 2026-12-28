@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { daysFromToday, newPlayer, publishFixturePuzzle } from "./support";
@@ -111,6 +112,26 @@ describe("saving progress", () => {
 
     expect((await player.saveProgress("word-guess", daysFromToday(-8), { guesses: [] })).status).toBe(403);
     expect((await player.saveProgress("anagram", daysFromToday(-1), { foundWords: [] })).status).toBe(404);
+  });
+
+  it("treats a stored puzzle that no longer parses as a server error, not the player's fault", async () => {
+    const player = await newPlayer();
+    await env.DB.prepare("UPDATE puzzles SET definition = '{}' WHERE game = 'word-guess'").run();
+
+    const response = await player.saveProgress("word-guess", today(), { guesses: ["slate"] });
+
+    expect(response.status).toBe(500);
+  });
+
+  it("keeps a saved play going when a word it used has since left the guess list", async () => {
+    const player = await newPlayer();
+    await playFrom(await player.saveProgress("word-guess", today(), { guesses: ["slate"] }));
+    // As if a later word-list build had dropped "slate" after it was guessed: store a guess the list never had.
+    await env.DB.prepare(`UPDATE plays SET progress = '{"guesses":["xyzzy"]}'`).run();
+
+    const play = await playFrom(await player.saveProgress("word-guess", today(), { guesses: ["xyzzy", "crane"] }));
+
+    expect(play).toMatchObject({ status: "finished", progress: { guesses: ["xyzzy", "crane"] } });
   });
 
   it("refuses a local date that is not today anywhere on Earth", async () => {

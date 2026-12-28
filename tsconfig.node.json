@@ -5,7 +5,6 @@
     "generator/**/*.ts",
     "scripts/**/*.ts",
     "server/shared/**/*.ts",
-    "server/puzzles/puzzle-number.ts",
     "e2e/**/*.ts",
     "vite.config.ts",
     "vitest.config.ts",
