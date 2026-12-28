@@ -1,0 +1,248 @@
+# Build Plan
+
+How we get from an empty repo to a collection of free daily puzzles at `dailies.questionablefocus.com`, in small PRs that each ship something usable.
+
+- **Part 1**: direction (product, architecture, domain model)
+- **Part 2**: roadmap
+- **Part 3**: open questions
+- **Decisions log** at the bottom
+
+---
+
+## Part 1: Direction
+
+### 1.1 Product
+
+- A home page with one card per game. Each game has one new puzzle per day.
+- Free to play, no ads. The latest 7 days of puzzles are free. Older puzzles (the archive) will later be unlocked by a one-time payment.
+- Mobile-responsive website first. Native iOS and Android apps come later, so the server exposes a versioned JSON API (`/api/v1`) that the apps can reuse.
+- No accounts yet. Every visitor gets an anonymous player identity (a long-lived cookie). Accounts will later claim an anonymous player so progress follows the user across devices.
+- Stats per player: a daily streak per game plus game-specific stats. The same data is aggregated globally (for example "62% of players solved today's puzzle").
+
+### 1.2 Games at launch
+
+| Game | Slug | Summary |
+|---|---|---|
+| **Guesswork** | `word-guess` | Guess the hidden 5-letter word in 6 tries. Each guess marks letters as correct, present elsewhere, or absent. |
+| **Wordsmith** | `anagram` | 7 letters. Find as many words (4+ letters) as possible. Letters may be reused. No time limit. Milestones mark progress. |
+
+Number games (for example "reach the target using these numbers") come after launch. The game catalog is designed so a new game is a new folder plus a registry entry.
+
+Guesswork uses its own look (palette, layout, naming). It shares the guessing mechanic with other games in the genre but is not a copy of any one of them.
+
+#### Guesswork rules
+
+- The answer is a common 5-letter word from a curated answer list. Answers never repeat.
+- A guess must be a 5-letter word from the (larger) valid-guess list.
+- Feedback per letter: `correct` (right place), `present` (in the word, wrong place), `absent`. Duplicate letters follow the standard rule: a letter is marked `present` only as many times as it appears unmatched in the answer.
+- 6 guesses. Win or lose, the puzzle is finished.
+
+#### Wordsmith rules
+
+- A puzzle is 7 distinct letters. Words must be 4+ letters, use only those letters, and may reuse letters.
+- At least one **pangram** (a word using all 7 letters) exists in every puzzle.
+- Accepted words come from a curated dictionary of common words (no obscure, offensive or proper nouns). The puzzle definition contains every accepted word, so the client can check words offline.
+- Scoring: 4-letter word = 1 point, longer words = 1 point per letter, pangram bonus +7.
+- Milestones are thresholds as a share of the puzzle's maximum score, so every puzzle has goals that suit its size:
+
+  | Milestone | Share of max score |
+  |---|---|
+  | Warming up | 0% |
+  | Getting going | 5% |
+  | On a roll | 15% |
+  | Wordy | 30% |
+  | Wordsmith | 50% |
+  | Lexicon | 75% |
+  | Every word | 100% |
+
+### 1.3 Puzzle generation and validation
+
+- Puzzles are generated ahead of time by deterministic generators (seeded by game + date), validated, then published.
+- **Validation is mandatory before publishing.** A validator proves the puzzle is solvable and well formed:
+  - Guesswork: answer is 5 lowercase letters, in the answer list, in the guess list, and not used before.
+  - Wordsmith: 7 distinct letters, every listed word is 4+ letters, uses only the puzzle's letters and is in the dictionary; the word list is *exactly* the set of dictionary words the letters can make (nothing missing, nothing extra); at least one pangram; word count and max score within playable bounds (for example 20–80 words).
+- A Worker **Cron Trigger** runs daily and tops up the schedule so the next 14 days are always published. The same generator and validator run from a CLI (`pnpm puzzles:generate`, `pnpm puzzles:validate`) for local work and backfills.
+- Word lists live in `data/words/` with their source and licence noted. They are bundled into the Worker at build time.
+
+### 1.4 Architecture
+
+Mirrors `questionablefocus/hiking` so both projects share tooling and habits.
+
+- **Cloudflare Workers** running a **React Router v8** app (framework mode, server rendering), via the Cloudflare Vite plugin.
+- **D1** (SQLite) for storage. Plain SQL migrations in `migrations/`. No ORM; each bounded context owns its repository code.
+- **Tailwind CSS v4** for styling.
+- **TypeScript** everywhere. **oxlint** and **oxfmt** for linting and formatting. (No Python, so no ruff. Add it if Python tooling appears.)
+- **Vitest** for domain and Worker tests (Worker tests run in `workerd` via `@cloudflare/vitest-plugin`), **Playwright** for end-to-end tests.
+- **GitHub Actions**: lint, format, typecheck, tests on every PR; deploy to production on merge to `main`.
+- Production: `dailies.questionablefocus.com` (Cloudflare custom domain on the Questionable Focus account).
+
+#### Code layout
+
+```
+app/                 React Router UI: routes, components, styles
+workers/app.ts       Worker entry: fetch (React Router) + scheduled (puzzle top-up)
+games/               Pure game rules per game. No IO. Shared by UI, server and generator.
+  word-guess/        puzzle definition, guess evaluation, game state, share text
+  anagram/           puzzle definition, word checks, scoring, milestones
+  catalog.ts         registry of games (slug, name, tagline, launch date)
+server/              Bounded contexts (application services + D1 repositories)
+  puzzles/           Puzzle Catalog: publish and look up puzzles
+  access/            Access policy: which puzzles a player may open (free window, later entitlements)
+  players/           Player identity (anonymous today, accounts later)
+  plays/             A player's attempt at a puzzle: progress and outcome
+  stats/             Read models: player streaks and stats, global puzzle stats
+  api/               HTTP adapters for /api/v1
+generator/           Puzzle generators, validators, word-list tooling, CLI
+data/words/          Word list sources
+migrations/          D1 migrations
+test/                Worker integration tests
+e2e/                 Playwright tests
+```
+
+### 1.5 Domain model
+
+Bounded contexts are kept independent: each owns its tables, no foreign keys across contexts, and contexts talk through application services, not each other's tables. A context refers to another's entities by ID only.
+
+```
+ Puzzle Catalog ──(puzzle id, game, date)──▶ Plays ◀──(player id)── Players
+       ▲                                        │
+       │ (is this puzzle open to this player?)  ▼
+     Access ◀── (later) Entitlements          Stats (read models over Plays)
+```
+
+#### Game Catalog (code, not a table)
+
+`games/catalog.ts`: slug, display name, tagline, the date puzzle #1 was published. Game rules live with each game.
+
+#### Puzzle Catalog: `puzzles`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | TEXT PK | ULID |
+| `game` | TEXT | game slug |
+| `puzzle_date` | TEXT | `YYYY-MM-DD`, the day this puzzle is the daily |
+| `number` | INTEGER | sequential per game (#1, #2, ...) |
+| `definition` | TEXT (JSON) | game-specific, validated by that game's schema |
+| `generator_version` | TEXT | which generator produced it |
+| `created_at` | TEXT | ISO timestamp |
+
+Unique `(game, puzzle_date)` and `(game, number)`. Puzzles are immutable once published.
+
+Puzzle definitions (owned by each game in `games/<game>/puzzle.ts`):
+
+- Guesswork: `{ "answer": "crane" }`
+- Wordsmith: `{ "letters": ["a","c","e","l","n","r","t"], "words": ["...all accepted words..."], "pangrams": ["central"], "maxScore": 123 }`
+
+#### Players: `players`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | TEXT PK | ULID, stored in an HttpOnly cookie |
+| `created_at` | TEXT | |
+| `last_seen_at` | TEXT | |
+
+Later: an `accounts` table and an `account_players` link, so an account can claim one or more anonymous players. Nothing else changes, because every other context refers to `player_id` only.
+
+#### Plays: `plays`
+
+One row per player per puzzle. It holds the player's progress and the outcome when finished. It keeps a snapshot of the puzzle's identity (`game`, `puzzle_date`) so Stats never needs to read the Puzzle Catalog.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | TEXT PK | ULID |
+| `player_id` | TEXT | |
+| `puzzle_id` | TEXT | |
+| `game` | TEXT | snapshot |
+| `puzzle_date` | TEXT | snapshot |
+| `status` | TEXT | `in_progress` \| `finished` |
+| `progress` | TEXT (JSON) | game-specific: guesses, or words found |
+| `outcome` | TEXT (JSON) | game-specific, set as the play advances: `{ "solved": true, "guesses": 4 }` or `{ "words": 23, "score": 61, "milestone": "wordy" }` |
+| `on_the_day` | INTEGER | 1 if this play qualified for the streak on the puzzle's own date (player's local date) |
+| `started_at`, `updated_at`, `finished_at` | TEXT | |
+
+Unique `(player_id, puzzle_id)`. Each game's rules decide when progress is valid (re-checked on the server) and when a play counts for the streak:
+
+- Guesswork: counts when finished (win or lose).
+- Wordsmith: never "finishes" (no time limit); counts once the player reaches the first scoring milestone ("Getting going").
+
+#### Stats (read models, no tables at launch)
+
+Computed from Plays when requested, cached at the edge for global aggregates. A player has at most one play per game per day, so this stays cheap for years. If it gets slow we add projection tables fed by Plays; the API won't change.
+
+- Per player, per game: current streak, best streak, puzzles played.
+  - Guesswork: wins, win %, guess distribution (1–6, X), current and best win streak.
+  - Wordsmith: total words found, pangrams found, best milestone per puzzle and how often each milestone was reached.
+- Global, per puzzle: players, completions, and game-specific aggregates (Guesswork: solve rate, guess distribution; Wordsmith: average score, share reaching each milestone).
+
+#### Access
+
+A pure policy: `canOpen(puzzle, player, today)`. At launch: puzzles dated from `today − 6` to `today` are open to everyone; future puzzles are never open; older puzzles are `locked` (shown as "coming soon: archive"). Later, an Entitlements context (payments) adds "archive unlocked" without touching Puzzle Catalog or Plays.
+
+#### Dates and time zones
+
+The daily puzzle follows the player's **local** date, like most daily games. The client sends its local date; the server accepts any date that is "today" somewhere on Earth (UTC−12 to UTC+14) and never serves a puzzle beyond that.
+
+### 1.6 API (v1)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/health` | status + deployed commit |
+| GET | `/api/v1/games` | game catalog + today's puzzle summary per game |
+| GET | `/api/v1/games/:game/puzzles/:date` | puzzle definition (if open) + this player's play |
+| PUT | `/api/v1/games/:game/puzzles/:date/play` | save progress (server re-validates with the game rules) |
+| GET | `/api/v1/me/stats` | this player's stats, all games |
+| GET | `/api/v1/games/:game/puzzles/:date/stats` | global stats for a puzzle |
+
+The web UI uses the same application services through React Router loaders and actions.
+
+---
+
+## Part 2: Roadmap
+
+Each line is one small PR (aim for well under ~500 changed lines of hand-written code, excluding word lists and lockfiles).
+
+### Milestone 1: initial version live
+
+- [x] **Foundation**: plan, README, tooling (pnpm, TypeScript, oxlint, oxfmt, Vitest), CI for lint/format/typecheck/tests
+- [ ] **App skeleton + deploy**: React Router on Workers, Tailwind, `/api/health`, D1 database, CI deploy, live at `dailies.questionablefocus.com`
+- [ ] **Guesswork rules** (`games/word-guess`): guess evaluation, game state, share text
+- [ ] **Wordsmith rules** (`games/anagram`): word checks, scoring, milestones
+- [ ] **Word lists + generators + validators** (`generator/`, `data/words/`), CLI
+- [ ] **Persistence**: D1 schema for puzzles, players, plays; repositories; access policy; API v1
+- [ ] **Puzzle publishing**: Cron Trigger tops up 14 days; initial publish
+- [ ] **Home page**: one card per game with today's status
+- [ ] **Guesswork UI**: board, on-screen keyboard, progress saved, share result
+- [ ] **Wordsmith UI**: letters, word entry, found words, milestone progress
+- [ ] **Stats**: per-player stats and streaks, post-game stats, global puzzle stats
+- [ ] **Recent puzzles**: list of the last 7 days per game, locked archive teaser
+
+### Milestone 2: after launch
+
+- [ ] First number game
+- [ ] Accounts (claim anonymous player, sync across devices)
+- [ ] Archive unlock via one-time payment (Entitlements context)
+- [ ] PR preview deployments
+- [ ] iOS and Android apps on the v1 API
+- [ ] Abuse protection on writes (rate limiting)
+
+---
+
+## Part 3: Open questions
+
+1. **Game names.** "Guesswork" and "Wordsmith" are working names. Happy with them?
+2. **Accepting obscure words in Wordsmith.** At launch only curated common words count. Should valid-but-obscure words be accepted as "bonus words" that don't count toward milestones?
+3. **Answers in the client.** At launch the puzzle definition (including the Guesswork answer) is sent to the browser, so the game works offline and feels instant. A determined player could peek. Fine for now, or should Guesswork check guesses on the server?
+4. **Which number game first?**
+
+---
+
+## Decisions log
+
+| Date | Decision |
+|---|---|
+| 2026-12-28 | Stack mirrors `hiking`: React Router v8 on Cloudflare Workers, D1, Tailwind v4, oxlint/oxfmt, Vitest, Playwright. Single package, no monorepo. |
+| 2026-12-28 | Anonymous player identity via HttpOnly cookie; accounts later claim players. |
+| 2026-12-28 | Bounded contexts (Puzzle Catalog, Players, Plays, Access, Stats) own their tables, no cross-context foreign keys. Stats are read models over Plays. |
+| 2026-12-28 | Puzzles are generated deterministically, validated, then published by a daily Cron Trigger 14 days ahead. |
+| 2026-12-28 | Daily puzzle follows the player's local date. |
+| 2026-12-28 | Wordsmith has no required centre letter (differs from similar games); letters may repeat within a word. |
