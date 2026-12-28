@@ -76,11 +76,6 @@ export function createPuzzleCatalog(db: D1Database) {
       return repository.findByDate(game, date);
     },
 
-    /** Dates with a published puzzle for this game, from `from` to `to` inclusive, oldest first. */
-    listPublishedDates(game: GameSlug, from: CalendarDate, to: CalendarDate): Promise<CalendarDate[]> {
-      return repository.listDates(game, from, to);
-    },
-
     /** The date and number of each puzzle published for this game from `from` to `to` inclusive, oldest first. */
     listPublished(game: GameSlug, from: CalendarDate, to: CalendarDate): Promise<PublishedPuzzleSummary[]> {
       return repository.listSummaries(game, from, to);

@@ -16,13 +16,13 @@ describe("GET /api/v1/games", () => {
         expect.objectContaining({
           slug: "word-guess",
           name: "Guesswork",
-          today: { date: today, number: published.number, available: true, play: null },
+          today: { date: today, puzzle: { date: today, number: published.number, play: null } },
           recent: [{ date: today, number: published.number, play: null }],
           currentStreak: 0,
         }),
         expect.objectContaining({
           slug: "anagram",
-          today: { date: today, number: null, available: false, play: null },
+          today: { date: today, puzzle: null },
           recent: [],
           currentStreak: 0,
         }),
@@ -37,10 +37,10 @@ describe("GET /api/v1/games", () => {
     await player.playEachOnTheDay("word-guess", [{ date: today, progress: { guesses: ["slate", "crane"] } }]);
 
     const response = await requestAsPlayer("/api/v1/games", { dailies_player: player.playerId, dailies_tz: "UTC" });
-    const { games } = await response.json<{ games: { today: { play: unknown }; currentStreak: number }[] }>();
+    const { games } = await response.json<{ games: unknown[] }>();
 
     expect(games[0]).toMatchObject({
-      today: { play: { status: "finished", outcome: { solved: true, guesses: 2 } } },
+      today: { puzzle: { play: { status: "finished", outcome: { solved: true, guesses: 2 } } } },
       currentStreak: 1,
     });
   });

@@ -115,10 +115,10 @@ describe("recent puzzles on the home page", () => {
     const html = await player.page("/");
 
     expect(recentListText(html, "Guesswork")).toBe(
-      "#73 · Wed 10 Mar Play #72 · Tue 9 Mar Solved in 4 Done #71 · Mon 8 Mar 3 of 6 guesses In progress " +
+      "#73 · Wed 10 Mar Play #72 · Tue 9 Mar Done Solved in 4 #71 · Mon 8 Mar In progress 3 of 6 guesses " +
         "#70 · Sun 7 Mar Play #69 · Sat 6 Mar Play #68 · Fri 5 Mar Play #67 · Thu 4 Mar Play",
     );
-    expect(recentListText(html, "Wordsmith")).toContain("#70 · Sun 7 Mar Wordy · 1 word In progress");
+    expect(recentListText(html, "Wordsmith")).toContain("#70 · Sun 7 Mar In progress Wordy · 1 word");
     expect(html).toContain(`href="/word-guess/${daysFromToday(-1)}"`);
     expect(html).toContain(`href="/anagram/${daysFromToday(-6)}"`);
     expect(html).not.toContain(`/${daysFromToday(-7)}"`);

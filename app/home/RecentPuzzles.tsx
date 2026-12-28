@@ -2,7 +2,7 @@ import { Link } from "react-router";
 
 import type { GameSlug } from "../../games/catalog";
 import type { TodaysGame, TodaysGameOf } from "../../server/today/todays-games";
-import { PlayStatusBadge } from "../components/PlayStatusBadge";
+import { PlayStatusSummary } from "../components/PlayStatusSummary";
 import { puzzleLabel } from "../components/puzzle-label";
 import { gameUis } from "../games";
 
@@ -35,21 +35,17 @@ function GameRecentPuzzles<G extends GameSlug>({ game }: { game: TodaysGameOf<G>
           aria-label={`Recent ${game.name} puzzles`}
           className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white"
         >
-          {game.recent.map((puzzle) => {
-            const status = describePlay(puzzle.play);
-            return (
-              <li key={puzzle.date}>
-                <Link
-                  to={`/${game.slug}/${puzzle.date}`}
-                  className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-stone-50"
-                >
-                  <span className="flex-1">{puzzleLabel(puzzle)}</span>
-                  {status.state !== "not-started" && <span className="text-stone-600">{status.detail}</span>}
-                  <PlayStatusBadge status={status} theme={theme} />
-                </Link>
-              </li>
-            );
-          })}
+          {game.recent.map((puzzle) => (
+            <li key={puzzle.date}>
+              <Link
+                to={`/${game.slug}/${puzzle.date}`}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm hover:bg-stone-50"
+              >
+                <span className="flex-1">{puzzleLabel(puzzle)}</span>
+                <PlayStatusSummary status={describePlay(puzzle.play)} theme={theme} />
+              </Link>
+            </li>
+          ))}
         </ul>
       )}
     </div>

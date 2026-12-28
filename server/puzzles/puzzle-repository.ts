@@ -57,14 +57,6 @@ export function createPuzzleRepository(db: D1Database) {
       return row ? fromRow(row) : undefined;
     },
 
-    async listDates(game: GameSlug, from: CalendarDate, to: CalendarDate): Promise<CalendarDate[]> {
-      const { results } = await db
-        .prepare("SELECT puzzle_date FROM puzzles WHERE game = ? AND puzzle_date BETWEEN ? AND ? ORDER BY puzzle_date")
-        .bind(game, from, to)
-        .all<{ puzzle_date: string }>();
-      return results.map((row) => row.puzzle_date);
-    },
-
     async listSummaries(game: GameSlug, from: CalendarDate, to: CalendarDate): Promise<PublishedPuzzleSummary[]> {
       const { results } = await db
         .prepare(

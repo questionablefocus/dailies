@@ -56,7 +56,7 @@ describe("publishing puzzles", () => {
 });
 
 describe("looking up published puzzles", () => {
-  it("lists a game's published dates in a range and every definition used so far", async () => {
+  it("lists a game's published puzzles in a range and every definition used so far", async () => {
     await Promise.all([
       ...["2027-01-01", "2027-01-02", "2027-01-05"].map((date) => publishFixturePuzzle("word-guess", date)),
       publishFixturePuzzle("anagram", "2027-01-02"),
@@ -64,9 +64,9 @@ describe("looking up published puzzles", () => {
 
     const catalog = puzzleCatalog();
 
-    expect(await catalog.listPublishedDates("word-guess", "2027-01-02", "2027-01-31")).toEqual([
-      "2027-01-02",
-      "2027-01-05",
+    expect(await catalog.listPublished("word-guess", "2027-01-02", "2027-01-31")).toEqual([
+      { date: "2027-01-02", number: 6 },
+      { date: "2027-01-05", number: 9 },
     ]);
     expect(await catalog.listUsedDefinitions("anagram")).toEqual([fixtureDefinitions.anagram]);
   });

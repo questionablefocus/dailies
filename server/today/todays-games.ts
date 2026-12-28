@@ -22,8 +22,8 @@ export interface TodaysGameOf<G extends GameSlug> {
   slug: G;
   name: string;
   tagline: string;
-  /** The puzzle for the player's today: `number` is null until it's published. */
-  today: { date: CalendarDate; number: number | null; available: boolean; play: PlaySoFar<G> | null };
+  /** The player's today, and its puzzle once published (the newest entry of `recent`). */
+  today: { date: CalendarDate; puzzle: PuzzleWithPlay<G> | null };
   /** Published puzzles in the free window, newest (today's) first. */
   recent: PuzzleWithPlay<G>[];
   currentStreak: number;
@@ -55,18 +55,12 @@ async function todaysGame(
     const play = playsByDate.get(date);
     return { date, number, play: play ? { status: play.status, outcome: play.outcome } : null };
   });
-  const todaysPuzzle = recent[0]?.date === player.today ? recent[0] : undefined;
   // A play's outcome was written by its own game's rules, so it is that game's outcome.
   return {
     slug: game.slug,
     name: game.name,
     tagline: game.tagline,
-    today: {
-      date: player.today,
-      number: todaysPuzzle?.number ?? null,
-      available: todaysPuzzle !== undefined,
-      play: todaysPuzzle?.play ?? null,
-    },
+    today: { date: player.today, puzzle: recent[0]?.date === player.today ? recent[0] : null },
     recent,
     currentStreak: services.stats.currentStreak(plays, player.today),
   } as TodaysGame;

@@ -5,7 +5,7 @@ import type { GameSlug } from "../../games/catalog";
 import { recognisePlayer } from "../../server/api/player-request";
 import { createServices } from "../../server/services";
 import { todaysGames, type TodaysGameOf } from "../../server/today/todays-games";
-import { PlayStatusBadge } from "../components/PlayStatusBadge";
+import { PlayStatusSummary } from "../components/PlayStatusSummary";
 import { puzzleLabel } from "../components/puzzle-label";
 import { gameUis } from "../games";
 import { RecentPuzzles } from "../home/RecentPuzzles";
@@ -47,8 +47,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 
 function GameCard<G extends GameSlug>({ game }: { game: TodaysGameOf<G> }) {
   const { theme, describePlay } = gameUis[game.slug];
-  const status = describePlay(game.today.play);
-  const { number, date } = game.today;
+  const { puzzle } = game.today;
   return (
     <Link
       to={`/${game.slug}`}
@@ -58,12 +57,9 @@ function GameCard<G extends GameSlug>({ game }: { game: TodaysGameOf<G> }) {
         <h2 className="text-lg font-semibold">{game.name}</h2>
         <p className="mt-1 text-stone-600">{game.tagline}</p>
       </div>
-      <p className="text-sm text-stone-500">
-        {number === null ? "Today's puzzle is on its way" : puzzleLabel({ number, date })}
-      </p>
+      <p className="text-sm text-stone-500">{puzzle === null ? "Today's puzzle is on its way" : puzzleLabel(puzzle)}</p>
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1">
-        <PlayStatusBadge status={status} theme={theme} />
-        {status.state !== "not-started" && <span className="text-sm font-medium text-stone-700">{status.detail}</span>}
+        <PlayStatusSummary status={describePlay(puzzle?.play ?? null)} theme={theme} />
         {game.currentStreak > 0 && (
           <span className={`ml-auto text-sm font-medium ${theme.text}`}>{`${game.currentStreak}-day streak`}</span>
         )}
