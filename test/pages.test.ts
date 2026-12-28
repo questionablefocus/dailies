@@ -19,12 +19,13 @@ describe("home page", () => {
 });
 
 describe("game pages", () => {
-  it("/word-guess says the game is coming soon", async () => {
+  it("/word-guess is server-rendered with an empty practice board", async () => {
     const { response, html } = await fetchPage("/word-guess");
 
     expect(response.status).toBe(200);
     expect(html).toMatch(/<h1[^>]*>Guesswork<\/h1>/);
-    expect(html).toContain("Coming soon.");
+    expect(html).toContain("Practice");
+    expect(html.match(/aria-label="empty"/g)).toHaveLength(30);
   });
 
   it("/anagram is server-rendered with a practice puzzle ready to play", async () => {

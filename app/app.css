@@ -2,6 +2,52 @@
 
 @theme {
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Guesswork: tiles flip to show feedback; `backwards` keeps them blank until their turn. */
+  --animate-tile-reveal: tile-reveal 450ms ease-in-out backwards;
+  --animate-tile-pop: tile-pop 100ms ease-out;
+  --animate-row-shake: row-shake 300ms ease-in-out;
+  --animate-row-shake-again: row-shake-again 300ms ease-in-out;
+
+  @keyframes tile-reveal {
+    0%,
+    50% {
+      background-color: white;
+      border-color: var(--color-slate-500);
+      color: var(--color-slate-900);
+    }
+    50% {
+      transform: rotateX(90deg);
+    }
+  }
+
+  @keyframes tile-pop {
+    50% {
+      transform: scale(1.08);
+    }
+  }
+
+  @keyframes row-shake {
+    20%,
+    60% {
+      transform: translateX(-6px);
+    }
+    40%,
+    80% {
+      transform: translateX(6px);
+    }
+  }
+
+  @keyframes row-shake-again {
+    20%,
+    60% {
+      transform: translateX(-6px);
+    }
+    40%,
+    80% {
+      transform: translateX(6px);
+    }
+  }
 }
 
 html,

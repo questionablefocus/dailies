@@ -6,7 +6,7 @@ A collection of free daily word and number puzzles at [dailies.questionablefocus
 
 | Game | Status | How it plays |
 |---|---|---|
-| **Guesswork** | Planned | Find the hidden five-letter word in six guesses. Each guess shows which letters are in the right place, in the word but elsewhere, or not in the word. |
+| **Guesswork** | Practice puzzle | Find the hidden five-letter word in six guesses. Each guess shows which letters are in the right place, in the word but elsewhere, or not in the word. |
 | **Wordsmith** | Practice puzzle | Seven letters. Make as many words of four or more letters as you can. Letters can be reused. No time limit; milestones show how you're doing. |
 
 Number games are planned after launch.
@@ -15,9 +15,10 @@ Number games are planned after launch.
 
 Built:
 
-- App shell on Cloudflare Workers: header, footer and a basic home page with a card per game (the Guesswork page says "coming soon" for now)
+- App shell on Cloudflare Workers: header, footer and a basic home page with a card per game
 - `GET /api/health` reports `{ "status": "ok", "commit": "<sha>" }` plus the deployed Worker version
-- Guesswork rules (`games/word-guess/`): guess feedback with the duplicate-letter rule, guess submission and rejection, win/loss and streak qualification, keyboard state, re-validation of saved progress, and share text. Not playable yet; the UI is planned.
+- Guesswork rules (`games/word-guess/`): guess feedback with the duplicate-letter rule, guess submission and rejection, win/loss and streak qualification, keyboard state, re-validation of saved progress, and share text.
+- Guesswork UI (`app/games/word-guess/`): a mobile-first 6×5 board with a staggered tile reveal (off when the player prefers reduced motion), an on-screen keyboard coloured by what you've learned, physical keyboard support, rejection messages with a shake, and a result panel with a Share button (Web Share, or copy to the clipboard). Blue = correct, orange = present, slate = absent, and every tile and key also has a text label. `/word-guess` plays a fixed practice puzzle until daily puzzles and saved progress are wired up.
 - Wordsmith rules (`games/anagram/`): word checks with clear rejection reasons, scoring with pangram bonus, milestones scaled to each puzzle's max score, progress validation, daily-streak qualification, letter shuffling and share text.
 - Wordsmith game (`app/games/anagram/`, at `/anagram`): tap the seven letter tiles or type on a keyboard, Delete, Shuffle and Enter; feedback for every word (points, a "Pangram!" moment, or why it wasn't accepted, announced to screen readers); score, current milestone and a milestone track with the points to the next; found words listed alphabetically; share your result (Web Share, or copy to the clipboard); an "Every word" celebration at 100%. For now `/anagram` plays a fixed practice puzzle and progress isn't saved; daily puzzles and saved progress come with the persistence wiring.
 - Puzzle generators and validators for both games: deterministic per date, never repeating a Guesswork answer or a Wordsmith letter set, and every Wordsmith puzzle checked to list exactly the dictionary words its letters make (20–80 words). Run them with `pnpm puzzles:generate` and `pnpm puzzles:validate`.
@@ -27,6 +28,7 @@ Built:
 Planned:
 
 - Home page with each game's daily puzzle and your status for today
+- Guesswork wired to the daily puzzle, with progress saved
 - The latest 7 days of puzzles free to play; older puzzles in a paid archive later
 - Accounts for syncing progress across devices (progress is already saved for anonymous players)
 - Stats per game: daily streaks plus game-specific stats (guess distribution, words found, milestones reached), and global stats per puzzle

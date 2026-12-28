@@ -213,7 +213,8 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
   - [x] Plays: save progress, re-validated by the game rules
 - [ ] **Puzzle publishing**: Cron Trigger tops up 14 days; initial publish
 - [ ] **Home page**: one card per game with today's status
-- [ ] **Guesswork UI**: board, on-screen keyboard, progress saved, share result
+- [x] **Guesswork UI**: board, on-screen keyboard, share result (playable practice puzzle at `/word-guess`)
+- [ ] **Guesswork wiring**: today's puzzle and saved progress through the API, replacing the practice puzzle
 - [x] **Wordsmith UI**: letters, word entry, found words, milestone progress (playable practice puzzle at `/anagram`; daily puzzle and saved progress wired once persistence lands)
 - [ ] **Stats**: per-player stats and streaks, post-game stats, global puzzle stats
 - [ ] **Recent puzzles**: list of the last 7 days per game, locked archive teaser
@@ -260,3 +261,5 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-28 | Each game's `puzzle.ts` exports `parsePuzzle`, the shape check the Puzzle Catalog runs before publishing. Full validation (word lists, repeats) stays in the generator. |
 | 2026-12-28 | Saving a play (`PUT .../play` with `{ progress, localDate }`): `localDate` must be today somewhere on Earth and decides access. The snapshot is replayed through the game's rules (`422 invalid_progress` if it fails) and must extend the saved one: Guesswork guesses and Wordsmith found words keep their saved prefix (`409 progress_rewound` otherwise). Saves are conditional on the stored progress, so a concurrent save gets `409 conflict` instead of overwriting. `on_the_day` becomes 1 the first time the play counts toward the streak while `localDate` equals the puzzle date, and never goes back to 0. |
 | 2026-12-28 | Each game plugs into the server through `server/game-adapters.ts` (parse definition, validate progress, progress extension, finished, outcome, streak), so contexts never branch on the game. Guesswork's valid-guess list is bundled into the Worker with a Vite `?raw` import. |
+| 2026-12-28 | Guesswork palette: blue = correct, orange = present, slate = absent (colour-blind friendly, distinct from other games in the genre). Share squares match: 🟦 🟧 ⬛. Tiles and keys also carry text labels, so state never relies on colour alone. |
+| 2026-12-28 | Until the Guesswork UI is wired to the API, `/word-guess` serves a fixed practice puzzle (any five letters accepted), labelled "Practice". |

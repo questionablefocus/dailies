@@ -12,5 +12,4 @@ test("the home page shows a card for each game, and a card opens its game", asyn
 
   await expect(page).toHaveURL("/word-guess");
   await expect(page.getByRole("heading", { level: 1, name: "Guesswork" })).toBeVisible();
-  await expect(page.getByText("Coming soon.")).toBeVisible();
 });
