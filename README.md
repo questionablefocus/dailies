@@ -15,12 +15,14 @@ Number games are planned after launch.
 
 Built:
 
+- App shell on Cloudflare Workers: header, footer and a basic home page with a card per game (each game page says "coming soon" for now)
+- `GET /api/health` reports `{ "status": "ok", "commit": "<sha>" }` plus the deployed Worker version
 - Guesswork rules (`games/word-guess/`): guess feedback with the duplicate-letter rule, guess submission and rejection, win/loss and streak qualification, keyboard state, re-validation of saved progress, and share text. Not playable yet; the UI is planned.
 - Wordsmith rules (`games/anagram/`): word checks with clear rejection reasons, scoring with pangram bonus, milestones scaled to each puzzle's max score, progress validation, daily-streak qualification, letter shuffling and share text. Not playable yet; the UI is planned.
 
 Planned:
 
-- Home page with a card per game
+- Home page with each game's daily puzzle and your status for today
 - The latest 7 days of puzzles free to play; older puzzles in a paid archive later
 - Progress saved automatically, with no sign-up (anonymous player); accounts later for syncing across devices
 - Stats per game: daily streaks plus game-specific stats (guess distribution, words found, milestones reached), and global stats per puzzle
@@ -42,7 +44,10 @@ The code is organised by domain (see [PLAN.md](PLAN.md) §1.4–1.5):
 | `server/` | Bounded contexts: Puzzle Catalog, Access, Players, Plays, Stats, plus the `/api/v1` adapters |
 | `generator/` | Puzzle generators, validators and word-list tooling |
 | `app/` | React Router routes and components |
-| `migrations/` | D1 migrations |
+| `workers/app.ts` | Worker entry point |
+| `migrations/` | D1 migrations (database `dailies`, binding `DB`) |
+| `test/` | Worker tests: the built Worker, exercised through HTTP in `workerd` |
+| `e2e/` | Playwright tests against `vite preview` |
 
 ## Development
 
@@ -50,12 +55,36 @@ Requirements: Node 24 (see `.nvmrc`) and pnpm.
 
 ```sh
 pnpm install
+pnpm db:migrate:local   # apply D1 migrations to the local database
+pnpm dev                # http://localhost:5173, served by workerd with local bindings
+```
+
+Checks (run all four before pushing):
+
+```sh
 pnpm lint          # oxlint
 pnpm format        # oxfmt (pnpm format:check in CI)
-pnpm typecheck
-pnpm test          # Vitest
+pnpm typecheck     # generates Worker and route types, then tsc -b
+pnpm test          # builds the Worker, then Vitest: domain tests (node) and Worker tests (workerd)
+pnpm e2e           # Playwright (run `pnpm exec playwright install chromium` once first)
 ```
+
+TypeScript is split in two: `tsconfig.node.json` (tooling, scripts, generator, e2e) and `tsconfig.cloudflare.json` (app, Worker, Worker tests). `games/` is in both, because the UI, the server and the generator all use it.
 
 ## Deployment
 
-Merges to `main` deploy to production on Cloudflare (account "Questionable Focus", custom domain `dailies.questionablefocus.com`).
+Merges to `main` deploy to production on Cloudflare (account "Questionable Focus", custom domain `dailies.questionablefocus.com`). The `deploy-production` CI job applies D1 migrations, builds, runs `wrangler deploy`, then checks that `/api/health` reports the new commit.
+
+To deploy by hand: `pnpm db:migrate:production && pnpm deploy:production` (needs `wrangler login` with access to the account).
+
+### GitHub secret
+
+CI deploys need one repository secret, `CLOUDFLARE_API_TOKEN`. The deploy job fails with a clear error if it's missing. Create it as an account API token limited to the Questionable Focus account and the `questionablefocus.com` zone, with:
+
+| Scope | Permission | Used for |
+|---|---|---|
+| Account | Workers Scripts: Edit | Deploys |
+| Account | D1: Edit | Migrations |
+| Zone (`questionablefocus.com`) | Workers Routes: Edit | The `dailies.questionablefocus.com` custom domain |
+
+The account ID is set in `wrangler.jsonc`, so no account ID secret is needed.
