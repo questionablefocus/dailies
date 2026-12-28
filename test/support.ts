@@ -63,6 +63,8 @@ export async function newPlayer() {
     saveProgressOnTheDay: (game: GameSlug, date: string, progress: unknown) =>
       atNoonOn(date, () => saveProgress(game, date, progress, date)),
     stats: () => requestAsPlayer("/api/v1/me/stats", cookies),
+    /** Fetches a page as this player and returns its HTML. */
+    page: async (path: string) => (await requestAsPlayer(path, cookies)).text(),
   };
 }
 

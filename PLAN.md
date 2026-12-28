@@ -212,7 +212,7 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
   - [x] Schema, Puzzle Catalog, Players, Access, read endpoints, local seed
   - [x] Plays: save progress, re-validated by the game rules
 - [ ] **Puzzle publishing**: Cron Trigger tops up 14 days; initial publish
-- [ ] **Home page**: one card per game with today's status
+- [x] **Home page**: one card per game with today's status
 - [x] **Guesswork UI**: board, on-screen keyboard, share result (playable practice puzzle at `/word-guess`)
 - [ ] **Guesswork wiring**: today's puzzle and saved progress through the API, replacing the practice puzzle
 - [x] **Wordsmith UI**: letters, word entry, found words, milestone progress (playable practice puzzle at `/anagram`; daily puzzle and saved progress wired once persistence lands)
@@ -267,3 +267,4 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-28 | Until the Guesswork UI is wired to the API, `/word-guess` serves a fixed practice puzzle (any five letters accepted), labelled "Practice". |
 | 2026-12-28 | Stats read Plays only through the Plays service (`listByPlayer`, `listByPuzzle`, returning play summaries without progress) and each game's stats live in a module registered in `server/stats/game-stats.ts`. A streak is a run of consecutive puzzle dates whose play has `on_the_day`; it stays current while today's puzzle is unplayed and yesterday's counted (the player's local today). The Guesswork win streak counts on-the-day wins and ends as soon as today's puzzle is finished without a win. Win % and solve rate are out of finished plays. Wordsmith milestone counts are cumulative: a puzzle whose best milestone is "Wordy" also counts for every milestone below it. Puzzle "completions" are plays that count toward the streak whenever they were played (Guesswork finished, Wordsmith at "Getting going"). |
 | 2026-12-28 | Puzzle stats check access on every request (same rules as the puzzle endpoint), then reuse stats worked out in the last 60 s from the Cache API, keyed by puzzle ID; responses carry `Cache-Control: private, max-age=60`. React Router loaders call `services.stats` directly (no edge cache). |
+| 2026-12-28 | The home page loader reads today's puzzle, the player's play and their streak through the application services (no API round trip). A Wordsmith play shows as "Done" only at "Every word"; until then it's "In progress" with its milestone and word count. End-to-end tests migrate and seed the local D1 database before starting `vite preview`. |
