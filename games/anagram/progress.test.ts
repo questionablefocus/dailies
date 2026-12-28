@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { startProgress, submitWord, validateProgress } from "./progress";
+import { extendsProgress, mergeProgress, startProgress, submitWord, validateProgress } from "./progress";
 import { centralPuzzle } from "./test-puzzles";
 
 function submitAll(words: string[]) {
@@ -102,4 +102,29 @@ describe("Checking saved Wordsmith progress", () => {
       expect(validateProgress(centralPuzzle, snapshot)).toEqual({ valid: false, reason: "malformed" });
     },
   );
+});
+
+const found = (...foundWords: string[]) => ({ foundWords });
+
+describe("Progress that moves forward in Wordsmith", () => {
+  it.each([
+    ["adds words after the saved ones", found("acre"), found("acre", "care"), true],
+    ["is the same as the saved progress", found("acre", "care"), found("acre", "care"), true],
+    ["starts from nothing saved", found(), found("care"), true],
+    ["drops a saved word", found("acre", "care"), found("acre"), false],
+    ["reorders the saved words", found("acre", "care"), found("care", "acre"), false],
+  ])("extends the saved progress when it %s: %s", (_, saved, next, expected) => {
+    expect(extendsProgress(saved, next)).toBe(expected);
+  });
+
+  it("merges progress from elsewhere after the saved words, skipping words already found", () => {
+    const merged = mergeProgress(centralPuzzle, found("acre", "care"), found("crane", "acre", "lace"));
+
+    expect(merged).toEqual(found("acre", "care", "crane", "lace"));
+    expect(extendsProgress(found("acre", "care"), merged)).toBe(true);
+  });
+
+  it("leaves out words from elsewhere that the rules don't accept", () => {
+    expect(mergeProgress(centralPuzzle, found("acre"), found("clean", "race"))).toEqual(found("acre", "race"));
+  });
 });

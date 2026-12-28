@@ -1,28 +1,32 @@
-import { findGame } from "../games/catalog";
+import type { GameSlug } from "../games/catalog";
 import type { PublishedPuzzle } from "./puzzles/puzzle-catalog";
 import type { Services } from "./services";
-import { type CalendarDate, isCalendarDate } from "./shared/calendar-date";
+import type { CalendarDate } from "./shared/calendar-date";
 
-export type PuzzleRefusal = "unknown_game" | "invalid_date" | "not_available" | "locked";
+export type PuzzleRefusal = "not_available" | "locked";
 
 export type OpenedPuzzle = { opened: true; puzzle: PublishedPuzzle } | { opened: false; reason: PuzzleRefusal };
+
+export interface PuzzleToOpen {
+  game: GameSlug;
+  date: CalendarDate;
+  playerId: string;
+  /** The player's local date. */
+  playerToday: CalendarDate;
+}
 
 /**
  * Finds a game's puzzle for a date, if this player may open it. A future or unpublished puzzle is `not_available`;
  * a published puzzle outside the player's free window is `locked`.
  */
 export async function openPuzzle(
-  services: Services,
-  request: { game: string; date: string; playerId: string; playerToday: CalendarDate },
+  { access, puzzles }: Pick<Services, "access" | "puzzles">,
+  { game, date, playerId, playerToday }: PuzzleToOpen,
 ): Promise<OpenedPuzzle> {
-  const game = findGame(request.game);
-  if (!game) return { opened: false, reason: "unknown_game" };
-  if (!isCalendarDate(request.date)) return { opened: false, reason: "invalid_date" };
-
-  const access = await services.access.toPuzzle(request.playerId, request.date, request.playerToday);
-  if (access === "not_yet_available") return { opened: false, reason: "not_available" };
-  const puzzle = await services.puzzles.find(game.slug, request.date);
+  const decision = await access.toPuzzle(playerId, date, playerToday);
+  if (decision === "not_yet_available") return { opened: false, reason: "not_available" };
+  const puzzle = await puzzles.find(game, date);
   if (!puzzle) return { opened: false, reason: "not_available" };
-  if (access === "locked") return { opened: false, reason: "locked" };
+  if (decision === "locked") return { opened: false, reason: "locked" };
   return { opened: true, puzzle };
 }

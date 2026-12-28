@@ -23,6 +23,21 @@ export function toCalendarDate(instant: Date): CalendarDate {
   return instant.toISOString().slice(0, 10);
 }
 
+/**
+ * The date at `instant` in an IANA time zone, or in the runtime's own time zone (the browser's, on the client) when
+ * none is given. Undefined for an unknown time zone.
+ */
+export function calendarDateIn(timeZone: string | undefined, instant: Date): CalendarDate | undefined {
+  try {
+    // en-CA formats dates as YYYY-MM-DD.
+    return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
+      instant,
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 function startOfDayUtc(date: CalendarDate): number {
   return Date.parse(`${date}T00:00:00Z`);
 }

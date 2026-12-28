@@ -1,6 +1,6 @@
 import { countsForStreak, outcomeOf } from "../games/anagram/outcome";
 import {
-  type AnagramProgress,
+  extendsProgress as extendsAnagramProgress,
   hasStarted as anagramHasStarted,
   validateProgress as validateAnagramProgress,
 } from "../games/anagram/progress";
@@ -120,7 +120,7 @@ const gameAdapters: Record<GameSlug, GameAdapter> = {
     // A Wordsmith puzzle carries its own word list, so saved progress is checked against the puzzle alone.
     parseStoredProgress: validateAnagramProgress,
     hasStarted: anagramHasStarted,
-    extendsProgress: (stored: AnagramProgress, next) => startsWith(next.foundWords, stored.foundWords),
+    extendsProgress: extendsAnagramProgress,
     isFinished: () => false,
     outcome: outcomeOf,
     countsTowardStreak: (puzzle, progress) => countsForStreak(outcomeOf(puzzle, progress)),

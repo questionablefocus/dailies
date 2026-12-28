@@ -1,4 +1,4 @@
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { daysFromToday, playerIdFrom, publishFixturePuzzle, requestAsPlayer } from "./support";
@@ -107,11 +107,37 @@ describe("Wordsmith pages", () => {
     expect(html).toContain("This puzzle isn&#x27;t out yet");
   });
 
-  it("responds with a 404 page for a date that isn't a date", async () => {
+  it("doesn't link to today's puzzle from today's own date page", async () => {
+    const { html } = await pageFor(`/anagram/${today()}`);
+
+    expect(html).toContain("Today&#x27;s Wordsmith isn&#x27;t out yet");
+    expect(html).not.toMatch(/<a[^>]*href="\/anagram"/);
+  });
+
+  it("links to today's puzzle from a puzzle that isn't out yet", async () => {
+    const { html } = await pageFor(`/anagram/${daysFromToday(1)}`);
+
+    expect(html).toMatch(/<a[^>]*href="\/anagram"[^>]*>Today&#x27;s Wordsmith<\/a>/);
+  });
+
+  it("responds with the site's 404 page for a date that isn't a date", async () => {
     const { response, html } = await pageFor("/anagram/not-a-date");
 
     expect(response.status).toBe(404);
-    expect(html).toContain("Puzzle not found");
+    expect(html).toContain("Page not found");
+  });
+
+  it("shows the site's error page, not a friendly puzzle page, when the stored puzzle is broken", async () => {
+    await env.DB.prepare(
+      "INSERT INTO puzzles (id, game, puzzle_date, number, definition, generator_version, created_at) VALUES ('broken', 'anagram', ?, 73, '{}', 'test', '')",
+    )
+      .bind(today())
+      .run();
+
+    const { response, html } = await pageFor("/anagram");
+
+    expect(response.status).toBe(500);
+    expect(html).toContain("Something went wrong");
   });
 });
 

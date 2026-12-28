@@ -58,3 +58,17 @@ function isProgressShaped(snapshot: unknown): snapshot is AnagramProgress {
   const { foundWords } = snapshot;
   return Array.isArray(foundWords) && foundWords.every((word) => typeof word === "string");
 }
+
+/** True when `next` keeps every word of `saved`, in the same order, and only adds words after them. */
+export function extendsProgress(saved: AnagramProgress, next: AnagramProgress): boolean {
+  return saved.foundWords.every((word, index) => next.foundWords[index] === word);
+}
+
+/**
+ * Combines saved progress with progress made elsewhere (another tab or device, or offline) that doesn't extend it:
+ * the saved words first, then the other words not found yet, each re-checked with the rules. Found words are a set,
+ * so nothing is lost and the result always extends `saved`.
+ */
+export function mergeProgress(puzzle: AnagramPuzzle, saved: AnagramProgress, other: AnagramProgress): AnagramProgress {
+  return other.foundWords.reduce((merged, word) => submitWord(puzzle, merged, word).progress, saved);
+}

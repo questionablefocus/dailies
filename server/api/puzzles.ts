@@ -1,3 +1,4 @@
+import { findGame } from "../../games/catalog";
 import { openPuzzle, type PuzzleRefusal } from "../open-puzzle";
 import { isTodaySomewhere } from "../players/local-date";
 import type { Play, SaveRejection } from "../plays/plays";
@@ -51,12 +52,7 @@ export function savePlay(request: Request, params: PuzzleParams, services: Servi
   });
 }
 
-const REFUSAL_STATUS: Record<PuzzleRefusal, number> = {
-  unknown_game: 404,
-  invalid_date: 400,
-  not_available: 404,
-  locked: 403,
-};
+const REFUSAL_STATUS: Record<PuzzleRefusal, number> = { not_available: 404, locked: 403 };
 
 /** Finds a published puzzle the player may open on their `playerToday`, or the API response refusing it. */
 export async function openPuzzleForApi(
@@ -65,7 +61,11 @@ export async function openPuzzleForApi(
   playerToday: CalendarDate,
   services: Services,
 ): Promise<OpenPuzzleResult> {
-  const opened = await openPuzzle(services, { ...params, playerId, playerToday });
+  const game = findGame(params.game);
+  if (!game) return { refusal: json({ error: "unknown_game" }, 404) };
+  if (!isCalendarDate(params.date)) return { refusal: json({ error: "invalid_date" }, 400) };
+
+  const opened = await openPuzzle(services, { game: game.slug, date: params.date, playerId, playerToday });
   if (!opened.opened) return { refusal: json({ error: opened.reason }, REFUSAL_STATUS[opened.reason]) };
   return { puzzle: opened.puzzle };
 }
