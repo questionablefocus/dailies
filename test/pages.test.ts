@@ -20,17 +20,6 @@ describe("home page", () => {
   });
 });
 
-describe("game pages", () => {
-  it("/word-guess is server-rendered with an empty practice board", async () => {
-    const { response, html } = await fetchPage("/word-guess");
-
-    expect(response.status).toBe(200);
-    expect(html).toMatch(/<h1[^>]*>Guesswork<\/h1>/);
-    expect(html).toContain("Practice");
-    expect(html.match(/aria-label="empty"/g)).toHaveLength(30);
-  });
-});
-
 const today = () => daysFromToday(0);
 
 async function pageFor(path: string, cookies?: Record<string, string>) {
@@ -38,15 +27,76 @@ async function pageFor(path: string, cookies?: Record<string, string>) {
   return { response, html: await response.text() };
 }
 
-async function returningPlayerWhoFound(foundWords: string[]) {
+async function returningPlayerWho(game: "anagram" | "word-guess", progress: unknown) {
   const playerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
   const cookies = { dailies_player: playerId, dailies_tz: "UTC" };
-  await requestAsPlayer(`/api/v1/games/anagram/puzzles/${today()}/play`, cookies, {
+  await requestAsPlayer(`/api/v1/games/${game}/puzzles/${today()}/play`, cookies, {
     method: "PUT",
-    body: JSON.stringify({ progress: { foundWords }, localDate: today() }),
+    body: JSON.stringify({ progress, localDate: today() }),
   });
   return cookies;
 }
+
+const returningPlayerWhoFound = (foundWords: string[]) => returningPlayerWho("anagram", { foundWords });
+
+describe("Guesswork pages", () => {
+  it("/word-guess shows today's puzzle with its number and date, and an empty board", async () => {
+    await publishFixturePuzzle("word-guess", today());
+
+    const { response, html } = await pageFor("/word-guess");
+
+    expect(response.status).toBe(200);
+    expect(html).toContain("<title>Guesswork #73 | Dailies</title>");
+    expect(html).toMatch(/<h1[^>]*>Guesswork <span[^>]*>#73 · 10 Mar<\/span><\/h1>/);
+    expect(html.match(/aria-label="empty"/g)).toHaveLength(30);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("/word-guess shows a returning player the guesses they already made", async () => {
+    await publishFixturePuzzle("word-guess", today());
+    const cookies = await returningPlayerWho("word-guess", { guesses: ["slate", "crane"] });
+
+    const { response, html } = await pageFor("/word-guess", cookies);
+
+    expect(response.status).toBe(200);
+    expect(html).toContain('aria-label="Guess 1"');
+    expect(html).toContain('aria-label="S, not in the word"');
+    expect(html).toContain('aria-label="C, correct"');
+    expect(html).toContain("Solved in 2 guesses");
+  });
+
+  it("/word-guess/:date shows the puzzle for that date while it is free to play", async () => {
+    await publishFixturePuzzle("word-guess", daysFromToday(-6));
+
+    const { response, html } = await pageFor(`/word-guess/${daysFromToday(-6)}`);
+
+    expect(response.status).toBe(200);
+    expect(html).toContain("#67 · 4 Mar");
+  });
+
+  it("says the archive is coming soon for a puzzle older than the free week", async () => {
+    await publishFixturePuzzle("word-guess", daysFromToday(-7));
+
+    const { response, html } = await pageFor(`/word-guess/${daysFromToday(-7)}`);
+
+    expect(response.status).toBe(403);
+    expect(html).toContain("Archive coming soon");
+  });
+
+  it("says today's puzzle isn't out yet when none has been published", async () => {
+    const { response, html } = await pageFor("/word-guess");
+
+    expect(response.status).toBe(404);
+    expect(html).toContain("Today&#x27;s Guesswork isn&#x27;t out yet");
+  });
+
+  it("responds with the site's 404 page for a date that isn't a date", async () => {
+    const { response, html } = await pageFor("/word-guess/not-a-date");
+
+    expect(response.status).toBe(404);
+    expect(html).toContain("Page not found");
+  });
+});
 
 describe("Wordsmith pages", () => {
   it("/anagram shows today's puzzle with its number and date, ready to play", async () => {
