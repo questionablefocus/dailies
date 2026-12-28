@@ -204,7 +204,7 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 ### Milestone 1: initial version live
 
 - [x] **Foundation**: plan, README, tooling (pnpm, TypeScript, oxlint, oxfmt, Vitest), CI for lint/format/typecheck/tests
-- [ ] **App skeleton + deploy**: React Router on Workers, Tailwind, `/api/health`, D1 database, CI deploy, live at `dailies.questionablefocus.com`
+- [x] **App skeleton + deploy**: React Router on Workers, Tailwind, `/api/health`, D1 database, CI deploy, live at `dailies.questionablefocus.com`
 - [x] **Guesswork rules** (`games/word-guess`): guess evaluation, game state, share text
 - [x] **Wordsmith rules** (`games/anagram`): word checks, scoring, milestones
 - [ ] **Word lists + generators + validators** (`generator/`, `data/words/`), CLI
@@ -245,6 +245,7 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-28 | Bounded contexts (Puzzle Catalog, Players, Plays, Access, Stats) own their tables, no cross-context foreign keys. Stats are read models over Plays. |
 | 2026-12-28 | Puzzles are generated deterministically, validated, then published by a daily Cron Trigger 14 days ahead. |
 | 2026-12-28 | Daily puzzle follows the player's local date. |
+| 2026-12-28 | Production is a single Worker, `dailies`, with one D1 database (`dailies`, binding `DB`). PR previews are deferred to milestone 2. |
 | 2026-12-28 | Wordsmith has no required centre letter (differs from similar games); letters may repeat within a word. |
 | 2026-12-28 | Wordsmith milestone thresholds are `ceil(percent × maxScore / 100)` points, so a milestone is never reached below its share and "Every word" needs exactly the max score. Milestone ids are kebab-case (`getting-going`, `wordy`, ...). |
 | 2026-12-28 | Wordsmith progress snapshots are re-checked word by word in the order found; the server stores the normalised (trimmed, lowercase) words and rejects malformed snapshots, unknown words and duplicates. |

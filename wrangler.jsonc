@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dailies",
+  "account_id": "0ac8324553f5b1429dcffdb31b30a309",
+  "main": "./workers/app.ts",
+  "compatibility_date": "2026-12-28",
+  "observability": {
+    "enabled": true,
+    "traces": { "enabled": true },
+  },
+  "upload_source_maps": true,
+  "version_metadata": { "binding": "VERSION_METADATA" },
+
+  // Production is served only from the custom domain.
+  "workers_dev": false,
+  "routes": [{ "pattern": "dailies.questionablefocus.com", "custom_domain": true }],
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dailies",
+      "database_id": "d7f1f49f-e27f-4cf7-898f-27d87c299bb0",
+      "migrations_dir": "migrations",
+    },
+  ],
+}
