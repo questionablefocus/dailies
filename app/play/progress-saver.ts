@@ -39,7 +39,7 @@ const LONGEST_RETRY_DELAY_MS = 60_000;
 
 /**
  * Saves a player's progress on one puzzle with the v1 API, from the queue of unsent progress in this browser: one
- * request at a time, oldest first, each removed once the server has settled it. Failed saves are retried with backoff.
+ * request at a time, in the order it was made, each removed once the server has settled it. Failed saves are retried with backoff.
  */
 export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: ProgressSaverOptions = {}): ProgressSaver {
   let sending = false;

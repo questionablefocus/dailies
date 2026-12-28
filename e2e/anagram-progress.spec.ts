@@ -75,6 +75,22 @@ test("words the server couldn't take are kept in the browser and saved on the ne
   expect(await savedFoundWords(nextVisit, today.date)).toEqual([word]);
 });
 
+test("progress is still saved when the browser's storage is full", async ({ page, today, isMobile }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    };
+  });
+  await openWordsmith(page);
+  const word = shortestWord(today.definition);
+
+  await enterWord(page, word);
+  await expect(feedback(page)).toContainText(`+${scoreWord(word)}`);
+
+  await expect.poll(() => savedFoundWords(page, today.date)).toEqual([word]);
+  await expectFoundWords(page, isMobile, [word]);
+});
+
 test("words found in two tabs are merged, not lost", async ({ page, context, today, isMobile }) => {
   const [firstWord, secondWord] = shortWords(today.definition);
   const otherTab = await context.newPage();
@@ -152,6 +168,9 @@ test("words found offline before midnight are saved with their own date, and sti
   const day = toCalendarDate(new Date(Date.now() - 12 * 3_600_000));
   const nextDay = addDays(day, 1);
   test.skip(day < earliestFirstPuzzleDate(), "There is no puzzle before the first day");
+  // `day` stops being today anywhere at 12:00 UTC the next day, and the server checks with its real clock.
+  const msUntilTheDayEndsEverywhere = Date.parse(`${nextDay}T12:00:00Z`) - Date.now();
+  test.skip(msUntilTheDayEndsEverywhere < 2 * 60_000, "Too close to the end of the day everywhere");
   const context = await browser.newContext({ baseURL, timezoneId: "UTC" });
   const page = await context.newPage();
   await page.clock.install({ time: new Date(`${day}T23:58:00Z`) });

@@ -3,7 +3,12 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { ProgressRules } from "../../games/progress-rules";
 import type { CalendarDate } from "../../server/shared/calendar-date";
 import { createProgressSaver, type ProgressSaver } from "./progress-saver";
-import { datesWithUnsentProgress, latestUnsentProgress, type PuzzleRef, settleUnsentProgress } from "./unsent-progress";
+import {
+  datesWithUnsentProgress,
+  discardUnsentProgress,
+  latestUnsentProgress,
+  type PuzzleRef,
+} from "./unsent-progress";
 
 interface SavedProgressProps<Puzzle, Progress> {
   rules: ProgressRules<Puzzle, Progress>;
@@ -112,7 +117,7 @@ function unsentProgressOn<Puzzle, Progress>(
   const unsent = latestUnsentProgress(where);
   if (!unsent) return undefined;
   const progress = rules.parseStoredProgress(puzzle, unsent.progress);
-  if (progress === undefined) settleUnsentProgress(where, unsent);
+  if (progress === undefined) discardUnsentProgress(where, unsent);
   return progress;
 }
 
