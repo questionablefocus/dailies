@@ -205,7 +205,7 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 
 - [x] **Foundation**: plan, README, tooling (pnpm, TypeScript, oxlint, oxfmt, Vitest), CI for lint/format/typecheck/tests
 - [ ] **App skeleton + deploy**: React Router on Workers, Tailwind, `/api/health`, D1 database, CI deploy, live at `dailies.questionablefocus.com`
-- [ ] **Guesswork rules** (`games/word-guess`): guess evaluation, game state, share text
+- [x] **Guesswork rules** (`games/word-guess`): guess evaluation, game state, share text
 - [ ] **Wordsmith rules** (`games/anagram`): word checks, scoring, milestones
 - [ ] **Word lists + generators + validators** (`generator/`, `data/words/`), CLI
 - [ ] **Persistence**: D1 schema for puzzles, players, plays; repositories; access policy; API v1
