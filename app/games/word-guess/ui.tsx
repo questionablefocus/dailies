@@ -1,3 +1,4 @@
+import { hasStarted } from "../../../games/word-guess/game";
 import { MAX_GUESSES } from "../../../games/word-guess/puzzle";
 import { BarChart } from "../../components/BarChart";
 import { StatTiles } from "../../components/StatTiles";
@@ -15,7 +16,7 @@ export const guessworkUi: GameUi<"word-guess"> = {
   },
 
   describePlay(play) {
-    if (!play || play.outcome.guesses === 0) return NOT_STARTED;
+    if (!play || !hasStarted(play.outcome)) return NOT_STARTED;
     const { solved, guesses } = play.outcome;
     if (play.status === "in_progress") return { state: "in-progress", detail: `${guesses} of ${MAX_GUESSES} guesses` };
     return { state: "done", detail: solved ? `Solved in ${guesses}` : "Missed it" };

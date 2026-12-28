@@ -46,6 +46,14 @@ describe("stats page", () => {
     expect(text).toContain("Play Guesswork Play Wordsmith");
   });
 
+  it("doesn't count a saved play with no moves yet as played", async () => {
+    const player = await newPlayer();
+    await player.saveProgress("word-guess", daysFromToday(0), { guesses: [] });
+    await player.saveProgress("anagram", daysFromToday(0), { foundWords: [] });
+
+    expect(visibleText(await player.page("/stats"))).toContain("No stats yet");
+  });
+
   it("shows Guesswork streaks, wins and the guess distribution", async () => {
     const player = await newPlayer();
     await playDailyUpToToday(player, "word-guess", [solvedInTwo, lost, solvedInFour]);
