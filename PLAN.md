@@ -207,7 +207,7 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 - [x] **App skeleton + deploy**: React Router on Workers, Tailwind, `/api/health`, D1 database, CI deploy, live at `dailies.questionablefocus.com`
 - [x] **Guesswork rules** (`games/word-guess`): guess evaluation, game state, share text
 - [x] **Wordsmith rules** (`games/anagram`): word checks, scoring, milestones
-- [ ] **Word lists + generators + validators** (`generator/`, `data/words/`), CLI
+- [x] **Word lists + generators + validators** (`generator/`, `data/words/`), CLI
 - [ ] **Persistence**: D1 schema for puzzles, players, plays; repositories; access policy; API v1
 - [ ] **Puzzle publishing**: Cron Trigger tops up 14 days; initial publish
 - [ ] **Home page**: one card per game with today's status
@@ -250,3 +250,5 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-28 | Wordsmith milestone thresholds are `ceil(percent × maxScore / 100)` points, so a milestone is never reached below its share and "Every word" needs exactly the max score. Milestone ids are kebab-case (`getting-going`, `wordy`, ...). |
 | 2026-12-28 | Wordsmith progress snapshots are re-checked word by word in the order found; the server stores the normalised (trimmed, lowercase) words and rejects malformed snapshots, unknown words and duplicates. |
 | 2026-12-28 | Word lists are built reproducibly (`pnpm words:build`) from SCOWL, 12dicts and ENABLE, minus the LDNOOBW blocklist and a curated `excluded.txt`. Guesswork answers are 12dicts frequency-ranked lemmas (no plurals/past tenses); the Wordsmith dictionary is SCOWL size 35 in US and British spellings. See `data/words/README.md`. |
+| 2026-12-28 | Puzzle seeds are `<game>:<date>` (FNV-1a hash into mulberry32). Wordsmith tries letter sets in seeded random order and keeps the first unused one with 20–80 words and a max score of 50–400. A puzzle is validated against all earlier puzzles of its game, so answers and letter sets never repeat. |
+| 2026-12-28 | Repo code uses extensionless relative imports (bundler style). Node-run scripts register `generator/node/resolve-extensionless-imports.ts` so Node's built-in TypeScript support can run them without a build step. |
