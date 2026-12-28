@@ -1,4 +1,7 @@
+import type { ComponentType } from "react";
+
 import type { GameSlug } from "../../games/catalog";
+import type { PlayerGameStatsOf } from "../../server/stats/stats";
 import type { PlaySoFar } from "../../server/today/todays-games";
 import type { PlayStatus } from "./play-status";
 
@@ -18,4 +21,6 @@ export interface GameTheme {
 export interface GameUi<G extends GameSlug> {
   theme: GameTheme;
   describePlay(play: PlaySoFar<G> | null): PlayStatus;
+  /** The game's own stats for a player who has played it, below the streaks every game has. */
+  PlayerStatsDetail: ComponentType<{ stats: PlayerGameStatsOf<G> }>;
 }

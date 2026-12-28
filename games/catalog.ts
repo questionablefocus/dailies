@@ -8,21 +8,26 @@ export interface Game {
   firstPuzzleDate: string;
 }
 
-export const games: readonly Game[] = [
-  {
+/** Every game, by slug. */
+export const gameBySlug: { [G in GameSlug]: Game & { slug: G } } = {
+  "word-guess": {
     slug: "word-guess",
     name: "Guesswork",
     tagline: "Find the hidden five-letter word in six guesses.",
     firstPuzzleDate: "2026-12-28",
   },
-  {
+  anagram: {
     slug: "anagram",
     name: "Wordsmith",
     tagline: "Make as many words as you can from seven letters.",
     firstPuzzleDate: "2026-12-28",
   },
-];
+};
 
+/** Every game, in the order they're shown. */
+export const games: readonly Game[] = Object.values(gameBySlug);
+
+/** Looks up a game from an untrusted slug, such as one in a URL. */
 export function findGame(slug: string): Game | undefined {
   return games.find((game) => game.slug === slug);
 }

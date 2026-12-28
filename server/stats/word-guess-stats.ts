@@ -9,11 +9,27 @@ import { streaksOver } from "./streaks";
 /** Finished plays by the guess that solved them (`"1"` to `"6"`), or `"X"` when the answer wasn't found. */
 export type GuessDistribution = Record<string, number>;
 
+export interface WordGuessPlayerStats {
+  finished: number;
+  wins: number;
+  winPercentage: number;
+  guessDistribution: GuessDistribution;
+  currentWinStreak: number;
+  bestWinStreak: number;
+}
+
+export interface WordGuessPuzzleStats {
+  solveRate: number;
+  guessDistribution: GuessDistribution;
+  /** The guess distribution as whole percentages of finished plays. */
+  guessDistributionShare: GuessDistribution;
+}
+
 const outcomeOf = (play: PlaySummary) => play.outcome as WordGuessOutcome;
 const isFinished = (play: PlaySummary) => play.status === "finished";
 const isSolved = (play: PlaySummary) => outcomeOf(play).solved;
 
-export const wordGuessStats: GameStats = {
+export const wordGuessStats: GameStats<WordGuessPlayerStats, WordGuessPuzzleStats> = {
   isCompleted: isFinished,
 
   playerStats(plays, today) {
@@ -32,9 +48,13 @@ export const wordGuessStats: GameStats = {
 
   puzzleStats(plays) {
     const finished = plays.filter(isFinished);
+    const guessDistribution = guessDistributionOf(finished);
     return {
       solveRate: percentage(finished.filter(isSolved).length, finished.length),
-      guessDistribution: guessDistributionOf(finished),
+      guessDistribution,
+      guessDistributionShare: Object.fromEntries(
+        Object.entries(guessDistribution).map(([guesses, count]) => [guesses, percentage(count, finished.length)]),
+      ),
     };
   },
 };

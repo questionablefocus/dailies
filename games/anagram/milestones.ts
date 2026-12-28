@@ -24,6 +24,11 @@ export const MILESTONES: readonly Milestone[] = [
   { id: "every-word", name: "Every word", percentOfMaxScore: 100 },
 ];
 
+/** The milestones that take points to reach: every one after "Warming up", which every play starts at. */
+export const SCORING_MILESTONES: readonly Milestone[] = MILESTONES.filter(
+  ({ percentOfMaxScore }) => percentOfMaxScore > 0,
+);
+
 export interface MilestoneThreshold extends Milestone {
   /** Points needed to reach this milestone on a particular puzzle. */
   points: number;

@@ -1,8 +1,8 @@
-import { findGame } from "../catalog";
+import { gameBySlug } from "../catalog";
 import { findMilestone, hasReachedMilestone, MILESTONES } from "./milestones";
 import type { AnagramOutcome } from "./outcome";
 
-const GAME_NAME = findGame("anagram")?.name ?? "Wordsmith";
+const GAME_NAME = gameBySlug.anagram.name;
 const REACHED_SEGMENT = "🟨";
 const UNREACHED_SEGMENT = "⬜";
 

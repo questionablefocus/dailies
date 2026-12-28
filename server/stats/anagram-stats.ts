@@ -4,9 +4,24 @@ import type { PlaySummary } from "../plays/plays";
 import type { GameStats } from "./game-stats";
 import { average, percentage, sum } from "./numbers";
 
+export interface AnagramPlayerStats {
+  totalWordsFound: number;
+  pangramsFound: number;
+  bestScore: number;
+  /** For each milestone, how many of the player's puzzles got at least that far. */
+  puzzlesReachingMilestone: Record<MilestoneId, number>;
+}
+
+export interface AnagramPuzzleStats {
+  averageScore: number;
+  averageWords: number;
+  /** For each milestone, the whole percentage of players who got at least that far. */
+  shareReachingMilestone: Record<MilestoneId, number>;
+}
+
 const outcomeOf = (play: PlaySummary) => play.outcome as AnagramOutcome;
 
-export const anagramStats: GameStats = {
+export const anagramStats: GameStats<AnagramPlayerStats, AnagramPuzzleStats> = {
   isCompleted: (play) => countsForStreak(outcomeOf(play)),
 
   playerStats(plays) {
