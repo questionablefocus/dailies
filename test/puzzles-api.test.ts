@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { daysFromToday, fixtureDefinitions, publishFixturePuzzle, requestAsPlayer } from "./support";
+import { daysFromToday, fixtureDefinitions, newPlayer, publishFixturePuzzle, requestAsPlayer } from "./support";
 
 describe("GET /api/v1/games", () => {
   it("lists each game with its puzzle for the player's today", async () => {
@@ -16,10 +16,30 @@ describe("GET /api/v1/games", () => {
         expect.objectContaining({
           slug: "word-guess",
           name: "Guesswork",
-          today: { date: today, number: published.number, available: true },
+          today: { date: today, number: published.number, available: true, play: null },
+          currentStreak: 0,
         }),
-        expect.objectContaining({ slug: "anagram", today: { date: today, number: null, available: false } }),
+        expect.objectContaining({
+          slug: "anagram",
+          today: { date: today, number: null, available: false, play: null },
+          currentStreak: 0,
+        }),
       ],
+    });
+  });
+
+  it("includes the player's play of today's puzzle and their streak", async () => {
+    const today = daysFromToday(0);
+    await publishFixturePuzzle("word-guess", today);
+    const player = await newPlayer();
+    await player.playEachOnTheDay("word-guess", [{ date: today, progress: { guesses: ["slate", "crane"] } }]);
+
+    const response = await requestAsPlayer("/api/v1/games", { dailies_player: player.playerId, dailies_tz: "UTC" });
+    const { games } = await response.json<{ games: { today: { play: unknown }; currentStreak: number }[] }>();
+
+    expect(games[0]).toMatchObject({
+      today: { play: { status: "finished", outcome: { solved: true, guesses: 2 } } },
+      currentStreak: 1,
     });
   });
 

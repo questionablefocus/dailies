@@ -15,7 +15,8 @@ Number games are planned after launch.
 
 Built:
 
-- App shell on Cloudflare Workers: header, footer and a basic home page with a card per game
+- App shell on Cloudflare Workers: header and footer
+- Home page: a card per game in its own colours with today's puzzle number and date and how you're doing with it ("Play", "In progress · 3 of 6 guesses", "Done · Solved in 4"), plus your current streak. Cards still open the game when today's puzzle hasn't been published.
 - `GET /api/health` reports `{ "status": "ok", "commit": "<sha>" }` plus the deployed Worker version
 - Guesswork rules (`games/word-guess/`): guess feedback with the duplicate-letter rule, guess submission and rejection, win/loss and streak qualification, keyboard state, re-validation of saved progress, and share text.
 - Guesswork UI (`app/games/word-guess/`): a mobile-first 6×5 board with a staggered tile reveal (off when the player prefers reduced motion), an on-screen keyboard coloured by what you've learned, physical keyboard support, rejection messages with a shake, and a result panel with a Share button (Web Share, or copy to the clipboard). Blue = correct, orange = present, slate = absent, and every tile and key also has a text label. `/word-guess` plays a fixed practice puzzle until daily puzzles and saved progress are wired up.
@@ -23,12 +24,11 @@ Built:
 - Wordsmith game (`app/games/anagram/`, at `/anagram`): tap the seven letter tiles or type on a keyboard, Delete, Shuffle and Enter; feedback for every word (points, a "Pangram!" moment, or why it wasn't accepted, announced to screen readers); score, current milestone and a milestone track with the points to the next; found words listed alphabetically; share your result (Web Share, or copy to the clipboard); an "Every word" celebration at 100%. For now `/anagram` plays a fixed practice puzzle and progress isn't saved; daily puzzles and saved progress come with the persistence wiring.
 - Puzzle generators and validators for both games: deterministic per date, never repeating a Guesswork answer or a Wordsmith letter set, and every Wordsmith puzzle checked to list exactly the dictionary words its letters make (20–80 words). Run them with `pnpm puzzles:generate` and `pnpm puzzles:validate`.
 
-- Storage and API v1: D1 tables for puzzles, players and plays; publishing puzzles (numbered from each game's first day, duplicates and malformed definitions refused); an anonymous player cookie for every visitor; the 7-day free window (older puzzles are locked, future ones are not available yet), following the player's local date; saving progress, re-checked on the server with the game's rules, which can only move forward, plus the daily-streak flag. Endpoints: `GET /api/v1/games` (each game with today's puzzle), `GET /api/v1/games/:game/puzzles/:date` (puzzle and your play) and `PUT /api/v1/games/:game/puzzles/:date/play`.
+- Storage and API v1: D1 tables for puzzles, players and plays; publishing puzzles (numbered from each game's first day, duplicates and malformed definitions refused); an anonymous player cookie for every visitor; the 7-day free window (older puzzles are locked, future ones are not available yet), following the player's local date; saving progress, re-checked on the server with the game's rules, which can only move forward, plus the daily-streak flag. Endpoints: `GET /api/v1/games` (each game with today's puzzle, your play of it and your streak), `GET /api/v1/games/:game/puzzles/:date` (puzzle and your play) and `PUT /api/v1/games/:game/puzzles/:date/play`.
 - Stats (`server/stats/`), worked out from plays when asked for: per game, your current and best daily streak (puzzles played on their own day, following your local date) and puzzles played; Guesswork wins, win %, guess distribution and win streaks; Wordsmith words and pangrams found, best score and how many puzzles reached each milestone. Per puzzle, for everyone: players, completions, Guesswork solve rate and guess distribution, Wordsmith average score and words and the share reaching each milestone (cached at the edge for 60 s). Endpoints: `GET /api/v1/me/stats` and `GET /api/v1/games/:game/puzzles/:date/stats`. No stats screens yet.
 
 Planned:
 
-- Home page with each game's daily puzzle and your status for today
 - Guesswork wired to the daily puzzle, with progress saved
 - The latest 7 days of puzzles free to play; older puzzles in a paid archive later
 - Accounts for syncing progress across devices (progress is already saved for anonymous players)
@@ -48,14 +48,14 @@ The code is organised by domain (see [PLAN.md](PLAN.md) §1.4–1.5):
 | Folder | What's in it |
 |---|---|
 | `games/` | Pure game rules, shared by the UI, the server and the puzzle generator |
-| `server/` | Bounded contexts: Puzzle Catalog, Access, Players, Plays, Stats, plus the `/api/v1` adapters |
+| `server/` | Bounded contexts: Puzzle Catalog, Access, Players, Plays, Stats, plus `today/` (the home page's read model, composed from their services) and the `/api/v1` adapters |
 | `generator/` | Puzzle generators, validators and word-list tooling |
 | `data/words/` | Word lists (Guesswork answers and guesses, Wordsmith dictionary) with their sources and licences |
-| `app/` | React Router routes and components; each game's UI lives in `app/games/<game>/` |
+| `app/` | React Router routes and components; each game's UI lives in `app/games/<game>/`, with a `ui.ts` (theme, play descriptions) that pages outside the game use through `app/games/index.ts` |
 | `workers/app.ts` | Worker entry point |
 | `migrations/` | D1 migrations (database `dailies`, binding `DB`) |
 | `test/` | Worker tests: the built Worker, exercised through HTTP in `workerd` |
-| `e2e/` | Playwright tests against `vite preview` |
+| `e2e/` | Playwright tests against `vite preview` (the local D1 database is migrated and seeded first) |
 
 ## Development
 

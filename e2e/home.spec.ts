@@ -6,6 +6,8 @@ test("the home page shows a card for each game, and a card opens its game", asyn
   await expect(page.getByRole("link", { name: "Dailies" })).toBeVisible();
   const guessworkCard = page.getByRole("link", { name: /Guesswork/ });
   await expect(guessworkCard).toBeVisible();
+  await expect(guessworkCard).toContainText(/#\d+ · \w{3} \d{1,2} \w{3}/);
+  await expect(guessworkCard).toContainText("Play");
   await expect(page.getByRole("link", { name: /Wordsmith/ })).toBeVisible();
 
   await guessworkCard.click();

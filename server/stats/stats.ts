@@ -32,6 +32,11 @@ export function createStats(plays: Plays) {
       );
     },
 
+    /** The player's current daily streak in one game, worked out from their plays of it. */
+    currentStreak(playsOfGame: readonly PlaySummary[], today: CalendarDate): number {
+      return dailyStreaks(playsOfGame, today).current;
+    },
+
     /** Everyone's stats for one puzzle. */
     async forPuzzle(puzzle: { id: string; game: GameSlug }): Promise<PuzzleStats> {
       const puzzlePlays = await plays.listByPuzzle(puzzle.id);
@@ -46,8 +51,7 @@ export function createStats(plays: Plays) {
 }
 
 function playerGameStats(game: GameSlug, plays: readonly PlaySummary[], today: CalendarDate): PlayerGameStats {
-  const daysOnTheDay = plays.filter((play) => play.onTheDay).map((play) => play.puzzleDate);
-  const streak = streaksOver(daysOnTheDay, today);
+  const streak = dailyStreaks(plays, today);
   return {
     game,
     puzzlesPlayed: plays.length,
@@ -55,6 +59,14 @@ function playerGameStats(game: GameSlug, plays: readonly PlaySummary[], today: C
     bestStreak: streak.best,
     ...statsFor(game).playerStats(plays, today),
   };
+}
+
+/** Runs of consecutive puzzle dates whose play counted toward the streak on the day. */
+function dailyStreaks(plays: readonly PlaySummary[], today: CalendarDate) {
+  return streaksOver(
+    plays.filter((play) => play.onTheDay).map((play) => play.puzzleDate),
+    today,
+  );
 }
 
 export type Stats = ReturnType<typeof createStats>;

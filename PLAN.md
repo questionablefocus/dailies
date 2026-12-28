@@ -91,6 +91,7 @@ server/              Bounded contexts (application services + D1 repositories)
   players/           Player identity (anonymous today, accounts later)
   plays/             A player's attempt at a puzzle: progress and outcome
   stats/             Read models: player streaks and stats, global puzzle stats
+  today/             Read model for the home page and /api/v1/games: today's puzzle, play and streak per game
   api/               HTTP adapters for /api/v1
 generator/           Puzzle generators, validators, word-list tooling, CLI
 data/words/          Word list sources
@@ -187,7 +188,7 @@ The daily puzzle follows the player's **local** date, like most daily games. The
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/health` | status + deployed commit |
-| GET | `/api/v1/games` | game catalog + today's puzzle summary per game |
+| GET | `/api/v1/games` | game catalog + today's puzzle summary per game, with this player's play and streak |
 | GET | `/api/v1/games/:game/puzzles/:date` | puzzle definition (if open) + this player's play |
 | PUT | `/api/v1/games/:game/puzzles/:date/play` | save progress (server re-validates with the game rules) |
 | GET | `/api/v1/me/stats` | this player's stats, all games |
@@ -212,7 +213,7 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
   - [x] Schema, Puzzle Catalog, Players, Access, read endpoints, local seed
   - [x] Plays: save progress, re-validated by the game rules
 - [ ] **Puzzle publishing**: Cron Trigger tops up 14 days; initial publish
-- [ ] **Home page**: one card per game with today's status
+- [x] **Home page**: one card per game with today's status
 - [x] **Guesswork UI**: board, on-screen keyboard, share result (playable practice puzzle at `/word-guess`)
 - [ ] **Guesswork wiring**: today's puzzle and saved progress through the API, replacing the practice puzzle
 - [x] **Wordsmith UI**: letters, word entry, found words, milestone progress (playable practice puzzle at `/anagram`; daily puzzle and saved progress wired once persistence lands)
@@ -267,3 +268,4 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-28 | Until the Guesswork UI is wired to the API, `/word-guess` serves a fixed practice puzzle (any five letters accepted), labelled "Practice". |
 | 2026-12-28 | Stats read Plays only through the Plays service (`listByPlayer`, `listByPuzzle`, returning play summaries without progress) and each game's stats live in a module registered in `server/stats/game-stats.ts`. A streak is a run of consecutive puzzle dates whose play has `on_the_day`; it stays current while today's puzzle is unplayed and yesterday's counted (the player's local today). The Guesswork win streak counts on-the-day wins and ends as soon as today's puzzle is finished without a win. Win % and solve rate are out of finished plays. Wordsmith milestone counts are cumulative: a puzzle whose best milestone is "Wordy" also counts for every milestone below it. Puzzle "completions" are plays that count toward the streak whenever they were played (Guesswork finished, Wordsmith at "Getting going"). |
 | 2026-12-28 | Puzzle stats check access on every request (same rules as the puzzle endpoint), then reuse stats worked out in the last 60 s from the Cache API, keyed by puzzle ID; responses carry `Cache-Control: private, max-age=60`. React Router loaders call `services.stats` directly (no edge cache). |
+| 2026-12-28 | The home page and `GET /api/v1/games` share one read model, `server/today/` (each game's puzzle for the player's today, their play of it and their current streak), composed from the Puzzle Catalog, Access, Plays and Stats services. Pages never branch on the game: each game's UI module in `app/games/<game>/ui.ts` provides its theme and describes a play ("3 of 6 guesses"), collected in `app/games/index.ts`. A play with no moves yet shows as not started; a Wordsmith play is "Done" only when every word is found (`foundEveryWord`). Per-player pages send `Cache-Control: private, no-store`. End-to-end tests migrate and publish puzzles to the local D1 database before starting `vite preview`. |
