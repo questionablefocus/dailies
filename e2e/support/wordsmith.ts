@@ -34,7 +34,7 @@ async function todaysDate(page: Page): Promise<string> {
   return games.find((game: { slug: string }) => game.slug === "anagram").today.date;
 }
 
-/** The puzzle for a date and the player's saved progress on it, from the API; undefined if it can't be opened. */
+/** The puzzle for a date, from the API. Fails the test if the player can't open it. */
 export async function wordsmithPuzzle(page: Page, date: string): Promise<DailyWordsmith> {
   const response = await page.request.get(`/api/v1/games/anagram/puzzles/${date}`);
   expect(response.ok(), `the Wordsmith puzzle for ${date} can be opened`).toBe(true);

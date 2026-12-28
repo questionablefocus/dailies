@@ -1,114 +1,136 @@
-import { Fragment, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 
-import { isAheadOf, type ProgressRules, type ProgressRulesFor, progressToResume } from "./progress-rules";
+import type { ProgressRules } from "../../games/progress-rules";
+import type { CalendarDate } from "../../server/shared/calendar-date";
 import { createProgressSaver, type ProgressSaver } from "./progress-saver";
 import { datesWithUnsentProgress, forgetUnsentProgress, type PuzzleRef, readUnsentProgress } from "./unsent-progress";
 
-interface SavedProgressProps<Progress> {
-  puzzle: PuzzleRef;
-  definition: unknown;
+interface SavedProgressProps<Puzzle, Progress> {
+  rules: ProgressRules<Puzzle, Progress>;
+  date: CalendarDate;
+  puzzle: Puzzle;
   /** The player's progress as saved on the server, from the page's loader. */
-  serverProgress: unknown;
-  progressRules: ProgressRulesFor<Progress>;
-  /** Renders the game from `initialProgress`, calling `onProgressChange` whenever the player makes progress. */
-  children: (initialProgress: Progress | undefined, onProgressChange: (progress: Progress) => void) => ReactNode;
+  serverProgress: Progress | undefined;
+  /** Renders the game with the player's `progress`, calling `onProgress` whenever they make a move. */
+  children: (progress: Progress | undefined, onProgress: (progress: Progress) => void) => ReactNode;
 }
 
 /**
  * Saves a player's progress on a puzzle as they play: in this browser straight away, then to the server. Starts from
- * the server's progress, or this browser's when it is further along (play may have carried on offline or in another
- * tab), and restarts the game whenever the two are reconciled. Also sends progress left unsent on other days.
+ * the server's progress, or this browser's unsent progress when it carries on from the server's, and shows the
+ * server's progress whenever a save comes back with more (from another tab or device). Also sends progress left
+ * unsent on other days.
  */
-export function SavedProgress<Progress>(props: SavedProgressProps<Progress>) {
-  return <SavedProgressOnPuzzle key={`${props.puzzle.game}:${props.puzzle.date}`} {...props} />;
+export function SavedProgress<Puzzle, Progress>(props: SavedProgressProps<Puzzle, Progress>) {
+  return <SavedProgressOnPuzzle key={`${props.rules.game}:${props.date}`} {...props} />;
 }
 
-function SavedProgressOnPuzzle<Progress>({
+function SavedProgressOnPuzzle<Puzzle, Progress>({
+  rules,
+  date,
   puzzle,
-  definition,
   serverProgress,
-  progressRules,
   children,
-}: SavedProgressProps<Progress>) {
-  const rules = useMemo(() => rulesOrThrow(progressRules, definition), [progressRules, definition]);
-  const [resumed, setResumed] = useState(() => ({ progress: rules.parse(serverProgress), restarts: 0 }));
-  const saver = useRef<ProgressSaver>(undefined);
-  // SavedProgress remounts this component for each puzzle, so what it mounted with is what matters.
-  const mountedWith = useRef({ puzzle, serverProgress, progressRules, rules });
+}: SavedProgressProps<Puzzle, Progress>) {
+  const [progress, setProgress] = useState(serverProgress);
+  const [saver] = useState(() =>
+    createProgressSaver(
+      { game: rules.game, date },
+      {
+        onServerProgress(saved) {
+          const parsed = rules.parseStoredProgress(puzzle, saved);
+          if (parsed !== undefined) setProgress(parsed);
+        },
+      },
+    ),
+  );
 
-  useEffect(() => {
-    const restart = (progress: Progress) => setResumed((current) => ({ progress, restarts: current.restarts + 1 }));
-    return startSaving(mountedWith.current, saver, restart);
-  }, []);
+  useEffect(
+    () => startSaving({ rules, date, puzzle, serverProgress, saver, resumeFrom: setProgress }),
+    [rules, date, puzzle, serverProgress, saver],
+  );
 
-  const onProgressChange = useCallback((progress: Progress) => saver.current?.save(progress), []);
-  // Games call onProgressChange from event handlers, never while rendering.
-  // oxlint-disable-next-line react/refs
-  return <Fragment key={resumed.restarts}>{children(resumed.progress, onProgressChange)}</Fragment>;
+  const onProgress = useCallback(
+    (next: Progress) => {
+      const withOtherTabs = withUnsentProgressFromOtherTabs(rules, puzzle, { game: rules.game, date }, next);
+      setProgress(withOtherTabs);
+      saver.save(withOtherTabs);
+    },
+    [rules, puzzle, date, saver],
+  );
+
+  return children(progress, onProgress);
 }
 
-/** Starts saving, resumes from this browser's progress if it's further along, and sends other days' unsent progress. */
-function startSaving<Progress>(
-  { puzzle, serverProgress, progressRules, rules }: MountedWith<Progress>,
-  saver: RefObject<ProgressSaver | undefined>,
-  restart: (progress: Progress) => void,
-): () => void {
-  const progressSaver = createProgressSaver({ puzzle, progressRules, onReconciled: restart });
-  saver.current = progressSaver;
+interface SavingStart<Puzzle, Progress> {
+  rules: ProgressRules<Puzzle, Progress>;
+  date: CalendarDate;
+  puzzle: Puzzle;
+  serverProgress: Progress | undefined;
+  saver: ProgressSaver;
+  resumeFrom: (progress: Progress) => void;
+}
 
+/**
+ * Resumes from this browser's unsent progress if it carries on from the server's, sends it (and other days' unsent
+ * progress), and sends again whenever the browser comes back online.
+ */
+function startSaving<Puzzle, Progress>({
+  rules,
+  date,
+  puzzle,
+  serverProgress,
+  saver,
+  resumeFrom,
+}: SavingStart<Puzzle, Progress>): () => void {
+  const thisPuzzle = { game: rules.game, date };
   // This browser's storage can only be read once hydrated, so the server's progress renders first.
-  const resumeFrom = progressToResumeOnLoad(rules, rules.parse(serverProgress), puzzle);
-  if (resumeFrom !== undefined) {
-    restart(resumeFrom);
-    progressSaver.save(resumeFrom);
+  const browserProgress = unsentProgressOn(rules, puzzle, thisPuzzle);
+  if (
+    browserProgress !== undefined &&
+    (serverProgress === undefined || rules.extendsProgress(serverProgress, browserProgress))
+  ) {
+    resumeFrom(browserProgress);
   }
 
-  const savers = [progressSaver, ...sendUnsentProgressFromOtherDays(puzzle, progressRules)];
-  const retryAll = () => savers.forEach((each) => each.retry());
-  window.addEventListener("online", retryAll);
+  const otherDays = datesWithUnsentProgress(rules.game)
+    .filter((otherDate) => otherDate !== date)
+    .map((otherDate) => createProgressSaver({ game: rules.game, date: otherDate }));
+  const savers = [saver, ...otherDays];
+  const sendUnsent = () => savers.forEach((each) => each.sendUnsent());
+  sendUnsent();
+  window.addEventListener("online", sendUnsent);
   return () => {
-    window.removeEventListener("online", retryAll);
+    window.removeEventListener("online", sendUnsent);
     savers.forEach((each) => each.stop());
   };
 }
 
-interface MountedWith<Progress> {
-  puzzle: PuzzleRef;
-  serverProgress: unknown;
-  progressRules: ProgressRulesFor<Progress>;
-  rules: ProgressRules<Progress>;
-}
-
-function rulesOrThrow<Progress>(progressRules: ProgressRulesFor<Progress>, definition: unknown) {
-  const rules = progressRules(definition);
-  if (!rules) throw new Error("The puzzle's definition isn't valid for this game");
-  return rules;
-}
-
-/** This browser's unsent progress, reconciled with the server's, when it has something the server doesn't. */
-function progressToResumeOnLoad<Progress>(
-  rules: ProgressRules<Progress>,
-  server: Progress | undefined,
-  puzzle: PuzzleRef,
+/** This browser's unsent progress on the puzzle, forgetting it if it isn't valid progress on this puzzle. */
+function unsentProgressOn<Puzzle, Progress>(
+  rules: ProgressRules<Puzzle, Progress>,
+  puzzle: Puzzle,
+  where: PuzzleRef,
 ): Progress | undefined {
-  const unsent = readUnsentProgress(puzzle);
-  const browser = rules.parse(unsent);
-  const resumed = browser === undefined ? undefined : progressToResume(rules, server, browser);
-  if (resumed !== undefined && isAheadOf(rules, server, resumed)) return resumed;
-  forgetUnsentProgress(puzzle, unsent);
-  return undefined;
+  const unsent = readUnsentProgress(where);
+  if (!unsent) return undefined;
+  const progress = rules.parseStoredProgress(puzzle, unsent.progress);
+  if (progress === undefined) forgetUnsentProgress(where, unsent);
+  return progress;
 }
 
-function sendUnsentProgressFromOtherDays<Progress>(
-  puzzle: PuzzleRef,
-  progressRules: ProgressRulesFor<Progress>,
-): ProgressSaver[] {
-  return datesWithUnsentProgress(puzzle.game)
-    .filter((date) => date !== puzzle.date)
-    .map((date) => {
-      const otherDay = { game: puzzle.game, date };
-      const saver = createProgressSaver({ puzzle: otherDay, progressRules });
-      saver.save(readUnsentProgress(otherDay));
-      return saver;
-    });
+/**
+ * Two tabs playing offline share this browser's unsent progress. For games whose progress merges, keep the other
+ * tab's moves too rather than overwrite them.
+ */
+function withUnsentProgressFromOtherTabs<Puzzle, Progress>(
+  rules: ProgressRules<Puzzle, Progress>,
+  puzzle: Puzzle,
+  where: PuzzleRef,
+  next: Progress,
+): Progress {
+  if (!rules.mergeProgress) return next;
+  const unsent = unsentProgressOn(rules, puzzle, where);
+  if (unsent === undefined || rules.extendsProgress(unsent, next)) return next;
+  return rules.mergeProgress(puzzle, next, unsent);
 }

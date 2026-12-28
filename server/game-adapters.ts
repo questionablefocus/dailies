@@ -1,43 +1,32 @@
 import { countsForStreak, outcomeOf } from "../games/anagram/outcome";
 import {
-  extendsProgress as extendsAnagramProgress,
   hasStarted as anagramHasStarted,
+  mergeProgress as mergeAnagramProgress,
   validateProgress as validateAnagramProgress,
 } from "../games/anagram/progress";
-import { parsePuzzle as parseAnagramPuzzle } from "../games/anagram/puzzle";
+import { wordsmithProgressRules } from "../games/anagram/progress-rules";
 import type { GameSlug } from "../games/catalog";
+import { type ProgressRules, validProgress } from "../games/progress-rules";
 import {
   countsTowardStreak as wordGuessCountsTowardStreak,
   gameOutcome,
   gameStatus,
   hasStarted as wordGuessHasStarted,
   validateProgress as validateWordGuessProgress,
-  type WordGuessProgress,
 } from "../games/word-guess/game";
-import { isFiveLetterWord, parsePuzzle as parseWordGuessPuzzle } from "../games/word-guess/puzzle";
+import { guessworkProgressRules } from "../games/word-guess/progress-rules";
 import { isValidWordGuess } from "./word-lists";
 
-/** One game's rules, as the server needs them. */
-interface GameRules<Puzzle, Progress> {
-  parseDefinition(definition: unknown): Puzzle | undefined;
+/** One game's rules, as the server needs them: its shared progress rules, plus checking and scoring new progress. */
+interface GameRules<Puzzle, Progress> extends ProgressRules<Puzzle, Progress> {
   /**
-   * Replays a client's snapshot through the rules: the normalised progress, or why it was refused. Moves already
-   * in the saved progress were checked when they were made, so they stay valid even if a word list changes.
+   * Replays a client's snapshot through the rules and returns the progress to save, or undefined if it was refused.
+   * Moves already in the saved progress were checked when they were made, so they stay valid even if a word list
+   * changes.
    */
-  validateProgress(
-    puzzle: Puzzle,
-    snapshot: unknown,
-    saved: Progress | undefined,
-  ): { valid: true; progress: Progress } | { valid: false };
-  /**
-   * Reads progress the server saved earlier: its shape and the puzzle's own rules, but not the word lists,
-   * which can change between deploys without making saved plays unreadable.
-   */
-  parseStoredProgress(puzzle: Puzzle, stored: unknown): { valid: true; progress: Progress } | { valid: false };
+  validateProgress(puzzle: Puzzle, snapshot: unknown, saved: Progress | undefined): Progress | undefined;
   /** True once the player has made a move; a play with none is never saved. */
   hasStarted(progress: Progress): boolean;
-  /** True when `next` only adds to `stored`, never rewriting what was already played. */
-  extendsProgress(stored: Progress, next: Progress): boolean;
   isFinished(puzzle: Puzzle, progress: Progress): boolean;
   outcome(puzzle: Puzzle, progress: Progress): unknown;
   countsTowardStreak(puzzle: Puzzle, progress: Progress): boolean;
@@ -70,19 +59,18 @@ export class CorruptStoredDataError extends Error {
 function adapt<Puzzle, Progress>(rules: GameRules<Puzzle, Progress>): GameAdapter {
   function parseSavedProgress(puzzle: Puzzle, storedProgress: unknown): Progress {
     const stored = rules.parseStoredProgress(puzzle, storedProgress);
-    if (!stored.valid) throw new CorruptStoredDataError("A saved play's progress no longer parses");
-    return stored.progress;
+    if (stored === undefined) throw new CorruptStoredDataError("A saved play's progress no longer parses");
+    return stored;
   }
 
   return {
-    parseDefinition: rules.parseDefinition,
+    parseDefinition: rules.parsePuzzle,
     checkProgress(definition, snapshot, storedProgress) {
-      const puzzle = rules.parseDefinition(definition);
+      const puzzle = rules.parsePuzzle(definition);
       if (!puzzle) throw new CorruptStoredDataError("A published puzzle definition no longer parses");
       const saved = storedProgress === undefined ? undefined : parseSavedProgress(puzzle, storedProgress);
-      const validation = rules.validateProgress(puzzle, snapshot, saved);
-      if (!validation.valid) return { accepted: false, reason: "invalid_progress" };
-      const { progress } = validation;
+      const progress = rules.validateProgress(puzzle, snapshot, saved);
+      if (progress === undefined) return { accepted: false, reason: "invalid_progress" };
       if (!saved && !rules.hasStarted(progress)) return { accepted: false, reason: "no_moves" };
       if (saved && !rules.extendsProgress(saved, progress)) return { accepted: false, reason: "progress_rewound" };
       return {
@@ -98,29 +86,31 @@ function adapt<Puzzle, Progress>(rules: GameRules<Puzzle, Progress>): GameAdapte
   };
 }
 
-function startsWith(list: readonly string[], prefix: readonly string[]): boolean {
-  return prefix.every((item, index) => list[index] === item);
-}
-
 const gameAdapters: Record<GameSlug, GameAdapter> = {
   "word-guess": adapt({
-    parseDefinition: parseWordGuessPuzzle,
+    ...guessworkProgressRules,
     validateProgress: (puzzle, snapshot, saved) =>
-      validateWordGuessProgress(puzzle, snapshot, (guess) => saved?.guesses.includes(guess) || isValidWordGuess(guess)),
-    parseStoredProgress: (puzzle, stored) => validateWordGuessProgress(puzzle, stored, isFiveLetterWord),
+      validProgress(
+        validateWordGuessProgress(
+          puzzle,
+          snapshot,
+          (guess) => saved?.guesses.includes(guess) || isValidWordGuess(guess),
+        ),
+      ),
     hasStarted: wordGuessHasStarted,
-    extendsProgress: (stored: WordGuessProgress, next) => startsWith(next.guesses, stored.guesses),
     isFinished: (puzzle, progress) => gameStatus(puzzle, progress) !== "in_progress",
     outcome: gameOutcome,
     countsTowardStreak: wordGuessCountsTowardStreak,
   }),
   anagram: adapt({
-    parseDefinition: parseAnagramPuzzle,
-    validateProgress: (puzzle, snapshot) => validateAnagramProgress(puzzle, snapshot),
-    // A Wordsmith puzzle carries its own word list, so saved progress is checked against the puzzle alone.
-    parseStoredProgress: validateAnagramProgress,
+    ...wordsmithProgressRules,
+    // Found words are a set: a save adds its words to the saved ones, so play from another tab or device is never
+    // refused as rewinding.
+    validateProgress(puzzle, snapshot, saved) {
+      const checked = validProgress(validateAnagramProgress(puzzle, snapshot));
+      return checked && saved ? mergeAnagramProgress(puzzle, saved, checked) : checked;
+    },
     hasStarted: anagramHasStarted,
-    extendsProgress: extendsAnagramProgress,
     isFinished: () => false,
     outcome: outcomeOf,
     countsTowardStreak: (puzzle, progress) => countsForStreak(outcomeOf(puzzle, progress)),

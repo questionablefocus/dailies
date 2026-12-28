@@ -47,7 +47,11 @@ export function savePlay(request: Request, params: PuzzleParams, services: Servi
       { playerId: player.playerId, puzzle: opened.puzzle, snapshot: body.progress, localDate: body.localDate },
       now,
     );
-    if (!result.saved) return json({ error: result.reason }, SAVE_REJECTION_STATUS[result.reason]);
+    if (!result.saved) {
+      // A save that would rewind the play comes back with the saved play, for the client to carry on from.
+      const savedPlay = result.reason === "progress_rewound" ? { play: playView(result.play) } : {};
+      return json({ error: result.reason, ...savedPlay }, SAVE_REJECTION_STATUS[result.reason]);
+    }
     return json({ play: playView(result.play) });
   });
 }

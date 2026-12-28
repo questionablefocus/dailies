@@ -1,22 +1,22 @@
 import { env } from "cloudflare:workers";
 import { data } from "react-router";
 
-import type { GameSlug } from "../../games/catalog";
+import type { ProgressRules } from "../../games/progress-rules";
 import { recognisePlayer } from "../../server/api/player-request";
 import { openPuzzle, type PuzzleRefusal } from "../../server/open-puzzle";
 import { createServices } from "../../server/services";
-import { isCalendarDate } from "../../server/shared/calendar-date";
+import { type CalendarDate, isCalendarDate } from "../../server/shared/calendar-date";
 import type { UnavailablePuzzle } from "./PuzzleUnavailable";
 
 /** What a daily puzzle page renders. */
-export interface DailyPuzzleData<Puzzle> {
+export interface DailyPuzzlePage<Puzzle, Progress> {
   puzzle: Puzzle;
+  /** The player's saved progress, if they've played. */
+  progress: Progress | undefined;
   number: number;
-  date: string;
+  date: CalendarDate;
   /** True on the game's page for today (no date in the URL), which follows the player's local date. */
   isTodayPage: boolean;
-  /** The player's saved progress, for the game's rules to parse. */
-  savedProgress: unknown;
 }
 
 const UNAVAILABLE_STATUS: Record<PuzzleRefusal, number> = { not_available: 404, locked: 403 };
@@ -26,12 +26,12 @@ const UNAVAILABLE_STATUS: Record<PuzzleRefusal, number> = { not_available: 404, 
  * player's saved progress. Throws a 404 for a date that isn't a date, and an `UnavailablePuzzle` response for a
  * puzzle the player can't open.
  */
-export async function loadDailyPuzzle<Puzzle>(
+export async function loadDailyPuzzle<Puzzle, Progress>(
   request: Request,
   requestedDate: string | undefined,
-  game: GameSlug,
-  parsePuzzle: (definition: unknown) => Puzzle | undefined,
+  rules: ProgressRules<Puzzle, Progress>,
 ) {
+  const { game } = rules;
   const services = createServices(env);
   const { player, headers } = await recognisePlayer(request, services, new Date());
   headers.set("Cache-Control", "private, no-store");
@@ -45,15 +45,18 @@ export async function loadDailyPuzzle<Puzzle>(
     throw data(unavailable, { status: UNAVAILABLE_STATUS[opened.reason], headers });
   }
 
-  const puzzle = parsePuzzle(opened.puzzle.definition);
+  const puzzle = rules.parsePuzzle(opened.puzzle.definition);
   if (puzzle === undefined) throw new Error(`The stored ${game} puzzle for ${date} has an invalid definition`);
   const play = await services.plays.find(player.playerId, opened.puzzle.id);
-  const page: DailyPuzzleData<Puzzle> = {
+  const progress = play && rules.parseStoredProgress(puzzle, play.progress);
+  if (play && progress === undefined) throw new Error(`A saved ${game} play for ${date} has invalid progress`);
+
+  const page: DailyPuzzlePage<Puzzle, Progress> = {
     puzzle,
+    progress,
     number: opened.puzzle.number,
     date,
     isTodayPage: requestedDate === undefined,
-    savedProgress: play?.progress ?? null,
   };
   return data(page, { headers });
 }

@@ -1,6 +1,7 @@
-import { expect, test as base } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import { scoreWord } from "../games/anagram/scoring";
+import { earliestFirstPuzzleDate } from "../games/catalog";
 import { addDays, calendarDateIn, toCalendarDate } from "../server/shared/calendar-date";
 import {
   enterWord,
@@ -32,24 +33,44 @@ test("found words are saved: after a reload they are still found", async ({ page
   await expectFoundWords(page, isMobile, [word]);
 });
 
-test("words found while saving fails are kept in the browser and saved once the server is reachable", async ({
+test("words found while offline are saved once the browser is back online", async ({
   page,
+  context,
   today,
   isMobile,
 }) => {
   const word = shortestWord(today.definition);
-  await page.route(SAVES, (route) => route.abort("internetdisconnected"));
+  await context.setOffline(true);
   await enterWord(page, word);
   await expect(feedback(page)).toContainText(`+${scoreWord(word)}`);
-
-  await page.reload();
-  await page.waitForLoadState("networkidle");
   await expectFoundWords(page, isMobile, [word]);
 
   const saved = progressSaved(page, today.date);
-  await page.unroute(SAVES);
+  await context.setOffline(false);
   await saved;
   expect(await savedFoundWords(page, today.date)).toEqual([word]);
+});
+
+test("words the server couldn't take are kept in the browser and saved on the next visit", async ({
+  page,
+  context,
+  today,
+  isMobile,
+}) => {
+  const word = shortestWord(today.definition);
+  await page.route(SAVES, (route) => route.fulfill({ status: 503 }));
+  const failedSave = page.waitForResponse((response) => response.url().endsWith("/play"));
+  await enterWord(page, word);
+  await failedSave;
+  await page.close();
+
+  const nextVisit = await context.newPage();
+  const saved = progressSaved(nextVisit, today.date);
+  await openWordsmith(nextVisit);
+  await saved;
+
+  await expectFoundWords(nextVisit, isMobile, [word]);
+  expect(await savedFoundWords(nextVisit, today.date)).toEqual([word]);
 });
 
 test("words found in two tabs are merged, not lost", async ({ page, context, today, isMobile }) => {
@@ -68,10 +89,32 @@ test("words found in two tabs are merged, not lost", async ({ page, context, tod
   expect(await savedFoundWords(page, today.date)).toEqual([firstWord, secondWord]);
 });
 
+test("words found in two tabs while offline are merged, not overwritten", async ({
+  page,
+  context,
+  today,
+  isMobile,
+}) => {
+  const [firstWord, secondWord] = shortWords(today.definition);
+  const otherTab = await context.newPage();
+  await openWordsmith(otherTab);
+  await context.setOffline(true);
+
+  await enterWord(page, firstWord!);
+  await expect(feedback(page)).toContainText(`+${scoreWord(firstWord!)}`);
+  await enterWord(otherTab, secondWord!);
+  await expect(feedback(otherTab)).toContainText(`+${scoreWord(secondWord!)}`);
+  await expectFoundWords(otherTab, isMobile, [firstWord!, secondWord!]);
+
+  const saved = progressSaved(otherTab, today.date);
+  await context.setOffline(false);
+  await saved;
+  expect((await savedFoundWords(page, today.date))?.toSorted()).toEqual([firstWord, secondWord].toSorted());
+});
+
 test("words left unsaved on an earlier day are saved the next time the game is opened", async ({ page, today }) => {
   const yesterday = addDays(today.date, -1);
-  const yesterdaysPuzzle = await page.request.get(`/api/v1/games/anagram/puzzles/${yesterday}`);
-  test.skip(!yesterdaysPuzzle.ok(), "Needs a published puzzle for yesterday");
+  test.skip(yesterday < earliestFirstPuzzleDate(), "There is no puzzle before the first day");
   const { definition } = await wordsmithPuzzle(page, yesterday);
   const word = shortestWord(definition);
 
@@ -87,18 +130,22 @@ test("words left unsaved on an earlier day are saved the next time the game is o
   expect(await savedFoundWords(page, yesterday)).toEqual([word]);
 });
 
-/** A time zone where the date isn't the date in UTC right now (UTC+14 from 10:00 UTC, otherwise UTC−12). */
-function timeZoneOnAnotherDate(): string {
-  return new Date().getUTCHours() >= 10 ? "Pacific/Kiritimati" : "Etc/GMT+12";
+/** A time zone where the date isn't the date in UTC right now: UTC+14 from 10:00 UTC, otherwise UTC−12. */
+function timeZoneOnAnotherDate(): { timeZone: string; localDate: string } {
+  const timeZone = new Date().getUTCHours() >= 10 ? "Pacific/Kiritimati" : "Etc/GMT+12";
+  const localDate = calendarDateIn(timeZone, new Date())!;
+  expect(localDate).not.toBe(toCalendarDate(new Date()));
+  test.skip(localDate < earliestFirstPuzzleDate(), "There is no puzzle before the first day");
+  return { timeZone, localDate };
 }
 
-base.describe("a first visit, before the server knows the player's time zone", () => {
-  const timeZone = timeZoneOnAnotherDate();
-  base.use({ timezoneId: timeZone });
-
-  base("shows and saves today's puzzle for the player's own date, not the date in UTC", async ({ page }) => {
-    const localDate = calendarDateIn(timeZone, new Date())!;
-    expect(localDate).not.toBe(toCalendarDate(new Date()));
+test.describe("a first visit, before the server knows the player's time zone", () => {
+  test("shows and saves today's puzzle for the player's own date, not the date in UTC", async ({
+    browser,
+    baseURL,
+  }) => {
+    const { timeZone, localDate } = timeZoneOnAnotherDate();
+    const page = await (await browser.newContext({ baseURL, timezoneId: timeZone })).newPage();
 
     await openWordsmith(page);
 
@@ -107,5 +154,21 @@ base.describe("a first visit, before the server knows the player's time zone", (
     const saved = progressSaved(page, localDate);
     await enterWord(page, shortestWord(definition));
     await saved;
+    await page.context().close();
+  });
+
+  test("if loading the player's own date fails, offers to try again", async ({ browser, baseURL }) => {
+    const { timeZone, localDate } = timeZoneOnAnotherDate();
+    const page = await (await browser.newContext({ baseURL, timezoneId: timeZone })).newPage();
+    const PAGE_DATA = "**/anagram.data*";
+    await page.route(PAGE_DATA, (route) => route.abort("internetdisconnected"));
+
+    await openWordsmith(page);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Couldn't load the puzzle");
+
+    await page.unroute(PAGE_DATA);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(`· ${shortDate(localDate)}`);
+    await page.context().close();
   });
 });

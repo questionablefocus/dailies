@@ -4,7 +4,7 @@ import { ShareButton } from "~/components/ShareButton";
 
 import { shuffleLetters } from "../../../games/anagram/letters";
 import { outcomeOf } from "../../../games/anagram/outcome";
-import { startProgress, submitWord, type AnagramProgress } from "../../../games/anagram/progress";
+import { submitWord, type AnagramProgress } from "../../../games/anagram/progress";
 import type { AnagramPuzzle } from "../../../games/anagram/puzzle";
 import { shareText } from "../../../games/anagram/share";
 import { feedbackFor, type SubmissionFeedback } from "./feedback";
@@ -18,12 +18,13 @@ const MAX_WORD_LENGTH = 20;
 export interface WordsmithGameProps {
   puzzle: AnagramPuzzle;
   puzzleNumber: number;
-  initialProgress?: AnagramProgress;
-  onProgressChange?: (progress: AnagramProgress) => void;
+  /** The player's found words, owned by the page (which saves them). */
+  progress: AnagramProgress;
+  /** Called with the new progress whenever the player finds a word. */
+  onProgress: (progress: AnagramProgress) => void;
 }
 
-export function WordsmithGame({ puzzle, puzzleNumber, initialProgress, onProgressChange }: WordsmithGameProps) {
-  const [progress, setProgress] = useState(initialProgress ?? startProgress);
+export function WordsmithGame({ puzzle, puzzleNumber, progress, onProgress }: WordsmithGameProps) {
   const [letterOrder, setLetterOrder] = useState(puzzle.letters);
   const [word, setWord] = useState("");
   const [feedback, setFeedback] = useState<SubmissionFeedback>();
@@ -48,10 +49,7 @@ export function WordsmithGame({ puzzle, puzzleNumber, initialProgress, onProgres
     setFeedback(feedbackFor(submission.check));
     setSubmissionCount((count) => count + 1);
     setWord("");
-    if (submission.check.accepted) {
-      setProgress(submission.progress);
-      onProgressChange?.(submission.progress);
-    }
+    if (submission.check.accepted) onProgress(submission.progress);
   }
 
   usePhysicalKeyboard({ onLetter: addLetter, onDelete: deleteLetter, onEnter: enterWord });

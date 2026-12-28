@@ -1,40 +1,47 @@
-import { calendarDateIn } from "../../server/shared/calendar-date";
-import { isAheadOf, type ProgressRulesFor, progressToResume } from "./progress-rules";
-import { forgetUnsentProgress, type PuzzleRef, writeUnsentProgress } from "./unsent-progress";
+import { isTodaySomewhere } from "../../server/players/local-date";
+import { todayInThisBrowser } from "./today-in-this-browser";
+import {
+  forgetUnsentProgress,
+  type PuzzleRef,
+  readUnsentProgress,
+  type UnsentProgress,
+  writeUnsentProgress,
+} from "./unsent-progress";
 
 export interface ProgressSaver {
   /** Keeps progress in this browser straight away and sends it to the server. */
   save(progress: unknown): void;
-  /** Sends unsent progress now, for example once the browser is back online. */
-  retry(): void;
+  /** Sends progress left unsent in this browser (on an earlier visit, or while offline), and keeps saving. */
+  sendUnsent(): void;
   stop(): void;
 }
 
-interface ProgressSaverOptions<Progress> {
-  puzzle: PuzzleRef;
-  progressRules: ProgressRulesFor<Progress>;
-  /** Called when the server had progress this browser didn't (say, from another tab), with the two reconciled. */
-  onReconciled?: (progress: Progress) => void;
+interface ProgressSaverOptions {
+  /**
+   * Called with the server's progress after a save, unless the player has made progress since: usually what was
+   * sent, but it can include progress from another tab or device, or be the saved play when the server refused to
+   * rewind it.
+   */
+  onServerProgress?: (progress: unknown) => void;
 }
 
-type SaveAttempt = "saved" | "rewound" | "try_again_later" | "refused";
-
-type ServerPlay = { definition: unknown; progress: unknown } | "try_again_later" | "refused";
+type SaveAttempt =
+  | { result: "saved"; serverProgress: unknown }
+  | { result: "try_again_later" }
+  /** The server will never take this progress: forget it. */
+  | { result: "refused" }
+  /** The server can't take it now (the puzzle isn't out, say): keep it in this browser for the next visit. */
+  | { result: "kept" };
 
 const FIRST_RETRY_DELAY_MS = 2_000;
 const LONGEST_RETRY_DELAY_MS = 60_000;
 
 /**
  * Saves a player's progress on one puzzle with the v1 API: one request at a time, always the latest progress.
- * Failed saves are retried with backoff. If the server has moved on without this browser (another tab or device),
- * its progress and this browser's are reconciled with the game's rules and the result is saved instead.
+ * Progress stays in this browser until the server has it, and failed saves are retried with backoff.
  */
-export function createProgressSaver<Progress>({
-  puzzle,
-  progressRules,
-  onReconciled,
-}: ProgressSaverOptions<Progress>): ProgressSaver {
-  let unsent: unknown;
+export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: ProgressSaverOptions = {}): ProgressSaver {
+  let unsent: UnsentProgress | undefined;
   let sending = false;
   let stopped = false;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -43,47 +50,21 @@ export function createProgressSaver<Progress>({
   async function sendLatest() {
     if (stopped || sending || unsent === undefined) return;
     clearTimeout(retryTimer);
-    const snapshot = unsent;
+    const sent = unsent;
 
     sending = true;
-    const attempt = await putProgress(puzzle, snapshot);
-    const outcome = attempt === "rewound" ? await reconcileWithServer() : attempt;
+    const attempt = await putProgress(puzzle, sent);
     sending = false;
 
-    if (outcome === "try_again_later") {
+    if (attempt.result === "try_again_later") {
       retryLater();
       return;
     }
     retryDelay = FIRST_RETRY_DELAY_MS;
-    if (outcome === "saved" || outcome === "refused") settle(snapshot);
+    if (unsent === sent) unsent = undefined;
+    if (attempt.result !== "kept") forgetUnsentProgress(puzzle, sent);
+    if (attempt.result === "saved" && unsent === undefined) onServerProgress?.(attempt.serverProgress);
     void sendLatest();
-  }
-
-  /** The server's progress doesn't lead to ours: combine the two, and send that if it adds anything. */
-  async function reconcileWithServer(): Promise<"reconciled" | "try_again_later" | "refused"> {
-    const play = await fetchServerPlay(puzzle);
-    if (play === "try_again_later" || play === "refused") return play;
-    const rules = progressRules(play.definition);
-    const latest = rules?.parse(unsent);
-    if (!rules || latest === undefined) return "refused";
-
-    const server = rules.parse(play.progress);
-    const reconciled = progressToResume(rules, server, latest);
-    onReconciled?.(reconciled);
-    if (isAheadOf(rules, server, reconciled)) {
-      unsent = reconciled;
-      writeUnsentProgress(puzzle, reconciled);
-    } else {
-      settle(unsent);
-    }
-    return "reconciled";
-  }
-
-  /** Done with this progress: the server has it, or refused it so there's no point sending it again. */
-  function settle(progress: unknown) {
-    if (unsent !== progress) return;
-    unsent = undefined;
-    forgetUnsentProgress(puzzle, progress);
   }
 
   function retryLater() {
@@ -94,11 +75,13 @@ export function createProgressSaver<Progress>({
 
   return {
     save(progress) {
-      writeUnsentProgress(puzzle, progress);
-      unsent = progress;
+      unsent = { progress, localDate: todayInThisBrowser() };
+      writeUnsentProgress(puzzle, unsent);
       void sendLatest();
     },
-    retry() {
+    sendUnsent() {
+      stopped = false;
+      unsent = readUnsentProgress(puzzle) ?? unsent;
       void sendLatest();
     },
     stop() {
@@ -109,34 +92,32 @@ export function createProgressSaver<Progress>({
 }
 
 function playUrl({ game, date }: PuzzleRef): string {
-  return `/api/v1/games/${game}/puzzles/${date}`;
+  return `/api/v1/games/${game}/puzzles/${date}/play`;
 }
 
-async function putProgress(puzzle: PuzzleRef, progress: unknown): Promise<SaveAttempt> {
+/**
+ * Sends progress with the local date it was made on, so a save retried after midnight still counts on the day.
+ * Once that date isn't today anywhere on Earth the server would refuse it, so today's date is sent instead.
+ */
+async function putProgress(puzzle: PuzzleRef, { progress, localDate }: UnsentProgress): Promise<SaveAttempt> {
+  const sentLocalDate = isTodaySomewhere(localDate, new Date()) ? localDate : todayInThisBrowser();
   try {
-    const response = await fetch(`${playUrl(puzzle)}/play`, {
+    const response = await fetch(playUrl(puzzle), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ progress, localDate: calendarDateIn(undefined, new Date()) }),
+      body: JSON.stringify({ progress, localDate: sentLocalDate }),
     });
-    const { error } = (await response.json().catch(() => ({}))) as { error?: string };
-    if (response.ok) return "saved";
-    if (response.status >= 500) return "try_again_later";
-    if (response.status !== 409) return "refused";
-    return error === "progress_rewound" ? "rewound" : "try_again_later";
+    const body = (await response.json().catch(() => ({}))) as { error?: string; play?: { progress: unknown } };
+    return attemptFrom(response.status, body);
   } catch {
-    return "try_again_later";
+    return { result: "try_again_later" };
   }
 }
 
-async function fetchServerPlay(puzzle: PuzzleRef): Promise<ServerPlay> {
-  try {
-    const response = await fetch(playUrl(puzzle));
-    const body = (await response.json()) as { puzzle: { definition: unknown }; play: { progress: unknown } | null };
-    if (response.status >= 500) return "try_again_later";
-    if (!response.ok) return "refused";
-    return { definition: body.puzzle.definition, progress: body.play?.progress };
-  } catch {
-    return "try_again_later";
-  }
+function attemptFrom(status: number, { error, play }: { error?: string; play?: { progress: unknown } }): SaveAttempt {
+  // Refused as rewinding the saved play: carry on from the saved play instead.
+  if (play && (status < 300 || error === "progress_rewound")) return { result: "saved", serverProgress: play.progress };
+  if (status >= 500 || (status === 409 && error === "conflict")) return { result: "try_again_later" };
+  if (status === 422 || status === 403 || status === 409) return { result: "refused" };
+  return { result: "kept" };
 }

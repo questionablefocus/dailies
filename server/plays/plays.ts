@@ -25,7 +25,11 @@ export interface ProgressToSave {
 
 export type SaveRejection = ProgressRejection | "conflict";
 
-export type SaveResult = { saved: true; play: Play } | { saved: false; reason: SaveRejection };
+export type SaveResult =
+  | { saved: true; play: Play }
+  /** The saved play, which the progress didn't extend. */
+  | { saved: false; reason: "progress_rewound"; play: Play }
+  | { saved: false; reason: Exclude<SaveRejection, "progress_rewound"> };
 
 /** Plays application service: a player's progress and outcome on a puzzle. */
 export function createPlays(db: D1Database) {
@@ -54,7 +58,11 @@ export function createPlays(db: D1Database) {
         request.snapshot,
         stored?.progress,
       );
-      if (!check.accepted) return { saved: false, reason: check.reason };
+      if (!check.accepted) {
+        if (check.reason !== "progress_rewound") return { saved: false, reason: check.reason };
+        if (!stored) throw new Error("Only saved progress can be rewound");
+        return { saved: false, reason: check.reason, play: stored };
+      }
 
       const play = advancePlay(stored, request, check.state, now);
       const written = stored ? await repository.update(play, stored.progress) : await repository.insert(play);

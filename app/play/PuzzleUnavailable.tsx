@@ -1,6 +1,6 @@
-import { type ErrorResponse, isRouteErrorResponse, Link } from "react-router";
+import { type ErrorResponse, isRouteErrorResponse, Link, useRevalidator } from "react-router";
 
-import { findGame, type GameSlug } from "../../games/catalog";
+import { gameBySlug, type GameSlug } from "../../games/catalog";
 import type { PuzzleRefusal } from "../../server/open-puzzle";
 
 /** What a daily puzzle page's loader throws when the player can't open the puzzle. */
@@ -16,13 +16,20 @@ export function isPuzzleUnavailable(error: unknown): error is ErrorResponse & { 
   );
 }
 
+/** The browser couldn't reach the server to load the page: it's offline, or the connection dropped. */
+function isLoadFailure(error: unknown): boolean {
+  // fetch reports a network failure as a TypeError; errors from the server come back as responses or plain errors.
+  return error instanceof TypeError;
+}
+
 /**
- * Friendly page for a puzzle that is locked in the archive or not out yet. Anything else (a missing page, a broken
- * puzzle, a bug) is rethrown to the site's error page.
+ * Friendly page for a puzzle that is locked in the archive or not out yet, or that couldn't be loaded (with a Try
+ * again button). Anything else (a missing page, a broken puzzle, a bug) is rethrown to the site's error page.
  */
 export function PuzzleUnavailable({ error, game }: { error: unknown; game: GameSlug }) {
+  if (isLoadFailure(error)) return <CouldNotLoad />;
   if (!isPuzzleUnavailable(error)) throw error;
-  const { name } = findGame(game)!;
+  const { name } = gameBySlug[game];
   const { unavailable, isToday } = error.data;
   const { title, message } = explain(unavailable, isToday, name);
 
@@ -40,6 +47,24 @@ export function PuzzleUnavailable({ error, game }: { error: unknown; game: GameS
           All games
         </Link>
       </div>
+    </>
+  );
+}
+
+function CouldNotLoad() {
+  const { revalidate, state } = useRevalidator();
+  return (
+    <>
+      <h1 className="text-2xl font-semibold">Couldn't load the puzzle</h1>
+      <p className="mt-2 text-stone-700">Check your connection and try again.</p>
+      <button
+        type="button"
+        onClick={() => void revalidate()}
+        disabled={state === "loading"}
+        className="mt-6 rounded-full border-2 border-teal-700 bg-teal-700 px-5 py-2 font-medium text-white"
+      >
+        Try again
+      </button>
     </>
   );
 }

@@ -64,6 +64,11 @@ export function hasStarted(progress: WordGuessProgress): boolean {
   return progress.guesses.length > 0;
 }
 
+/** True when `next` keeps every saved guess, in order, and only adds guesses after them. */
+export function extendsProgress(saved: WordGuessProgress, next: WordGuessProgress): boolean {
+  return saved.guesses.every((guess, index) => next.guesses[index] === guess);
+}
+
 /** A Guesswork play counts toward the daily streak once it is finished, whether won or lost. */
 export function countsTowardStreak(puzzle: WordGuessPuzzle, progress: WordGuessProgress): boolean {
   return gameStatus(puzzle, progress) !== "in_progress";
