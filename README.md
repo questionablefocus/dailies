@@ -7,7 +7,7 @@ A collection of free daily word and number puzzles at [dailies.questionablefocus
 | Game | Status | How it plays |
 |---|---|---|
 | **Guesswork** | Planned | Find the hidden five-letter word in six guesses. Each guess shows which letters are in the right place, in the word but elsewhere, or not in the word. |
-| **Wordsmith** | Planned | Seven letters. Make as many words of four or more letters as you can. Letters can be reused. No time limit; milestones show how you're doing. |
+| **Wordsmith** | Practice puzzle | Seven letters. Make as many words of four or more letters as you can. Letters can be reused. No time limit; milestones show how you're doing. |
 
 Number games are planned after launch.
 
@@ -15,10 +15,11 @@ Number games are planned after launch.
 
 Built:
 
-- App shell on Cloudflare Workers: header, footer and a basic home page with a card per game (each game page says "coming soon" for now)
+- App shell on Cloudflare Workers: header, footer and a basic home page with a card per game (the Guesswork page says "coming soon" for now)
 - `GET /api/health` reports `{ "status": "ok", "commit": "<sha>" }` plus the deployed Worker version
 - Guesswork rules (`games/word-guess/`): guess feedback with the duplicate-letter rule, guess submission and rejection, win/loss and streak qualification, keyboard state, re-validation of saved progress, and share text. Not playable yet; the UI is planned.
-- Wordsmith rules (`games/anagram/`): word checks with clear rejection reasons, scoring with pangram bonus, milestones scaled to each puzzle's max score, progress validation, daily-streak qualification, letter shuffling and share text. Not playable yet; the UI is planned.
+- Wordsmith rules (`games/anagram/`): word checks with clear rejection reasons, scoring with pangram bonus, milestones scaled to each puzzle's max score, progress validation, daily-streak qualification, letter shuffling and share text.
+- Wordsmith game (`app/games/anagram/`, at `/anagram`): tap the seven letter tiles or type on a keyboard, Delete, Shuffle and Enter; feedback for every word (points, a "Pangram!" moment, or why it wasn't accepted, announced to screen readers); score, current milestone and a milestone track with the points to the next; found words listed alphabetically; share your result (Web Share, or copy to the clipboard); an "Every word" celebration at 100%. For now `/anagram` plays a fixed practice puzzle and progress isn't saved; daily puzzles and saved progress come with the persistence wiring.
 - Puzzle generators and validators for both games: deterministic per date, never repeating a Guesswork answer or a Wordsmith letter set, and every Wordsmith puzzle checked to list exactly the dictionary words its letters make (20–80 words). Run them with `pnpm puzzles:generate` and `pnpm puzzles:validate`.
 
 Planned:
@@ -45,7 +46,7 @@ The code is organised by domain (see [PLAN.md](PLAN.md) §1.4–1.5):
 | `server/` | Bounded contexts: Puzzle Catalog, Access, Players, Plays, Stats, plus the `/api/v1` adapters |
 | `generator/` | Puzzle generators, validators and word-list tooling |
 | `data/words/` | Word lists (Guesswork answers and guesses, Wordsmith dictionary) with their sources and licences |
-| `app/` | React Router routes and components |
+| `app/` | React Router routes and components; each game's UI lives in `app/games/<game>/` |
 | `workers/app.ts` | Worker entry point |
 | `migrations/` | D1 migrations (database `dailies`, binding `DB`) |
 | `test/` | Worker tests: the built Worker, exercised through HTTP in `workerd` |

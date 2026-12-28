@@ -19,15 +19,21 @@ describe("home page", () => {
 });
 
 describe("game pages", () => {
-  it.each([
-    ["/word-guess", "Guesswork"],
-    ["/anagram", "Wordsmith"],
-  ])("%s says the game is coming soon", async (path, name) => {
-    const { response, html } = await fetchPage(path);
+  it("/word-guess says the game is coming soon", async () => {
+    const { response, html } = await fetchPage("/word-guess");
 
     expect(response.status).toBe(200);
-    expect(html).toMatch(new RegExp(`<h1[^>]*>${name}</h1>`));
+    expect(html).toMatch(/<h1[^>]*>Guesswork<\/h1>/);
     expect(html).toContain("Coming soon.");
+  });
+
+  it("/anagram is server-rendered with a practice puzzle ready to play", async () => {
+    const { response, html } = await fetchPage("/anagram");
+
+    expect(response.status).toBe(200);
+    expect(html).toMatch(/<h1[^>]*>Wordsmith<\/h1>/);
+    expect(html).toContain("Practice");
+    expect(html).toContain("15 points to Getting going");
   });
 });
 

@@ -212,7 +212,7 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 - [ ] **Puzzle publishing**: Cron Trigger tops up 14 days; initial publish
 - [ ] **Home page**: one card per game with today's status
 - [ ] **Guesswork UI**: board, on-screen keyboard, progress saved, share result
-- [ ] **Wordsmith UI**: letters, word entry, found words, milestone progress
+- [x] **Wordsmith UI**: letters, word entry, found words, milestone progress (playable practice puzzle at `/anagram`; daily puzzle and saved progress wired once persistence lands)
 - [ ] **Stats**: per-player stats and streaks, post-game stats, global puzzle stats
 - [ ] **Recent puzzles**: list of the last 7 days per game, locked archive teaser
 
@@ -248,6 +248,7 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-28 | Production is a single Worker, `dailies`, with one D1 database (`dailies`, binding `DB`). PR previews are deferred to milestone 2. |
 | 2026-12-28 | Wordsmith has no required centre letter (differs from similar games); letters may repeat within a word. |
 | 2026-12-28 | Wordsmith milestone thresholds are `ceil(percent × maxScore / 100)` points, so a milestone is never reached below its share and "Every word" needs exactly the max score. Milestone ids are kebab-case (`getting-going`, `wordy`, ...). |
+| 2026-12-28 | Wordsmith UI shows the seven letters as two staggered rows of tiles (four over three), not a honeycomb. Typing any letter is allowed so the rules can explain "Uses a letter that isn't in the puzzle". Until daily puzzles are served, `/anagram` plays a fixed practice puzzle labelled "Practice", shared as "Wordsmith #0". |
 | 2026-12-28 | Wordsmith progress snapshots are re-checked word by word in the order found; the server stores the normalised (trimmed, lowercase) words and rejects malformed snapshots, unknown words and duplicates. |
 | 2026-12-28 | Word lists are built reproducibly (`pnpm words:build`) from SCOWL, 12dicts and ENABLE, minus the LDNOOBW blocklist and a curated `excluded.txt`. Guesswork answers are 12dicts frequency-ranked lemmas (no plurals/past tenses); the Wordsmith dictionary is SCOWL size 35 in US and British spellings. See `data/words/README.md`. |
 | 2026-12-28 | Puzzle seeds are `<game>:<date>` (FNV-1a hash into mulberry32). Wordsmith tries letter sets in seeded random order and keeps the first unused one with 20–80 words and a max score of 50–400. A puzzle is validated against all earlier puzzles of its game, so answers and letter sets never repeat. |
