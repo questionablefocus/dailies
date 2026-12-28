@@ -5,6 +5,7 @@
     "workers/**/*",
     "test/**/*",
     "games/**/*.ts",
+    "server/**/*.ts",
     ".react-router/types/**/*",
     "worker-configuration.d.ts"
   ],

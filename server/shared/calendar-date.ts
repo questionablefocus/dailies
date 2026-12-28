@@ -1,0 +1,28 @@
+/** A day on the calendar as `YYYY-MM-DD`, with no time or time zone attached. */
+export type CalendarDate = string;
+
+const CALENDAR_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const MILLISECONDS_PER_DAY = 86_400_000;
+
+export function isCalendarDate(value: unknown): value is CalendarDate {
+  if (typeof value !== "string" || !CALENDAR_DATE_PATTERN.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
+}
+
+export function addDays(date: CalendarDate, days: number): CalendarDate {
+  return toCalendarDate(new Date(startOfDayUtc(date) + days * MILLISECONDS_PER_DAY));
+}
+
+/** Whole days from `from` to `to`: positive when `to` is later. */
+export function daysBetween(from: CalendarDate, to: CalendarDate): number {
+  return Math.round((startOfDayUtc(to) - startOfDayUtc(from)) / MILLISECONDS_PER_DAY);
+}
+
+export function toCalendarDate(instant: Date): CalendarDate {
+  return instant.toISOString().slice(0, 10);
+}
+
+function startOfDayUtc(date: CalendarDate): number {
+  return Date.parse(`${date}T00:00:00Z`);
+}

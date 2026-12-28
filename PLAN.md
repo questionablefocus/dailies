@@ -209,6 +209,8 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 - [x] **Wordsmith rules** (`games/anagram`): word checks, scoring, milestones
 - [x] **Word lists + generators + validators** (`generator/`, `data/words/`), CLI
 - [ ] **Persistence**: D1 schema for puzzles, players, plays; repositories; access policy; API v1
+  - [x] Schema, Puzzle Catalog, Players, Access, read endpoints, local seed
+  - [ ] Plays: save progress, re-validated by the game rules
 - [ ] **Puzzle publishing**: Cron Trigger tops up 14 days; initial publish
 - [ ] **Home page**: one card per game with today's status
 - [ ] **Guesswork UI**: board, on-screen keyboard, progress saved, share result
@@ -252,3 +254,6 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-28 | Word lists are built reproducibly (`pnpm words:build`) from SCOWL, 12dicts and ENABLE, minus the LDNOOBW blocklist and a curated `excluded.txt`. Guesswork answers are 12dicts frequency-ranked lemmas (no plurals/past tenses); the Wordsmith dictionary is SCOWL size 35 in US and British spellings. See `data/words/README.md`. |
 | 2026-12-28 | Puzzle seeds are `<game>:<date>` (FNV-1a hash into mulberry32). Wordsmith tries letter sets in seeded random order and keeps the first unused one with 20–80 words and a max score of 50–400. A puzzle is validated against all earlier puzzles of its game, so answers and letter sets never repeat. |
 | 2026-12-28 | Repo code uses extensionless relative imports (bundler style). Node-run scripts register `generator/node/resolve-extensionless-imports.ts` so Node's built-in TypeScript support can run them without a build step. |
+| 2026-12-28 | The player's local date comes from a `dailies_tz` cookie (their IANA time zone, set by an inline script in the page head); without it the server uses UTC, and it never serves a date later than today in UTC+14. The player identity cookie is `dailies_player` (HttpOnly, Secure, SameSite=Lax, 400 days), reissued with `last_seen_at` at most once a day. |
+| 2026-12-28 | Puzzle API: a future or unpublished puzzle is `404 { "error": "not_available" }`; a published archive puzzle outside the free window is `403 { "error": "locked" }`. Access is a pure policy taking the player's entitlements, so an Entitlements context can open the archive later without changing callers. |
+| 2026-12-28 | Each game's `puzzle.ts` exports `parsePuzzle`, the shape check the Puzzle Catalog runs before publishing. Full validation (word lists, repeats) stays in the generator. |
