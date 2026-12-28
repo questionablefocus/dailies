@@ -1,0 +1,19 @@
+.DS_Store
+.env
+/node_modules/
+
+# React Router
+/.react-router/
+/build/
+
+# Cloudflare
+/.wrangler/
+/.dev.vars*
+!/.dev.vars.example
+/worker-configuration.d.ts
+
+# Tests
+/coverage/
+/playwright-report/
+/test-results/
+/blob-report/
