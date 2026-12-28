@@ -83,7 +83,7 @@ app/                 React Router UI: routes, components, styles
 workers/app.ts       Worker entry: fetch (React Router) + scheduled (puzzle top-up)
 games/               Pure game rules per game. No IO. Shared by UI, server and generator.
   word-guess/        puzzle definition, guess evaluation, game state, share text
-  anagram/           puzzle definition, word checks, scoring, milestones
+  anagram/           puzzle definition, word checks, scoring, milestones, progress, outcome, share text
   catalog.ts         registry of games (slug, name, tagline, launch date)
 server/              Bounded contexts (application services + D1 repositories)
   puzzles/           Puzzle Catalog: publish and look up puzzles
@@ -156,7 +156,7 @@ One row per player per puzzle. It holds the player's progress and the outcome wh
 | `puzzle_date` | TEXT | snapshot |
 | `status` | TEXT | `in_progress` \| `finished` |
 | `progress` | TEXT (JSON) | game-specific: guesses, or words found |
-| `outcome` | TEXT (JSON) | game-specific, set as the play advances: `{ "solved": true, "guesses": 4 }` or `{ "words": 23, "score": 61, "milestone": "wordy" }` |
+| `outcome` | TEXT (JSON) | game-specific, set as the play advances: `{ "solved": true, "guesses": 4 }` or `{ "words": 23, "score": 61, "milestone": "wordy", "pangramsFound": 1 }` |
 | `on_the_day` | INTEGER | 1 if this play qualified for the streak on the puzzle's own date (player's local date) |
 | `started_at`, `updated_at`, `finished_at` | TEXT | |
 
@@ -206,7 +206,7 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 - [x] **Foundation**: plan, README, tooling (pnpm, TypeScript, oxlint, oxfmt, Vitest), CI for lint/format/typecheck/tests
 - [ ] **App skeleton + deploy**: React Router on Workers, Tailwind, `/api/health`, D1 database, CI deploy, live at `dailies.questionablefocus.com`
 - [x] **Guesswork rules** (`games/word-guess`): guess evaluation, game state, share text
-- [ ] **Wordsmith rules** (`games/anagram`): word checks, scoring, milestones
+- [x] **Wordsmith rules** (`games/anagram`): word checks, scoring, milestones
 - [ ] **Word lists + generators + validators** (`generator/`, `data/words/`), CLI
 - [ ] **Persistence**: D1 schema for puzzles, players, plays; repositories; access policy; API v1
 - [ ] **Puzzle publishing**: Cron Trigger tops up 14 days; initial publish
@@ -246,3 +246,5 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-28 | Puzzles are generated deterministically, validated, then published by a daily Cron Trigger 14 days ahead. |
 | 2026-12-28 | Daily puzzle follows the player's local date. |
 | 2026-12-28 | Wordsmith has no required centre letter (differs from similar games); letters may repeat within a word. |
+| 2026-12-28 | Wordsmith milestone thresholds are `ceil(percent × maxScore / 100)` points, so a milestone is never reached below its share and "Every word" needs exactly the max score. Milestone ids are kebab-case (`getting-going`, `wordy`, ...). |
+| 2026-12-28 | Wordsmith progress snapshots are re-checked word by word in the order found; the server stores the normalised (trimmed, lowercase) words and rejects malformed snapshots, unknown words and duplicates. |
