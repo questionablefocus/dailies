@@ -1,6 +1,6 @@
 # Word lists
 
-Bundled into the Worker and used by the puzzle generators and validators. One lowercase word (a–z) per line, sorted.
+Used by the puzzle generators and validators; the Guesswork lists and the Wordsmith pool are bundled into the Worker. One lowercase word (a–z) per line, sorted.
 
 | File | Words | What it is |
 |---|---|---|
@@ -9,6 +9,7 @@ Bundled into the Worker and used by the puzzle generators and validators. One lo
 | `anagram-dictionary.txt` | 39,155 | Wordsmith dictionary: common words of 4+ letters, in US and British spellings |
 | `excluded.txt` | hand-curated | Words kept out of every list on top of the blocklist (slurs, insults, crude words) |
 | `allowed.txt` | hand-curated | Innocent words the blocklist's inflection rule would otherwise drop ("spices") |
+| `anagram-pool/` | 1,919 puzzles | Wordsmith puzzle pool, built from the dictionary: every 7-letter set with a pangram that makes 20–80 words and a max score of 50–400, with its words. `letter-sets.txt` lists the letter sets; `shard-NN.txt` hold 128 puzzles each, one per line (the letter set, then its words) |
 
 Don't edit the three generated lists by hand. Change `excluded.txt`, `allowed.txt` or the settings in `generator/node/build-word-lists.ts`, then run:
 
@@ -18,11 +19,19 @@ pnpm words:build
 
 The script downloads each source once into `node_modules/.cache/word-sources/`, checks it against a pinned SHA-256, and rewrites the lists, so the same inputs always give the same output. It needs `tar` and `unzip`.
 
+When the Wordsmith dictionary changes, rebuild the puzzle pool too (a test fails until you do):
+
+```sh
+pnpm puzzles:build-pool
+```
+
+The pool only grows or shrinks the choice of future puzzles: published puzzles stay as they are, and their letter sets are never picked again.
+
 ## How the lists are built
 
 - **Guesswork answers**: headwords (lemmas, so no inflections) from the 12dicts `2+2+3frq` frequency list, tiers 1–18, that are 5 letters, in SCOWL `english-words` up to size 50 (common words, shared US/UK spelling) and in ENABLE (drops abbreviations and proper nouns).
 - **Guesswork guesses**: every 5-letter word in ENABLE or in SCOWL `english`/`american`/`british` words up to size 80, plus the answers.
-- **Wordsmith dictionary**: words of 4+ letters in SCOWL `english`/`american`/`british` words up to size 35 ("small", everyday words) that are also in ENABLE. Size 20 missed everyday words such as "bathtub", "laundry" and "flee". Across every possible letter set this gives a median of about 98 words, so the generator keeps only letter sets that make 20–80 words.
+- **Wordsmith dictionary**: words of 4+ letters in SCOWL `english`/`american`/`british` words up to size 35 ("small", everyday words) that are also in ENABLE. Size 20 missed everyday words such as "bathtub", "laundry" and "flee". Across every possible letter set this gives a median of about 98 words, so the puzzle pool keeps only letter sets that make 20–80 words.
 - **Blocked words**: single words in the LDNOOBW list and `excluded.txt` are removed from every list, along with their simple inflections (`-s`, `-es`, `-d`, `-ed`, `-ing`), except words in `allowed.txt`.
 
 ## Sources and licences

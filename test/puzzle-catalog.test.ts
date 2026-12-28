@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { centralPuzzle } from "../games/anagram/test-puzzles";
 import { fixtureDefinitions, publishFixturePuzzle, puzzleCatalog } from "./support";
 
 function wordGuessPuzzleOn(date: string) {
@@ -56,7 +57,7 @@ describe("publishing puzzles", () => {
 });
 
 describe("looking up published puzzles", () => {
-  it("lists a game's published puzzles in a range and every definition used so far", async () => {
+  it("lists a game's published puzzles in a range and one field of every definition so far", async () => {
     await Promise.all([
       ...["2027-01-01", "2027-01-02", "2027-01-05"].map((date) => publishFixturePuzzle("word-guess", date)),
       publishFixturePuzzle("anagram", "2027-01-02"),
@@ -68,6 +69,8 @@ describe("looking up published puzzles", () => {
       { date: "2027-01-02", number: 6 },
       { date: "2027-01-05", number: 9 },
     ]);
-    expect(await catalog.listUsedDefinitions("anagram")).toEqual([fixtureDefinitions.anagram]);
+    expect(await catalog.listDefinitionField("anagram", "letters")).toEqual([centralPuzzle.letters]);
+    expect(await catalog.listDefinitionField("word-guess", "answer")).toEqual(["crane", "crane", "crane"]);
+    expect(await catalog.listDefinitionField("word-guess", "missing")).toEqual([undefined, undefined, undefined]);
   });
 });

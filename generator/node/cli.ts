@@ -17,7 +17,7 @@ import {
   validPuzzlesOf,
 } from "../puzzles";
 import { createPuzzleSeeder } from "../seeded-random";
-import { loadWordLists } from "./load-word-lists";
+import { loadPuzzleSources } from "./load-word-lists";
 
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
@@ -40,7 +40,7 @@ async function generate(args: string[]): Promise<number> {
   }
   const seeder = await createPuzzleSeeder(process.env.PUZZLE_SEED_SECRET ?? "");
   const dates = datesBetween(values.from, addDays(values.from, days - 1));
-  const schedule = await generateSchedule(createPuzzleMakers(loadWordLists())[game.slug], seeder, game.slug, dates);
+  const schedule = await generateSchedule(createPuzzleMakers(loadPuzzleSources())[game.slug], seeder, game.slug, dates);
   const problems = schedule.flatMap((generated) =>
     generated.status === "invalid" ? generated.problems.map((problem) => `${generated.date}: ${problem}`) : [],
   );
@@ -49,14 +49,14 @@ async function generate(args: string[]): Promise<number> {
   return 0;
 }
 
-function validate(args: string[]): number {
+async function validate(args: string[]): Promise<number> {
   const [file] = args;
   if (!file) {
     console.error("Usage: puzzles:validate <file.json>");
     return 2;
   }
   const puzzles = JSON.parse(readFileSync(file, "utf8")) as ScheduledPuzzle[];
-  if (reportProblems(findScheduleProblems(createPuzzleMakers(loadWordLists()), puzzles))) return 1;
+  if (reportProblems(await findScheduleProblems(createPuzzleMakers(loadPuzzleSources()), puzzles))) return 1;
   console.error(`${puzzles.length} puzzles are valid`);
   return 0;
 }

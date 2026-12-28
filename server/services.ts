@@ -5,7 +5,7 @@ import { createPlays } from "./plays/plays";
 import { createPuzzlePublishing } from "./publishing/puzzle-publishing";
 import { createPuzzleCatalog } from "./puzzles/puzzle-catalog";
 import { createStats } from "./stats/stats";
-import { bundledWordLists } from "./word-lists";
+import { loadPuzzleSources } from "./word-lists";
 
 /** The application services, for API handlers, React Router loaders and actions, and the Cron Trigger. */
 export function createServices(env: Env) {
@@ -17,7 +17,7 @@ export function createServices(env: Env) {
     access: createAccess(),
     plays,
     stats: createStats(plays),
-    publishing: createPuzzlePublishing(puzzles, () => createPuzzleMakers(bundledWordLists())),
+    publishing: createPuzzlePublishing(puzzles, async () => createPuzzleMakers(await loadPuzzleSources())),
   };
 }
 

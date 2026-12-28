@@ -1,6 +1,12 @@
 /** A day on the calendar as `YYYY-MM-DD`, with no time or time zone attached. */
 export type CalendarDate = string;
 
+/** The dates from `from` to `to`, inclusive. */
+export interface DateRange {
+  from: CalendarDate;
+  to: CalendarDate;
+}
+
 const CALENDAR_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const MILLISECONDS_PER_DAY = 86_400_000;
 

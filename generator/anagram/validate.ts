@@ -1,7 +1,7 @@
 import { LETTER_COUNT, MIN_WORD_LENGTH, type AnagramPuzzle } from "../../games/anagram/puzzle";
 import { isPangram, totalScore } from "../../games/anagram/scoring";
 import type { AnagramDictionary } from "./dictionary";
-import { DEFAULT_PLAYABILITY_BOUNDS, type PlayabilityBounds } from "./generate";
+import { type AnagramPool, DEFAULT_PLAYABILITY_BOUNDS, type PlayabilityBounds } from "./pool";
 
 export interface AnagramValidationContext {
   dictionary: AnagramDictionary;
@@ -9,7 +9,10 @@ export interface AnagramValidationContext {
   bounds?: PlayabilityBounds;
 }
 
-/** Lists everything wrong with a Wordsmith puzzle definition. No problems means it can be published. */
+/**
+ * Lists everything wrong with a Wordsmith puzzle definition, checking its words against the whole dictionary. Too
+ * costly for the Worker, so it runs over every puzzle in the pool in CI; publishing checks puzzles against the pool.
+ */
 export function validateAnagramPuzzle(
   definition: unknown,
   { dictionary, usedLetterSets, bounds = DEFAULT_PLAYABILITY_BOUNDS }: AnagramValidationContext,
@@ -25,6 +28,43 @@ export function validateAnagramPuzzle(
     ...findScoreProblems(definition),
     ...findPlayabilityProblems(definition, bounds),
   ];
+}
+
+export interface AnagramPoolValidationContext {
+  pool: AnagramPool;
+  usedLetterSets: ReadonlySet<string>;
+}
+
+/**
+ * Lists everything wrong with a Wordsmith puzzle definition for publishing: its shape, its letters, that they
+ * haven't been used before, and that it is exactly the pool's puzzle for those letters. No problems means it can be
+ * published.
+ */
+export async function validateAnagramPuzzleFromPool(
+  definition: unknown,
+  { pool, usedLetterSets }: AnagramPoolValidationContext,
+): Promise<string[]> {
+  if (!hasAnagramPuzzleShape(definition)) {
+    return ["definition must have letters, words and pangrams (string arrays) and a maxScore"];
+  }
+  const letterProblems = findLetterProblems(definition.letters, usedLetterSets);
+  if (letterProblems.length > 0) return letterProblems;
+  const letterSet = definition.letters.join("");
+  const poolPuzzle = await pool.puzzleFor(letterSet);
+  if (!poolPuzzle) return [`letters "${letterSet}" aren't in the puzzle pool`];
+  return isSamePuzzle(definition, poolPuzzle) ? [] : [`must be the pool's puzzle for "${letterSet}"`];
+}
+
+function isSamePuzzle(puzzle: AnagramPuzzle, other: AnagramPuzzle): boolean {
+  return (
+    isSameList(puzzle.words, other.words) &&
+    isSameList(puzzle.pangrams, other.pangrams) &&
+    puzzle.maxScore === other.maxScore
+  );
+}
+
+function isSameList(list: readonly string[], other: readonly string[]): boolean {
+  return list.length === other.length && list.every((item, index) => other[index] === item);
 }
 
 function findLetterProblems(letters: string[], usedLetterSets: ReadonlySet<string>): string[] {

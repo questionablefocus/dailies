@@ -1,61 +1,18 @@
 import type { AnagramPuzzle } from "../../games/anagram/puzzle";
-import { isPangram, totalScore } from "../../games/anagram/scoring";
-import { createSeededRandom, inRandomOrder } from "../seeded-random";
-import type { AnagramDictionary } from "./dictionary";
+import { pickUnused } from "../seeded-random";
+import type { AnagramPool } from "./pool";
 
-export const ANAGRAM_GENERATOR_VERSION = "anagram@1";
+/** anagram@1 searched the dictionary for each puzzle; anagram@2 picks from the precomputed pool. */
+export const ANAGRAM_GENERATOR_VERSION = "anagram@2";
 
-/** How big a puzzle may be and still be fun: enough words to find, not an endless slog. */
-export interface PlayabilityBounds {
-  minWords: number;
-  maxWords: number;
-  minScore: number;
-  maxScore: number;
-}
-
-export const DEFAULT_PLAYABILITY_BOUNDS: PlayabilityBounds = {
-  minWords: 20,
-  maxWords: 80,
-  minScore: 50,
-  maxScore: 400,
-};
-
-/**
- * Picks a random unused pangram letter set, trying letter sets in an order drawn from the puzzle's
- * seed until one makes a playable puzzle.
- */
-export function generateAnagramPuzzle(
+/** Picks an unused letter set from the pool, at random from the puzzle's seed. */
+export async function generateAnagramPuzzle(
   seed: string,
-  dictionary: AnagramDictionary,
+  pool: AnagramPool,
   usedLetterSets: ReadonlySet<string>,
-  bounds: PlayabilityBounds = DEFAULT_PLAYABILITY_BOUNDS,
-): AnagramPuzzle {
-  const random = createSeededRandom(seed);
-  for (const letterSet of inRandomOrder(dictionary.pangramLetterSets, random)) {
-    if (usedLetterSets.has(letterSet)) continue;
-    const puzzle = buildAnagramPuzzle(letterSet, dictionary);
-    if (isPlayable(puzzle, bounds)) return puzzle;
-  }
-  throw new Error("No unused Wordsmith letter set makes a playable puzzle");
-}
-
-/** Builds the puzzle for a letter set given as a sorted string, such as "acelnrt". */
-function buildAnagramPuzzle(letterSet: string, dictionary: AnagramDictionary): AnagramPuzzle {
-  const letters = [...letterSet];
-  const words = dictionary.wordsMakeableFrom(letters);
-  return {
-    letters,
-    words,
-    pangrams: words.filter(isPangram),
-    maxScore: totalScore(words),
-  };
-}
-
-function isPlayable(puzzle: AnagramPuzzle, bounds: PlayabilityBounds): boolean {
-  return (
-    puzzle.words.length >= bounds.minWords &&
-    puzzle.words.length <= bounds.maxWords &&
-    puzzle.maxScore >= bounds.minScore &&
-    puzzle.maxScore <= bounds.maxScore
-  );
+): Promise<AnagramPuzzle> {
+  const letterSet = pickUnused(seed, pool.letterSets, usedLetterSets);
+  const puzzle = letterSet === undefined ? undefined : await pool.puzzleFor(letterSet);
+  if (!puzzle) throw new Error("Every Wordsmith letter set in the pool has been used");
+  return puzzle;
 }

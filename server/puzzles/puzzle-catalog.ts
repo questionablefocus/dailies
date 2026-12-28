@@ -81,9 +81,12 @@ export function createPuzzleCatalog(db: D1Database) {
       return repository.listSummaries(game, from, to);
     },
 
-    /** Every definition published for this game so far, so generators can avoid repeating answers or letter sets. */
-    listUsedDefinitions(game: GameSlug): Promise<unknown[]> {
-      return repository.listDefinitions(game);
+    /**
+     * One top-level field of every definition published for this game so far, such as each Guesswork answer, so
+     * generators can avoid repeating answers or letter sets without reading whole definitions.
+     */
+    listDefinitionField(game: GameSlug, field: string): Promise<unknown[]> {
+      return repository.listDefinitionField(game, field);
     },
   };
 }

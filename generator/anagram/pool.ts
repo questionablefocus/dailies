@@ -1,0 +1,106 @@
+import type { AnagramPuzzle } from "../../games/anagram/puzzle";
+import { isPangram, totalScore } from "../../games/anagram/scoring";
+import type { AnagramDictionary } from "./dictionary";
+
+/** How big a puzzle may be and still be fun: enough words to find, not an endless slog. */
+export interface PlayabilityBounds {
+  minWords: number;
+  maxWords: number;
+  minScore: number;
+  maxScore: number;
+}
+
+export const DEFAULT_PLAYABILITY_BOUNDS: PlayabilityBounds = {
+  minWords: 20,
+  maxWords: 80,
+  minScore: 50,
+  maxScore: 400,
+};
+
+/**
+ * Every playable Wordsmith puzzle, worked out from the dictionary ahead of time (`pnpm puzzles:build-pool`), so
+ * publishing a puzzle is a pick from the pool rather than a search of the dictionary.
+ */
+export interface AnagramPool {
+  /** Every letter set in the pool, as sorted letter strings such as "acelnrt", in alphabetical order. */
+  letterSets: readonly string[];
+  /** The pool's puzzle for a letter set, or undefined if the letter set isn't in the pool. */
+  puzzleFor(letterSet: string): Promise<AnagramPuzzle | undefined>;
+}
+
+/**
+ * The pool's files: an index of its letter sets, one per line, and its puzzles in shards of `POOL_SHARD_SIZE`, each
+ * line a letter set then its words, separated by spaces. A publishing run loads the index and only the shards it
+ * picks from, so it never compiles the whole pool.
+ */
+export interface AnagramPoolFiles {
+  letterSets: string;
+  shards: string[];
+}
+
+export const POOL_SHARD_SIZE = 128;
+
+/** The index file's name in the pool's directory. */
+export const POOL_LETTER_SETS_FILE = "letter-sets.txt";
+
+/** A shard's file name in the pool's directory, such as "shard-03.txt". */
+export function poolShardFile(shard: number): string {
+  return `shard-${String(shard).padStart(2, "0")}.txt`;
+}
+
+/** Every 7-letter set that spells a pangram and makes a playable puzzle, in letter-set order. */
+export function findPlayablePuzzles(
+  dictionary: AnagramDictionary,
+  bounds: PlayabilityBounds = DEFAULT_PLAYABILITY_BOUNDS,
+): AnagramPuzzle[] {
+  return dictionary.pangramLetterSets
+    .map((letterSet) => puzzleFromWords(letterSet, dictionary.wordsMakeableFrom([...letterSet])))
+    .filter((puzzle) => isPlayable(puzzle, bounds));
+}
+
+export function isPlayable(puzzle: AnagramPuzzle, bounds: PlayabilityBounds): boolean {
+  return (
+    puzzle.words.length >= bounds.minWords &&
+    puzzle.words.length <= bounds.maxWords &&
+    puzzle.maxScore >= bounds.minScore &&
+    puzzle.maxScore <= bounds.maxScore
+  );
+}
+
+export function formatAnagramPool(puzzles: readonly AnagramPuzzle[]): AnagramPoolFiles {
+  const lines = puzzles.map((puzzle) => `${puzzle.letters.join("")} ${puzzle.words.join(" ")}\n`);
+  return {
+    letterSets: puzzles.map((puzzle) => `${puzzle.letters.join("")}\n`).join(""),
+    shards: Array.from({ length: Math.ceil(lines.length / POOL_SHARD_SIZE) }, (_, shard) =>
+      lines.slice(shard * POOL_SHARD_SIZE, (shard + 1) * POOL_SHARD_SIZE).join(""),
+    ),
+  };
+}
+
+/** Reads the pool from its letter-set index, loading each shard the first time one of its puzzles is asked for. */
+export function readAnagramPool(letterSetsFile: string, loadShard: (shard: number) => Promise<string>): AnagramPool {
+  const letterSets = letterSetsFile.split("\n").filter((line) => line.length > 0);
+  const positionOf = new Map(letterSets.map((letterSet, position) => [letterSet, position]));
+  const shards = new Map<number, Promise<string>>();
+
+  function shardHolding(position: number): Promise<string> {
+    const shard = Math.floor(position / POOL_SHARD_SIZE);
+    const loaded = shards.get(shard) ?? loadShard(shard);
+    shards.set(shard, loaded);
+    return loaded;
+  }
+
+  return {
+    letterSets,
+    async puzzleFor(letterSet) {
+      const position = positionOf.get(letterSet);
+      if (position === undefined) return undefined;
+      const line = (await shardHolding(position)).split("\n").find((entry) => entry.startsWith(`${letterSet} `));
+      return line === undefined ? undefined : puzzleFromWords(letterSet, line.split(" ").slice(1));
+    },
+  };
+}
+
+function puzzleFromWords(letterSet: string, words: string[]): AnagramPuzzle {
+  return { letters: [...letterSet], words, pangrams: words.filter(isPangram), maxScore: totalScore(words) };
+}

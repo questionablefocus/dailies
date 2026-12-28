@@ -67,12 +67,13 @@ export function createPuzzleRepository(db: D1Database) {
       return results.map((row) => ({ date: row.puzzle_date, number: row.number }));
     },
 
-    async listDefinitions(game: GameSlug): Promise<unknown[]> {
+    /** D1 extracts the field, so only its JSON comes back to the Worker to parse. Missing fields are undefined. */
+    async listDefinitionField(game: GameSlug, field: string): Promise<unknown[]> {
       const { results } = await db
-        .prepare("SELECT definition FROM puzzles WHERE game = ? ORDER BY puzzle_date")
-        .bind(game)
-        .all<{ definition: string }>();
-      return results.map((row) => JSON.parse(row.definition));
+        .prepare("SELECT definition -> ? AS value FROM puzzles WHERE game = ? ORDER BY puzzle_date")
+        .bind(`$.${field}`, game)
+        .all<{ value: string | null }>();
+      return results.map((row) => (row.value === null ? undefined : JSON.parse(row.value)));
     },
   };
 }

@@ -4,14 +4,14 @@ import { type AnagramPuzzle, parsePuzzle as parseAnagramPuzzle } from "../games/
 import type { GameSlug } from "../games/catalog";
 import { parsePuzzle as parseWordGuessPuzzle } from "../games/word-guess/puzzle";
 import { addDays, datesBetween } from "../server/shared/calendar-date";
-import { loadWordLists } from "./node/load-word-lists";
+import { loadPuzzleSources } from "./node/load-word-lists";
 import {
   createPuzzleMakers,
   findScheduleProblems,
   generateSchedule,
   type PuzzleMakers,
+  repeatKeyOfDefinition,
   type ScheduledPuzzle,
-  usedRepeatKeys,
   validPuzzlesOf,
 } from "./puzzles";
 import { createPuzzleSeeder, type PuzzleSeeder } from "./seeded-random";
@@ -20,7 +20,7 @@ let makers: PuzzleMakers;
 let testSeeder: PuzzleSeeder;
 
 beforeAll(async () => {
-  makers = createPuzzleMakers(loadWordLists());
+  makers = createPuzzleMakers(loadPuzzleSources());
   testSeeder = await createPuzzleSeeder("test-seed-secret");
 });
 
@@ -32,7 +32,7 @@ async function generateDays(
   { seeder = testSeeder, earlier = [] as unknown[] } = {},
 ): Promise<ScheduledPuzzle[]> {
   const dates = datesBetween(fromDate, addDays(fromDate, days - 1));
-  const schedule = await generateSchedule(makers[game], seeder, game, dates, earlier);
+  const schedule = await generateSchedule(makers[game], seeder, game, dates, repeatKeysOf(game, earlier));
   expect(schedule.filter((generated) => generated.status === "invalid")).toEqual([]);
   return validPuzzlesOf(schedule);
 }
@@ -41,12 +41,12 @@ function generateYear(game: GameSlug, fromDate = "2027-01-01") {
   return generateDays(game, fromDate, 365);
 }
 
-function validateWordGuess(definition: unknown, earlier: unknown[] = []): string[] {
-  return makers["word-guess"].validate(definition, usedRepeatKeys(makers["word-guess"], earlier));
+function repeatKeysOf(game: GameSlug, definitions: readonly unknown[]): Set<string> {
+  return new Set(definitions.flatMap((definition) => repeatKeyOfDefinition(makers[game], definition) ?? []));
 }
 
-function validateAnagram(definition: unknown, earlier: unknown[] = []): string[] {
-  return makers.anagram.validate(definition, usedRepeatKeys(makers.anagram, earlier));
+function validate(game: GameSlug, definition: unknown, earlier: unknown[] = []): Promise<string[]> {
+  return makers[game].validate(definition, repeatKeysOf(game, earlier));
 }
 
 function answersOf(schedule: ScheduledPuzzle[]): string[] {
@@ -63,7 +63,7 @@ describe.each(["word-guess", "anagram"] as const)("generating a year of %s puzzl
 
     expect(schedule).toHaveLength(365);
     expect(schedule.at(-1)?.date).toBe("2027-12-31");
-    expect(findScheduleProblems(makers, schedule)).toEqual([]);
+    expect(await findScheduleProblems(makers, schedule)).toEqual([]);
   });
 
   it("produces the same puzzles for the same dates", async () => {
@@ -125,119 +125,92 @@ describe("Wordsmith generation", () => {
   });
 });
 
+function validateWordGuess(definition: unknown, earlier: unknown[] = []): Promise<string[]> {
+  return validate("word-guess", definition, earlier);
+}
+
+function validateAnagram(definition: unknown, earlier: unknown[] = []): Promise<string[]> {
+  return validate("anagram", definition, earlier);
+}
+
 describe("validating Guesswork puzzles", () => {
-  const validate = validateWordGuess;
-
-  it("accepts a common five-letter answer", () => {
-    expect(validate({ answer: "crane" })).toEqual([]);
+  it("accepts a common five-letter answer", async () => {
+    expect(await validateWordGuess({ answer: "crane" })).toEqual([]);
   });
 
-  it("rejects an answer that isn't five lowercase letters", () => {
-    expect(validate({ answer: "Crane" })).toEqual(['answer must be 5 lowercase letters a–z, got "Crane"']);
-    expect(validate({ answer: "cranes" })).toHaveLength(1);
-    expect(validate({})).toHaveLength(1);
+  it("rejects an answer that isn't five lowercase letters", async () => {
+    expect(await validateWordGuess({ answer: "Crane" })).toEqual([
+      'answer must be 5 lowercase letters a–z, got "Crane"',
+    ]);
+    expect(await validateWordGuess({ answer: "cranes" })).toHaveLength(1);
+    expect(await validateWordGuess({})).toHaveLength(1);
   });
 
-  it("rejects a word that isn't in the answer list", () => {
-    expect(validate({ answer: "zzzzz" })).toEqual([
-      'answer "zzzzz" is not in the answer list',
-      'answer "zzzzz" is not in the valid-guess list',
+  it("rejects a word that isn't in the answer list", async () => {
+    expect(await validateWordGuess({ answer: "zzzzz" })).toEqual(['answer "zzzzz" is not in the answer list']);
+  });
+
+  it("rejects an answer that has been used before", async () => {
+    expect(await validateWordGuess({ answer: "crane" }, [{ answer: "crane" }])).toEqual([
+      'answer "crane" has been used before',
     ]);
   });
 
-  it("rejects an answer that has been used before", () => {
-    expect(validate({ answer: "crane" }, [{ answer: "crane" }])).toEqual(['answer "crane" has been used before']);
-  });
-
-  it("catches a repeated answer in a schedule", () => {
+  it("catches a repeated answer in a schedule", async () => {
     const schedule: ScheduledPuzzle[] = ["2027-01-01", "2027-01-02"].map((date) => ({
       game: "word-guess",
       date,
       generatorVersion: "test",
       definition: { answer: "crane" },
     }));
-    expect(findScheduleProblems(makers, schedule)).toEqual([
+    expect(await findScheduleProblems(makers, schedule)).toEqual([
       '2027-01-02 word-guess: answer "crane" has been used before',
     ]);
   });
 });
 
-describe("validating Wordsmith puzzles", () => {
+describe("validating Wordsmith puzzles for publishing", () => {
   let puzzle: AnagramPuzzle;
-  const validate = validateAnagram;
-  const withWord = (word: string) => {
-    const words = [...puzzle.words, word];
-    words.sort();
-    return { ...puzzle, words };
-  };
 
   beforeAll(async () => {
     puzzle = parseAnagramPuzzle((await generateDays("anagram", "2027-01-01", 1))[0]?.definition)!;
   });
 
-  it("accepts a generated puzzle", () => {
-    expect(validate(puzzle)).toEqual([]);
+  it("accepts a generated puzzle, which is a puzzle from the pool", async () => {
+    expect(await validateAnagram(puzzle)).toEqual([]);
   });
 
-  it("catches a word missing from the word list", () => {
-    const [missingWord = "", ...words] = puzzle.words;
-    const problems = validate({ ...puzzle, words, maxScore: puzzle.maxScore - 1 });
-    expect(problems).toContainEqual(`1 word missing from the word list: ${missingWord}`);
-  });
-
-  it("catches a word that isn't in the dictionary", () => {
-    const fakeWord = puzzle.letters.slice(0, 4).join("").repeat(2);
-    expect(validate(withWord(fakeWord))).toContainEqual(`1 word not in the dictionary: ${fakeWord}`);
-  });
-
-  it("catches a word that uses letters outside the puzzle", () => {
-    const outsideLetter = "abcdefghijklmnopqrstuvwxyz".split("").find((letter) => !puzzle.letters.includes(letter));
-    const word = `${outsideLetter}${puzzle.letters.slice(0, 3).join("")}`;
-    expect(validate(withWord(word))).toContainEqual(`1 word using letters outside the puzzle: ${word}`);
-  });
-
-  it("catches a word shorter than four letters", () => {
-    const word = puzzle.letters.slice(0, 3).join("");
-    expect(validate(withWord(word))).toContainEqual(`1 word shorter than 4 letters: ${word}`);
-  });
-
-  it("catches a puzzle with no pangram", () => {
-    const words = puzzle.words.filter((word) => !puzzle.pangrams.includes(word));
-    expect(validate({ ...puzzle, words, pangrams: [] })).toContain("has no pangram");
-  });
-
-  it("catches a pangram list that doesn't match the words", () => {
-    expect(validate({ ...puzzle, pangrams: [] })).toContainEqual(
-      `pangrams must be exactly ${puzzle.pangrams.join(", ")}`,
-    );
-  });
-
-  it("catches a wrong max score", () => {
-    expect(validate({ ...puzzle, maxScore: puzzle.maxScore + 1 })).toEqual([
-      `maxScore must be ${puzzle.maxScore}, got ${puzzle.maxScore + 1}`,
+  it("rejects a letter set that isn't in the pool", async () => {
+    expect(await validateAnagram({ ...puzzle, letters: ["q", "u", "v", "w", "x", "y", "z"] })).toEqual([
+      'letters "quvwxyz" aren\'t in the puzzle pool',
     ]);
   });
 
-  it("catches bad letters", () => {
-    expect(validate({ ...puzzle, letters: puzzle.letters.slice(1) })).toEqual(["must have 7 letters"]);
+  it("rejects a puzzle whose words, pangrams or max score differ from the pool's", async () => {
+    const expected = [`must be the pool's puzzle for "${puzzle.letters.join("")}"`];
+    expect(await validateAnagram({ ...puzzle, words: puzzle.words.slice(1) })).toEqual(expected);
+    expect(await validateAnagram({ ...puzzle, pangrams: [] })).toEqual(expected);
+    expect(await validateAnagram({ ...puzzle, maxScore: puzzle.maxScore + 1 })).toEqual(expected);
+  });
+
+  it("catches bad letters", async () => {
+    expect(await validateAnagram({ ...puzzle, letters: puzzle.letters.slice(1) })).toEqual(["must have 7 letters"]);
     const [first = "", ...others] = puzzle.letters;
-    expect(validate({ ...puzzle, letters: [first, first, ...others.slice(1)] })).toEqual(["letters must be distinct"]);
-    expect(validate({ ...puzzle, letters: [...others, first] })).toEqual(["letters must be sorted alphabetically"]);
-    expect(validate({ ...puzzle, letters: puzzle.letters.map((l) => l.toUpperCase()) })).toContain(
-      "letters must be single lowercase letters a–z",
-    );
+    expect(await validateAnagram({ ...puzzle, letters: [first, first, ...others.slice(1)] })).toEqual([
+      "letters must be distinct",
+    ]);
+    expect(await validateAnagram({ ...puzzle, letters: [...others, first] })).toEqual([
+      "letters must be sorted alphabetically",
+    ]);
   });
 
-  it("catches a letter set that has been used before", () => {
-    expect(validate(puzzle, [puzzle])).toEqual([`letters "${puzzle.letters.join("")}" have been used before`]);
+  it("catches a letter set that has been used before", async () => {
+    expect(await validateAnagram(puzzle, [puzzle])).toEqual([
+      `letters "${puzzle.letters.join("")}" have been used before`,
+    ]);
   });
 
-  it("catches a puzzle with too few words to be playable", () => {
-    const problems = validate({ ...puzzle, words: puzzle.words.slice(0, 5) });
-    expect(problems).toContain("has 5 words, outside 20–80");
-  });
-
-  it("rejects a definition with the wrong shape", () => {
-    expect(validate({ letters: "abcdefg" })).toHaveLength(1);
+  it("rejects a definition with the wrong shape", async () => {
+    expect(await validateAnagram({ letters: "abcdefg" })).toHaveLength(1);
   });
 });

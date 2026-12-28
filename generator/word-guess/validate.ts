@@ -2,16 +2,18 @@ import { WORD_LENGTH } from "../../games/word-guess/puzzle";
 
 export interface WordGuessValidationContext {
   answers: ReadonlySet<string>;
-  guesses: ReadonlySet<string>;
   usedAnswers: ReadonlySet<string>;
 }
 
 const FIVE_LOWERCASE_LETTERS = new RegExp(`^[a-z]{${WORD_LENGTH}}$`);
 
-/** Lists everything wrong with a Guesswork puzzle definition. No problems means it can be published. */
+/**
+ * Lists everything wrong with a Guesswork puzzle definition. No problems means it can be published. Every answer is
+ * also a valid guess: the word-list tests check that over the whole answer list.
+ */
 export function validateWordGuessPuzzle(
   definition: unknown,
-  { answers, guesses, usedAnswers }: WordGuessValidationContext,
+  { answers, usedAnswers }: WordGuessValidationContext,
 ): string[] {
   const answer = (definition as { answer?: unknown } | null)?.answer;
   if (typeof answer !== "string" || !FIVE_LOWERCASE_LETTERS.test(answer)) {
@@ -19,7 +21,6 @@ export function validateWordGuessPuzzle(
   }
   const problems: string[] = [];
   if (!answers.has(answer)) problems.push(`answer "${answer}" is not in the answer list`);
-  if (!guesses.has(answer)) problems.push(`answer "${answer}" is not in the valid-guess list`);
   if (usedAnswers.has(answer)) problems.push(`answer "${answer}" has been used before`);
   return problems;
 }

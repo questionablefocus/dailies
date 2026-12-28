@@ -1,7 +1,8 @@
 /**
  * Publishes puzzles to the local D1 database the same way production does: runs the Worker's scheduled handler
- * once for each day from `--from` (default today) to today. Each run publishes the day before through 14 days
- * ahead. Safe to re-run. Exits non-zero if any run fails, for example when PUZZLE_SEED_SECRET is missing.
+ * once for each day from `--from` (default today) to today, then again until today's window (the day before through
+ * 14 days ahead) is full, since each run publishes at most a couple of puzzles per game. Safe to re-run. Exits
+ * non-zero if any run fails, for example when PUZZLE_SEED_SECRET is missing.
  *
  *   pnpm puzzles:publish:local                     # yesterday (UTC) through 14 days ahead
  *   pnpm puzzles:publish:local --from 2026-12-28   # also backfill from a past date, e.g. to try the archive
@@ -13,6 +14,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
+import { RUNS_TO_FILL_WINDOW } from "../server/publishing/publishing-pace";
 import { type CalendarDate, datesBetween, isCalendarDate, toCalendarDate } from "../server/shared/calendar-date";
 
 const LOCAL_WORKER_PORT = 8797;
@@ -46,7 +48,7 @@ async function waitUntilServing(baseUrl: string) {
 /** Runs the scheduled handler as the Cron Trigger would on each day. A run responds 500 if the handler throws. */
 async function publishThrough(baseUrl: string, days: CalendarDate[]) {
   for (const day of days) {
-    // oxlint-disable-next-line no-await-in-loop -- days are published in order, each against the ones before
+    // oxlint-disable-next-line no-await-in-loop -- runs publish in order, each against the puzzles before
     const response = await fetch(`${baseUrl}/cdn-cgi/local/scheduled?time=${Date.parse(`${day}T00:00:00Z`)}`);
     if (!response.ok) throw new Error(`Publishing failed for ${day}; see the Worker's log.`);
   }
@@ -75,5 +77,5 @@ async function publishWithLocalWorker(days: CalendarDate[]) {
 
 const today = toCalendarDate(new Date());
 const { from, url } = readOptions(today);
-const days = datesBetween(from, today);
-await (url ? publishThrough(url, days) : publishWithLocalWorker(days));
+const runDays = [...datesBetween(from, today), ...Array<CalendarDate>(RUNS_TO_FILL_WINDOW - 1).fill(today)];
+await (url ? publishThrough(url, runDays) : publishWithLocalWorker(runDays));
