@@ -27,3 +27,8 @@ export function outcomeOf(puzzle: AnagramPuzzle, progress: AnagramProgress): Ana
 export function countsForStreak(outcome: AnagramOutcome): boolean {
   return hasReachedMilestone(outcome.milestone, STREAK_MILESTONE);
 }
+
+/** A Wordsmith play is done once every word has been found; until then there is always more to find. */
+export function foundEveryWord(outcome: AnagramOutcome): boolean {
+  return outcome.milestone === "every-word";
+}

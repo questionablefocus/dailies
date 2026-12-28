@@ -1,12 +1,13 @@
 import { env } from "cloudflare:workers";
 import { data, Link } from "react-router";
 
+import type { GameSlug } from "../../games/catalog";
 import { recognisePlayer } from "../../server/api/player-request";
 import { createServices } from "../../server/services";
-import { formatPuzzleDate } from "../components/dates";
-import { gameThemes } from "../components/game-theme";
-import { describePlay, type PlayStatus } from "../components/play-status";
-import { loadTodaysGames, type TodaysGame } from "../home/todays-games.server";
+import { todaysGames, type TodaysGameOf } from "../../server/today/todays-games";
+import { PlayStatusBadge } from "../components/PlayStatusBadge";
+import { puzzleLabel } from "../components/puzzle-label";
+import { gameUis } from "../games";
 import type { Route } from "./+types/home";
 
 export function meta(): Route.MetaDescriptors {
@@ -16,10 +17,15 @@ export function meta(): Route.MetaDescriptors {
   ];
 }
 
+/** The page shows this player's progress, so it must never be cached or shared. */
+export function headers(): HeadersInit {
+  return { "Cache-Control": "private, no-store" };
+}
+
 export async function loader({ request }: Route.LoaderArgs) {
   const services = createServices(env);
-  const { player, headers } = await recognisePlayer(request, services, new Date());
-  return data({ games: await loadTodaysGames(services, player) }, { headers });
+  const { player, headers: identityCookie } = await recognisePlayer(request, services, new Date());
+  return data({ games: await todaysGames(services, player) }, { headers: identityCookie });
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
@@ -37,9 +43,10 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   );
 }
 
-function GameCard({ game }: { game: TodaysGame }) {
-  const theme = gameThemes[game.slug];
-  const status = describePlay(game.slug, game.play);
+function GameCard<G extends GameSlug>({ game }: { game: TodaysGameOf<G> }) {
+  const { theme, describePlay } = gameUis[game.slug];
+  const status = describePlay(game.today.play);
+  const { number, date } = game.today;
   return (
     <Link
       to={`/${game.slug}`}
@@ -50,27 +57,15 @@ function GameCard({ game }: { game: TodaysGame }) {
         <p className="mt-1 text-stone-600">{game.tagline}</p>
       </div>
       <p className="text-sm text-stone-500">
-        {game.puzzle
-          ? `#${game.puzzle.number} · ${formatPuzzleDate(game.puzzle.date)}`
-          : "Today's puzzle is on its way"}
+        {number === null ? "Today's puzzle is on its way" : puzzleLabel({ number, date })}
       </p>
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1">
-        <StatusBadge status={status} slug={game.slug} />
-        {status.detail && <span className="text-sm font-medium text-stone-700">{status.detail}</span>}
+        <PlayStatusBadge status={status} theme={theme} />
+        {status.state !== "not-started" && <span className="text-sm font-medium text-stone-700">{status.detail}</span>}
         {game.currentStreak > 0 && (
           <span className={`ml-auto text-sm font-medium ${theme.text}`}>{`${game.currentStreak}-day streak`}</span>
         )}
       </div>
     </Link>
   );
-}
-
-function StatusBadge({ status, slug }: { status: PlayStatus; slug: TodaysGame["slug"] }) {
-  const theme = gameThemes[slug];
-  const colours = {
-    "not-started": theme.fill,
-    "in-progress": theme.soft,
-    done: "bg-stone-200 text-stone-800",
-  }[status.state];
-  return <span className={`rounded-full px-3 py-0.5 text-sm font-semibold ${colours}`}>{status.label}</span>;
 }

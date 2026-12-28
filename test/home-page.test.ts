@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { daysFromToday, newPlayer, playerIdFrom, publishFixturePuzzle, requestAsPlayer } from "./support";
+import { daysFromToday, newPlayer, playerIdFrom, publishFixturePuzzle, requestAsPlayer, visibleText } from "./support";
 
 /** Worker tests run on Wed 10 Mar 2027, puzzle #73 of both games. */
 const today = () => daysFromToday(0);
@@ -15,12 +15,7 @@ const pangramOnly = { foundWords: ["central"] };
 function cardText(html: string, slug: string): string {
   const card = html.match(new RegExp(`<a[^>]*href="/${slug}"[^>]*>(.*?)</a>`, "s"))?.[1];
   if (card === undefined) throw new Error(`No card links to /${slug}`);
-  return card
-    .replace(/<!-- -->/g, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&#x27;/g, "'")
-    .replace(/\s+/g, " ")
-    .trim();
+  return visibleText(card);
 }
 
 async function publishTodaysPuzzles() {
@@ -54,6 +49,18 @@ describe("home page", () => {
     expect(cardText(html, "anagram")).toContain("In progress Wordy · 1 word");
   });
 
+  it("treats a save with nothing played yet as not started", async () => {
+    await publishTodaysPuzzles();
+    const player = await newPlayer();
+    await player.saveProgress("word-guess", today(), { guesses: [] });
+    await player.saveProgress("anagram", today(), { foundWords: [] });
+
+    const html = await player.page("/");
+
+    expect(cardText(html, "word-guess")).toMatch(/ Play$/);
+    expect(cardText(html, "anagram")).toMatch(/ Play$/);
+  });
+
   it("shows a finished Guesswork puzzle as done, solved or missed", async () => {
     await publishTodaysPuzzles();
     const winner = await newPlayer();
@@ -69,14 +76,9 @@ describe("home page", () => {
     await Promise.all([2, 1, 0].map((days) => publishFixturePuzzle("word-guess", daysFromToday(-days))));
     await publishFixturePuzzle("anagram", today());
     const player = await newPlayer();
-    // One day at a time: saving on the day moves the shared clock.
-    await [2, 1, 0].reduce(
-      (previous, days) =>
-        previous.then(async () => {
-          const saved = await player.saveProgressOnTheDay("word-guess", daysFromToday(-days), solvedInFour);
-          expect(saved.status).toBe(200);
-        }),
-      Promise.resolve(),
+    await player.playEachOnTheDay(
+      "word-guess",
+      [2, 1, 0].map((days) => ({ date: daysFromToday(-days), progress: solvedInFour })),
     );
 
     const html = await player.page("/");
@@ -94,10 +96,11 @@ describe("home page", () => {
     expect(cardText(html, "anagram")).toContain("Today's puzzle is on its way Play");
   });
 
-  it("gives a first-time visitor a player cookie", async () => {
+  it("gives a first-time visitor a player cookie and is never cached", async () => {
     const response = await requestAsPlayer("/");
 
     expect(response.status).toBe(200);
     expect(playerIdFrom(response)).toBeDefined();
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 });
