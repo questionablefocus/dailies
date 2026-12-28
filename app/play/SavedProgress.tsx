@@ -122,8 +122,9 @@ function unsentProgressOn<Puzzle, Progress>(
 }
 
 /**
- * Two tabs playing offline share this browser's unsent progress. For games whose progress merges, keep the other
- * tab's moves too rather than overwrite them.
+ * Two tabs playing offline share this browser's unsent progress. Where moves merge, keep the other tab's moves too
+ * rather than overwrite them. Where they can't, the progress made first wins, as it would on the server: a move that
+ * doesn't carry on from the other tab's unsent progress gives way to it.
  */
 function withUnsentProgressFromOtherTabs<Puzzle, Progress>(
   rules: ProgressRules<Puzzle, Progress>,
@@ -131,7 +132,8 @@ function withUnsentProgressFromOtherTabs<Puzzle, Progress>(
   where: PuzzleRef,
   next: Progress,
 ): Progress {
-  if (!rules.mergeProgress) return next;
   const unsent = unsentProgressOn(rules, puzzle, where);
-  return unsent === undefined ? next : rules.mergeProgress(puzzle, next, unsent);
+  if (unsent === undefined) return next;
+  if (rules.mergeProgress) return rules.mergeProgress(puzzle, next, unsent);
+  return rules.extendsProgress(unsent, next) ? next : unsent;
 }

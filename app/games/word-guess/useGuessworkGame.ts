@@ -4,7 +4,7 @@ import { keyboardState } from "../../../games/word-guess/evaluation";
 import { gameStatus, type GuessRejection, submitGuess, type WordGuessProgress } from "../../../games/word-guess/game";
 import { WORD_LENGTH, type WordGuessPuzzle } from "../../../games/word-guess/puzzle";
 import { TILE_REVEAL_DURATION_MS, TILE_REVEAL_STAGGER_MS } from "./tileStyles";
-import type { GuessList } from "./useGuessList";
+import { type GuessList, useGuessList } from "./useGuessList";
 
 const REJECTION_MESSAGES: Record<Exclude<GuessRejection, "game_over">, string> = {
   wrong_length: "Not enough letters",
@@ -30,19 +30,19 @@ export interface GuessworkGameOptions {
   progress: WordGuessProgress;
   /** Called with the new progress after every accepted guess. */
   onProgress: (progress: WordGuessProgress) => void;
-  guessList: GuessList;
 }
 
 /**
  * Game state for one Guesswork puzzle: the guess being typed, rejections and the reveal. Every rule decision is
  * delegated to `games/word-guess`.
  */
-export function useGuessworkGame({ puzzle, progress, onProgress, guessList }: GuessworkGameOptions) {
+export function useGuessworkGame({ puzzle, progress, onProgress }: GuessworkGameOptions) {
   const [currentGuess, setCurrentGuess] = useState("");
   const [rejection, setRejection] = useState<Rejection | null>(null);
   const [revealingRowIndex, setRevealingRowIndex] = useState<number | null>(null);
 
   const status = gameStatus(puzzle, progress);
+  const { guessList, retry: retryLoadingGuessList } = useGuessList(status === "in_progress");
   const isRevealing = revealingRowIndex !== null;
   const revealedGuesses = isRevealing ? progress.guesses.slice(0, -1) : progress.guesses;
 
@@ -59,13 +59,11 @@ export function useGuessworkGame({ puzzle, progress, onProgress, guessList }: Gu
   }
 
   function submitCurrentGuess() {
-    if (guessList.status !== "ready" && currentGuess.length === WORD_LENGTH) {
-      rejectGuess(GUESS_LIST_MESSAGES[guessList.status]);
-      if (guessList.status === "unavailable") guessList.retry();
+    if (guessList.status !== "ready") {
+      waitForGuessList(guessList.status);
       return;
     }
-    const isValidGuess = guessList.status === "ready" ? guessList.isValidGuess : () => false;
-    const result = submitGuess(puzzle, progress, currentGuess, isValidGuess);
+    const result = submitGuess(puzzle, progress, currentGuess, guessList.isValidGuess);
     if (!result.accepted) {
       if (result.reason !== "game_over") rejectGuess(REJECTION_MESSAGES[result.reason]);
       return;
@@ -76,13 +74,18 @@ export function useGuessworkGame({ puzzle, progress, onProgress, guessList }: Gu
     onProgress(result.progress);
   }
 
+  /** Guesses can't be checked until the word list is in: say so, and try loading it again if it failed. */
+  function waitForGuessList(listStatus: Exclude<GuessList["status"], "ready">) {
+    rejectGuess(GUESS_LIST_MESSAGES[listStatus]);
+    if (listStatus === "unavailable") retryLoadingGuessList();
+  }
+
   function rejectGuess(message: string) {
     setRejection((previous) => ({ message, count: (previous?.count ?? 0) + 1 }));
   }
 
   return {
     currentGuess,
-    status,
     revealingRowIndex,
     /** Results wait until the last row has finished revealing, so they don't spoil it. */
     isFinished: status !== "in_progress" && !isRevealing,

@@ -1,29 +1,21 @@
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import { evaluateGuess } from "../../../games/word-guess/evaluation";
-import { gameOutcome, type WordGuessProgress } from "../../../games/word-guess/game";
-import type { WordGuessPuzzle } from "../../../games/word-guess/puzzle";
+import { gameOutcome } from "../../../games/word-guess/game";
 import { shareText } from "../../../games/word-guess/share";
 import { Board } from "./Board";
 import { type GameKey, Keyboard } from "./Keyboard";
 import { ResultPanel } from "./ResultPanel";
 import { FEEDBACK_LABELS } from "./tileStyles";
-import { useGuessList } from "./useGuessList";
-import { useGuessworkGame } from "./useGuessworkGame";
+import { type GuessworkGameOptions, useGuessworkGame } from "./useGuessworkGame";
 
-export interface GuessworkGameProps {
-  puzzle: WordGuessPuzzle;
+export interface GuessworkGameProps extends GuessworkGameOptions {
   /** Shown in the share text, e.g. "Guesswork #12". */
   puzzleNumber: number;
-  /** The player's guesses, owned by the page (which saves them). */
-  progress: WordGuessProgress;
-  /** Called with the new progress after every accepted guess. */
-  onProgress: (progress: WordGuessProgress) => void;
 }
 
 export function GuessworkGame({ puzzle, puzzleNumber, progress, onProgress }: GuessworkGameProps) {
-  const guessList = useGuessList();
-  const game = useGuessworkGame({ puzzle, progress, onProgress, guessList });
+  const game = useGuessworkGame({ puzzle, progress, onProgress });
   const isHydrated = useIsHydrated();
   usePhysicalKeyboard(game.pressKey);
 

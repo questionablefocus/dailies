@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 
 import { milestoneThresholds } from "../games/anagram/milestones";
 import { scoreWord } from "../games/anagram/scoring";
+import { shortDate } from "./support/daily-puzzle";
 import {
   currentWord,
   enterWord,
@@ -9,7 +10,6 @@ import {
   feedback,
   openWordsmith,
   progress,
-  shortDate,
   shortestWord,
   tapLetters,
   test,

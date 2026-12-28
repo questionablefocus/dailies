@@ -5,15 +5,14 @@ import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import { scoreWord } from "../games/anagram/scoring";
 import { earliestFirstPuzzleDate } from "../games/catalog";
 import { addDays, calendarDateIn, toCalendarDate } from "../server/shared/calendar-date";
+import { progressSaved, shortDate } from "./support/daily-puzzle";
 import {
   enterWord,
   expectFoundWords,
   feedback,
   openWordsmith,
   progress,
-  progressSaved,
   savedFoundWords,
-  shortDate,
   shortestWord,
   shortWords,
   test,

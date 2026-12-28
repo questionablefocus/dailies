@@ -1,19 +1,17 @@
 import { expect, type Page, test as base } from "@playwright/test";
 
+import type { AnagramProgress } from "../../games/anagram/progress";
 import type { AnagramPuzzle } from "../../games/anagram/puzzle";
 import { isPangram } from "../../games/anagram/scoring";
+import { type DailyPuzzle, puzzleFor, savedProgress, todaysDate } from "./daily-puzzle";
 
-export interface DailyWordsmith {
-  date: string;
-  number: number;
-  definition: AnagramPuzzle;
-}
+export type DailyWordsmith = DailyPuzzle<AnagramPuzzle>;
 
 /** Tests that start on today's Wordsmith page, knowing today's puzzle as the player's browser sees it. */
 export const test = base.extend<{ today: DailyWordsmith }>({
   today: async ({ page }, provide) => {
     await openWordsmith(page);
-    await provide(await wordsmithPuzzle(page, await todaysDate(page)));
+    await provide(await wordsmithPuzzle(page, await todaysDate(page, "anagram")));
   },
 });
 
@@ -29,22 +27,13 @@ export async function openWordsmith(page: Page, path = "/anagram") {
   await page.waitForLoadState("networkidle");
 }
 
-async function todaysDate(page: Page): Promise<string> {
-  const { games } = await (await page.request.get("/api/v1/games")).json();
-  return games.find((game: { slug: string }) => game.slug === "anagram").today.date;
-}
-
-/** The puzzle for a date, from the API. Fails the test if the player can't open it. */
-export async function wordsmithPuzzle(page: Page, date: string): Promise<DailyWordsmith> {
-  const response = await page.request.get(`/api/v1/games/anagram/puzzles/${date}`);
-  expect(response.ok(), `the Wordsmith puzzle for ${date} can be opened`).toBe(true);
-  const { puzzle } = await response.json();
-  return { date, number: puzzle.number, definition: puzzle.definition };
+/** The Wordsmith puzzle for a date, from the API. Fails the test if the player can't open it. */
+export function wordsmithPuzzle(page: Page, date: string): Promise<DailyWordsmith> {
+  return puzzleFor(page, "anagram", date);
 }
 
 export async function savedFoundWords(page: Page, date: string): Promise<string[] | undefined> {
-  const { play } = await (await page.request.get(`/api/v1/games/anagram/puzzles/${date}`)).json();
-  return play?.progress.foundWords;
+  return (await savedProgress<AnagramProgress>(page, "anagram", date))?.foundWords;
 }
 
 /** Non-pangram words, shortest first. */
@@ -73,17 +62,4 @@ export async function expectFoundWords(page: Page, isMobile: boolean, words: str
   if (isMobile) await foundWords(page).getByRole("button", { name: summary }).click();
   else await expect(foundWords(page).getByRole("heading", { name: summary })).toBeVisible();
   await expect(foundWords(page).getByRole("listitem")).toHaveText(words.toSorted());
-}
-
-/** Resolves once the page has saved progress for this puzzle date. */
-export function progressSaved(page: Page, date: string) {
-  return page.waitForResponse(
-    (response) => response.request().method() === "PUT" && response.url().includes(`/${date}/play`) && response.ok(),
-  );
-}
-
-export function shortDate(date: string): string {
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(
-    new Date(`${date}T00:00:00Z`),
-  );
 }

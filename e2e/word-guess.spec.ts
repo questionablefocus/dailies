@@ -1,6 +1,8 @@
 import { expect, type Page, test as base } from "@playwright/test";
 
-import { shortDate } from "./support/wordsmith";
+import type { WordGuessProgress } from "../games/word-guess/game";
+import type { WordGuessPuzzle } from "../games/word-guess/puzzle";
+import { progressSaved, puzzleFor, savedProgress, shortDate, todaysDate } from "./support/daily-puzzle";
 
 interface DailyGuesswork {
   date: string;
@@ -37,7 +39,7 @@ test("a player solves the puzzle, shares the result with its number, and still s
   await guess(page, firstGuess!);
   await expectGuessInRow(page, 1, firstGuess!);
 
-  const saved = guessesSaved(page, today.date);
+  const saved = progressSaved(page, today.date);
   await guessOnScreen(page, today.answer);
   await saved;
 
@@ -88,7 +90,7 @@ test("when two tabs guess differently, the second is shown the guesses that were
   const otherTab = await context.newPage();
   await openGuesswork(otherTab);
 
-  const saved = guessesSaved(page, today.date);
+  const saved = progressSaved(page, today.date);
   await guess(page, firstTabGuess!);
   await saved;
   const refused = otherTab.waitForResponse((response) => response.url().endsWith("/play") && response.status() === 409);
@@ -97,6 +99,22 @@ test("when two tabs guess differently, the second is shown the guesses that were
 
   await expectGuessInRow(otherTab, 1, firstTabGuess!);
   expect(await savedGuesses(page, today.date)).toEqual([firstTabGuess]);
+});
+
+test("when two tabs guess differently offline, the guess made first is kept", async ({ page, context, today }) => {
+  const [firstTabGuess, otherTabGuess] = today.wrongGuesses;
+  const otherTab = await context.newPage();
+  await openGuesswork(otherTab);
+  await context.setOffline(true);
+
+  await guess(page, firstTabGuess!);
+  await expectGuessInRow(page, 1, firstTabGuess!);
+  await guess(otherTab, otherTabGuess!);
+  await expectGuessInRow(otherTab, 1, firstTabGuess!);
+
+  await context.setOffline(false);
+
+  await expect.poll(() => savedGuesses(page, today.date)).toEqual([firstTabGuess]);
 });
 
 test("guesses made offline are saved once the browser is back online", async ({ page, context, today }) => {
@@ -115,6 +133,7 @@ test("the board doesn't wait for the word list, and a guess made without it can 
   today,
 }) => {
   const page = await context.newPage();
+  // Vite names the word list's chunk after its file, with a content hash: word-guess-guesses-<hash>.js.
   const WORD_LIST = "**/word-guess-guesses-*.js";
   await page.route(WORD_LIST, (route) => route.abort("internetdisconnected"));
   await page.goto("/word-guess");
@@ -153,25 +172,16 @@ async function openGuesswork(page: Page, path = "/word-guess") {
 }
 
 async function todaysGuesswork(page: Page): Promise<DailyGuesswork> {
-  const { games } = await (await page.request.get("/api/v1/games")).json();
-  const date: string = games.find((game: { slug: string }) => game.slug === "word-guess").today.date;
-  const { puzzle } = await (await page.request.get(`/api/v1/games/word-guess/puzzles/${date}`)).json();
-  const answer: string = puzzle.definition.answer;
+  const date = await todaysDate(page, "word-guess");
+  const { number, definition } = await puzzleFor<WordGuessPuzzle>(page, "word-guess", date);
   const wrongGuesses = ["sound", "fight", "query", "civic", "tempo", "boxes", "plank"]
-    .filter((word) => word !== answer)
+    .filter((word) => word !== definition.answer)
     .slice(0, 6);
-  return { date, number: puzzle.number, answer, wrongGuesses };
+  return { date, number, answer: definition.answer, wrongGuesses };
 }
 
 async function savedGuesses(page: Page, date: string): Promise<string[] | undefined> {
-  const { play } = await (await page.request.get(`/api/v1/games/word-guess/puzzles/${date}`)).json();
-  return play?.progress.guesses;
-}
-
-function guessesSaved(page: Page, date: string) {
-  return page.waitForResponse(
-    (response) => response.request().method() === "PUT" && response.url().includes(`/${date}/play`) && response.ok(),
-  );
+  return (await savedProgress<WordGuessProgress>(page, "word-guess", date))?.guesses;
 }
 
 async function guess(page: Page, word: string) {
