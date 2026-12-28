@@ -1,0 +1,7 @@
+# Innocent words that look like inflections of a blocked word ("spices" from
+# "spic"), so the build keeps them. One word per line.
+buttes
+skeets
+spiced
+spices
+spicing
