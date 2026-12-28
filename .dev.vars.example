@@ -1,0 +1,2 @@
+# Copy to .dev.vars for local development. Any value works locally; production uses its own secret.
+PUZZLE_SEED_SECRET=local-development-only

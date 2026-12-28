@@ -10,7 +10,7 @@ Bundled into the Worker and used by the puzzle generators and validators. One lo
 | `excluded.txt` | hand-curated | Words kept out of every list on top of the blocklist (slurs, insults, crude words) |
 | `allowed.txt` | hand-curated | Innocent words the blocklist's inflection rule would otherwise drop ("spices") |
 
-Don't edit the three generated lists by hand. Change `excluded.txt`, `allowed.txt` or the settings in `generator/words/build-word-lists.ts`, then run:
+Don't edit the three generated lists by hand. Change `excluded.txt`, `allowed.txt` or the settings in `generator/node/build-word-lists.ts`, then run:
 
 ```sh
 pnpm words:build

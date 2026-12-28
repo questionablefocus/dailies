@@ -24,5 +24,7 @@ export default defineConfig({
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: !isCI,
     timeout: 120_000,
+    // Seeds the puzzles e2e/global-setup.ts publishes: a test-only value, never the production secret.
+    env: { PUZZLE_SEED_SECRET: process.env.PUZZLE_SEED_SECRET ?? "end-to-end-tests-only" },
   },
 });

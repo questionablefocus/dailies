@@ -1,6 +1,6 @@
 import type { AnagramPuzzle } from "../../games/anagram/puzzle";
 import { isPangram, totalScore } from "../../games/anagram/scoring";
-import { createSeededRandom, inRandomOrder, puzzleSeed } from "../seeded-random";
+import { createSeededRandom, inRandomOrder } from "../seeded-random";
 import type { AnagramDictionary } from "./dictionary";
 
 export const ANAGRAM_GENERATOR_VERSION = "anagram@1";
@@ -21,16 +21,16 @@ export const DEFAULT_PLAYABILITY_BOUNDS: PlayabilityBounds = {
 };
 
 /**
- * Picks a random unused pangram letter set for the date, trying letter sets in a seeded
- * random order until one makes a playable puzzle.
+ * Picks a random unused pangram letter set, trying letter sets in an order drawn from the puzzle's
+ * seed until one makes a playable puzzle.
  */
 export function generateAnagramPuzzle(
-  date: string,
+  seed: string,
   dictionary: AnagramDictionary,
   usedLetterSets: ReadonlySet<string>,
   bounds: PlayabilityBounds = DEFAULT_PLAYABILITY_BOUNDS,
 ): AnagramPuzzle {
-  const random = createSeededRandom(puzzleSeed("anagram", date));
+  const random = createSeededRandom(seed);
   for (const letterSet of inRandomOrder(dictionary.pangramLetterSets, random)) {
     if (usedLetterSets.has(letterSet)) continue;
     const puzzle = buildAnagramPuzzle(letterSet, dictionary);

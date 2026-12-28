@@ -26,3 +26,8 @@ export function toCalendarDate(instant: Date): CalendarDate {
 function startOfDayUtc(date: CalendarDate): number {
   return Date.parse(`${date}T00:00:00Z`);
 }
+
+/** Every date from `from` to `to`, both included, in order. Empty when `to` is before `from`. */
+export function datesBetween(from: CalendarDate, to: CalendarDate): CalendarDate[] {
+  return Array.from({ length: Math.max(0, daysBetween(from, to) + 1) }, (_, offset) => addDays(from, offset));
+}

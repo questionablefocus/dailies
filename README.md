@@ -27,6 +27,7 @@ Built:
 - Storage and API v1: D1 tables for puzzles, players and plays; publishing puzzles (numbered from each game's first day, duplicates and malformed definitions refused); an anonymous player cookie for every visitor; the 7-day free window (older puzzles are locked, future ones are not available yet), following the player's local date; saving progress, re-checked on the server with the game's rules, which can only move forward, plus the daily-streak flag. Endpoints: `GET /api/v1/games` (each game with today's puzzle, your play of it and your streak), `GET /api/v1/games/:game/puzzles/:date` (puzzle and your play) and `PUT /api/v1/games/:game/puzzles/:date/play`.
 - Stats (`server/stats/`), worked out from plays when asked for: per game, your current and best daily streak (puzzles played on their own day, following your local date) and puzzles played; Guesswork wins, win %, guess distribution and win streaks; Wordsmith words and pangrams found, best score and how many puzzles reached each milestone. Per puzzle, for everyone: players, completions, Guesswork solve rate and guess distribution, Wordsmith average score and words and the share reaching each milestone (cached at the edge for 60 s). Endpoints: `GET /api/v1/me/stats` and `GET /api/v1/games/:game/puzzles/:date/stats`.
 - Stats page (`/stats`, linked from the header): per game, played and current and best streaks; Guesswork wins, win %, win streaks and a guess distribution chart; Wordsmith words, pangrams, best score and how many puzzles reached each milestone. A new player is invited to play instead.
+- Puzzle publishing: an hourly Cron Trigger generates, validates and publishes every game's puzzles from yesterday (UTC), which is still today west of UTC, to 14 days ahead. Only puzzles that pass validation are published (a failing one is logged and skipped), answers and letter sets never repeat, and each run only fills in missing days.
 
 Planned:
 
@@ -34,13 +35,12 @@ Planned:
 - The latest 7 days of puzzles free to play; older puzzles in a paid archive later
 - Accounts for syncing progress across devices (progress is already saved for anonymous players)
 - How everyone did, shown on the game pages after you finish a puzzle
-- Puzzles published automatically each day by a Cron Trigger, 14 days ahead
 
 ## Architecture
 
 - [React Router v8](https://reactrouter.com) app (server-rendered) on **Cloudflare Workers**, built with the Cloudflare Vite plugin
 - **Cloudflare D1** for puzzles, players and plays
-- A daily **Cron Trigger** keeps the next 14 days of puzzles generated, validated and published
+- An hourly **Cron Trigger** keeps the next 14 days of puzzles generated, validated and published
 - **Tailwind CSS v4**, **TypeScript**, **oxlint** + **oxfmt**, **Vitest** and **Playwright**
 - GitHub Actions runs checks on every PR and deploys `main` to production
 
@@ -50,7 +50,7 @@ The code is organised by domain (see [PLAN.md](PLAN.md) §1.4–1.5):
 |---|---|
 | `games/` | Pure game rules, shared by the UI, the server and the puzzle generator |
 | `server/` | Bounded contexts: Puzzle Catalog, Access, Players, Plays, Stats, plus `today/` (the home page's read model, composed from their services) and the `/api/v1` adapters |
-| `generator/` | Puzzle generators, validators and word-list tooling |
+| `generator/` | Puzzle generators and validators (pure, also bundled into the Worker); `generator/node/` holds the Node-only CLI and word-list tooling |
 | `data/words/` | Word lists (Guesswork answers and guesses, Wordsmith dictionary) with their sources and licences |
 | `app/` | React Router routes and components; each game's UI lives in `app/games/<game>/`, with a `ui.tsx` (theme, play descriptions, the game's stats) that pages outside the game use through `app/games/index.ts` |
 | `workers/app.ts` | Worker entry point |
@@ -64,8 +64,10 @@ Requirements: Node 24 (see `.nvmrc`) and pnpm.
 
 ```sh
 pnpm install
+cp .dev.vars.example .dev.vars  # local secrets (PUZZLE_SEED_SECRET)
 pnpm db:migrate:local   # apply D1 migrations to the local database
-pnpm db:seed:local      # publish generated puzzles locally, up to a week ahead
+pnpm puzzles:publish:local  # publish today's puzzles and 14 days ahead locally, via the Worker's scheduled handler
+                            # add --from YYYY-MM-DD to backfill past puzzles (archive, streaks)
 pnpm dev                # http://localhost:5173, served by workerd with local bindings
 ```
 
@@ -101,3 +103,13 @@ CI deploys need one repository secret, `CLOUDFLARE_API_TOKEN`. The deploy job fa
 | Zone (`questionablefocus.com`) | Workers Routes: Edit | The `dailies.questionablefocus.com` custom domain |
 
 The account ID is set in `wrangler.jsonc`, so no account ID secret is needed.
+
+### Worker secret
+
+`PUZZLE_SEED_SECRET` seeds puzzle generation. Each puzzle's seed is an HMAC-SHA256 of `<game>:<date>` keyed with it, so nobody can work out future answers from the source and word lists. Set it once, and never change it once puzzles are published: the same secret always generates the same schedule, so changing it would mean puzzles that are already published no longer match what the generator produces.
+
+```sh
+openssl rand -base64 32 | pnpm exec wrangler secret put PUZZLE_SEED_SECRET
+```
+
+Without it, the hourly publishing run fails without publishing anything. Locally it comes from `.dev.vars` (copy `.dev.vars.example`). `pnpm puzzles:generate` reads it from the environment.

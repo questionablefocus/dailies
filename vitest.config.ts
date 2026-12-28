@@ -18,7 +18,12 @@ export default defineConfig({
           cloudflareTest(async () => ({
             wrangler: { configPath: "./build/server/wrangler.json" },
             remoteBindings: false,
-            miniflare: { bindings: { TEST_MIGRATIONS: await readD1Migrations("./migrations") } },
+            miniflare: {
+              bindings: {
+                TEST_MIGRATIONS: await readD1Migrations("./migrations"),
+                PUZZLE_SEED_SECRET: "test-seed-secret",
+              },
+            },
           })),
         ],
         test: {

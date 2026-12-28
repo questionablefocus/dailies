@@ -42,6 +42,24 @@ export function createPuzzleRepository(db: D1Database) {
       return result.meta.changes > 0;
     },
 
+    /** Inserts all the puzzles in one transaction: if any of them conflicts with a published puzzle, none are. */
+    async insertAll(puzzles: readonly PuzzleRecord[]): Promise<void> {
+      const insert = db.prepare(`INSERT INTO puzzles (${PUZZLE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+      await db.batch(
+        puzzles.map((puzzle) =>
+          insert.bind(
+            puzzle.id,
+            puzzle.game,
+            puzzle.date,
+            puzzle.number,
+            JSON.stringify(puzzle.definition),
+            puzzle.generatorVersion,
+            puzzle.createdAt,
+          ),
+        ),
+      );
+    },
+
     async findByDate(game: GameSlug, date: CalendarDate): Promise<PuzzleRecord | undefined> {
       const row = await db
         .prepare(`SELECT ${PUZZLE_COLUMNS} FROM puzzles WHERE game = ? AND puzzle_date = ?`)
