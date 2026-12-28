@@ -15,7 +15,7 @@ Number games are planned after launch.
 
 Built:
 
-- Nothing yet. See [PLAN.md](PLAN.md) for the roadmap.
+- Guesswork rules (`games/word-guess/`): guess feedback with the duplicate-letter rule, guess submission and rejection, win/loss and streak qualification, keyboard state, re-validation of saved progress, and share text. Not playable yet; the UI is planned.
 
 Planned:
 

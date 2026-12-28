@@ -1,0 +1,91 @@
+import { MAX_GUESSES, WORD_LENGTH, type WordGuessPuzzle } from "./puzzle";
+
+/** A player's progress on a puzzle. Stored as JSON in `plays.progress`. */
+export interface WordGuessProgress {
+  /** Every accepted guess so far, normalised, in the order they were made. */
+  guesses: string[];
+}
+
+/** A play's result so far. Stored as JSON in `plays.outcome`. */
+export interface WordGuessOutcome {
+  solved: boolean;
+  guesses: number;
+}
+
+export type GameStatus = "in_progress" | "won" | "lost";
+
+export type GuessRejection = "wrong_length" | "not_a_word" | "game_over";
+
+export type SubmitGuessResult =
+  | { accepted: true; progress: WordGuessProgress }
+  | { accepted: false; reason: GuessRejection };
+
+export type ProgressValidationResult =
+  | { valid: true; progress: WordGuessProgress }
+  | { valid: false; reason: "malformed" }
+  | { valid: false; reason: GuessRejection; guessIndex: number };
+
+/** Decides whether a word may be guessed. Word lists live outside the game rules, so callers supply this. */
+export type IsValidGuess = (word: string) => boolean;
+
+export const NO_PROGRESS: WordGuessProgress = { guesses: [] };
+
+export function normaliseGuess(input: string): string {
+  return input.trim().toLowerCase();
+}
+
+export function submitGuess(
+  puzzle: WordGuessPuzzle,
+  progress: WordGuessProgress,
+  input: string,
+  isValidGuess: IsValidGuess,
+): SubmitGuessResult {
+  const guess = normaliseGuess(input);
+
+  if (gameStatus(puzzle, progress) !== "in_progress") return { accepted: false, reason: "game_over" };
+  if (guess.length !== WORD_LENGTH) return { accepted: false, reason: "wrong_length" };
+  if (!isValidGuess(guess)) return { accepted: false, reason: "not_a_word" };
+
+  return { accepted: true, progress: { guesses: [...progress.guesses, guess] } };
+}
+
+export function gameStatus(puzzle: WordGuessPuzzle, progress: WordGuessProgress): GameStatus {
+  if (progress.guesses.includes(puzzle.answer)) return "won";
+  if (progress.guesses.length >= MAX_GUESSES) return "lost";
+  return "in_progress";
+}
+
+export function gameOutcome(puzzle: WordGuessPuzzle, progress: WordGuessProgress): WordGuessOutcome {
+  return { solved: gameStatus(puzzle, progress) === "won", guesses: progress.guesses.length };
+}
+
+/** A Guesswork play counts toward the daily streak once it is finished, whether won or lost. */
+export function countsTowardStreak(puzzle: WordGuessPuzzle, progress: WordGuessProgress): boolean {
+  return gameStatus(puzzle, progress) !== "in_progress";
+}
+
+/**
+ * Checks a progress snapshot sent by a client by replaying every guess through the rules.
+ * On success, returns the progress as the rules would have recorded it (normalised guesses).
+ */
+export function validateProgress(
+  puzzle: WordGuessPuzzle,
+  snapshot: unknown,
+  isValidGuess: IsValidGuess,
+): ProgressValidationResult {
+  if (!isProgressShaped(snapshot)) return { valid: false, reason: "malformed" };
+
+  let progress = NO_PROGRESS;
+  for (const [guessIndex, guess] of snapshot.guesses.entries()) {
+    const result = submitGuess(puzzle, progress, guess, isValidGuess);
+    if (!result.accepted) return { valid: false, reason: result.reason, guessIndex };
+    progress = result.progress;
+  }
+  return { valid: true, progress };
+}
+
+function isProgressShaped(value: unknown): value is WordGuessProgress {
+  if (typeof value !== "object" || value === null) return false;
+  const { guesses } = value as { guesses?: unknown };
+  return Array.isArray(guesses) && guesses.every((guess) => typeof guess === "string");
+}
