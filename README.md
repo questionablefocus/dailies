@@ -19,6 +19,7 @@ Built:
 - `GET /api/health` reports `{ "status": "ok", "commit": "<sha>" }` plus the deployed Worker version
 - Guesswork rules (`games/word-guess/`): guess feedback with the duplicate-letter rule, guess submission and rejection, win/loss and streak qualification, keyboard state, re-validation of saved progress, and share text. Not playable yet; the UI is planned.
 - Wordsmith rules (`games/anagram/`): word checks with clear rejection reasons, scoring with pangram bonus, milestones scaled to each puzzle's max score, progress validation, daily-streak qualification, letter shuffling and share text. Not playable yet; the UI is planned.
+- Puzzle generators and validators for both games: deterministic per date, never repeating a Guesswork answer or a Wordsmith letter set, and every Wordsmith puzzle checked to list exactly the dictionary words its letters make (20–80 words). Run them with `pnpm puzzles:generate` and `pnpm puzzles:validate`.
 
 Planned:
 
@@ -26,7 +27,7 @@ Planned:
 - The latest 7 days of puzzles free to play; older puzzles in a paid archive later
 - Progress saved automatically, with no sign-up (anonymous player); accounts later for syncing across devices
 - Stats per game: daily streaks plus game-specific stats (guess distribution, words found, milestones reached), and global stats per puzzle
-- Puzzles generated ahead of time and validated as solvable before they're published
+- Puzzles published automatically each day by a Cron Trigger, 14 days ahead
 
 ## Architecture
 
@@ -69,6 +70,8 @@ pnpm typecheck     # generates Worker and route types, then tsc -b
 pnpm test          # builds the Worker, then Vitest: domain tests (node) and Worker tests (workerd)
 pnpm e2e           # Playwright (run `pnpm exec playwright install chromium` once first)
 pnpm words:build   # rebuild data/words/ from the pinned upstream sources
+pnpm puzzles:generate --game anagram --from 2027-01-01 --days 7 > puzzles.json
+pnpm puzzles:validate puzzles.json
 ```
 
 TypeScript is split in two: `tsconfig.node.json` (tooling, scripts, generator, e2e) and `tsconfig.cloudflare.json` (app, Worker, Worker tests). `games/` is in both, because the UI, the server and the generator all use it.

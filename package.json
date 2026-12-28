@@ -17,7 +17,9 @@
     "db:migrate:local": "node scripts/apply-d1-migrations.ts local",
     "db:migrate:production": "node scripts/apply-d1-migrations.ts production",
     "deploy:production": "pnpm build && wrangler deploy --tag \"$(git rev-parse --short HEAD)\"",
-    "words:build": "node generator/words/build-word-lists.ts"
+    "words:build": "node generator/words/build-word-lists.ts",
+    "puzzles:generate": "node --import ./generator/node/resolve-extensionless-imports.ts generator/cli.ts generate",
+    "puzzles:validate": "node --import ./generator/node/resolve-extensionless-imports.ts generator/cli.ts validate"
   },
   "dependencies": {
     "isbot": "^5.2.10",
