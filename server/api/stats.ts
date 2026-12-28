@@ -2,7 +2,7 @@ import type { PublishedPuzzle } from "../puzzles/puzzle-catalog";
 import type { Services } from "../services";
 import type { PuzzleStats } from "../stats/stats";
 import { json, respondToPlayer } from "./player-request";
-import { openPuzzle, type PuzzleParams } from "./puzzles";
+import { openPuzzleForApi, type PuzzleParams } from "./puzzles";
 
 /** Puzzle stats are the same for everyone, so the edge keeps them this long before working them out again. */
 const PUZZLE_STATS_MAX_AGE_SECONDS = 60;
@@ -22,7 +22,7 @@ export function getPuzzleStats(
   now: Date,
 ): Promise<Response> {
   return respondToPlayer(request, services, now, async (player) => {
-    const opened = await openPuzzle(params, player.playerId, player.today, services);
+    const opened = await openPuzzleForApi(params, player.playerId, player.today, services);
     if ("refusal" in opened) return opened.refusal;
 
     const { game, date, number } = opened.puzzle;

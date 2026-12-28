@@ -7,7 +7,7 @@ A collection of free daily word and number puzzles at [dailies.questionablefocus
 | Game | Status | How it plays |
 |---|---|---|
 | **Guesswork** | Practice puzzle | Find the hidden five-letter word in six guesses. Each guess shows which letters are in the right place, in the word but elsewhere, or not in the word. |
-| **Wordsmith** | Practice puzzle | Seven letters. Make as many words of four or more letters as you can. Letters can be reused. No time limit; milestones show how you're doing. |
+| **Wordsmith** | Daily puzzle | Seven letters. Make as many words of four or more letters as you can. Letters can be reused. No time limit; milestones show how you're doing. |
 
 Number games are planned after launch.
 
@@ -21,7 +21,8 @@ Built:
 - Guesswork rules (`games/word-guess/`): guess feedback with the duplicate-letter rule, guess submission and rejection, win/loss and streak qualification, keyboard state, re-validation of saved progress, and share text.
 - Guesswork UI (`app/games/word-guess/`): a mobile-first 6×5 board with a staggered tile reveal (off when the player prefers reduced motion), an on-screen keyboard coloured by what you've learned, physical keyboard support, rejection messages with a shake, and a result panel with a Share button (Web Share, or copy to the clipboard). Blue = correct, orange = present, slate = absent, and every tile and key also has a text label. `/word-guess` plays a fixed practice puzzle until daily puzzles and saved progress are wired up.
 - Wordsmith rules (`games/anagram/`): word checks with clear rejection reasons, scoring with pangram bonus, milestones scaled to each puzzle's max score, progress validation, daily-streak qualification, letter shuffling and share text.
-- Wordsmith game (`app/games/anagram/`, at `/anagram`): tap the seven letter tiles or type on a keyboard, Delete, Shuffle and Enter; feedback for every word (points, a "Pangram!" moment, or why it wasn't accepted, announced to screen readers); score, current milestone and a milestone track with the points to the next; found words listed alphabetically; share your result (Web Share, or copy to the clipboard); an "Every word" celebration at 100%. For now `/anagram` plays a fixed practice puzzle and progress isn't saved; daily puzzles and saved progress come with the persistence wiring.
+- Wordsmith game (`app/games/anagram/`, at `/anagram`): tap the seven letter tiles or type on a keyboard, Delete, Shuffle and Enter; feedback for every word (points, a "Pangram!" moment, or why it wasn't accepted, announced to screen readers); score, current milestone and a milestone track with the points to the next; found words listed alphabetically; share your result (Web Share, or copy to the clipboard); an "Every word" celebration at 100%. `/anagram` is today's puzzle in your time zone and `/anagram/YYYY-MM-DD` the puzzle for a date, headed with its number and date ("Wordsmith #3 · 30 Dec"); older puzzles say the archive is coming soon and future or unpublished ones say they aren't out yet.
+- Saved progress (`app/play/`, shared by the games): progress is kept in the browser straight away and saved with the v1 API, so play survives reloads and works offline; unsaved progress is sent once the browser is back online or on the next visit, and a page starts from whichever of the server's and the browser's progress is further along.
 - Puzzle generators and validators for both games: deterministic per date, never repeating a Guesswork answer or a Wordsmith letter set, and every Wordsmith puzzle checked to list exactly the dictionary words its letters make (20–80 words). Run them with `pnpm puzzles:generate` and `pnpm puzzles:validate`.
 
 - Storage and API v1: D1 tables for puzzles, players and plays; publishing puzzles (numbered from each game's first day, duplicates and malformed definitions refused); an anonymous player cookie for every visitor; the 7-day free window (older puzzles are locked, future ones are not available yet), following the player's local date; saving progress, re-checked on the server with the game's rules, which can only move forward, plus the daily-streak flag. Endpoints: `GET /api/v1/games` (each game with today's puzzle, your play of it and your streak), `GET /api/v1/games/:game/puzzles/:date` (puzzle and your play) and `PUT /api/v1/games/:game/puzzles/:date/play`.
@@ -78,7 +79,7 @@ pnpm lint          # oxlint
 pnpm format        # oxfmt (pnpm format:check in CI)
 pnpm typecheck     # generates Worker and route types, then tsc -b
 pnpm test          # builds the Worker, then Vitest: domain tests (node) and Worker tests (workerd)
-pnpm e2e           # Playwright (run `pnpm exec playwright install chromium` once first)
+pnpm e2e           # Playwright on the local database (run `pnpm exec playwright install chromium` once first)
 pnpm words:build   # rebuild data/words/ from the pinned upstream sources
 pnpm puzzles:generate --game anagram --from 2027-01-01 --days 7 > puzzles.json
 pnpm puzzles:validate puzzles.json
