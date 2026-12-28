@@ -1,4 +1,4 @@
-import { type CalendarDate, toCalendarDate } from "../shared/calendar-date";
+import { type CalendarDate, calendarDateIn, toCalendarDate } from "../shared/calendar-date";
 
 /** Cookie holding the browser's IANA time zone, set by a tiny inline script on every page. */
 export const TIME_ZONE_COOKIE = "dailies_tz";
@@ -12,7 +12,7 @@ const MILLISECONDS_PER_HOUR = 3_600_000;
  * Never later than the date anywhere on Earth (UTC+14).
  */
 export function playerToday(timeZone: string | undefined, now: Date): CalendarDate {
-  const today = timeZone ? dateInTimeZone(timeZone, now) : undefined;
+  const today = timeZone ? calendarDateIn(timeZone, now) : undefined;
   const latest = latestDateOnEarth(now);
   if (!today) return toCalendarDate(now);
   return today > latest ? latest : today;
@@ -33,17 +33,6 @@ function earliestDateOnEarth(now: Date): CalendarDate {
 
 function dateAtUtcOffset(now: Date, offsetHours: number): CalendarDate {
   return toCalendarDate(new Date(now.getTime() + offsetHours * MILLISECONDS_PER_HOUR));
-}
-
-function dateInTimeZone(timeZone: string, now: Date): CalendarDate | undefined {
-  try {
-    // en-CA formats dates as YYYY-MM-DD.
-    return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
-      now,
-    );
-  } catch {
-    return undefined;
-  }
 }
 
 /** Inline script for the page head that keeps the time zone cookie up to date. */

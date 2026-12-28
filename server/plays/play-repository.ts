@@ -93,11 +93,15 @@ export function createPlayRepository(db: D1Database) {
       return result.meta.changes > 0;
     },
 
-    /** Updates a play only if its progress is still `expectedProgress`, so concurrent saves can't overwrite each other. */
+    /**
+     * Updates a play only if its progress is still `expectedProgress`, so concurrent saves can't overwrite each other.
+     * `on_the_day` never goes back to 0, even if a save that read the play before it was set lands after.
+     */
     async update(play: PlayRecord, expectedProgress: unknown): Promise<boolean> {
       const result = await db
         .prepare(
-          `UPDATE plays SET status = ?, progress = ?, outcome = ?, on_the_day = ?, updated_at = ?, finished_at = ?
+          `UPDATE plays SET status = ?, progress = ?, outcome = ?, on_the_day = MAX(on_the_day, ?), updated_at = ?,
+           finished_at = ?
            WHERE id = ? AND progress = ?`,
         )
         .bind(

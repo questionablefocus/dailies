@@ -7,7 +7,7 @@ A collection of free daily word and number puzzles at [dailies.questionablefocus
 | Game | Status | How it plays |
 |---|---|---|
 | **Guesswork** | Practice puzzle | Find the hidden five-letter word in six guesses. Each guess shows which letters are in the right place, in the word but elsewhere, or not in the word. |
-| **Wordsmith** | Practice puzzle | Seven letters. Make as many words of four or more letters as you can. Letters can be reused. No time limit; milestones show how you're doing. |
+| **Wordsmith** | Daily puzzle | Seven letters. Make as many words of four or more letters as you can. Letters can be reused. No time limit; milestones show how you're doing. |
 
 Number games are planned after launch.
 
@@ -21,10 +21,11 @@ Built:
 - Guesswork rules (`games/word-guess/`): guess feedback with the duplicate-letter rule, guess submission and rejection, win/loss and streak qualification, keyboard state, re-validation of saved progress, and share text.
 - Guesswork UI (`app/games/word-guess/`): a mobile-first 6×5 board with a staggered tile reveal (off when the player prefers reduced motion), an on-screen keyboard coloured by what you've learned, physical keyboard support, rejection messages with a shake, and a result panel with a Share button (Web Share, or copy to the clipboard). Blue = correct, orange = present, slate = absent, and every tile and key also has a text label. `/word-guess` plays a fixed practice puzzle until daily puzzles and saved progress are wired up.
 - Wordsmith rules (`games/anagram/`): word checks with clear rejection reasons, scoring with pangram bonus, milestones scaled to each puzzle's max score, progress validation, daily-streak qualification, letter shuffling and share text.
-- Wordsmith game (`app/games/anagram/`, at `/anagram`): tap the seven letter tiles or type on a keyboard, Delete, Shuffle and Enter; feedback for every word (points, a "Pangram!" moment, or why it wasn't accepted, announced to screen readers); score, current milestone and a milestone track with the points to the next; found words listed alphabetically; share your result (Web Share, or copy to the clipboard); an "Every word" celebration at 100%. For now `/anagram` plays a fixed practice puzzle and progress isn't saved; daily puzzles and saved progress come with the persistence wiring.
+- Wordsmith game (`app/games/anagram/`, at `/anagram`): tap the seven letter tiles or type on a keyboard, Delete, Shuffle and Enter; feedback for every word (points, a "Pangram!" moment, or why it wasn't accepted, announced to screen readers); score, current milestone and a milestone track with the points to the next; found words listed alphabetically; share your result (Web Share, or copy to the clipboard); an "Every word" celebration at 100%. `/anagram` is today's puzzle in your time zone and `/anagram/YYYY-MM-DD` the puzzle for a date, headed with its number and date ("Wordsmith #3 · 30 Dec"); older puzzles say the archive is coming soon and future or unpublished ones say they aren't out yet.
+- Daily puzzle pages (`app/play/`, shared by the games): one loader (`loadDailyPuzzle`) and one page component (`DailyPuzzle`) per game route, a friendly page for locked and not-yet-out puzzles (and a Try again page when offline), and saved progress. Progress the server hasn't confirmed is kept in the browser with the date it was made, so play survives reloads and works offline and still counts on the day; it is sent with the v1 API, retried with backoff, and sent the next time the game is opened (any day). Wordsmith words found in another tab or device are merged on the server (and in the browser between offline tabs); Guesswork keeps the saved guesses. Each game's progress rules, shared by the server and the browser, live in `games/<game>/progress-rules.ts`. On a first visit, today's page switches to the player's own date once the browser has told the server its time zone.
 - Puzzle generators and validators for both games: deterministic per date, never repeating a Guesswork answer or a Wordsmith letter set, and every Wordsmith puzzle checked to list exactly the dictionary words its letters make (20–80 words). Run them with `pnpm puzzles:generate` and `pnpm puzzles:validate`.
 
-- Storage and API v1: D1 tables for puzzles, players and plays; publishing puzzles (numbered from each game's first day, duplicates and malformed definitions refused); an anonymous player cookie for every visitor; the 7-day free window (older puzzles are locked, future ones are not available yet), following the player's local date; saving progress, re-checked on the server with the game's rules, which can only move forward, plus the daily-streak flag. Endpoints: `GET /api/v1/games` (each game with today's puzzle, your play of it and your streak), `GET /api/v1/games/:game/puzzles/:date` (puzzle and your play) and `PUT /api/v1/games/:game/puzzles/:date/play`.
+- Storage and API v1: D1 tables for puzzles, players and plays; publishing puzzles (numbered from each game's first day, duplicates and malformed definitions refused); an anonymous player cookie for every visitor; the 7-day free window (older puzzles are locked, future ones are not available yet), following the player's local date; saving progress, re-checked on the server with the game's rules, which can only move forward (Wordsmith words found elsewhere are merged in), plus the daily-streak flag. Endpoints: `GET /api/v1/games` (each game with today's puzzle, your play of it and your streak), `GET /api/v1/games/:game/puzzles/:date` (puzzle and your play) and `PUT /api/v1/games/:game/puzzles/:date/play`.
 - Stats (`server/stats/`), worked out from plays when asked for: per game, your current and best daily streak (puzzles played on their own day, following your local date) and puzzles played; Guesswork wins, win %, guess distribution and win streaks; Wordsmith words and pangrams found, best score and how many puzzles reached each milestone. Per puzzle, for everyone: players, completions, Guesswork solve rate and guess distribution, Wordsmith average score and words and the share reaching each milestone (cached at the edge for 60 s). Endpoints: `GET /api/v1/me/stats` and `GET /api/v1/games/:game/puzzles/:date/stats`.
 - Stats page (`/stats`, linked from the header): per game, played and current and best streaks; Guesswork wins, win %, win streaks and a guess distribution chart; Wordsmith words, pangrams, best score and how many puzzles reached each milestone. A new player is invited to play instead.
 - Puzzle publishing: an hourly Cron Trigger generates, validates and publishes every game's puzzles from yesterday (UTC), which is still today west of UTC, to 14 days ahead. Only puzzles that pass validation are published (a failing one is logged and skipped), answers and letter sets never repeat, and each run only fills in missing days.
@@ -56,7 +57,7 @@ The code is organised by domain (see [PLAN.md](PLAN.md) §1.4–1.5):
 | `workers/app.ts` | Worker entry point |
 | `migrations/` | D1 migrations (database `dailies`, binding `DB`) |
 | `test/` | Worker tests: the built Worker, exercised through HTTP in `workerd` |
-| `e2e/` | Playwright tests against `vite preview` (the local D1 database is migrated and seeded first) |
+| `e2e/` | Playwright tests against `vite preview`, on the local D1 database (migrated, and every game's puzzles published by the scheduled handler, first) |
 
 ## Development
 
@@ -78,11 +79,13 @@ pnpm lint          # oxlint
 pnpm format        # oxfmt (pnpm format:check in CI)
 pnpm typecheck     # generates Worker and route types, then tsc -b
 pnpm test          # builds the Worker, then Vitest: domain tests (node) and Worker tests (workerd)
-pnpm e2e           # Playwright (run `pnpm exec playwright install chromium` once first)
+pnpm e2e           # Playwright on the local database (run `pnpm exec playwright install chromium` once first)
 pnpm words:build   # rebuild data/words/ from the pinned upstream sources
 pnpm puzzles:generate --game anagram --from 2027-01-01 --days 7 > puzzles.json
 pnpm puzzles:validate puzzles.json
 ```
+
+`pnpm e2e` serves the app on port 4180 and reuses a server already running there. When several worktrees run end-to-end tests at once, give each its own port, for example `PLAYWRIGHT_PORT=4181 pnpm e2e`.
 
 TypeScript is split in two: `tsconfig.node.json` (tooling, scripts, generator, e2e) and `tsconfig.cloudflare.json` (app, Worker, `server/`, Worker tests). `games/` is in both, because the UI, the server and the generator all use it.
 

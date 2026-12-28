@@ -1,4 +1,5 @@
 import { findGame } from "../../games/catalog";
+import { openPuzzle, type PuzzleRefusal } from "../open-puzzle";
 import { isTodaySomewhere } from "../players/local-date";
 import type { Play, SaveRejection } from "../plays/plays";
 import type { PublishedPuzzle } from "../puzzles/puzzle-catalog";
@@ -24,7 +25,7 @@ type OpenPuzzleResult = { puzzle: PublishedPuzzle } | { refusal: Response };
 /** `GET /api/v1/games/:game/puzzles/:date`: the puzzle's definition, if this player may open it, and their play. */
 export function getPuzzle(request: Request, params: PuzzleParams, services: Services, now: Date): Promise<Response> {
   return respondToPlayer(request, services, now, async (player) => {
-    const opened = await openPuzzle(params, player.playerId, player.today, services);
+    const opened = await openPuzzleForApi(params, player.playerId, player.today, services);
     if ("refusal" in opened) return opened.refusal;
 
     const { id, game, date, number, definition } = opened.puzzle;
@@ -39,20 +40,26 @@ export function savePlay(request: Request, params: PuzzleParams, services: Servi
     const body = await readSaveRequest(request, now);
     if (!body) return json({ error: "invalid_request" }, 400);
 
-    const opened = await openPuzzle(params, player.playerId, body.localDate, services);
+    const opened = await openPuzzleForApi(params, player.playerId, body.localDate, services);
     if ("refusal" in opened) return opened.refusal;
 
     const result = await services.plays.saveProgress(
       { playerId: player.playerId, puzzle: opened.puzzle, snapshot: body.progress, localDate: body.localDate },
       now,
     );
-    if (!result.saved) return json({ error: result.reason }, SAVE_REJECTION_STATUS[result.reason]);
+    if (!result.saved) {
+      // A save that would rewind the play comes back with the saved play, for the client to carry on from.
+      const savedPlay = result.reason === "progress_rewound" ? { play: playView(result.play) } : {};
+      return json({ error: result.reason, ...savedPlay }, SAVE_REJECTION_STATUS[result.reason]);
+    }
     return json({ play: playView(result.play) });
   });
 }
 
-/** Finds a published puzzle the player may open on their `playerToday`, or the response refusing it. */
-export async function openPuzzle(
+const REFUSAL_STATUS: Record<PuzzleRefusal, number> = { not_available: 404, locked: 403 };
+
+/** Finds a published puzzle the player may open on their `playerToday`, or the API response refusing it. */
+export async function openPuzzleForApi(
   params: PuzzleParams,
   playerId: string,
   playerToday: CalendarDate,
@@ -62,12 +69,9 @@ export async function openPuzzle(
   if (!game) return { refusal: json({ error: "unknown_game" }, 404) };
   if (!isCalendarDate(params.date)) return { refusal: json({ error: "invalid_date" }, 400) };
 
-  const access = await services.access.toPuzzle(playerId, params.date, playerToday);
-  if (access === "not_yet_available") return { refusal: json({ error: "not_available" }, 404) };
-  const puzzle = await services.puzzles.find(game.slug, params.date);
-  if (!puzzle) return { refusal: json({ error: "not_available" }, 404) };
-  if (access === "locked") return { refusal: json({ error: "locked" }, 403) };
-  return { puzzle };
+  const opened = await openPuzzle(services, { game: game.slug, date: params.date, playerId, playerToday });
+  if (!opened.opened) return { refusal: json({ error: opened.reason }, REFUSAL_STATUS[opened.reason]) };
+  return { puzzle: opened.puzzle };
 }
 
 async function readSaveRequest(request: Request, now: Date) {

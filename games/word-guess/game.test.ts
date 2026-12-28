@@ -4,6 +4,7 @@ import {
   NO_PROGRESS,
   type WordGuessProgress,
   countsTowardStreak,
+  extendsProgress,
   gameOutcome,
   gameStatus,
   submitGuess,
@@ -147,5 +148,19 @@ describe("Guesswork saved progress validation", () => {
       reason: "game_over",
       guessIndex: 6,
     });
+  });
+});
+
+const guessed = (...guesses: string[]) => ({ guesses });
+
+describe("Progress that moves forward in Guesswork", () => {
+  it.each([
+    ["adds guesses after the saved ones", guessed("slate"), guessed("slate", "crane"), true],
+    ["is the same as the saved progress", guessed("slate"), guessed("slate"), true],
+    ["starts from nothing saved", guessed(), guessed("slate"), true],
+    ["drops a saved guess", guessed("slate", "pious"), guessed("slate"), false],
+    ["changes a saved guess", guessed("slate"), guessed("pious"), false],
+  ])("extends the saved progress when it %s", (_, saved, next, expected) => {
+    expect(extendsProgress(saved, next)).toBe(expected);
   });
 });

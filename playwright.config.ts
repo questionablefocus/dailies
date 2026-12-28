@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Not Vite's default preview port, so it doesn't collide with sibling projects running locally.
-const PORT = 4180;
+// Not Vite's default preview port, so it doesn't collide with sibling projects running locally. Set PLAYWRIGHT_PORT
+// to run each worktree's tests against its own server, since a server already on the port is reused.
+const PORT = Number(process.env.PLAYWRIGHT_PORT ?? 4180);
 const isCI = Boolean(process.env.CI);
 
 export default defineConfig({

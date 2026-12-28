@@ -1,23 +1,34 @@
-import { practicePuzzle } from "~/games/anagram/practice-puzzle";
 import { WordsmithGame } from "~/games/anagram/WordsmithGame";
+import { loadDailyPuzzleInBrowser } from "~/play/daily-puzzle-client-loader";
+import { dailyPuzzleHeaders, loadDailyPuzzle } from "~/play/daily-puzzle.server";
+import { DailyPuzzle, dailyPuzzleTitle } from "~/play/DailyPuzzle";
+import { PuzzleUnavailable } from "~/play/PuzzleUnavailable";
 
+import { wordsmithProgressRules } from "../../games/anagram/progress-rules";
 import type { Route } from "./+types/anagram";
 
-/** Practice numbers aren't daily puzzles, so shared results read "Wordsmith #0". */
-const PRACTICE_PUZZLE_NUMBER = 0;
+/** `/anagram` is today's puzzle in the player's time zone; `/anagram/:date` is the puzzle for a date. */
+export const loader = ({ request, params }: Route.LoaderArgs) =>
+  loadDailyPuzzle(request, params.date, wordsmithProgressRules);
 
-export function meta(): Route.MetaDescriptors {
-  return [{ title: "Wordsmith: practice | Dailies" }];
+export const clientLoader = (args: Route.ClientLoaderArgs) => loadDailyPuzzleInBrowser(args);
+
+export const headers = dailyPuzzleHeaders;
+
+export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
+  return [{ title: dailyPuzzleTitle("anagram", loaderData) }];
 }
 
-export default function WordsmithPage() {
+export default function WordsmithPage({ loaderData: page }: Route.ComponentProps) {
   return (
-    <>
-      <div className="mb-4 flex items-center gap-3">
-        <h1 className="text-2xl font-semibold">Wordsmith</h1>
-        <span className="rounded-full bg-stone-200 px-3 py-0.5 text-sm font-medium text-stone-700">Practice</span>
-      </div>
-      <WordsmithGame puzzle={practicePuzzle} puzzleNumber={PRACTICE_PUZZLE_NUMBER} />
-    </>
+    <DailyPuzzle rules={wordsmithProgressRules} page={page}>
+      {(progress, onProgress) => (
+        <WordsmithGame puzzle={page.puzzle} puzzleNumber={page.number} progress={progress} onProgress={onProgress} />
+      )}
+    </DailyPuzzle>
   );
+}
+
+export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  return <PuzzleUnavailable error={error} game="anagram" />;
 }
