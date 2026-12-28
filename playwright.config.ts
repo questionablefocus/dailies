@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 4173;
+// Not Vite's default preview port, so it doesn't collide with sibling projects running locally.
+const PORT = 4180;
 const isCI = Boolean(process.env.CI);
 
 export default defineConfig({
