@@ -1,26 +1,33 @@
 import { type GameSlug, games } from "../../games/catalog";
 import type { Plays, PlaySummary } from "../plays/plays";
 import type { CalendarDate } from "../shared/calendar-date";
-import { statsFor } from "./game-stats";
+import { type GamePlayerStats, type GamePuzzleStats, statsFor } from "./game-stats";
 import { streaksOver } from "./streaks";
 
-export interface PlayerGameStats {
-  game: GameSlug;
+interface StatsEveryGameHas {
   /** Puzzles the player has started, whenever they played them. */
   puzzlesPlayed: number;
   /** Consecutive puzzle dates whose play counted toward the streak on the day. */
   currentStreak: number;
   bestStreak: number;
-  [gameSpecific: string]: unknown;
 }
 
-export interface PuzzleStats {
+export type PlayerGameStatsOf<G extends GameSlug> = { game: G } & StatsEveryGameHas & GamePlayerStats<G>;
+
+/** A player's stats for one game, discriminated by `game`. */
+export type PlayerGameStats = { [G in GameSlug]: PlayerGameStatsOf<G> }[GameSlug];
+
+interface PuzzleStatsEveryGameHas {
   /** Players who started the puzzle. */
   players: number;
   /** Plays that did enough to count toward the streak. */
   completions: number;
-  [gameSpecific: string]: unknown;
 }
+
+export type PuzzleStatsOf<G extends GameSlug> = { game: G } & PuzzleStatsEveryGameHas & GamePuzzleStats<G>;
+
+/** Everyone's stats for one puzzle, discriminated by `game`. */
+export type PuzzleStats = { [G in GameSlug]: PuzzleStatsOf<G> }[GameSlug];
 
 /** Stats application service: read models over Plays, worked out when asked for. */
 export function createStats(plays: Plays) {
@@ -39,26 +46,30 @@ export function createStats(plays: Plays) {
 
     /** Everyone's stats for one puzzle. */
     async forPuzzle(puzzle: { id: string; game: GameSlug }): Promise<PuzzleStats> {
-      const puzzlePlays = await plays.listByPuzzle(puzzle.id);
       const rules = statsFor(puzzle.game);
+      const puzzlePlays = await plays.listByPuzzle(puzzle.id);
+      // The game-specific stats come from `puzzle.game`'s own rules, so they match its slug.
       return {
+        game: puzzle.game,
         players: puzzlePlays.length,
         completions: puzzlePlays.filter(rules.isCompleted).length,
         ...rules.puzzleStats(puzzlePlays),
-      };
+      } as PuzzleStats;
     },
   };
 }
 
 function playerGameStats(game: GameSlug, plays: readonly PlaySummary[], today: CalendarDate): PlayerGameStats {
+  const rules = statsFor(game);
   const streak = dailyStreaks(plays, today);
+  // The game-specific stats come from `game`'s own rules, so they match its slug.
   return {
     game,
     puzzlesPlayed: plays.length,
     currentStreak: streak.current,
     bestStreak: streak.best,
-    ...statsFor(game).playerStats(plays, today),
-  };
+    ...rules.playerStats(plays, today),
+  } as PlayerGameStats;
 }
 
 /** Runs of consecutive puzzle dates whose play counted toward the streak on the day. */

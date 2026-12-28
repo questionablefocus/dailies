@@ -23,12 +23,11 @@ async function expectSaved(response: Promise<Response>) {
   expect((await response).status).toBe(200);
 }
 
-/** Plays each day in turn: saving on the day moves the shared clock, so the saves can't overlap. */
+/** Plays the puzzle from each of `daysAgo` on its own day, one after another. */
 async function playOnTheDay(player: Player, game: GameSlug, daysAgo: number[], progress: unknown) {
-  await daysAgo.reduce(
-    (previous, days) =>
-      previous.then(() => expectSaved(player.saveProgressOnTheDay(game, daysFromToday(-days), progress))),
-    Promise.resolve(),
+  await player.playEachOnTheDay(
+    game,
+    daysAgo.map((days) => ({ date: daysFromToday(-days), progress })),
   );
 }
 
@@ -221,10 +220,12 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
     expect(await response.json()).toEqual({
       puzzle: { game: "word-guess", date: today(), number: expect.any(Number) },
       stats: {
+        game: "word-guess",
         players: 4,
         completions: 3,
         solveRate: 67,
         guessDistribution: { 1: 0, 2: 2, 3: 0, 4: 0, 5: 0, 6: 0, X: 1 },
+        guessDistributionShare: { 1: 0, 2: 67, 3: 0, 4: 0, 5: 0, 6: 0, X: 33 },
       },
     });
   });
@@ -236,6 +237,7 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
 
     expect(await response.json()).toMatchObject({
       stats: {
+        game: "anagram",
         players: 3,
         completions: 2,
         averageScore: 5.7,

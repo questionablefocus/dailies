@@ -36,14 +36,15 @@ export function getPuzzleStats(
 
 /**
  * Stats from the edge cache when another player asked recently, otherwise worked out and cached. Access is still
- * checked on every request; only the stats themselves are shared. Keyed by puzzle ID, which never changes.
+ * checked on every request; only the stats themselves are shared. Keyed by puzzle ID, which never changes, under a
+ * version that changes with the stats' shape.
  */
 async function puzzleStatsCachedAtTheEdge(
   puzzle: PublishedPuzzle,
   request: Request,
   services: Services,
 ): Promise<PuzzleStats> {
-  const cacheKey = new URL(`/api/v1/puzzle-stats-cache/${puzzle.id}`, request.url).toString();
+  const cacheKey = new URL(`/api/v1/puzzle-stats-cache/v2/${puzzle.id}`, request.url).toString();
   const cache = await caches.open("puzzle-stats");
   const cached = await cache.match(cacheKey);
   if (cached) return cached.json<PuzzleStats>();

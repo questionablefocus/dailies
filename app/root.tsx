@@ -31,11 +31,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
 function SiteHeader() {
   return (
     <header className="border-b border-stone-200 bg-white">
-      <div className="mx-auto flex h-14 max-w-2xl items-center px-4">
+      <nav className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
         <Link to="/" className="text-xl font-bold tracking-tight">
           Dailies
         </Link>
-      </div>
+        <Link to="/stats" className="font-medium text-stone-700 hover:text-stone-950">
+          Stats
+        </Link>
+      </nav>
     </header>
   );
 }

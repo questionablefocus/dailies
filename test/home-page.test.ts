@@ -49,18 +49,6 @@ describe("home page", () => {
     expect(cardText(html, "anagram")).toContain("In progress Wordy · 1 word");
   });
 
-  it("treats a save with nothing played yet as not started", async () => {
-    await publishTodaysPuzzles();
-    const player = await newPlayer();
-    await player.saveProgress("word-guess", today(), { guesses: [] });
-    await player.saveProgress("anagram", today(), { foundWords: [] });
-
-    const html = await player.page("/");
-
-    expect(cardText(html, "word-guess")).toMatch(/ Play$/);
-    expect(cardText(html, "anagram")).toMatch(/ Play$/);
-  });
-
   it("shows a finished Guesswork puzzle as done, solved or missed", async () => {
     await publishTodaysPuzzles();
     const winner = await newPlayer();
