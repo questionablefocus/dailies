@@ -86,6 +86,24 @@ test("delete removes the last letter and shuffle keeps the same letters", async 
   expect(tiles.toSorted()).toEqual(today.definition.letters.toSorted());
 });
 
+test("a physical Delete or Backspace removes the last letter", async ({ page, today }) => {
+  await page.keyboard.type(today.definition.letters.slice(0, 3).join(""));
+  await page.keyboard.press("Delete");
+  await expect(currentWord(page)).toHaveText(today.definition.letters.slice(0, 2).join(""));
+
+  await page.keyboard.press("Backspace");
+  await expect(currentWord(page)).toHaveText(today.definition.letters.slice(0, 1).join(""));
+});
+
+test("a letter typed with Ctrl or Cmd is left to the browser", async ({ page, today }) => {
+  const [letter = ""] = today.definition.letters;
+  await page.keyboard.press(`ControlOrMeta+${letter}`);
+  await page.keyboard.press(`Alt+${letter}`);
+  await page.keyboard.press(letter);
+
+  await expect(currentWord(page)).toHaveText(letter);
+});
+
 test("without the Web Share API, sharing copies the result with the puzzle's number", async ({
   page,
   context,

@@ -1,7 +1,12 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { keyboardState } from "../../../games/word-guess/evaluation";
-import { gameStatus, type GuessRejection, submitGuess, type WordGuessProgress } from "../../../games/word-guess/game";
+import {
+  gameStatus,
+  type GuessRejection,
+  submitGuess as submitGuessToRules,
+  type WordGuessProgress,
+} from "../../../games/word-guess/game";
 import { WORD_LENGTH, type WordGuessPuzzle } from "../../../games/word-guess/puzzle";
 import { TILE_REVEAL_DURATION_MS, TILE_REVEAL_STAGGER_MS } from "./tileStyles";
 import { type GuessList, useGuessList } from "./useGuessList";
@@ -49,21 +54,25 @@ export function useGuessworkGame({ puzzle, progress, onProgress }: GuessworkGame
   useClearAfter(rejection, REJECTION_MESSAGE_VISIBLE_MS, () => setRejection(null));
   useClearAfter(revealingRowIndex, FULL_ROW_REVEAL_MS, () => setRevealingRowIndex(null));
 
-  function pressKey(key: string) {
+  /** Adds a letter a–z to the guess being typed, up to five. */
+  function typeLetter(letter: string) {
     if (status !== "in_progress") return;
-    if (key === "Enter") submitCurrentGuess();
-    else if (key === "Backspace") setCurrentGuess((guess) => guess.slice(0, -1));
-    else if (/^[a-z]$/i.test(key)) {
-      setCurrentGuess((guess) => (guess.length < WORD_LENGTH ? guess + key.toLowerCase() : guess));
-    }
+    setCurrentGuess((guess) => (guess.length < WORD_LENGTH ? guess + letter.toLowerCase() : guess));
   }
 
-  function submitCurrentGuess() {
+  function deleteLetter() {
+    if (status !== "in_progress") return;
+    setCurrentGuess((guess) => guess.slice(0, -1));
+  }
+
+  /** Submits the guess being typed: checked by the rules and the word list, then revealed and saved. */
+  function submitGuess() {
+    if (status !== "in_progress") return;
     if (guessList.status !== "ready") {
       waitForGuessList(guessList.status);
       return;
     }
-    const result = submitGuess(puzzle, progress, currentGuess, guessList.isValidGuess);
+    const result = submitGuessToRules(puzzle, progress, currentGuess, guessList.isValidGuess);
     if (!result.accepted) {
       if (result.reason !== "game_over") rejectGuess(REJECTION_MESSAGES[result.reason]);
       return;
@@ -92,7 +101,9 @@ export function useGuessworkGame({ puzzle, progress, onProgress }: GuessworkGame
     letterFeedback: keyboardState(puzzle.answer, revealedGuesses),
     rejectionMessage: rejection?.message ?? "",
     rejectionCount: rejection?.count ?? 0,
-    pressKey,
+    typeLetter,
+    deleteLetter,
+    submitGuess,
   };
 }
 

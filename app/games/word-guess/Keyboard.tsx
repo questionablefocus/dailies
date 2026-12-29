@@ -3,8 +3,8 @@ import { GameButton } from "~/components/GameButton";
 import type { LetterFeedback } from "../../../games/word-guess/evaluation";
 import { FEEDBACK_COLOURS, FEEDBACK_LABELS } from "./tileStyles";
 
-/** A letter a–z, "Enter" or "Backspace", matching `KeyboardEvent.key` for the physical keyboard. */
-export type GameKey = string;
+/** A letter a–z, "Enter" or "Backspace". */
+type GameKey = string;
 
 const KEY_ROWS: readonly (readonly GameKey[])[] = [
   [..."qwertyuiop"],
@@ -14,18 +14,32 @@ const KEY_ROWS: readonly (readonly GameKey[])[] = [
 
 interface KeyboardProps {
   letterFeedback: ReadonlyMap<string, LetterFeedback>;
-  onKey: (key: GameKey) => void;
+  onLetter: (letter: string) => void;
+  onDelete: () => void;
+  onEnter: () => void;
   /** Off until the page has hydrated, because the keys do nothing before then. */
   enabled: boolean;
 }
 
-export function Keyboard({ letterFeedback, onKey, enabled }: KeyboardProps) {
+export function Keyboard({ letterFeedback, onLetter, onDelete, onEnter, enabled }: KeyboardProps) {
+  const pressKey = (key: GameKey) => {
+    if (key === "Enter") onEnter();
+    else if (key === "Backspace") onDelete();
+    else onLetter(key);
+  };
+
   return (
     <fieldset aria-label="Keyboard" className="mx-auto grid w-full max-w-lg min-w-0 gap-1.5 select-none">
       {KEY_ROWS.map((row) => (
         <div key={row.join("")} className="flex justify-center gap-1.5">
           {row.map((key) => (
-            <KeyButton key={key} gameKey={key} feedback={letterFeedback.get(key)} onKey={onKey} enabled={enabled} />
+            <KeyButton
+              key={key}
+              gameKey={key}
+              feedback={letterFeedback.get(key)}
+              onPress={() => pressKey(key)}
+              enabled={enabled}
+            />
           ))}
         </div>
       ))}
@@ -36,12 +50,12 @@ export function Keyboard({ letterFeedback, onKey, enabled }: KeyboardProps) {
 function KeyButton({
   gameKey,
   feedback,
-  onKey,
+  onPress,
   enabled,
 }: {
   gameKey: GameKey;
   feedback: LetterFeedback | undefined;
-  onKey: (key: GameKey) => void;
+  onPress: () => void;
   enabled: boolean;
 }) {
   const isLetter = gameKey.length === 1;
@@ -51,7 +65,7 @@ function KeyButton({
     <GameButton
       disabled={!enabled}
       aria-label={keyLabel(gameKey, feedback)}
-      onClick={() => onKey(gameKey)}
+      onClick={onPress}
       className={`flex h-14 touch-manipulation items-center justify-center rounded-md border font-semibold uppercase active:brightness-90 disabled:opacity-60 ${
         isLetter ? "max-w-11 flex-1 text-lg" : "flex-[1.5] px-1 text-xs"
       } ${colours}`}

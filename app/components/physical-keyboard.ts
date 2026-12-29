@@ -11,22 +11,13 @@ export function keyBelongsToFocusedControl(event: KeyboardEvent): boolean {
   return (event.key === "Enter" || event.key === " ") && event.target.closest("button, a") !== null;
 }
 
-/**
- * The other half of the rule, for buttons a pointer user presses mid-game (game keys, letter tiles, Share, How to
- * play): pressing one doesn't move focus to it, so a physical Enter afterwards goes to the game instead of pressing
- * the button again. Keyboard users still Tab to buttons and focus them as usual.
- */
-export function keepFocusOffOnPointerDown(event: { preventDefault(): void }): void {
-  event.preventDefault();
-}
-
 export interface PhysicalKeyboardHandlers {
   /** A letter key, as a lowercase letter a–z. */
-  onLetter(letter: string): void;
-  onBackspace(): void;
-  onEnter(): void;
+  onLetter: (letter: string) => void;
+  onBackspace: () => void;
+  onEnter: () => void;
   /** Delete, for games where it removes a letter too. Without it, Delete is left to the browser. */
-  onDelete?(): void;
+  onDelete?: () => void;
 }
 
 /**
