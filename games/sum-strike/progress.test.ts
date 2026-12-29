@@ -72,7 +72,7 @@ describe("Striking out a cell in Strikeout", () => {
 
     const { rows, columns } = lineSums(strikePuzzle, solved);
 
-    expect(isSolved(strikePuzzle, solved)).toBe(true);
+    expect(isSolved(solved)).toBe(true);
     expect([...rows, ...columns].every((line) => line.complete)).toBe(true);
     expect(submitMove(strikePuzzle, play(...STRUCK_CELLS.map(strike)), circle(keptCell))).toEqual({
       accepted: false,

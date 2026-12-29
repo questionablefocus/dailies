@@ -1,4 +1,4 @@
-import { LIVES } from "../../../games/sum-strike/board";
+import { isMistakeFree, livesLeftIn } from "../../../games/sum-strike/outcome";
 import { pluralise } from "../../components/numbers";
 import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
@@ -18,14 +18,14 @@ export const sumStrikeUi: GameUi<"sum-strike"> = {
 
   describePlay(play) {
     if (!play) return NOT_STARTED;
-    const { solved, mistakes, restarts } = play.outcome;
-    const restarted = restarts > 0 ? ` · ${pluralise(restarts, "restart")}` : "";
-    if (solved) {
-      const lives = mistakes === 0 ? "No mistakes" : `${pluralise(LIVES - mistakes, "life", "lives")} left`;
-      return { state: "done", detail: `Solved · ${lives}${restarted}` };
+    const { outcome } = play;
+    const livesLeft = livesLeftIn(outcome);
+    const lives = `${pluralise(livesLeft, "life", "lives")} left`;
+    const restarted = outcome.restarts > 0 ? ` · ${pluralise(outcome.restarts, "restart")}` : "";
+    if (outcome.solved) {
+      return { state: "done", detail: `Solved · ${isMistakeFree(outcome) ? "No mistakes" : lives}${restarted}` };
     }
-    const lives = mistakes === LIVES ? "Out of lives" : `${pluralise(LIVES - mistakes, "life", "lives")} left`;
-    return { state: "in-progress", detail: `${lives}${restarted}` };
+    return { state: "in-progress", detail: `${livesLeft === 0 ? "Out of lives" : lives}${restarted}` };
   },
 
   PuzzleStatsDetail({ stats }) {

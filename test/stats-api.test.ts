@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameSlug } from "../games/catalog";
+import { restart, strike, STRUCK_CELLS, threeMistakes } from "../games/sum-strike/test-puzzles";
 import {
   daysFromToday,
   fixtureAnagramPuzzleOn,
   fixtureAnswerOn,
-  fixtureSumStrikePuzzleOn,
   fixtureTargetPuzzleOn,
   newPlayer,
   publishFixturePuzzle,
@@ -44,25 +44,11 @@ const solvedOverParInTwoToday: ProgressOn = () => ({
   revealed: false,
 });
 
-/** Fixture Strikeout puzzles strike out the same cells every day. */
-const struckEveryCell: ProgressOn = (date) => ({
-  moves: fixtureSumStrikePuzzleOn(date).solution.flatMap((row, rowIndex) =>
-    row.flatMap((keep, column) => (keep ? [] : [{ action: "strike", cell: [rowIndex, column] }])),
-  ),
-});
-const mistakeThenSolved: ProgressOn = (date) => ({
-  moves: [{ action: "strike", cell: [0, 0] }, ...(struckEveryCell(date) as { moves: unknown[] }).moves],
-});
-const restartedThenSolved: ProgressOn = (date) => ({
-  moves: [
-    { action: "strike", cell: [0, 0] },
-    { action: "strike", cell: [3, 3] },
-    { action: "strike", cell: [6, 6] },
-    { action: "restart" },
-    ...(struckEveryCell(date) as { moves: unknown[] }).moves,
-  ],
-});
-const oneStrike: ProgressOn = () => ({ moves: [{ action: "strike", cell: [0, 1] }] });
+/** Fixture Strikeout puzzles strike out `strikePuzzle`'s cells every day, whatever their digits. */
+const struckEveryCell: ProgressOn = () => ({ moves: STRUCK_CELLS.map(strike) });
+const mistakeThenSolved: ProgressOn = () => ({ moves: [threeMistakes[0]!, ...STRUCK_CELLS.map(strike)] });
+const restartedThenSolved: ProgressOn = () => ({ moves: [...threeMistakes, restart, ...STRUCK_CELLS.map(strike)] });
+const oneStrike: ProgressOn = () => ({ moves: [strike(STRUCK_CELLS[0]!)] });
 
 type Player = Awaited<ReturnType<typeof newPlayer>>;
 
@@ -285,7 +271,7 @@ describe("GET /api/v1/me/stats", () => {
     });
   });
 
-  it("reports Strikeout solves out of started puzzles, mistake-free solves and average restarts", async () => {
+  it("reports Strikeout solves out of started puzzles, solves with no mistake or restart, and average restarts", async () => {
     const player = await newPlayer();
     await playOnTheDay(player, "sum-strike", [2], struckEveryCell);
     await playOnTheDay(player, "sum-strike", [1], restartedThenSolved);
@@ -298,7 +284,7 @@ describe("GET /api/v1/me/stats", () => {
       bestStreak: 2,
       solved: 2,
       solveRate: 67,
-      mistakeFreeSolves: 2,
+      mistakeFreeSolves: 1,
       averageRestarts: 0.3,
     });
   });
@@ -389,7 +375,7 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
         players: 4,
         completions: 3,
         solveRate: 75,
-        shareMistakeFree: 67,
+        shareMistakeFree: 33,
         averageRestarts: 0.3,
       },
     });

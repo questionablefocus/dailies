@@ -1,5 +1,6 @@
 import {
   applyMove,
+  applyMoveInPlace,
   type Board,
   isMoveShaped,
   type Move,
@@ -31,10 +32,23 @@ export function hasStarted(progress: SumStrikeProgress): boolean {
   return progress.moves.length > 0;
 }
 
-/** The board after every move. Progress must follow the rules (see `replayProgress`). */
+/**
+ * The board each replayed or extended progress leads to, remembered with that progress object, so a request or a page
+ * that replays a log once can then work out the outcome and draw the board without replaying it again. Progress
+ * objects are never changed once made, so the board stays right for them.
+ */
+const boardsByProgress = new WeakMap<SumStrikeProgress, Board>();
+
+/**
+ * The board after every move: the one remembered for this progress if it was replayed or extended here, otherwise
+ * replayed now. Progress must follow the rules (see `replayProgress`).
+ */
 export function boardOf(puzzle: SumStrikePuzzle, progress: SumStrikeProgress): Board {
+  const remembered = boardsByProgress.get(progress);
+  if (remembered) return remembered;
   const replay = replayProgress(puzzle, progress);
   if (!replay.valid) throw new Error(`Recorded Strikeout progress breaks the rules (${replay.reason})`);
+  boardsByProgress.set(progress, replay.board);
   return replay.board;
 }
 
@@ -47,12 +61,9 @@ export function submitMove(puzzle: SumStrikePuzzle, progress: SumStrikeProgress,
   if (progress.moves.length >= MAX_MOVES) return { accepted: false, reason: "too_many_moves" };
   const result = applyMove(puzzle, boardOf(puzzle, progress), move);
   if (!result.accepted) return result;
-  return {
-    accepted: true,
-    progress: { moves: [...progress.moves, normaliseMove(move)] },
-    board: result.board,
-    effect: result.effect,
-  };
+  const extended = { moves: [...progress.moves, normaliseMove(move)] };
+  boardsByProgress.set(extended, result.board);
+  return { accepted: true, progress: extended, board: result.board, effect: result.effect };
 }
 
 export type ProgressReplay =
@@ -62,17 +73,18 @@ export type ProgressReplay =
 
 /**
  * Re-checks a progress snapshot sent by a client (for example before saving it on the server) by replaying every move
- * through the rules, in one pass.
+ * through the rules, in one pass on one board. The board is remembered with the progress it returns.
  */
 export function replayProgress(puzzle: SumStrikePuzzle, snapshot: unknown): ProgressReplay {
   if (!isProgressShaped(snapshot)) return { valid: false, reason: "malformed" };
-  let board = startBoard();
+  const board = startBoard(puzzle);
   for (const [moveIndex, move] of snapshot.moves.entries()) {
-    const result = applyMove(puzzle, board, move);
-    if (!result.accepted) return { valid: false, reason: result.reason, moveIndex };
-    board = result.board;
+    const outcome = applyMoveInPlace(puzzle, board, move);
+    if (!outcome.accepted) return { valid: false, reason: outcome.reason, moveIndex };
   }
-  return { valid: true, progress: { moves: snapshot.moves.map(normaliseMove) }, board };
+  const progress = { moves: snapshot.moves.map(normaliseMove) };
+  boardsByProgress.set(progress, board);
+  return { valid: true, progress, board };
 }
 
 function isProgressShaped(snapshot: unknown): snapshot is SumStrikeProgress {

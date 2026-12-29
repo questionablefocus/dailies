@@ -49,11 +49,37 @@ test("after three mistakes the board locks until the player restarts with three 
   await expect(lives(page, 0)).toBeAttached();
   await expect(cell(page, kept[0]!)).toBeDisabled();
 
+  const saved = progressSaved(page, today.date);
   await page.getByRole("button", { name: "Restart" }).click();
+  await saved;
 
   await expect(lives(page, 3)).toBeAttached();
   await expect(cell(page, kept[0]!)).toHaveAccessibleName(/column \d$/);
-  expect(await savedMoves(page, today.date)).toBeDefined();
+  expect((await savedMoves(page, today.date))?.at(-1)).toEqual({ action: "restart" });
+  await page.reload();
+  await expect(lives(page, 3)).toBeAttached();
+});
+
+test("a solve after a mistake shows the lives it was solved with", async ({ page, today }) => {
+  const { struck, kept } = cellsOf(today.definition);
+
+  await tapCells(page, [kept[0]!, ...struck]);
+
+  await expect(result(page)).toContainText("Solved!");
+  await expect(result(page)).not.toContainText("without a mistake");
+  await expect(result(page).getByText("2 of 3 lives left")).toBeAttached();
+});
+
+test("a solve after a restart isn't counted as without a mistake", async ({ page, today }) => {
+  const { struck, kept } = cellsOf(today.definition);
+
+  await tapCells(page, kept.slice(0, 3));
+  await page.getByRole("button", { name: "Restart" }).click();
+  await tapCells(page, struck);
+
+  await expect(result(page)).toContainText("Solved!");
+  await expect(result(page)).not.toContainText("without a mistake");
+  await expect(result(page)).toContainText("After 1 restart.");
 });
 
 test("circling marks a cell as a note, which can't be struck until it's uncircled", async ({ page, today }) => {

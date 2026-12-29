@@ -2,7 +2,15 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { MAX_MOVES } from "../games/sum-strike/progress";
-import { circle, KEPT_CELLS, restart, strike, STRUCK_CELLS, threeMistakes } from "../games/sum-strike/test-puzzles";
+import {
+  circle,
+  KEPT_CELLS,
+  restart,
+  strike,
+  STRUCK_CELLS,
+  threeMistakes,
+  uncircle,
+} from "../games/sum-strike/test-puzzles";
 import { MAX_TRIES } from "../games/target/progress";
 import { puzzle803, step } from "../games/target/test-puzzles";
 import { createPlayRepository } from "../server/plays/play-repository";
@@ -218,6 +226,13 @@ describe("saving Target progress", () => {
   });
 });
 
+/** Moves that are each allowed: circling and uncircling one kept cell in turn, so only the cap can refuse them. */
+function togglingCircle(count: number) {
+  return Array.from({ length: count }, (_, index) =>
+    index % 2 === 0 ? circle(KEPT_CELLS[0]!) : uncircle(KEPT_CELLS[0]!),
+  );
+}
+
 /** Today's Strikeout fixture is `strikePuzzle`: striking its `STRUCK_CELLS` solves it, striking a kept cell is a mistake. */
 describe("saving Strikeout progress", () => {
   it("saves strikes and mistakes, and finishes the play once every struck cell is struck", async () => {
@@ -248,13 +263,21 @@ describe("saving Strikeout progress", () => {
     expect(restarted.outcome).toEqual({ solved: false, mistakes: 0, restarts: 1 });
   });
 
+  it("saves a log of exactly the most moves a play can take", async () => {
+    const player = await newPlayer();
+
+    const play = await playFrom(await player.saveProgress("sum-strike", today(), { moves: togglingCircle(MAX_MOVES) }));
+
+    expect((play.progress as { moves: unknown[] }).moves).toHaveLength(MAX_MOVES);
+  });
+
   it.each([
     ["a cell struck twice", { moves: [strike(STRUCK_CELLS[0]!), strike(STRUCK_CELLS[0]!)] }],
     ["a restart with lives left", { moves: [strike(KEPT_CELLS[0]!), restart] }],
     ["a move after every life is lost", { moves: [...threeMistakes, circle(STRUCK_CELLS[0]!)] }],
     ["a move after the solve", { moves: [...STRUCK_CELLS.map(strike), circle(KEPT_CELLS[0]!)] }],
     ["a cell off the grid", { moves: [{ action: "strike", cell: [7, 0] }] }],
-    ["more moves than the cap", { moves: Array.from({ length: MAX_MOVES + 1 }, () => circle(KEPT_CELLS[0]!)) }],
+    ["one move more than the cap", { moves: togglingCircle(MAX_MOVES + 1) }],
   ])("rejects tampered Strikeout progress: %s", async (_, progress) => {
     const player = await newPlayer();
 

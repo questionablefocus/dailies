@@ -1,7 +1,8 @@
 import { expect } from "@playwright/test";
 
-import { OPERATOR_NAMES, OPERATORS, workThrough } from "../games/target/steps";
-import { progressSaved } from "./support/daily-puzzle";
+import type { TargetPuzzle } from "../games/target/puzzle";
+import { OPERATOR_NAMES, OPERATORS, type Step, workThrough } from "../games/target/steps";
+import { progressSaved, puzzleFor } from "./support/daily-puzzle";
 import { feedback, numberTiles, openTarget, playSteps, result, savedTargetProgress, test } from "./support/target";
 
 test("making the target with the fewest numbers solves the puzzle on par, and stays solved after a reload", async ({
@@ -145,4 +146,35 @@ test("on a keyboard, Backspace cancels a pick before it undoes a step", async ({
 
   await page.keyboard.press("Backspace");
   await expect(page.getByRole("list", { name: "This try" })).toHaveCount(0);
+});
+
+/** Two steps that read the same, such as "2 + 3 = 5" twice, from a deal with two pairs of equal numbers. */
+function twoStepsThatReadTheSame(numbers: readonly number[]): [Step, Step] | undefined {
+  const idsOf = (value: number) => numbers.flatMap((number, id) => (number === value ? [id] : []));
+  const pairs = [...new Set(numbers)].filter((value) => idsOf(value).length >= 2);
+  if (pairs.length < 2) return undefined;
+  const [first, second] = [idsOf(pairs[0]!), idsOf(pairs[1]!)];
+  return [
+    { left: first[0]!, operator: "+", right: second[0]! },
+    { left: first[1]!, operator: "+", right: second[1]! },
+  ];
+}
+
+test("a step is read out to screen readers even when it reads the same as the one before", async ({ page }) => {
+  const { games } = await (await page.request.get("/api/v1/games")).json();
+  const recent: { date: string }[] = games.find((game: { slug: string }) => game.slug === "target").recent;
+  const puzzles = await Promise.all(recent.map(({ date }) => puzzleFor<TargetPuzzle>(page, "target", date)));
+  const found = puzzles.find((puzzle) => twoStepsThatReadTheSame(puzzle.definition.numbers));
+  test.skip(!found, "No Target puzzle this week has two pairs of equal numbers");
+  const steps = twoStepsThatReadTheSame(found!.definition.numbers)!;
+  await page.goto(`/target/${found!.date}`);
+  await page.waitForLoadState("networkidle");
+  const announcement = page.getByRole("status", { name: "Latest step" }).locator("p");
+
+  await playSteps(page, found!.definition, steps.slice(0, 1));
+  const firstLine = await announcement.elementHandle();
+  await playSteps(page, found!.definition, steps, { from: 1 });
+
+  await expect(page.getByRole("list", { name: "This try" }).getByRole("listitem")).toHaveCount(2);
+  expect(await firstLine?.evaluate((line) => line.isConnected), "the line is read out again as a new one").toBe(false);
 });

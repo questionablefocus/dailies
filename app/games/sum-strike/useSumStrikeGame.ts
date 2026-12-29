@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useFeedback } from "~/components/feedback";
 
 import { cellState, lineSums, livesLeft, type Move } from "../../../games/sum-strike/board";
+import { outcomeOf } from "../../../games/sum-strike/outcome";
 import { boardOf, submitMove, type SumStrikeProgress } from "../../../games/sum-strike/progress";
 import type { Cell, SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
 import { effectMessage, refusalMessage } from "./feedback";
@@ -25,7 +26,9 @@ export interface SumStrikeGameOptions {
 export function useSumStrikeGame({ puzzle, progress, onProgress }: SumStrikeGameOptions) {
   const [mode, setMode] = useState<TapMode>("strike");
   const { feedback, show } = useFeedback();
+  // Worked out once per progress: the rules remember the board each replay or move leads to.
   const board = boardOf(puzzle, progress);
+  const outcome = outcomeOf(puzzle, progress);
 
   function makeMove(move: Move) {
     const submission = submitMove(puzzle, progress, move);
@@ -47,8 +50,11 @@ export function useSumStrikeGame({ puzzle, progress, onProgress }: SumStrikeGame
 
   return {
     board,
+    outcome,
     lineSums: lineSums(puzzle, board),
     livesLeft: livesLeft(board),
+    /** True once the grid takes no more taps: solved, or out of lives. */
+    locked: outcome.solved || livesLeft(board) === 0,
     mode,
     setMode,
     feedback,

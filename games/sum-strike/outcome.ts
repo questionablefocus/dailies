@@ -12,7 +12,22 @@ export interface SumStrikeOutcome {
 
 export function outcomeOf(puzzle: SumStrikePuzzle, progress: SumStrikeProgress): SumStrikeOutcome {
   const board = boardOf(puzzle, progress);
-  return { solved: isSolved(puzzle, board), mistakes: mistakesOf(board), restarts: restartsIn(progress) };
+  return { solved: isSolved(board), mistakes: mistakesOf(board), restarts: restartsIn(progress) };
+}
+
+/** Lives left in the current attempt, or in the solving attempt once solved. */
+export function livesLeftIn(outcome: Pick<SumStrikeOutcome, "mistakes">): number {
+  return LIVES - outcome.mistakes;
+}
+
+/** No mistake at all: none in the current attempt, and no restart after losing every life in an earlier one. */
+export function isMistakeFree(outcome: SumStrikeOutcome): boolean {
+  return outcome.mistakes === 0 && outcome.restarts === 0;
+}
+
+/** The lives as hearts, left then lost, such as "❤️❤️🤍". */
+export function heartsFor(livesLeft: number): string {
+  return "❤️".repeat(livesLeft) + "🤍".repeat(LIVES - livesLeft);
 }
 
 /** Strikeout only finishes when solved: running out of lives means a restart, not the end. */

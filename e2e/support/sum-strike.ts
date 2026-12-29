@@ -1,5 +1,6 @@
 import { type Page, test as base } from "@playwright/test";
 
+import { LIVES } from "../../games/sum-strike/board";
 import type { SumStrikeProgress } from "../../games/sum-strike/progress";
 import type { Cell, SumStrikePuzzle } from "../../games/sum-strike/puzzle";
 import { type DailyPuzzle, puzzleFor, savedProgress, todaysDate } from "./daily-puzzle";
@@ -17,7 +18,7 @@ export const test = base.extend<{ today: DailySumStrike }>({
 
 export const feedback = (page: Page) => page.getByRole("status", { name: "Feedback" });
 export const result = (page: Page) => page.getByRole("region", { name: "Result" });
-export const lives = (page: Page, left: number) => page.getByText(`${left} of 3 lives left`);
+export const lives = (page: Page, left: number) => page.getByText(`${left} of ${LIVES} lives left`);
 
 /** A cell's button, found by its position: its label is its digit, then "row R, column C", then its state if any. */
 export function cell(page: Page, [row, column]: Cell) {

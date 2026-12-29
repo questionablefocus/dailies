@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { strikePuzzle } from "../games/sum-strike/test-puzzles";
+import { strike, STRUCK_CELLS, threeMistakes } from "../games/sum-strike/test-puzzles";
 import { puzzle803, step } from "../games/target/test-puzzles";
 import {
   daysFromToday,
@@ -81,12 +81,8 @@ describe("home page", () => {
     await publishTodaysPuzzles();
     const playing = await newPlayer();
     const solver = await newPlayer();
-    await playing.saveProgress("sum-strike", today(), { moves: [{ action: "strike", cell: [0, 0] }] });
-    await solver.saveProgress("sum-strike", today(), {
-      moves: strikePuzzle.solution.flatMap((row, rowIndex) =>
-        row.flatMap((keep, column) => (keep ? [] : [{ action: "strike", cell: [rowIndex, column] }])),
-      ),
-    });
+    await playing.saveProgress("sum-strike", today(), { moves: [threeMistakes[0]!] });
+    await solver.saveProgress("sum-strike", today(), { moves: STRUCK_CELLS.map(strike) });
 
     expect(cardText(await playing.page("/"), "sum-strike")).toContain("In progress 2 lives left");
     expect(cardText(await solver.page("/"), "sum-strike")).toContain("Done Solved · No mistakes");
