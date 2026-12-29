@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+
 import { GameButton } from "~/components/GameButton";
 
 import type { TryRecord } from "../../../games/target/steps";
@@ -16,11 +18,13 @@ export function NumberTiles({
   onPick: (id: number) => void;
 }) {
   const newest = record.steps.at(-1)?.made.id;
+  const tiles = useFocusKeptInTiles(newest);
   return (
-    <ul aria-label="Numbers" className="grid grid-cols-3 gap-3">
+    <ul ref={tiles} aria-label="Numbers" className="grid grid-cols-3 gap-3">
       {record.tryInPlay.available.map((number) => (
         <li key={number.id}>
           <GameButton
+            data-number-id={number.id}
             aria-pressed={picked === number.id}
             onClick={() => onPick(number.id)}
             className={`h-16 w-20 rounded-lg text-2xl font-bold tabular-nums shadow-sm ${tileStyle(
@@ -34,6 +38,42 @@ export function NumberTiles({
       ))}
     </ul>
   );
+}
+
+/**
+ * A keyboard user presses tiles that then disappear, as two numbers become one. When focus was on a tile and is lost
+ * that way, it moves to the newest result's tile, or the first tile when there is none.
+ */
+function useFocusKeptInTiles(newest: number | undefined) {
+  const ref = useRef<HTMLUListElement>(null);
+  const hadFocus = useRef(false);
+
+  useEffect(() => {
+    const list = ref.current;
+    if (!list) return;
+    const focusIn = () => {
+      hadFocus.current = true;
+    };
+    const focusOut = (event: FocusEvent) => {
+      if (event.relatedTarget instanceof Node && !list.contains(event.relatedTarget)) hadFocus.current = false;
+    };
+    list.addEventListener("focusin", focusIn);
+    list.addEventListener("focusout", focusOut);
+    return () => {
+      list.removeEventListener("focusin", focusIn);
+      list.removeEventListener("focusout", focusOut);
+    };
+  }, []);
+
+  useEffect(() => {
+    const list = ref.current;
+    const focusLost = document.activeElement === null || document.activeElement === document.body;
+    if (!list || !hadFocus.current || !focusLost) return;
+    const newestTile = list.querySelector<HTMLButtonElement>(`[data-number-id="${newest}"]`);
+    (newestTile ?? list.querySelector<HTMLButtonElement>("button"))?.focus();
+  });
+
+  return ref;
 }
 
 function tileStyle(isPicked: boolean, isNewest: boolean): string {

@@ -4,9 +4,8 @@ import { useFeedback } from "~/components/feedback";
 
 import { submitTry, type TargetProgress } from "../../../games/target/progress";
 import type { TargetPuzzle } from "../../../games/target/puzzle";
-import { applyStep, type Operator, type Step } from "../../../games/target/steps";
+import { applyStep, type Operator, type Step, workThrough } from "../../../games/target/steps";
 import { refusalMessage } from "./feedback";
-import { workThrough } from "./working";
 
 /** Where the player is in picking the next step: its first number, then an operator, then its second number. */
 export type Picking =
@@ -26,7 +25,7 @@ export interface TargetTryOptions {
 
 /**
  * The try in progress on a Target puzzle: its steps, the step being picked and feedback. Undo and Reset change only
- * this try, which isn't saved; a step that makes the target, or Bank closest, records it. Every rule decision is
+ * this try, which isn't saved; a step that makes the target, or Bank result, records it. Every rule decision is
  * delegated to `games/target`.
  */
 export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions) {
@@ -72,6 +71,12 @@ export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions)
     else changeTry([...steps, step]);
   }
 
+  /** Backspace: cancels the step being picked, if any, otherwise undoes the last step. */
+  function cancelPickOrUndo() {
+    if (picking.stage === "first") changeTry(steps.slice(0, -1));
+    else setPicking(PICK_FIRST);
+  }
+
   function pickOperator(operator: Operator) {
     if (picking.stage === "first") return;
     setPicking({ stage: "second", left: picking.left, operator });
@@ -85,6 +90,7 @@ export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions)
     pickNumber,
     pickOperator,
     undo: () => changeTry(steps.slice(0, -1)),
+    cancelPickOrUndo,
     reset: () => changeTry([]),
     bank: () => recordTry(steps),
   };

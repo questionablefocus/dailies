@@ -10,13 +10,13 @@ import { isFinished, outcomeOf, type TargetOutcome } from "../../../games/target
 import { revealSolution, type TargetProgress } from "../../../games/target/progress";
 import type { TargetPuzzle } from "../../../games/target/puzzle";
 import { shareText } from "../../../games/target/share";
-import { OPERATORS, type Step } from "../../../games/target/steps";
+import { OPERATORS, type TryRecord, workThrough } from "../../../games/target/steps";
 import { NumberTiles } from "./NumberTiles";
 import { OperatorKeys } from "./OperatorKeys";
 import { ResultPanel } from "./ResultPanel";
 import { targetUi } from "./ui";
 import { useTargetTry } from "./useTargetTry";
-import { workThrough } from "./working";
+import { lineOf } from "./working";
 import { WorkingLines } from "./WorkingLines";
 
 export interface TargetGameProps {
@@ -31,16 +31,20 @@ export interface TargetGameProps {
 export function TargetGame({ puzzle, puzzleNumber, progress, onProgress }: TargetGameProps) {
   const game = useTargetTry({ puzzle, progress, onProgress });
   const outcome = outcomeOf(puzzle, progress);
-  const lastTry = progress.tries.at(-1);
+  const lastTry = workThrough(puzzle, progress.tries.at(-1) ?? []);
   const share = shareText(puzzleNumber, outcome);
+  const latestStep = game.record.steps.at(-1);
   const { picking } = game;
 
-  // On a physical keyboard: Backspace undoes, Enter banks, and + - * / pick the operator.
-  usePhysicalKeyboard({
-    onBackspace: game.undo,
-    onEnter: game.bank,
-    otherKeys: Object.fromEntries(OPERATORS.map((operator) => [operator, () => game.pickOperator(operator)])),
-  });
+  // On a physical keyboard: Backspace cancels the pick or undoes, Enter banks, and + - * / pick the operator.
+  usePhysicalKeyboard(
+    {
+      onBackspace: game.cancelPickOrUndo,
+      onEnter: game.bank,
+      otherKeys: Object.fromEntries(OPERATORS.map((operator) => [operator, () => game.pickOperator(operator)])),
+    },
+    { enabled: !isFinished(outcome) },
+  );
 
   function reveal() {
     const revealed = revealSolution(puzzle, progress);
@@ -61,6 +65,9 @@ export function TargetGame({ puzzle, puzzleNumber, progress, onProgress }: Targe
             messageClassName={() => "rounded-full bg-indigo-100 px-4 py-1 font-medium text-indigo-900"}
           />
           <WorkingLines label="This try" record={game.record} />
+          <p aria-live="polite" className="sr-only">
+            {latestStep ? lineOf(latestStep) : ""}
+          </p>
           <NumberTiles
             record={game.record}
             picked={picking.stage === "first" ? undefined : picking.left}
@@ -79,7 +86,7 @@ export function TargetGame({ puzzle, puzzleNumber, progress, onProgress }: Targe
               Reset
             </ControlButton>
             <ControlButton theme={targetUi.theme} onClick={game.bank} disabled={!game.hasSteps} primary>
-              Bank closest
+              Bank result
             </ControlButton>
           </div>
           <RevealButton onReveal={reveal} />
@@ -98,15 +105,13 @@ function TargetHeader({
 }: {
   puzzle: TargetPuzzle;
   outcome: TargetOutcome;
-  lastTry: readonly Step[] | undefined;
+  lastTry: TryRecord;
 }) {
-  const closest = lastTry && workThrough(puzzle, lastTry).steps.at(-1)?.made.value;
+  const closest = lastTry.steps.at(-1)?.made.value;
   return (
     <div className="flex flex-col items-center gap-1">
       <p className="text-sm text-stone-600">Make</p>
-      <p aria-label="Target" className="text-5xl font-bold text-indigo-800 tabular-nums">
-        {puzzle.target}
-      </p>
+      <p className="text-5xl font-bold text-indigo-800 tabular-nums">{puzzle.target}</p>
       <p className="text-sm text-stone-600">
         {`Par ${puzzle.par}`}
         {!outcome.solved && closest !== undefined && ` · Closest so far ${closest} (${outcome.closestAway} away)`}
@@ -115,12 +120,12 @@ function TargetHeader({
   );
 }
 
-/** Revealing finishes the puzzle unsolved, so it asks once more first. */
+/** Revealing finishes the puzzle unsolved, so it asks the player to confirm first. */
 function RevealButton({ onReveal }: { onReveal: () => void }) {
   const [confirming, setConfirming] = useState(false);
   if (!confirming) {
     return (
-      <GameButton onClick={() => setConfirming(true)} className="text-sm text-stone-600 underline">
+      <GameButton onClick={() => setConfirming(true)} className="min-h-11 px-3 text-sm text-stone-600 underline">
         Reveal a solution
       </GameButton>
     );
