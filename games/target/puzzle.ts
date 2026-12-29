@@ -12,6 +12,17 @@ export interface TargetPuzzle {
   solution: Step[];
 }
 
+/**
+ * A Target puzzle as the browser gets it: no solution, since nothing there shows one and it would be a spoiler. Every
+ * rule the browser uses takes this, so a full `TargetPuzzle` works with them too.
+ */
+export type PublicTargetPuzzle = Omit<TargetPuzzle, "solution">;
+
+/** Leaves the solution out of what the browser gets. The validator and maker still read it from the stored definition. */
+export function publicDefinition({ numbers, target, par }: TargetPuzzle): PublicTargetPuzzle {
+  return { numbers, target, par };
+}
+
 export const NUMBER_COUNT = 6;
 export const MIN_TARGET = 101;
 export const MAX_TARGET = 999;

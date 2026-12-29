@@ -9,7 +9,6 @@ import {
   playerIdFrom,
   publishFixturePuzzle,
   requestAsPlayer,
-  revealSavedTargetPlay,
   visibleText,
 } from "./support";
 
@@ -73,16 +72,12 @@ describe("home page", () => {
     expect(cardText(html, "target")).toContain("In progress Closest 695 away");
   });
 
-  it("shows a finished Target puzzle as done: solved, or not solved if revealed before Reveal was removed", async () => {
+  it("shows a solved Target puzzle as done", async () => {
     await publishTodaysPuzzles();
     const solver = await newPlayer();
-    const revealer = await newPlayer();
     await solver.saveProgress("target", today(), solvedOnPar);
-    await revealer.saveProgressOnTheDay("target", today(), bankedOneTry);
-    await revealSavedTargetPlay(revealer.playerId, today());
 
     expect(cardText(await solver.page("/"), "target")).toContain("Done Solved in 1 try · On par");
-    expect(cardText(await revealer.page("/"), "target")).toContain("Done Not solved");
   });
 
   it("shows a finished Guesswork puzzle as done, solved or missed", async () => {

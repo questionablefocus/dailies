@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useFeedback } from "~/components/feedback";
 
 import { submitTry, type TargetProgress } from "../../../games/target/progress";
-import type { TargetPuzzle } from "../../../games/target/puzzle";
+import type { PublicTargetPuzzle } from "../../../games/target/puzzle";
 import { applyStep, type Operator, type Step, workThrough } from "../../../games/target/steps";
 import { refusalMessage } from "./feedback";
 import { lineOf } from "./working";
@@ -17,7 +17,7 @@ export type Picking =
 const PICK_FIRST: Picking = { stage: "first" };
 
 export interface TargetTryOptions {
-  puzzle: TargetPuzzle;
+  puzzle: PublicTargetPuzzle;
   /** The player's recorded tries, owned by the page (which saves them). */
   progress: TargetProgress;
   /** Called with the new progress whenever a try is recorded. */

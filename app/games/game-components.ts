@@ -1,11 +1,11 @@
 import { type ComponentType, lazy } from "react";
 
 import type { GameSlug } from "../../games/catalog";
-import type { ProgressOf, PuzzleOf } from "../../games/rules";
+import type { ProgressOf, PublicPuzzleOf } from "../../games/rules";
 
 /** What a game's component gets on its daily puzzle page. */
 export interface GameProps<G extends GameSlug> {
-  puzzle: PuzzleOf<G>;
+  puzzle: PublicPuzzleOf<G>;
   /** Shown in the share text, e.g. "Guesswork #12". */
   puzzleNumber: number;
   /** The player's progress, owned by the page (which saves it). */

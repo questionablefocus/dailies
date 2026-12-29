@@ -55,11 +55,6 @@ const storedRows: Record<
       },
       {
         progress:
-          '{"tries":[[{"left":0,"operator":"*","right":1},{"left":6,"operator":"+","right":2}]],"revealed":true}',
-        outcome: '{"revealed":true,"tries":1,"par":3,"solved":false,"numbersUsed":null,"closestAway":4}',
-      },
-      {
-        progress:
           '{"tries":[[{"left":0,"operator":"+","right":1}],[{"left":2,"operator":"+","right":3},' +
           '{"left":0,"operator":"*","right":1},{"left":7,"operator":"+","right":4}]],"revealed":false}',
         outcome: '{"revealed":false,"tries":2,"par":3,"solved":true,"numbersUsed":3,"closestAway":0}',

@@ -37,8 +37,8 @@ const moveDeps: { [G in GameSlug]: MoveDepsOf<G> } = {
   target: undefined,
 };
 
-function adapt<Puzzle, Progress, Outcome, MoveDeps>(
-  rules: GameRules<Puzzle, Progress, Outcome, MoveDeps>,
+function adapt<Puzzle extends PublicPuzzle, Progress, Outcome, MoveDeps, PublicPuzzle>(
+  rules: GameRules<Puzzle, Progress, Outcome, MoveDeps, PublicPuzzle>,
   deps: MoveDeps,
 ): GameAdapter {
   function parseSavedProgress(puzzle: Puzzle, storedProgress: unknown): Progress {

@@ -23,7 +23,6 @@ export const targetUi: GameUi<"target"> = {
       const par = isOnPar(outcome) ? "On par" : pluralise(outcome.numbersUsed, "number");
       return { state: "done", detail: `Solved in ${pluralise(outcome.tries, "try", "tries")} · ${par}` };
     }
-    if (outcome.revealed) return { state: "done", detail: "Not solved" };
     return { state: "in-progress", detail: `Closest ${outcome.closestAway} away` };
   },
 

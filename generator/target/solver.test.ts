@@ -58,7 +58,7 @@ describe("Solving a Target deal", () => {
   it("gives solutions that the game accepts as making the target with par numbers", () => {
     const numbers = [100, 75, 50, 25, 6, 3];
     const refused = [...solveAllTargets(numbers).values()].filter(({ target, par, solution }) => {
-      const played = playTry({ numbers, target, par, solution }, solution);
+      const played = playTry({ numbers, target, par }, solution);
       return !(played.accepted && played.result.value === target && played.result.numbersUsed === par);
     });
 

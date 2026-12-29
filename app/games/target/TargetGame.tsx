@@ -5,7 +5,7 @@ import { ShareButton } from "~/components/ShareButton";
 
 import { isFinished, outcomeOf, type TargetOutcome } from "../../../games/target/outcome";
 import type { TargetProgress } from "../../../games/target/progress";
-import type { TargetPuzzle } from "../../../games/target/puzzle";
+import type { PublicTargetPuzzle } from "../../../games/target/puzzle";
 import { shareText } from "../../../games/target/share";
 import { OPERATORS, type TryRecord, workThrough } from "../../../games/target/steps";
 import { NumberTiles } from "./NumberTiles";
@@ -16,7 +16,7 @@ import { useTargetTry } from "./useTargetTry";
 import { WorkingLines } from "./WorkingLines";
 
 export interface TargetGameProps {
-  puzzle: TargetPuzzle;
+  puzzle: PublicTargetPuzzle;
   puzzleNumber: number;
   /** The player's recorded tries, owned by the page (which saves them). */
   progress: TargetProgress;
@@ -44,8 +44,8 @@ export function TargetGame({ puzzle, puzzleNumber, progress, onProgress }: Targe
   return (
     <div className="space-y-6">
       <TargetHeader puzzle={puzzle} outcome={outcome} lastTry={lastTry} />
-      {isFinished(outcome) ? (
-        <ResultPanel outcome={outcome} lastTry={lastTry} />
+      {outcome.solved ? (
+        <ResultPanel outcome={outcome} solution={lastTry} />
       ) : (
         <div className="flex flex-col items-center gap-4">
           <FeedbackMessage
@@ -92,7 +92,7 @@ function TargetHeader({
   outcome,
   lastTry,
 }: {
-  puzzle: TargetPuzzle;
+  puzzle: PublicTargetPuzzle;
   outcome: TargetOutcome;
   lastTry: TryRecord;
 }) {
