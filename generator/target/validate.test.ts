@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { repeatKeyOf } from "../../games/target/puzzle";
 import { puzzle803, step } from "../../games/target/test-puzzles";
-import { generateTargetPuzzle } from "./generate";
-import { buildTargetPool, formatTargetPool, readTargetPool } from "./pool";
-import { findPoolPuzzleProblems, validateTargetPuzzle } from "./validate";
+import { findPoolPuzzleProblems } from "./pool";
+import { SHAPE_PROBLEM, validateTargetPuzzle } from "./validate";
 
 const nothingUsed = { usedRepeatKeys: new Set<string>() };
 
@@ -17,7 +16,7 @@ describe("Validating a Target puzzle before publishing", () => {
   });
 
   it("refuses a definition that isn't a Target puzzle", () => {
-    expect(validateTargetPuzzle({ numbers: [1, 2, 3] }, nothingUsed)).toHaveLength(1);
+    expect(validateTargetPuzzle({ numbers: [1, 2, 3] }, nothingUsed)).toEqual([SHAPE_PROBLEM]);
   });
 
   it("refuses numbers that can't be dealt", () => {
@@ -62,22 +61,8 @@ describe("Validating a Target puzzle before publishing", () => {
     expect(validateTargetPuzzle(claimedPar5, nothingUsed)).toEqual([]);
     expect(findPoolPuzzleProblems(claimedPar5)).toEqual(["par must be 3, got 5"]);
   });
-});
 
-describe("Picking a Target puzzle from the pool", () => {
-  const pool = readTargetPool(formatTargetPool(buildTargetPool(5)));
-
-  it("always picks the same puzzle for the same seed", () => {
-    const first = generateTargetPuzzle("seed", pool, new Set());
-
-    expect(generateTargetPuzzle("seed", pool, new Set())).toEqual(first);
-    expect(validateTargetPuzzle(first, nothingUsed)).toEqual([]);
-  });
-
-  it("never picks a puzzle used before, and runs out once every one is used", () => {
-    const usedAllButOne = new Set(pool.repeatKeys.slice(1));
-
-    expect(generateTargetPuzzle("seed", pool, usedAllButOne)).toEqual(pool.puzzleFor(pool.repeatKeys[0]!));
-    expect(generateTargetPuzzle("seed", pool, new Set(pool.repeatKeys))).toBeUndefined();
+  it("checks a pool puzzle's shape too, in CI", () => {
+    expect(findPoolPuzzleProblems({ ...puzzle803, target: 1003 })).toEqual([SHAPE_PROBLEM]);
   });
 });

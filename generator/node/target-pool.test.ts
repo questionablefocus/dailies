@@ -3,39 +3,33 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { repeatKeyOf, type TargetPuzzle } from "../../games/target/puzzle";
-import { formatTargetPool, MAX_PAR, MIN_PAR, readTargetPool } from "../target/pool";
-import { solveTarget } from "../target/solver";
-import { findPoolPuzzleProblems } from "../target/validate";
+import { findPoolPuzzleProblems, formatTargetPool, MAX_PUZZLES_PER_DEAL, readTargetPool } from "../target/pool";
 import { loadTargetPool, TARGET_POOL_FILE } from "./load-target-pool";
 
 let puzzles: TargetPuzzle[];
+let problems: string[];
 
 beforeAll(() => {
   const pool = loadTargetPool();
   puzzles = pool.repeatKeys.map((repeatKey) => pool.puzzleFor(repeatKey)!);
-});
+  // Re-solving all 2,200 puzzles takes a few seconds, so it is done once.
+  problems = puzzles.flatMap((puzzle) =>
+    findPoolPuzzleProblems(puzzle).map((problem) => `${repeatKeyOf(puzzle)}: ${problem}`),
+  );
+}, 30_000);
 
 describe("the Target puzzle pool", () => {
-  it("matches the solver: re-solving each puzzle gives its par and solution, else run `pnpm puzzles:build-target-pool`", () => {
-    const drifted = puzzles.filter((puzzle) => {
-      const solved = solveTarget(puzzle.numbers, puzzle.target);
-      return solved?.par !== puzzle.par || JSON.stringify(solved.solution) !== JSON.stringify(puzzle.solution);
-    });
-
-    expect(drifted.map(repeatKeyOf)).toEqual([]);
-  });
-
-  it("holds only dealable puzzles whose solution makes the target with par numbers, par 3 to 5", () => {
-    const problems = puzzles.flatMap((puzzle) =>
-      findPoolPuzzleProblems(puzzle).map((problem) => `${repeatKeyOf(puzzle)}: ${problem}`),
-    );
-
+  it("holds only dealable puzzles whose par, re-solved, is the fewest numbers, and whose solution makes the target with par numbers", () => {
     expect(problems).toEqual([]);
-    expect(puzzles.every(({ par }) => par >= MIN_PAR && par <= MAX_PAR)).toBe(true);
   });
 
-  it("never repeats a deal and target", () => {
-    expect(new Set(puzzles.map(repeatKeyOf)).size).toBe(puzzles.length);
+  it("never repeats a deal and target, and deals no six numbers more than three times", () => {
+    const poolLines = readFileSync(TARGET_POOL_FILE, "utf8").trimEnd().split("\n");
+    const timesDealt = new Map<string, number>();
+    for (const { numbers } of puzzles) timesDealt.set(numbers.join(" "), (timesDealt.get(numbers.join(" ")) ?? 0) + 1);
+
+    expect(puzzles).toHaveLength(poolLines.length);
+    expect(Math.max(...timesDealt.values())).toBeLessThanOrEqual(MAX_PUZZLES_PER_DEAL);
   });
 
   it("has years of daily puzzles", () => {
@@ -48,20 +42,36 @@ describe("the Target puzzle pool", () => {
 });
 
 describe("reading the pool file", () => {
-  it("reads back the puzzles it was written from", () => {
-    const pool = readTargetPool(formatTargetPool(puzzles.slice(0, 3)));
+  const twoPuzzles = "100 8 7 5 3 2 803 3 0*1 6+4\n50 9 7 4 4 1 260 5 0+2 6+1 7*4 8-3\n";
 
-    expect(pool.repeatKeys).toEqual(puzzles.slice(0, 3).map(repeatKeyOf));
-    expect(pool.puzzleFor(pool.repeatKeys[1]!)).toEqual(puzzles[1]);
+  it("reads each puzzle by its repeat key", () => {
+    const pool = readTargetPool(twoPuzzles);
+
+    expect(pool.repeatKeys).toEqual(["2 3 5 7 8 100 → 803", "1 4 4 7 9 50 → 260"]);
+    expect(pool.puzzleFor("2 3 5 7 8 100 → 803")).toEqual({
+      numbers: [100, 8, 7, 5, 3, 2],
+      target: 803,
+      par: 3,
+      solution: [
+        { left: 0, operator: "*", right: 1 },
+        { left: 6, operator: "+", right: 4 },
+      ],
+    });
+    expect(pool.puzzleFor("1 2 3 4 5 6 → 999")).toBeUndefined();
   });
 
-  it("has no puzzle for a repeat key that isn't in it", () => {
-    expect(readTargetPool(formatTargetPool(puzzles.slice(0, 3))).puzzleFor("1 2 3 4 5 6 → 999")).toBeUndefined();
+  it("refuses a line that isn't numbers, target, par and steps", () => {
+    expect(() => readTargetPool("100 8 7 5 3 two 803 3 0*1 6+4\n")).toThrow("malformed line");
+    expect(() => readTargetPool("100 8 7 5 3 2 803 3\n")).toThrow("no solution");
   });
 
-  it("refuses a malformed step", () => {
+  it("refuses a malformed step once the puzzle is asked for", () => {
     const pool = readTargetPool("100 8 7 5 3 2 803 3 0x1 6+4\n");
 
     expect(() => pool.puzzleFor(pool.repeatKeys[0]!)).toThrow('malformed step "0x1"');
+  });
+
+  it("refuses the same numbers and target twice", () => {
+    expect(() => readTargetPool("100 8 7 5 3 2 803 3 0*1 6+4\n2 3 5 7 8 100 803 3 5*4 6+3\n")).toThrow("twice");
   });
 });

@@ -1,4 +1,5 @@
-import { MAX_TARGET, MIN_TARGET, type Operator, type Step } from "../../games/target/puzzle";
+import { MAX_TARGET, MIN_TARGET } from "../../games/target/puzzle";
+import type { Operator, Step } from "../../games/target/steps";
 
 /** The fewest starting numbers that make a target, and one way to make it with that many. */
 export interface ParSolution {
@@ -18,49 +19,46 @@ interface Made {
   value: number;
 }
 
-/**
- * Every value each set of starting numbers can make, using each of its numbers exactly once. Multiplying or dividing
- * by 1 is skipped: it makes a value a smaller set already makes, so it never changes a par.
- */
+/** Every value each set of starting numbers can make, using each of its numbers exactly once, by set. */
 type ValuesBySet = Map<number, Derivation>[];
 
 /**
- * Every target from 101 to 999 the numbers can make, each with its par and one par solution. Exhaustive: every way
- * of combining every set of the numbers is tried, so a target missing from the result can't be made at all.
+ * The par solution of every target from 101 to 999 the numbers can make, as they're found. Sets of numbers are tried
+ * smallest first, so the first time a target turns up it is made with the fewest numbers. Exhaustive: every way of
+ * combining every set is tried, so a target that never turns up can't be made at all.
  */
-export function solveAllTargets(numbers: readonly number[]): Map<number, ParSolution> {
-  const valuesBySet = findValuesBySet(numbers, setsBySize(numbers.length));
-  return parSolutionsFrom(valuesBySet, numbers.length);
+export function* parSolutions(numbers: readonly number[]): Generator<ParSolution> {
+  const valuesBySet: ValuesBySet = [];
+  const solvedTargets = new Set<number>();
+  const everyNumber = (1 << numbers.length) - 1;
+  for (const set of setsSmallestFirst(numbers.length)) {
+    // Values from all the numbers can't be combined further, so only possible targets are kept.
+    valuesBySet[set] = valuesMadeBy(set, numbers, valuesBySet, set === everyNumber);
+    for (const value of valuesBySet[set]!.keys()) {
+      if (!isPossibleTarget(value) || solvedTargets.has(value)) continue;
+      solvedTargets.add(value);
+      yield parSolution({ numbers: set, value }, valuesBySet, numbers.length);
+    }
+  }
 }
 
-/** The par and one par solution for a single target; undefined if the numbers can't make it. */
+/** Every target from 101 to 999 the numbers can make, each with its par and one par solution. */
+export function solveAllTargets(numbers: readonly number[]): Map<number, ParSolution> {
+  return new Map([...parSolutions(numbers)].map((solved) => [solved.target, solved]));
+}
+
+/** The par and one par solution for a single target, stopping once found; undefined if the numbers can't make it. */
 export function solveTarget(numbers: readonly number[], target: number): ParSolution | undefined {
-  const valuesBySet: ValuesBySet = [];
-  for (const sets of setsBySize(numbers.length)) {
-    for (const set of sets) valuesBySet[set] = valuesMadeBy(set, numbers, valuesBySet, false);
-    const solvingSet = sets.find((set) => valuesBySet[set]!.has(target));
-    if (solvingSet !== undefined) {
-      return parSolution({ numbers: solvingSet, value: target }, valuesBySet, numbers.length);
-    }
+  for (const solved of parSolutions(numbers)) {
+    if (solved.target === target) return solved;
   }
   return undefined;
 }
 
-function findValuesBySet(numbers: readonly number[], sets: number[][]): ValuesBySet {
-  const valuesBySet: ValuesBySet = [];
-  const everyNumber = (1 << numbers.length) - 1;
-  for (const set of sets.flat()) {
-    // Values from all six numbers can't be combined further, so only possible targets are kept.
-    valuesBySet[set] = valuesMadeBy(set, numbers, valuesBySet, set === everyNumber);
-  }
-  return valuesBySet;
-}
-
-/** Every non-empty set of the starting numbers, as bit masks grouped by how many numbers they hold. */
-function setsBySize(count: number): number[][] {
-  const sets: number[][] = Array.from({ length: count }, () => []);
-  for (let set = 1; set < 1 << count; set++) sets[bitCount(set) - 1]!.push(set);
-  return sets;
+/** Every non-empty set of the starting numbers, as bit masks, sets of one number first, then two, and so on. */
+function setsSmallestFirst(count: number): number[] {
+  const sets = Array.from({ length: (1 << count) - 1 }, (_, index) => index + 1);
+  return sets.toSorted((first, second) => bitCount(first) - bitCount(second) || first - second);
 }
 
 function valuesMadeBy(
@@ -98,7 +96,10 @@ function* splitsOf(set: number): Generator<[number, number]> {
   }
 }
 
-/** Every positive whole number two values make, larger value first for subtraction and division. */
+/**
+ * Every positive whole number two values make, larger value first for subtraction and division. Multiplying or
+ * dividing by 1 is skipped: it makes a value a smaller set already makes, so it never changes a par.
+ */
 function* combinationsOf(first: Made, second: Made): Generator<{ value: number; derivation: Derivation }> {
   const [larger, smaller] = first.value >= second.value ? [first, second] : [second, first];
   const made = (value: number, operator: Operator) => ({
@@ -113,19 +114,6 @@ function* combinationsOf(first: Made, second: Made): Generator<{ value: number; 
 
 function isPossibleTarget(value: number): boolean {
   return value >= MIN_TARGET && value <= MAX_TARGET;
-}
-
-/** Sets are visited smallest first, so the first set to make a target makes it with the fewest numbers. */
-function parSolutionsFrom(valuesBySet: ValuesBySet, count: number): Map<number, ParSolution> {
-  const solutions = new Map<number, ParSolution>();
-  for (const set of setsBySize(count).flat()) {
-    for (const value of valuesBySet[set]!.keys()) {
-      if (isPossibleTarget(value) && !solutions.has(value)) {
-        solutions.set(value, parSolution({ numbers: set, value }, valuesBySet, count));
-      }
-    }
-  }
-  return solutions;
 }
 
 function parSolution(made: Made, valuesBySet: ValuesBySet, startingNumberCount: number): ParSolution {

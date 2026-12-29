@@ -65,13 +65,6 @@ describe("Solving a Target deal", () => {
     expect(refused).toEqual([]);
   });
 
-  it("finds the same solution solving one target as solving them all", () => {
-    const numbers = [10, 9, 8, 7, 6, 5];
-    const all = solveAllTargets(numbers);
-
-    expect([...all.keys()].map((target) => solveTarget(numbers, target))).toEqual([...all.values()]);
-  });
-
   it("finds nothing for numbers that can't reach 101", () => {
     expect(solveAllTargets([1, 1, 2, 2, 3, 3]).size).toBe(0);
     expect(solveTarget([1, 1, 2, 2, 3, 3], 101)).toBeUndefined();

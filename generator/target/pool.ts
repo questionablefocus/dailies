@@ -1,19 +1,15 @@
-import { type Operator, repeatKeyOf, type Step, type TargetPuzzle } from "../../games/target/puzzle";
+import { LARGE_NUMBERS, MAX_COPIES_OF_SMALL_NUMBER, SMALL_NUMBERS } from "../../games/target/deal";
+import { NUMBER_COUNT, parsePuzzle, repeatKeyOf, type TargetPuzzle } from "../../games/target/puzzle";
+import type { Operator, Step } from "../../games/target/steps";
 import { createSeededRandom, type Random } from "../seeded-random";
-import { solveAllTargets } from "./solver";
-
-/** Small numbers: 1 to 10, each at most twice in a deal. */
-export const SMALL_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
-export const MAX_COPIES_OF_SMALL_NUMBER = 2;
-/** Large numbers: up to four of these, each at most once. */
-export const LARGE_NUMBERS = [25, 50, 75, 100] as const;
-
-/** How hard a pool puzzle may be: its par, the fewest numbers that make the target. */
-export const MIN_PAR = 3;
-export const MAX_PAR = 5;
+import { solveAllTargets, solveTarget } from "./solver";
+import { findPublishingProblems, MAX_PAR, MIN_PAR, SHAPE_PROBLEM } from "./validate";
 
 /** Six years of daily puzzles. */
 export const POOL_SIZE = 2200;
+
+/** No deal of six numbers appears more than this many times (with different targets), so the pool stays varied. */
+export const MAX_PUZZLES_PER_DEAL = 3;
 
 /** The seed the pool is built from, so `pnpm puzzles:build-target-pool` always builds the same pool. */
 const POOL_SEED = "target-pool:v1";
@@ -31,17 +27,23 @@ export interface TargetPool {
 
 /**
  * Builds the pool: deals six numbers at a time (0–4 large numbers, chosen evenly, and small numbers from two of each
- * 1–10), then picks a target at random among the ones the deal makes with par 3–5. Deals already used for the same
- * target are skipped, so no two puzzles share a repeat key.
+ * 1–10), then picks a target at random among the ones the deal makes with par 3–5. A deal already used for that
+ * target, or already in the pool `MAX_PUZZLES_PER_DEAL` times, is dealt again.
  */
 export function buildTargetPool(size = POOL_SIZE, seed = POOL_SEED): TargetPuzzle[] {
   const random = createSeededRandom(seed);
   const puzzles: TargetPuzzle[] = [];
   const repeatKeys = new Set<string>();
+  const puzzlesPerDeal = new Map<string, number>();
   while (puzzles.length < size) {
-    const puzzle = puzzleFromDeal(dealNumbers(random), random);
+    const numbers = dealNumbers(random);
+    const deal = numbers.join(" ");
+    const timesDealt = puzzlesPerDeal.get(deal) ?? 0;
+    if (timesDealt >= MAX_PUZZLES_PER_DEAL) continue;
+    const puzzle = puzzleFromDeal(numbers, random);
     if (!puzzle || repeatKeys.has(repeatKeyOf(puzzle))) continue;
     repeatKeys.add(repeatKeyOf(puzzle));
+    puzzlesPerDeal.set(deal, timesDealt + 1);
     puzzles.push(puzzle);
   }
   return puzzles;
@@ -51,7 +53,10 @@ export function buildTargetPool(size = POOL_SIZE, seed = POOL_SEED): TargetPuzzl
 export function dealNumbers(random: Random): number[] {
   const largeCount = Math.floor(random() * (LARGE_NUMBERS.length + 1));
   const smallDeck = SMALL_NUMBERS.flatMap((number) => Array<number>(MAX_COPIES_OF_SMALL_NUMBER).fill(number));
-  const numbers = [...drawFrom(LARGE_NUMBERS, largeCount, random), ...drawFrom(smallDeck, 6 - largeCount, random)];
+  const numbers = [
+    ...drawFrom(LARGE_NUMBERS, largeCount, random),
+    ...drawFrom(smallDeck, NUMBER_COUNT - largeCount, random),
+  ];
   return numbers.toSorted((first, second) => second - first);
 }
 
@@ -66,14 +71,18 @@ function puzzleFromDeal(numbers: number[], random: Random): TargetPuzzle | undef
   return picked && { numbers, target: picked.target, par: picked.par, solution: picked.solution };
 }
 
-/** Whether six numbers could have been dealt: small numbers 1–10 at most twice, large ones at most once. */
-export function isDealable(numbers: readonly number[]): boolean {
-  const copies = new Map<number, number>();
-  for (const number of numbers) copies.set(number, (copies.get(number) ?? 0) + 1);
-  return [...copies].every(([number, count]) => {
-    if ((SMALL_NUMBERS as readonly number[]).includes(number)) return count <= MAX_COPIES_OF_SMALL_NUMBER;
-    return (LARGE_NUMBERS as readonly number[]).includes(number) && count === 1;
-  });
+/**
+ * Everything wrong with a pool puzzle: its shape, the publishing checks, and a par the solver can beat. Too costly for
+ * the Worker, so it runs over every pool puzzle in CI.
+ */
+export function findPoolPuzzleProblems(definition: unknown): string[] {
+  const puzzle = parsePuzzle(definition);
+  if (!puzzle) return [SHAPE_PROBLEM];
+  const problems = findPublishingProblems(puzzle);
+  const solved = solveTarget(puzzle.numbers, puzzle.target);
+  if (!solved) problems.push("the solver can't make the target");
+  else if (solved.par !== puzzle.par) problems.push(`par must be ${solved.par}, got ${puzzle.par}`);
+  return problems;
 }
 
 /**
@@ -89,40 +98,59 @@ function formatPoolLine({ numbers, target, par, solution }: TargetPuzzle): strin
   return `${[...numbers, target, par, ...steps].join(" ")}\n`;
 }
 
-/** Reads the pool file, parsing a puzzle only when it's asked for. */
+/** Reads the pool file, parsing a puzzle's steps only when it's asked for. Throws on a malformed line or a repeat. */
 export function readTargetPool(poolFile: string): TargetPool {
-  const lines = poolFile.split("\n").filter((line) => line.length > 0);
-  const repeatKeys = lines.map((line) => repeatKeyOfLine(line));
-  const lineByRepeatKey = new Map(repeatKeys.map((repeatKey, index) => [repeatKey, lines[index]!]));
+  const lines = poolFile
+    .split("\n")
+    .filter((line) => line.length > 0)
+    .map(readPoolLine);
+  const lineByRepeatKey = new Map(lines.map((line) => [repeatKeyOf(line), line]));
+  if (lineByRepeatKey.size !== lines.length) throw new Error("The Target pool has the same numbers and target twice");
   return {
-    repeatKeys,
+    repeatKeys: [...lineByRepeatKey.keys()],
     puzzleFor(repeatKey) {
       const line = lineByRepeatKey.get(repeatKey);
-      return line === undefined ? undefined : parsePoolLine(line);
+      return (
+        line && {
+          numbers: line.numbers,
+          target: line.target,
+          par: line.par,
+          solution: line.steps.split(" ").map(parseStep),
+        }
+      );
     },
   };
 }
 
-function repeatKeyOfLine(line: string): string {
-  const [numbers, target] = splitPoolLine(line);
-  return repeatKeyOf({ numbers, target, par: 0, solution: [] });
+interface PoolLine {
+  numbers: number[];
+  target: number;
+  par: number;
+  /** The solution's steps as written, such as "0*1 6+4", parsed when the puzzle is asked for. */
+  steps: string;
 }
 
-function parsePoolLine(line: string): TargetPuzzle {
-  const [numbers, target, par, steps] = splitPoolLine(line);
-  return { numbers, target, par, solution: steps.map((step) => parseStep(step, line)) };
-}
+const LEADING_FIELDS = NUMBER_COUNT + 2;
 
-function splitPoolLine(line: string): [number[], number, number, string[]] {
-  const fields = line.split(" ");
-  const [target, par] = fields.slice(6, 8).map(Number);
-  return [fields.slice(0, 6).map(Number), target!, par!, fields.slice(8)];
+/** Splits off only the numbers, target and par, so reading the whole pool stays cheap for a publishing run. */
+function readPoolLine(text: string): PoolLine {
+  const leadingFields = text.split(" ", LEADING_FIELDS);
+  const wholeNumbers = leadingFields.map((field) => {
+    if (!/^\d+$/.test(field)) throw new Error(`The Target pool has a malformed line "${text}"`);
+    return Number(field);
+  });
+  const steps = text.slice(leadingFields.join(" ").length + 1);
+  if (leadingFields.length < LEADING_FIELDS || steps.length === 0) {
+    throw new Error(`The Target pool has a line with no solution "${text}"`);
+  }
+  const [target, par] = wholeNumbers.slice(NUMBER_COUNT);
+  return { numbers: wholeNumbers.slice(0, NUMBER_COUNT), target: target!, par: par!, steps };
 }
 
 const STEP_PATTERN = /^(\d+)([-+*/])(\d+)$/;
 
-function parseStep(step: string, line: string): Step {
+function parseStep(step: string): Step {
   const match = STEP_PATTERN.exec(step);
-  if (!match) throw new Error(`The Target pool has a malformed step "${step}" in "${line}"`);
+  if (!match) throw new Error(`The Target pool has a malformed step "${step}"`);
   return { left: Number(match[1]), operator: match[2] as Operator, right: Number(match[3]) };
 }
