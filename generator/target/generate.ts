@@ -13,6 +13,6 @@ export function generateTargetPuzzle(
 ): TargetPuzzle {
   const repeatKey = pickUnused(seed, pool.repeatKeys, usedRepeatKeys);
   const puzzle = repeatKey === undefined ? undefined : pool.puzzleFor(repeatKey);
-  if (!puzzle) throw new Error("Every Target deal in the pool has been used");
+  if (!puzzle) throw new Error("Every Target puzzle in the pool has been used");
   return puzzle;
 }

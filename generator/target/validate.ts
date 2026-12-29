@@ -35,7 +35,7 @@ export function findPublishingProblems(puzzle: TargetPuzzle): string[] {
   if (puzzle.par < MIN_PAR || puzzle.par > MAX_PAR) problems.push(`par ${puzzle.par} is outside ${MIN_PAR}–${MAX_PAR}`);
   const played = playTry(puzzle, puzzle.solution);
   if (!played.accepted) {
-    const step = "stepIndex" in played ? ` step ${played.stepIndex + 1}` : "";
+    const step = played.reason === "no_steps" ? "" : ` step ${played.stepIndex + 1}`;
     problems.push(`solution${step} is refused: ${played.reason}`);
   } else if (!played.result.reachedTarget) {
     problems.push(`solution makes ${played.result.value}, not ${puzzle.target}`);

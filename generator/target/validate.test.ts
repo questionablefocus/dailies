@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { repeatKeyOf } from "../../games/target/puzzle";
 import { puzzle803, step } from "../../games/target/test-puzzles";
-import { findPoolPuzzleProblems } from "./pool";
+import { findPoolPuzzleProblems } from "./build-pool";
 import { SHAPE_PROBLEM, validateTargetPuzzle } from "./validate";
 
 const nothingUsed = { usedRepeatKeys: new Set<string>() };
@@ -52,7 +52,7 @@ describe("Validating a Target puzzle before publishing", () => {
   it("refuses numbers and a target that have been used before", () => {
     const used = { usedRepeatKeys: new Set([repeatKeyOf(puzzle803)]) };
 
-    expect(validateTargetPuzzle(puzzle803, used)).toEqual(['numbers and target "2 3 5 7 8 100 → 803" used before']);
+    expect(validateTargetPuzzle(puzzle803, used)).toEqual(['numbers and target "100 8 7 5 3 2 803" used before']);
   });
 
   it("catches, in CI, a par that the solver can beat", () => {

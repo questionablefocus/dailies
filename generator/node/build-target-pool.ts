@@ -6,7 +6,8 @@
 import { writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
-import { buildTargetPool, formatTargetPool } from "../target/pool";
+import { buildTargetPool } from "../target/build-pool";
+import { formatTargetPool } from "../target/pool";
 import { MAX_PAR, MIN_PAR } from "../target/validate";
 import { TARGET_POOL_FILE } from "./load-target-pool";
 

@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { repeatKeyOf, type TargetPuzzle } from "../../games/target/puzzle";
-import { findPoolPuzzleProblems, formatTargetPool, MAX_PUZZLES_PER_DEAL, readTargetPool } from "../target/pool";
+import { findPoolPuzzleProblems, MAX_PUZZLES_PER_DEAL } from "../target/build-pool";
+import { formatTargetPool, readTargetPool } from "../target/pool";
 import { loadTargetPool, TARGET_POOL_FILE } from "./load-target-pool";
 
 let puzzles: TargetPuzzle[];
@@ -24,11 +25,11 @@ describe("the Target puzzle pool", () => {
   });
 
   it("never repeats a deal and target, and deals no six numbers more than three times", () => {
-    const poolLines = readFileSync(TARGET_POOL_FILE, "utf8").trimEnd().split("\n");
+    const repeatKeys = new Set(puzzles.map(repeatKeyOf));
     const timesDealt = new Map<string, number>();
     for (const { numbers } of puzzles) timesDealt.set(numbers.join(" "), (timesDealt.get(numbers.join(" ")) ?? 0) + 1);
 
-    expect(puzzles).toHaveLength(poolLines.length);
+    expect(repeatKeys.size).toBe(puzzles.length);
     expect(Math.max(...timesDealt.values())).toBeLessThanOrEqual(MAX_PUZZLES_PER_DEAL);
   });
 
@@ -37,18 +38,24 @@ describe("the Target puzzle pool", () => {
   });
 
   it("is written in the pool file's own format", () => {
+    // Compared as a boolean: a diff of the whole 74 kB pool would drown the test output.
     expect(formatTargetPool(puzzles) === readFileSync(TARGET_POOL_FILE, "utf8")).toBe(true);
   });
 });
 
+function onlyPuzzleOf(poolFile: string) {
+  const pool = readTargetPool(poolFile);
+  return pool.puzzleFor(pool.repeatKeys[0]!);
+}
+
 describe("reading the pool file", () => {
   const twoPuzzles = "100 8 7 5 3 2 803 3 0*1 6+4\n50 9 7 4 4 1 260 5 0+2 6+1 7*4 8-3\n";
 
-  it("reads each puzzle by its repeat key", () => {
+  it("reads each puzzle by its repeat key, the start of its line", () => {
     const pool = readTargetPool(twoPuzzles);
 
-    expect(pool.repeatKeys).toEqual(["2 3 5 7 8 100 → 803", "1 4 4 7 9 50 → 260"]);
-    expect(pool.puzzleFor("2 3 5 7 8 100 → 803")).toEqual({
+    expect(pool.repeatKeys).toEqual(["100 8 7 5 3 2 803", "50 9 7 4 4 1 260"]);
+    expect(pool.puzzleFor("100 8 7 5 3 2 803")).toEqual({
       numbers: [100, 8, 7, 5, 3, 2],
       target: 803,
       par: 3,
@@ -57,21 +64,17 @@ describe("reading the pool file", () => {
         { left: 6, operator: "+", right: 4 },
       ],
     });
-    expect(pool.puzzleFor("1 2 3 4 5 6 → 999")).toBeUndefined();
+    expect(pool.puzzleFor("6 5 4 3 2 1 999")).toBeUndefined();
   });
 
-  it("refuses a line that isn't numbers, target, par and steps", () => {
-    expect(() => readTargetPool("100 8 7 5 3 two 803 3 0*1 6+4\n")).toThrow("malformed line");
-    expect(() => readTargetPool("100 8 7 5 3 2 803 3\n")).toThrow("no solution");
+  it("refuses, once the puzzle is asked for, a line that isn't numbers, target, par and steps", () => {
+    expect(() => onlyPuzzleOf("100 8 7 5 3 two 803 3 0*1 6+4\n")).toThrow("malformed line");
+    expect(() => onlyPuzzleOf("100 8 7 5 3 2 803\n")).toThrow("malformed line");
+    expect(() => onlyPuzzleOf("100 8 7 5 3 2 803 3\n")).toThrow("no solution");
+    expect(() => onlyPuzzleOf("100 8 7 5 3 2 803 3 0x1 6+4\n")).toThrow('malformed step "0x1"');
   });
 
-  it("refuses a malformed step once the puzzle is asked for", () => {
-    const pool = readTargetPool("100 8 7 5 3 2 803 3 0x1 6+4\n");
-
-    expect(() => pool.puzzleFor(pool.repeatKeys[0]!)).toThrow('malformed step "0x1"');
-  });
-
-  it("refuses the same numbers and target twice", () => {
-    expect(() => readTargetPool("100 8 7 5 3 2 803 3 0*1 6+4\n2 3 5 7 8 100 803 3 5*4 6+3\n")).toThrow("twice");
+  it("refuses a line whose numbers aren't largest first, since its key wouldn't match the puzzle's", () => {
+    expect(() => onlyPuzzleOf("2 3 5 7 8 100 803 3 5*4 6+3\n")).toThrow("largest first");
   });
 });

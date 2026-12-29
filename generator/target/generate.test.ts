@@ -22,7 +22,7 @@ describe("Picking a Target puzzle from the pool", () => {
 
   it("fails once every puzzle in the pool has been used", () => {
     expect(() => generateTargetPuzzle("seed", pool, new Set(pool.repeatKeys))).toThrow(
-      "Every Target deal in the pool has been used",
+      "Every Target puzzle in the pool has been used",
     );
   });
 });
