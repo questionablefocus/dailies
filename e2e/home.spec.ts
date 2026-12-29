@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { games } from "../games/catalog";
-import { shortDate } from "./support/daily-puzzle";
+import { shortDate, timeZoneOnAnotherDate } from "./support/daily-puzzle";
 
 test("the home page shows a card for each game, and a card opens its game", async ({ page }) => {
   await page.goto("/");
@@ -48,3 +48,18 @@ for (const game of games) {
     );
   });
 }
+
+test("on a first visit, the home page follows the player's own date once the browser has told the server its time zone", async ({
+  browser,
+  baseURL,
+}) => {
+  const { timeZone, localDate } = timeZoneOnAnotherDate();
+  const context = await browser.newContext({ baseURL, timezoneId: timeZone });
+  const page = await context.newPage();
+
+  await page.goto("/");
+
+  const newestRecentGuesswork = page.getByRole("list", { name: "Recent Guesswork puzzles" }).getByRole("link").first();
+  await expect(newestRecentGuesswork).toHaveAttribute("href", `/word-guess/${localDate}`);
+  await context.close();
+});

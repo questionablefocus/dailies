@@ -219,7 +219,7 @@ A pure policy: `canOpen(puzzle, player, today)`. At launch: puzzles dated from `
 
 #### Dates and time zones
 
-The daily puzzle follows the player's **local** date, like most daily games. The client sends its local date; the server accepts any date that is "today" somewhere on Earth (UTC−12 to UTC+14) and never serves a puzzle beyond that.
+The daily puzzle follows the player's **local** date, like most daily games. The client sends its local date; the server accepts any date that is "today" somewhere on Earth (UTC−12 to UTC+14) and never serves a puzzle beyond that. Pages and reads follow the `__Host-dailies_tz` cookie, accepted only as an IANA zone name and clamped to the dates on Earth, so it can't open a locked puzzle.
 
 ### 1.6 API (v1)
 
@@ -262,6 +262,9 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
   - [x] Stats page
   - [ ] Post-game stats on the game pages (how everyone did)
 - [x] **Recent puzzles**: list of the last 7 days per game, locked archive teaser
+- [ ] **Security hardening**
+  - [x] Time zone clamp and `__Host-dailies_tz`, home page follows the browser's date, CI token scoped to its steps, actions pinned (Dependabot), LF word lists
+  - [ ] Player identity: read-only GETs, players stored on first save, `__Host-dailies_player` with migration
 
 ### Milestone 2: after launch
 
@@ -335,3 +338,4 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-29 | The first number game is **Target**: reach a target (101–999) by combining six numbers with + − × ÷, positive whole-number results only, each number used once. Unlimited tries with no time limit, a par milestone (fewest numbers needed), and a "reveal a solution" option that finishes the puzzle unsolved. Puzzles come from a pre-built, CI-checked pool so publishing fits the Workers Free CPU limit. |
 | 2026-12-29 | Second number game added to the roadmap: **Strikeout** (working name; the user called it "Number Sums", the name of an existing app, so it gets its own name and look). A 7×7 grid of digits 1–9 with row and column targets; strike out cells until every sum is met. There is exactly one solution, proven by a solver, and cells can be circled as notes. Progress is an append-only move log the server replays. Puzzles come from a pre-built, CI-checked pool. |
 | 2026-12-29 | Strikeout mistakes (decided by the user): three lives. A wrong strike is not applied, the cell is circled as one that stays, and a life is lost. With no lives left the board locks until the player restarts, which clears the board and resets the lives. Only solving finishes the puzzle and counts toward the streak. With wrong strikes never applied, there is no restore action. Progress is the move log; the state comes from the moves after the last `restart`. |
+| 2026-12-29 | Time zone hardening: the time zone cookie must look like an IANA zone name (Intl also accepts raw offsets such as `-23:59`, which reach a day beyond UTC−12 and opened a locked puzzle), and the player's today is clamped between the earliest and latest dates on Earth. The cookie is now `__Host-dailies_tz`; the inline script expires the old `dailies_tz`, which the server doesn't read, so the first page after deploy renders in UTC until the client reloads it for the player's date (as on a first visit). The home page does that reload too, with the hook today's game pages use (`app/hooks/useTodayInThisBrowser.ts`). CI gives `CLOUDFLARE_API_TOKEN` only to the steps that use it, every action is pinned to a commit SHA (Dependabot updates the pins), and `.gitattributes` keeps the word lists LF. |

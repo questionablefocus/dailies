@@ -211,7 +211,7 @@ describe("GET /api/v1/me/stats", () => {
     // At noon UTC it is already tomorrow in Kiritimati (UTC+14), so yesterday's puzzle is two days back there.
     const response = await requestAsPlayer("/api/v1/me/stats", {
       dailies_player: player.playerId,
-      dailies_tz: "Pacific/Kiritimati",
+      "__Host-dailies_tz": "Pacific/Kiritimati",
     });
     const { games } = await response.json<{ games: { currentStreak: number }[] }>();
 

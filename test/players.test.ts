@@ -17,7 +17,7 @@ describe("anonymous players", () => {
   it("a returning player keeps their identity and is not sent a new cookie the same day", async () => {
     const playerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
 
-    const response = await requestAsPlayer("/api/v1/games", { dailies_player: playerId, dailies_tz: "UTC" });
+    const response = await requestAsPlayer("/api/v1/games", { dailies_player: playerId, "__Host-dailies_tz": "UTC" });
 
     expect(response.headers.get("set-cookie")).toBeNull();
   });

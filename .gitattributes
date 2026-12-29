@@ -1,0 +1,2 @@
+# Word lists are parsed line by line on "\n": keep them LF on every checkout, whatever core.autocrlf says.
+data/words/*.txt text eol=lf

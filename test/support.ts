@@ -103,7 +103,7 @@ export async function publishFixturePuzzle(game: GameSlug, date: string) {
 
 export function requestAsPlayer(
   path: string,
-  cookies: Record<string, string> = { dailies_tz: "UTC" },
+  cookies: Record<string, string> = { "__Host-dailies_tz": "UTC" },
   init: RequestInit = {},
 ) {
   const cookie = Object.entries(cookies)
@@ -119,7 +119,7 @@ export function playerIdFrom(response: Response): string | undefined {
 /** A player with their own identity cookie, who plays puzzles through the API. */
 export async function newPlayer() {
   const playerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
-  const cookies = { dailies_player: playerId, dailies_tz: "UTC" };
+  const cookies = { dailies_player: playerId, "__Host-dailies_tz": "UTC" };
   const saveProgress = (game: GameSlug, date: string, progress: unknown, localDate = daysFromToday(0)) =>
     requestAsPlayer(`/api/v1/games/${game}/puzzles/${date}/play`, cookies, {
       method: "PUT",

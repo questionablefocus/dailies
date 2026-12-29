@@ -1,5 +1,5 @@
 name: Require the Cloudflare API token
-description: Fails with a clear message when the CLOUDFLARE_API_TOKEN repository secret is missing. Reads CLOUDFLARE_API_TOKEN from the job environment.
+description: Fails with a clear message when the CLOUDFLARE_API_TOKEN repository secret is missing. Reads CLOUDFLARE_API_TOKEN from the step environment.
 runs:
   using: composite
   steps:

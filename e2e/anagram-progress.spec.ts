@@ -5,7 +5,7 @@ import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import { scoreWord } from "../games/anagram/scoring";
 import { earliestFirstPuzzleDate } from "../games/catalog";
 import { addDays, calendarDateIn, toCalendarDate } from "../server/shared/calendar-date";
-import { progressSaved, shortDate } from "./support/daily-puzzle";
+import { progressSaved, shortDate, timeZoneCookie, timeZoneOnAnotherDate } from "./support/daily-puzzle";
 import {
   enterWord,
   expectFoundWords,
@@ -220,22 +220,13 @@ test("a tab left open overnight shows the new day's puzzle when the player comes
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`· ${shortDate(day)}`);
 
   // The server's clock is the real one, so move the player a day ahead (UTC+12) for the night to pass there too.
-  await context.addCookies([{ name: "dailies_tz", value: "Etc/GMT-12", url: baseURL! }]);
+  await context.addCookies([{ ...timeZoneCookie(baseURL!), value: "Etc/GMT-12" }]);
   await page.clock.setSystemTime(new Date(`${nextDay}T00:02:00-12:00`));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`· ${shortDate(nextDay)}`);
   await context.close();
 });
-
-/** A time zone where the date isn't the date in UTC right now: UTC+14 from 10:00 UTC, otherwise UTC−12. */
-function timeZoneOnAnotherDate(): { timeZone: string; localDate: string } {
-  const timeZone = new Date().getUTCHours() >= 10 ? "Pacific/Kiritimati" : "Etc/GMT+12";
-  const localDate = calendarDateIn(timeZone, new Date())!;
-  expect(localDate).not.toBe(toCalendarDate(new Date()));
-  test.skip(localDate < earliestFirstPuzzleDate(), "There is no puzzle before the first day");
-  return { timeZone, localDate };
-}
 
 test.describe("a first visit, before the server knows the player's time zone", () => {
   test("shows and saves today's puzzle for the player's own date, not the date in UTC", async ({

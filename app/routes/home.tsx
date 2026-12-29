@@ -9,6 +9,7 @@ import { PlayStatusSummary } from "../components/PlayStatusSummary";
 import { puzzleLabel } from "../components/puzzle-label";
 import { gameUis } from "../games";
 import { RecentPuzzles } from "../home/RecentPuzzles";
+import { useTodayInThisBrowser } from "../hooks/useTodayInThisBrowser";
 import type { Route } from "./+types/home";
 
 export function meta(): Route.MetaDescriptors {
@@ -26,10 +27,11 @@ export function headers(): HeadersInit {
 export async function loader({ request }: Route.LoaderArgs) {
   const services = createServices(env);
   const { player, headers: identityCookie } = await recognisePlayer(request, services, new Date());
-  return data({ games: await todaysGames(services, player) }, { headers: identityCookie });
+  return data({ today: player.today, games: await todaysGames(services, player) }, { headers: identityCookie });
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
+  useTodayInThisBrowser({ followsToday: true, date: loaderData.today });
   return (
     <>
       <h1 className="sr-only">Dailies</h1>
