@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyStep, playTry, type Step, startTry, stepThrough } from "./steps";
+import { applyStep, playTry, type Step, startTry, stepThrough, workThrough } from "./steps";
 import { puzzle803, step } from "./test-puzzles";
 
 /** Plays one step from the starting numbers, failing the test if it is refused. */
@@ -133,5 +133,18 @@ describe("Stepping through a try", () => {
       reason: "not_whole",
       stepIndex: 1,
     });
+  });
+});
+
+describe("Working through a try the rules accepted", () => {
+  it("gives the same record as stepping through it", () => {
+    expect(stepThrough(puzzle803, puzzle803.solution)).toEqual({
+      accepted: true,
+      record: workThrough(puzzle803, puzzle803.solution),
+    });
+  });
+
+  it("fails loudly when the rules refuse it", () => {
+    expect(() => workThrough(puzzle803, [step(2, "/", 4)])).toThrow("now refused (not_whole)");
   });
 });

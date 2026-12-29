@@ -1,7 +1,8 @@
 import { expect } from "@playwright/test";
 
+import { OPERATOR_NAMES, OPERATORS, workThrough } from "../games/target/steps";
 import { progressSaved } from "./support/daily-puzzle";
-import { feedback, playSteps, result, savedTargetProgress, steppedThrough, test } from "./support/target";
+import { feedback, numberTiles, openTarget, playSteps, result, savedTargetProgress, test } from "./support/target";
 
 test("making the target with the fewest numbers solves the puzzle on par, and stays solved after a reload", async ({
   page,
@@ -26,7 +27,7 @@ test("a try that misses can be undone, or banked as the closest so far, but only
 }) => {
   const { definition: puzzle } = today;
   const firstStep = puzzle.solution.slice(0, 1);
-  const value = steppedThrough(puzzle, firstStep)[0]!.made.value;
+  const value = workThrough(puzzle, firstStep).steps[0]!.made.value;
 
   await playSteps(page, puzzle, firstStep);
   await page.getByRole("button", { name: "Undo" }).click();
@@ -34,13 +35,13 @@ test("a try that misses can be undone, or banked as the closest so far, but only
 
   await playSteps(page, puzzle, firstStep);
   const saved = progressSaved(page, today.date);
-  await page.getByRole("button", { name: "Bank closest" }).click();
+  await page.getByRole("button", { name: "Bank result" }).click();
   await expect(feedback(page)).toContainText(`Banked ${value}: ${Math.abs(value - puzzle.target)} away`);
   await saved;
   await expect(page.getByText(`Closest so far ${value}`)).toBeVisible();
 
   await playSteps(page, puzzle, firstStep);
-  await page.getByRole("button", { name: "Bank closest" }).click();
+  await page.getByRole("button", { name: "Bank result" }).click();
   await expect(feedback(page)).toContainText("no closer than your closest try");
   expect(await savedTargetProgress(page, today.date)).toEqual({ tries: [firstStep], revealed: false });
 });
@@ -65,7 +66,7 @@ test("a try banked while offline is saved once the browser is back online", asyn
   await context.setOffline(true);
 
   await playSteps(page, puzzle, firstStep);
-  await page.getByRole("button", { name: "Bank closest" }).click();
+  await page.getByRole("button", { name: "Bank result" }).click();
   await expect(feedback(page)).toContainText("Banked");
 
   const saved = progressSaved(page, today.date);
@@ -86,4 +87,58 @@ test("on a keyboard, Backspace undoes a step and Enter banks the try", async ({ 
   await playSteps(page, puzzle, firstStep);
   await page.keyboard.press("Enter");
   await expect(feedback(page)).toContainText("Banked");
+});
+
+test("on a keyboard, the + - * / keys pick each operator once a number is picked", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Phones have no physical keyboard");
+  await openTarget(page);
+  await numberTiles(page).first().click();
+
+  for (const operator of OPERATORS) {
+    // oxlint-disable-next-line no-await-in-loop -- one key at a time
+    await page.keyboard.type(operator);
+    // oxlint-disable-next-line no-await-in-loop -- one key at a time
+    await expect(page.getByRole("button", { name: OPERATOR_NAMES[operator], exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  }
+});
+
+test("a keyboard player's focus moves to the new number when the two tiles they combined disappear", async ({
+  page,
+  today,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Phones have no physical keyboard");
+  const { definition: puzzle } = today;
+  const { step, availableBefore, made } = workThrough(puzzle, puzzle.solution.slice(0, 1)).steps[0]!;
+  const tileFor = (id: number) => numberTiles(page).nth(availableBefore.findIndex((number) => number.id === id));
+
+  await tileFor(step.left).focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(step.operator);
+  await tileFor(step.right).focus();
+  await page.keyboard.press("Enter");
+
+  await expect(page.getByRole("list", { name: "This try" })).toContainText(`= ${made.value}`);
+  await expect(numberTiles(page).last()).toHaveText(String(made.value));
+  await expect(numberTiles(page).last()).toBeFocused();
+});
+
+test("on a keyboard, Backspace cancels a pick before it undoes a step", async ({ page, today, isMobile }) => {
+  test.skip(isMobile, "Phones have no physical keyboard");
+  const { definition: puzzle } = today;
+  const firstStep = puzzle.solution.slice(0, 1);
+
+  await playSteps(page, puzzle, firstStep);
+  await numberTiles(page).first().click();
+  await expect(numberTiles(page).first()).toHaveAttribute("aria-pressed", "true");
+
+  await page.keyboard.press("Backspace");
+  await expect(numberTiles(page).first()).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("list", { name: "This try" })).toHaveCount(1);
+
+  await page.keyboard.press("Backspace");
+  await expect(page.getByRole("list", { name: "This try" })).toHaveCount(0);
 });

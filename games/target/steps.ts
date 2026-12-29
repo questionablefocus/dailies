@@ -179,3 +179,13 @@ export function playTry(puzzle: TargetPuzzle, steps: readonly Step[]): PlayedTry
 export function resultOf(puzzle: TargetPuzzle, made: WorkingNumber): TryResult {
   return { value: made.value, numbersUsed: made.numbersUsed, reachedTarget: made.value === puzzle.target };
 }
+
+/**
+ * Steps through a try the rules have already accepted, such as the try in progress, a recorded try or the puzzle's
+ * solution. Throws if the rules refuse it, since then something has gone wrong.
+ */
+export function workThrough(puzzle: TargetPuzzle, steps: readonly Step[]): TryRecord {
+  const stepped = stepThrough(puzzle, steps);
+  if (!stepped.accepted) throw new Error(`A Target try the rules accepted is now refused (${stepped.reason})`);
+  return stepped.record;
+}

@@ -23,14 +23,14 @@ export interface PhysicalKeyboardHandlers {
 }
 
 /**
- * Lets players play on a physical keyboard: letters, Backspace (and Delete, if the game takes it), Enter and any
- * other keys the game names. Keys with
- * Ctrl, Cmd or Alt, and keys that belong to the focused control, are left alone. Keys the game takes don't also reach
- * the browser.
+ * Lets players play on a physical keyboard: letters, Backspace (and Delete, if the game takes it), Enter and any other
+ * keys the game names. Keys with Ctrl, Cmd or Alt, and keys that belong to the focused control, are left alone. Keys
+ * the game takes don't also reach the browser. While `enabled` is false (for example once the game is finished), the
+ * game takes no keys.
  */
-export function usePhysicalKeyboard(handlers: PhysicalKeyboardHandlers) {
+export function usePhysicalKeyboard(handlers: PhysicalKeyboardHandlers, { enabled = true } = {}) {
   const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.ctrlKey || event.metaKey || event.altKey || keyBelongsToFocusedControl(event)) return;
+    if (!enabled || event.ctrlKey || event.metaKey || event.altKey || keyBelongsToFocusedControl(event)) return;
     const handle = gameKeyHandler(event.key, handlers);
     if (!handle) return;
     event.preventDefault();
