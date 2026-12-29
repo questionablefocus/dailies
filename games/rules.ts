@@ -1,11 +1,13 @@
 import { wordsmithRules } from "./anagram";
 import type { GameRules } from "./game-rules";
+import { targetRules } from "./target";
 import { guessworkRules } from "./word-guess";
 
 /** Every game's rules, by slug, as each `games/<game>/index.ts` types them. Adding a game adds its rules here. */
 const rulesBySlug = {
   "word-guess": guessworkRules,
   anagram: wordsmithRules,
+  target: targetRules,
 };
 
 type RulesBySlug = typeof rulesBySlug;

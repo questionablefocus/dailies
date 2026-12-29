@@ -122,9 +122,11 @@ describe("a new visitor", () => {
     const { games } = await (
       await player.request("/api/v1/games")
     ).json<{
-      games: { today: { puzzle: { play: unknown } | null } }[];
+      games: { slug: string; today: { puzzle: { play: unknown } | null } }[];
     }>();
-    expect(games.map((game) => game.today.puzzle?.play)).toEqual([expect.anything(), expect.anything()]);
+    const playBySlug = Object.fromEntries(games.map((game) => [game.slug, game.today.puzzle?.play]));
+    expect(playBySlug["word-guess"]).toBeDefined();
+    expect(playBySlug.anagram).toBeDefined();
   });
 
   it("keeps no play when they can't be stored", async () => {

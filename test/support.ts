@@ -4,6 +4,9 @@ import { vi } from "vitest";
 import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import { centralPuzzle, puzzleWith } from "../games/anagram/test-puzzles";
 import type { GameSlug } from "../games/catalog";
+import type { TargetPuzzle } from "../games/target/puzzle";
+import type { Step } from "../games/target/steps";
+import { puzzle803 } from "../games/target/test-puzzles";
 import { TIME_ZONE_COOKIE } from "../server/players/local-date";
 import { PLAYER_COOKIE } from "../server/players/player-cookie";
 import { createPuzzleCatalog } from "../server/puzzles/puzzle-catalog";
@@ -80,8 +83,50 @@ export function fixtureAnagramPuzzleOn(date: string): AnagramPuzzle {
   return puzzleWith(letters, centralPuzzle.words.map(swapLetters).toSorted());
 }
 
+/**
+ * Target fixtures, one per day: `puzzle803` (100 × 8 + 3) today, then the same numbers with another par-3 target, such
+ * as 100 × 8 + 5 or 100 × 7 − 2. Each is two steps: a product of 100 and another number, then one more number.
+ */
+const FIXTURE_TARGET_PUZZLES: TargetPuzzle[] = [
+  [1, 4],
+  [1, 3],
+  [1, 2],
+  [1, 5],
+  [2, 4],
+  [2, 3],
+  [2, 1],
+  [2, 5],
+  [3, 4],
+  [3, 2],
+  [3, 1],
+  [3, 5],
+].flatMap(([timesId, addedId]) =>
+  (["+", "-"] as const).map((operator) => {
+    const solution: Step[] = [
+      { left: 0, operator: "*", right: timesId! },
+      { left: 6, operator, right: addedId! },
+    ];
+    const product = 100 * puzzle803.numbers[timesId!]!;
+    const added = puzzle803.numbers[addedId!]!;
+    const target = operator === "+" ? product + added : product - added;
+    return { numbers: puzzle803.numbers, target, par: puzzle803.par, solution };
+  }),
+);
+
+/** The fixture Target puzzle on a date: `puzzle803` today, another target from the same numbers on other days. */
+export function fixtureTargetPuzzleOn(date: string): TargetPuzzle {
+  return FIXTURE_TARGET_PUZZLES[fixtureIndexOn(date, FIXTURE_TARGET_PUZZLES.length)]!;
+}
+
+/** Each game's fixture puzzle definition on a date. */
+const fixtureDefinitions: { [G in GameSlug]: (date: string) => unknown } = {
+  "word-guess": (date) => ({ answer: fixtureAnswerOn(date) }),
+  anagram: fixtureAnagramPuzzleOn,
+  target: fixtureTargetPuzzleOn,
+};
+
 export function fixtureDefinitionOn(game: GameSlug, date: string): unknown {
-  return game === "word-guess" ? { answer: fixtureAnswerOn(date) } : fixtureAnagramPuzzleOn(date);
+  return fixtureDefinitions[game](date);
 }
 
 /** A date relative to the tests' today in UTC, which is "today" for players whose time zone cookie is UTC. */

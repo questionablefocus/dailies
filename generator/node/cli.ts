@@ -35,7 +35,7 @@ async function generate(args: string[]): Promise<number> {
   const game = findGame(values.game ?? "");
   const days = Number(values.days);
   if (!game || !isCalendarDate(values.from) || !Number.isInteger(days) || days < 1) {
-    console.error("Usage: puzzles:generate --game <word-guess|anagram> --from YYYY-MM-DD --days N");
+    console.error("Usage: puzzles:generate --game <word-guess|anagram|target> --from YYYY-MM-DD --days N");
     return 2;
   }
   const seeder = await createPuzzleSeeder(process.env.PUZZLE_SEED_SECRET ?? "");

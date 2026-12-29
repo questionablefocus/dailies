@@ -6,7 +6,7 @@ import { gameRules } from "./rules";
 /**
  * Rows as the code before the shared rules contract stored them (puzzles from `word-guess@1` and `anagram@1`, plays
  * saved through the API), copied verbatim from a database it wrote. Production holds rows of exactly these shapes, so
- * every one must still read back the same.
+ * every one must still read back the same. Target's rows are the shapes it launches with, so they stay readable too.
  */
 const storedRows: Record<
   GameSlug,
@@ -40,6 +40,29 @@ const storedRows: Record<
       {
         progress: '{"foundWords":["alto","anon","aunt","auto","loan","loll","loon","loop","loot"]}',
         outcome: '{"words":9,"score":9,"milestone":"getting-going","pangramsFound":0}',
+      },
+    ],
+  },
+  target: {
+    definition:
+      '{"numbers":[100,8,7,5,3,2],"target":803,"par":3,"solution":[{"left":0,"operator":"*","right":1},' +
+      '{"left":6,"operator":"+","right":4}]}',
+    repeatKey: "100 8 7 5 3 2 803",
+    plays: [
+      {
+        progress: '{"tries":[[{"left":0,"operator":"+","right":1}]],"revealed":false}',
+        outcome: '{"revealed":false,"tries":1,"par":3,"solved":false,"numbersUsed":null,"closestAway":695}',
+      },
+      {
+        progress:
+          '{"tries":[[{"left":0,"operator":"*","right":1},{"left":6,"operator":"+","right":2}]],"revealed":true}',
+        outcome: '{"revealed":true,"tries":1,"par":3,"solved":false,"numbersUsed":null,"closestAway":4}',
+      },
+      {
+        progress:
+          '{"tries":[[{"left":0,"operator":"+","right":1}],[{"left":2,"operator":"+","right":3},' +
+          '{"left":0,"operator":"*","right":1},{"left":7,"operator":"+","right":4}]],"revealed":false}',
+        outcome: '{"revealed":false,"tries":2,"par":3,"solved":true,"numbersUsed":3,"closestAway":0}',
       },
     ],
   },

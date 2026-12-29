@@ -1,11 +1,12 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { readTargetPool, type TargetPool } from "../target/pool";
+import { readTargetPool, TARGET_POOL_PATH, type TargetPool } from "../target/pool";
+import { diskDataFiles } from "./load-word-lists";
 
-/** The committed Target puzzle pool, built by `pnpm puzzles:build-target-pool`. */
-export const TARGET_POOL_FILE = join(import.meta.dirname, "..", "..", "data", "target", "pool.txt");
+/** The committed Target puzzle pool on disk, built by `pnpm puzzles:build-target-pool`. */
+export const TARGET_POOL_FILE = join(import.meta.dirname, "..", "..", "data", TARGET_POOL_PATH);
 
-export function loadTargetPool(): TargetPool {
-  return readTargetPool(readFileSync(TARGET_POOL_FILE, "utf8"));
+/** Reads the committed pool through the Node data files, as the Worker reads its bundled copy. */
+export async function loadTargetPool(): Promise<TargetPool> {
+  return readTargetPool(await diskDataFiles.read(TARGET_POOL_PATH));
 }

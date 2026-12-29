@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { repeatKeyOf } from "../../games/target/puzzle";
 import { puzzle803, step } from "../../games/target/test-puzzles";
 import { findPoolPuzzleProblems } from "./build-pool";
-import { SHAPE_PROBLEM, validateTargetPuzzle } from "./validate";
+import { formatTargetPool, readTargetPool } from "./pool";
+import { SHAPE_PROBLEM, validateTargetPuzzle, validateTargetPuzzleFromPool } from "./validate";
 
 const nothingUsed = { usedRepeatKeys: new Set<string>() };
 
@@ -64,5 +65,34 @@ describe("Validating a Target puzzle before publishing", () => {
 
   it("checks a pool puzzle's shape too, in CI", () => {
     expect(findPoolPuzzleProblems({ ...puzzle803, target: 1003 })).toEqual([SHAPE_PROBLEM]);
+  });
+});
+
+describe("Validating a Target puzzle against the pool", () => {
+  const pool = readTargetPool(formatTargetPool([puzzle803]));
+  const withPool = { pool, usedRepeatKeys: new Set<string>() };
+
+  it("finds nothing wrong with the pool's own puzzle", () => {
+    expect(validateTargetPuzzleFromPool(puzzle803, withPool)).toEqual([]);
+  });
+
+  it("refuses the pool's numbers and target with another par and solution", () => {
+    const claimedPar5 = { ...puzzle803, par: 5, solution: fiveNumberSolution };
+
+    expect(validateTargetPuzzleFromPool(claimedPar5, withPool)).toEqual([
+      'must be the pool\'s puzzle for "100 8 7 5 3 2 803"',
+    ]);
+  });
+
+  it("refuses numbers and a target that aren't in the pool", () => {
+    const notInPool = { ...puzzle803, target: 805, solution: [step(0, "*", 1), step(6, "+", 3)] };
+
+    expect(validateTargetPuzzleFromPool(notInPool, withPool)).toEqual([
+      'numbers and target "100 8 7 5 3 2 805" aren\'t in the puzzle pool',
+    ]);
+  });
+
+  it("reports the publishing problems first", () => {
+    expect(validateTargetPuzzleFromPool({ numbers: [1] }, withPool)).toEqual([SHAPE_PROBLEM]);
   });
 });

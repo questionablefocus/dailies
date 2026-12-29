@@ -4,6 +4,7 @@ export default [
   index("routes/home.tsx"),
   route("word-guess/:date?", "routes/word-guess.tsx"),
   route("anagram/:date?", "routes/anagram.tsx"),
+  route("target/:date?", "routes/target.tsx"),
   route("stats", "routes/stats.tsx"),
   route("api/health", "routes/api.health.ts"),
   route("api/v1/games", "routes/api.v1.games.ts"),

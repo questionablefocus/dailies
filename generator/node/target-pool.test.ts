@@ -10,8 +10,8 @@ import { loadTargetPool, TARGET_POOL_FILE } from "./load-target-pool";
 let puzzles: TargetPuzzle[];
 let problems: string[];
 
-beforeAll(() => {
-  const pool = loadTargetPool();
+beforeAll(async () => {
+  const pool = await loadTargetPool();
   puzzles = pool.repeatKeys.map((repeatKey) => pool.puzzleFor(repeatKey)!);
   // Re-solving all 2,200 puzzles takes a few seconds, so it is done once.
   problems = puzzles.flatMap((puzzle) =>

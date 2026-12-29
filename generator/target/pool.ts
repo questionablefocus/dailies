@@ -13,6 +13,9 @@ export interface TargetPool {
   puzzleFor(repeatKey: string): TargetPuzzle | undefined;
 }
 
+/** The pool file's path under `data/`. */
+export const TARGET_POOL_PATH = "target/pool.txt";
+
 /**
  * The pool file, one puzzle per line: the six numbers largest first, the target, the par, then the solution's steps
  * as `left operator right` number ids, such as `100 8 7 5 3 2 803 3 0*1 6+4`. A line starts with its repeat key.

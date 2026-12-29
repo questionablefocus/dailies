@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { puzzle803, step } from "../games/target/test-puzzles";
 import {
   daysFromToday,
   fixtureAnagramPuzzleOn,
@@ -11,7 +12,7 @@ import {
   visibleText,
 } from "./support";
 
-/** Worker tests run on Wed 10 Mar 2027, puzzle #73 of both games. */
+/** Worker tests run on Wed 10 Mar 2027: puzzle #73 of Guesswork and Wordsmith, and #72 of Target. */
 const today = () => daysFromToday(0);
 
 /** Today's fixture Guesswork answer is "crane"; the fixture Wordsmith puzzle reaches "Wordy" with its pangram. */
@@ -20,6 +21,10 @@ const solvedInFourOn = (date: string) => ({ guesses: ["slate", "pious", "house",
 const solvedInFour = { guesses: ["slate", "pious", "house", "crane"] };
 const lost = { guesses: ["slate", "pious", "house", "plant", "mouse", "light"] };
 const pangramOnly = { foundWords: ["central"] };
+/** Today's fixture Target puzzle is `puzzle803`: 100 8 7 5 3 2, target 803, par 3. */
+const bankedOneTry = { tries: [[step(0, "+", 1)]], revealed: false };
+const solvedOnPar = { tries: [puzzle803.solution], revealed: false };
+const revealed = { tries: [], revealed: true };
 
 /** The visible text of the home page card that links to a game, with tags and whitespace collapsed. */
 function cardText(html: string, slug: string): string {
@@ -29,7 +34,11 @@ function cardText(html: string, slug: string): string {
 }
 
 async function publishTodaysPuzzles() {
-  await Promise.all([publishFixturePuzzle("word-guess", today()), publishFixturePuzzle("anagram", today())]);
+  await Promise.all([
+    publishFixturePuzzle("word-guess", today()),
+    publishFixturePuzzle("anagram", today()),
+    publishFixturePuzzle("target", today()),
+  ]);
 }
 
 describe("home page", () => {
@@ -45,6 +54,9 @@ describe("home page", () => {
     expect(cardText(html, "anagram")).toBe(
       "Wordsmith Make as many words as you can from seven letters. #73 · Wed 10 Mar Play",
     );
+    expect(cardText(html, "target")).toBe(
+      "Target Combine six numbers to hit a target from 101 to 999. #72 · Wed 10 Mar Play",
+    );
   });
 
   it("shows how far the player has got with today's puzzles", async () => {
@@ -52,11 +64,24 @@ describe("home page", () => {
     const player = await newPlayer();
     await player.saveProgress("word-guess", today(), threeGuesses);
     await player.saveProgress("anagram", today(), pangramOnly);
+    await player.saveProgress("target", today(), bankedOneTry);
 
     const html = await player.page("/");
 
     expect(cardText(html, "word-guess")).toContain("In progress 3 of 6 guesses");
     expect(cardText(html, "anagram")).toContain("In progress Wordy · 1 word");
+    expect(cardText(html, "target")).toContain("In progress Closest 695 away");
+  });
+
+  it("shows a finished Target puzzle as done, solved or revealed", async () => {
+    await publishTodaysPuzzles();
+    const solver = await newPlayer();
+    const revealer = await newPlayer();
+    await solver.saveProgress("target", today(), solvedOnPar);
+    await revealer.saveProgress("target", today(), revealed);
+
+    expect(cardText(await solver.page("/"), "target")).toContain("Done Solved in 1 try · On par");
+    expect(cardText(await revealer.page("/"), "target")).toContain("Done Revealed");
   });
 
   it("shows a finished Guesswork puzzle as done, solved or missed", async () => {
@@ -92,6 +117,7 @@ describe("home page", () => {
 
     expect(cardText(html, "word-guess")).toContain("Today's puzzle is on its way Play");
     expect(cardText(html, "anagram")).toContain("Today's puzzle is on its way Play");
+    expect(cardText(html, "target")).toContain("Today's puzzle is on its way Play");
   });
 
   it("gives a first-time visitor a player cookie and is never cached", async () => {
