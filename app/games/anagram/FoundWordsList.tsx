@@ -1,5 +1,7 @@
 import { useId, useState } from "react";
 
+import { keepFocusOffOnPointerDown } from "~/components/physical-keyboard";
+
 /** The words found so far, alphabetically. Collapsed by default on small screens, always open on larger ones. */
 export function FoundWordsList({ words }: { words: readonly string[] }) {
   const [expanded, setExpanded] = useState(false);
@@ -13,6 +15,7 @@ export function FoundWordsList({ words }: { words: readonly string[] }) {
         type="button"
         aria-expanded={expanded}
         aria-controls={listId}
+        onPointerDown={keepFocusOffOnPointerDown}
         onClick={() => setExpanded((isExpanded) => !isExpanded)}
         className="flex w-full items-center justify-between px-4 py-3 text-left font-medium sm:hidden"
       >

@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent } from "react";
 
+import { keyBelongsToFocusedControl } from "~/components/physical-keyboard";
+
 interface PhysicalKeyboardHandlers {
   onLetter: (letter: string) => void;
   onDelete: () => void;
@@ -9,7 +11,7 @@ interface PhysicalKeyboardHandlers {
 /** Lets players build words on a physical keyboard: letters, Backspace/Delete and Enter. */
 export function usePhysicalKeyboard(handlers: PhysicalKeyboardHandlers) {
   const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.ctrlKey || event.metaKey || event.altKey || isTypingInFormField(event.target)) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || keyBelongsToFocusedControl(event)) return;
 
     if (/^[a-z]$/i.test(event.key)) {
       handlers.onLetter(event.key.toLowerCase());
@@ -20,7 +22,7 @@ export function usePhysicalKeyboard(handlers: PhysicalKeyboardHandlers) {
     } else {
       return;
     }
-    // Stops a focused button (for example the last tapped letter) from also being pressed.
+    // The game has handled the key, so the browser doesn't act on it too.
     event.preventDefault();
   });
 
@@ -28,8 +30,4 @@ export function usePhysicalKeyboard(handlers: PhysicalKeyboardHandlers) {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
-}
-
-function isTypingInFormField(target: EventTarget | null): boolean {
-  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 }

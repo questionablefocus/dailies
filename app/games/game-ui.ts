@@ -21,6 +21,8 @@ export interface GameTheme {
 export interface GameUi<G extends GameSlug> {
   theme: GameTheme;
   describePlay(play: PlaySoFar<G> | null): PlayStatus;
+  /** How to play the game, shown in the game's help panel. */
+  Rules: ComponentType;
   /** The game's own stats for a player who has played it, below the streaks every game has. */
   PlayerStatsDetail: ComponentType<{ stats: PlayerGameStatsOf<G> }>;
 }

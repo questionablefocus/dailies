@@ -5,6 +5,8 @@
     "generator/**/*.ts",
     "scripts/**/*.ts",
     "server/shared/**/*.ts",
+    // The How to play storage key, shared with the end-to-end tests.
+    "app/play/seen-how-to-play.ts",
     "e2e/**/*.ts",
     "vite.config.ts",
     "vitest.config.ts",

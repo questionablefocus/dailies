@@ -1,11 +1,19 @@
 import type { LetterFeedback } from "../../../games/word-guess/evaluation";
 
-/** Guesswork's palette: blue for correct, orange for present, slate for absent. */
+/**
+ * Guesswork's palette: green for correct, yellow for present, light slate grey for absent. Each also differs in
+ * brightness (dark green, bright yellow, mid grey), so they stay apart in greyscale or with colour-blindness, and the
+ * text on each meets WCAG AA (white on green, dark on yellow and grey).
+ */
 export const FEEDBACK_COLOURS: Record<LetterFeedback, string> = {
-  correct: "border-blue-600 bg-blue-600 text-white",
-  present: "border-orange-600 bg-orange-600 text-white",
-  absent: "border-slate-500 bg-slate-500 text-white",
+  correct: "border-green-700 bg-green-700 text-white",
+  // The darker border keeps yellow tiles' edges at 3:1 against the white page.
+  present: "border-yellow-700 bg-yellow-400 text-slate-900",
+  absent: "border-slate-400 bg-slate-400 text-slate-900",
 };
+
+/** A letter typed into the current row, before the guess is submitted. */
+export const TYPED_TILE = "border-slate-500 bg-white text-slate-900";
 
 export const FEEDBACK_LABELS: Record<LetterFeedback, string> = {
   correct: "correct",

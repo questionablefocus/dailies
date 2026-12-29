@@ -4,6 +4,7 @@ import { useRevalidator } from "react-router";
 import { gameBySlug, type GameSlug } from "../../games/catalog";
 import type { ProgressRules } from "../../games/progress-rules";
 import type { DailyPuzzlePage } from "./daily-puzzle.server";
+import { HowToPlay } from "./HowToPlay";
 import { SavedProgress } from "./SavedProgress";
 import { todayInThisBrowser } from "./today-in-this-browser";
 
@@ -23,10 +24,13 @@ export function DailyPuzzle<Puzzle, Progress>({ rules, page, children }: DailyPu
 
   return (
     <>
-      <h1 className="mb-4 text-2xl font-semibold">
-        {`${name} `}
-        <span className="font-normal text-stone-500">{`#${page.number} · ${formatPuzzleDate(page.date)}`}</span>
-      </h1>
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold">
+          {`${name} `}
+          <span className="font-normal text-stone-500">{`#${page.number} · ${formatPuzzleDate(page.date)}`}</span>
+        </h1>
+        <HowToPlay game={rules.game} />
+      </div>
       <SavedProgress rules={rules} date={page.date} puzzle={page.puzzle} serverProgress={page.progress}>
         {children}
       </SavedProgress>

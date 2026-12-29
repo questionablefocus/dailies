@@ -1,6 +1,6 @@
 import { evaluateGuess, type LetterFeedback } from "../../../games/word-guess/evaluation";
 import { MAX_GUESSES, WORD_LENGTH } from "../../../games/word-guess/puzzle";
-import { FEEDBACK_COLOURS, FEEDBACK_LABELS, TILE_REVEAL_STAGGER_MS } from "./tileStyles";
+import { FEEDBACK_COLOURS, FEEDBACK_LABELS, TILE_REVEAL_STAGGER_MS, TYPED_TILE } from "./tileStyles";
 
 interface BoardProps {
   answer: string;
@@ -13,7 +13,7 @@ interface BoardProps {
 }
 
 const ROW_INDEXES = Array.from({ length: MAX_GUESSES }, (_, rowIndex) => rowIndex);
-const TILE_POSITIONS = Array.from({ length: WORD_LENGTH }, (_, position) => position);
+export const TILE_POSITIONS = Array.from({ length: WORD_LENGTH }, (_, position) => position);
 
 export function Board({ answer, guesses, currentGuess, revealingRowIndex, rejectionCount }: BoardProps) {
   const isStillGuessing = guesses.length < MAX_GUESSES && !guesses.includes(answer);
@@ -99,7 +99,7 @@ function UnsubmittedRow({ rowNumber, letters, className }: { rowNumber: number; 
             key={position}
             label={letter.toUpperCase()}
             letter={letter}
-            className="border-slate-500 bg-white text-slate-900 motion-safe:animate-tile-pop"
+            className={`${TYPED_TILE} motion-safe:animate-tile-pop`}
           />
         ) : (
           <Tile key={position} label="empty" className="border-slate-300 bg-white" />
@@ -125,7 +125,8 @@ function TileRow({
   );
 }
 
-function Tile({
+/** One letter on the board, with its feedback as an accessible label. */
+export function Tile({
   label,
   letter,
   className,
