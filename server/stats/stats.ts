@@ -1,5 +1,5 @@
-import { games } from "../../games/catalog";
-import { gameRules, type GameSlug } from "../../games/rules";
+import { type GameSlug, games } from "../../games/catalog";
+import { gameRules } from "../../games/rules";
 import type { Plays, PlaySummaryOf, StreakPlay } from "../plays/plays";
 import type { CalendarDate } from "../shared/calendar-date";
 import { type GamePlayerStats, type GamePuzzleStats, statsFor } from "./game-stats";
@@ -16,7 +16,10 @@ interface StatsEveryGameHas {
 export type PlayerGameStatsOf<G extends GameSlug> = { game: G } & StatsEveryGameHas & GamePlayerStats<G>;
 
 /** A player's stats for one game, discriminated by `game`. */
-export type PlayerGameStats = { [G in GameSlug]: PlayerGameStatsOf<G> }[GameSlug];
+/** A player's stats for one of the games in `G`, discriminated by `game`. */
+export type PlayerGameStatsFor<G extends GameSlug> = { [K in G]: PlayerGameStatsOf<K> }[G];
+
+export type PlayerGameStats = PlayerGameStatsFor<GameSlug>;
 
 interface PuzzleStatsEveryGameHas {
   /** Players who started the puzzle. */
@@ -28,7 +31,10 @@ interface PuzzleStatsEveryGameHas {
 export type PuzzleStatsOf<G extends GameSlug> = { game: G } & PuzzleStatsEveryGameHas & GamePuzzleStats<G>;
 
 /** Everyone's stats for one puzzle, discriminated by `game`. */
-export type PuzzleStats = { [G in GameSlug]: PuzzleStatsOf<G> }[GameSlug];
+/** Everyone's stats for a puzzle of one of the games in `G`, discriminated by `game`. */
+export type PuzzleStatsFor<G extends GameSlug> = { [K in G]: PuzzleStatsOf<K> }[G];
+
+export type PuzzleStats = PuzzleStatsFor<GameSlug>;
 
 /** Stats application service: read models over Plays, worked out when asked for. */
 export function createStats(plays: Plays) {
@@ -44,7 +50,7 @@ export function createStats(plays: Plays) {
     },
 
     /** Everyone's stats for one puzzle. */
-    forPuzzle<G extends GameSlug>(puzzle: { id: string; game: G }): Promise<{ [K in G]: PuzzleStatsOf<K> }[G]> {
+    forPuzzle<G extends GameSlug>(puzzle: { id: string; game: G }): Promise<PuzzleStatsFor<G>> {
       return puzzleStats(puzzle, plays);
     },
   };
@@ -53,7 +59,7 @@ export function createStats(plays: Plays) {
     game: G,
     playerId: string,
     today: CalendarDate,
-  ): Promise<{ [K in G]: PlayerGameStatsOf<K> }[G]> {
+  ): Promise<PlayerGameStatsFor<G>> {
     const playsOfGame = await plays.listByPlayer(playerId, game);
     const streak = dailyStreaks(playsOfGame, today);
     const tagged: { game: G } = { game };
@@ -70,7 +76,7 @@ export function createStats(plays: Plays) {
 async function puzzleStats<G extends GameSlug>(
   puzzle: { id: string; game: G },
   plays: Plays,
-): Promise<{ [K in G]: PuzzleStatsOf<K> }[G]> {
+): Promise<PuzzleStatsFor<G>> {
   const puzzlePlays: PlaySummaryOf<G>[] = await plays.listByPuzzle(puzzle);
   const rules = gameRules[puzzle.game];
   const tagged: { game: G } = { game: puzzle.game };

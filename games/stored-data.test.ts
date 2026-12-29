@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { games } from "./catalog";
-import { gameRules, type GameSlug } from "./rules";
+import { type GameSlug, games } from "./catalog";
+import { gameRules } from "./rules";
 
 /**
  * Rows as the code before the shared rules contract stored them (puzzles from `word-guess@1` and `anagram@1`, plays

@@ -1,5 +1,6 @@
 import type { GameSlug } from "./rules";
 
+/** Every game's slug, as used in URLs, the API and stored rows (the keys of `games/rules.ts`); import it from here. */
 export type { GameSlug };
 
 export interface Game {

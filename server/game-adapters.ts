@@ -1,5 +1,6 @@
+import type { GameSlug } from "../games/catalog";
 import type { GameRules } from "../games/game-rules";
-import { gameRules, type GameSlug, type MoveDepsOf } from "../games/rules";
+import { gameRules, type MoveDepsOf } from "../games/rules";
 import { isValidWordGuess } from "./word-lists";
 
 export interface ProgressState {

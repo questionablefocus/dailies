@@ -1,4 +1,4 @@
-import type { GameSlug } from "../../games/rules";
+import type { GameSlug } from "../../games/catalog";
 import type { PlaySummaryOf } from "../plays/plays";
 import type { CalendarDate } from "../shared/calendar-date";
 import { anagramStats } from "./anagram-stats";

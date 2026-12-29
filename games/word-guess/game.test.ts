@@ -183,6 +183,7 @@ describe("reading a stored Guesswork outcome", () => {
     ["a negative guess count", { solved: false, guesses: -1 }],
     ["a fractional guess count", { solved: true, guesses: 2.5 }],
     ["no solved flag", { guesses: 2 }],
+    ["a solve with no guesses", { solved: true, guesses: 0 }],
   ])("refuses %s", (_, stored) => {
     expect(parseOutcome(stored)).toBeUndefined();
   });

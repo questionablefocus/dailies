@@ -1,4 +1,4 @@
-import type { GameSlug } from "./rules";
+import type { GameSlug } from "./catalog";
 
 /**
  * One game's rules: everything the server, the generator and the browser need to know about a game's puzzles, progress

@@ -24,17 +24,14 @@ export function parsePuzzle(definition: unknown): AnagramPuzzle | undefined {
   return { letters, words, pangrams, maxScore };
 }
 
-/** What may never repeat across Wordsmith puzzles: the letter set, such as "acelnrt" (`parsePuzzle` keeps letters sorted). */
+/** What may never repeat across Wordsmith puzzles: the letter set, such as "acelnrt" (`parsePuzzle` requires sorted letters). */
 export function repeatKeyOf(puzzle: AnagramPuzzle): string {
   return puzzle.letters.join("");
 }
 
 /** Seven distinct letters in alphabetical order. */
 function isSortedLetterSet(letters: readonly string[]): boolean {
-  return (
-    letters.length === LETTER_COUNT &&
-    letters.every((letter, index) => index === 0 || (letters[index - 1] as string) < letter)
-  );
+  return new Set(letters).size === LETTER_COUNT && letters.join("") === letters.toSorted().join("");
 }
 
 function isListOf(value: unknown, isValidItem: (item: string) => boolean): value is string[] {

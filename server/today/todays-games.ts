@@ -1,13 +1,13 @@
-import { gameBySlug, games } from "../../games/catalog";
-import type { GameSlug, OutcomeOf } from "../../games/rules";
+import { gameBySlug, type GameSlug, games } from "../../games/catalog";
+import type { OutcomeOf } from "../../games/rules";
 import type { PlayerContext } from "../players/player-identity";
-import type { PlaySummary } from "../plays/plays";
+import type { StoredPlaySummary } from "../plays/play-repository";
 import type { Services } from "../services";
 import type { CalendarDate, DateRange } from "../shared/calendar-date";
 
 /** How far a player has got with a puzzle of game `G`. */
 export interface PlaySoFar<G extends GameSlug> {
-  status: PlaySummary["status"];
+  status: StoredPlaySummary["status"];
   outcome: OutcomeOf<G>;
 }
 
@@ -29,7 +29,10 @@ export interface TodaysGameOf<G extends GameSlug> {
   currentStreak: number;
 }
 
-export type TodaysGame = { [G in GameSlug]: TodaysGameOf<G> }[GameSlug];
+/** One of the games in `G` with today's puzzle and the player's plays, discriminated by `slug`. */
+export type TodaysGameFor<G extends GameSlug> = { [K in G]: TodaysGameOf<K> }[G];
+
+export type TodaysGame = TodaysGameFor<GameSlug>;
 
 /**
  * Each game with its puzzle for the player's today, the last week of puzzles, how far they've got with each, and
@@ -45,7 +48,7 @@ async function todaysGame<G extends GameSlug>(
   freeWindow: DateRange,
   services: Services,
   player: PlayerContext,
-): Promise<{ [K in G]: TodaysGameOf<K> }[G]> {
+): Promise<TodaysGameFor<G>> {
   const [published, plays] = await Promise.all([
     services.puzzles.listPublished(slug, freeWindow.from, freeWindow.to),
     services.plays.listByPlayer(player.playerId, slug),

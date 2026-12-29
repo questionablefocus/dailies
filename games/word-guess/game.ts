@@ -74,7 +74,7 @@ function isGuessCount(value: unknown): value is number {
 export function parseOutcome(stored: unknown): WordGuessOutcome | undefined {
   if (typeof stored !== "object" || stored === null) return undefined;
   const { solved, guesses } = stored as Record<string, unknown>;
-  if (typeof solved !== "boolean" || !isGuessCount(guesses)) return undefined;
+  if (typeof solved !== "boolean" || !isGuessCount(guesses) || (solved && guesses === 0)) return undefined;
   return { solved, guesses };
 }
 
