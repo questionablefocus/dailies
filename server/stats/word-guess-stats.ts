@@ -1,7 +1,7 @@
-import type { WordGuessOutcome } from "../../games/word-guess/game";
 import { MAX_GUESSES } from "../../games/word-guess/puzzle";
+import type { PlaySummaryOf } from "../plays/plays";
 import type { CalendarDate } from "../shared/calendar-date";
-import type { GameStats, StatsPlay } from "./game-stats";
+import type { GameStats } from "./game-stats";
 import { percentage } from "./numbers";
 import { streaksOver } from "./streaks";
 
@@ -24,12 +24,12 @@ export interface WordGuessPuzzleStats {
   guessDistributionShare: GuessDistribution;
 }
 
-type WordGuessPlay = StatsPlay<WordGuessOutcome>;
+type WordGuessPlay = PlaySummaryOf<"word-guess">;
 
 const isFinished = (play: WordGuessPlay) => play.status === "finished";
 const isSolved = (play: WordGuessPlay) => play.outcome.solved;
 
-export const wordGuessStats: GameStats<WordGuessOutcome, WordGuessPlayerStats, WordGuessPuzzleStats> = {
+export const wordGuessStats: GameStats<"word-guess", WordGuessPlayerStats, WordGuessPuzzleStats> = {
   playerStats(plays, today) {
     const finished = plays.filter(isFinished);
     const wins = finished.filter(isSolved).length;

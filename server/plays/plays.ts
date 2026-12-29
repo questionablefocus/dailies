@@ -1,4 +1,4 @@
-import { gameRules, type GameSlug, type OutcomeOf } from "../../games/catalog";
+import { gameRules, type GameSlug, type OutcomeOf } from "../../games/rules";
 import { adapterFor, CorruptStoredDataError, type ProgressRejection, type ProgressState } from "../game-adapters";
 import type { CalendarDate } from "../shared/calendar-date";
 import { newUlid } from "../shared/ulid";
@@ -6,14 +6,14 @@ import { createPlayRepository, type PlayRecord, type StoredPlaySummary } from ".
 
 export type Play = PlayRecord;
 
-/** What Stats needs from a play of game `G`: its puzzle's date, how far it got, and whether it counted on the day. */
-export interface PlaySummaryOf<G extends GameSlug> {
+/** A stored play summary of game `G`, with its outcome read by that game's rules. */
+export type PlaySummaryOf<G extends GameSlug> = Omit<StoredPlaySummary, "game" | "outcome"> & {
   game: G;
-  puzzleDate: CalendarDate;
-  status: Play["status"];
   outcome: OutcomeOf<G>;
-  onTheDay: boolean;
-}
+};
+
+/** What a daily streak needs from a play: its puzzle's date and whether it counted on the day. */
+export type StreakPlay = Pick<StoredPlaySummary, "puzzleDate" | "onTheDay">;
 
 /** A play of any game, discriminated by `game`. */
 export type PlaySummary = { [G in GameSlug]: PlaySummaryOf<G> }[GameSlug];

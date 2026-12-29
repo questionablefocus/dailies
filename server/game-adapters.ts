@@ -1,5 +1,5 @@
-import { type GameSlug, games } from "../games/catalog";
 import type { GameRules } from "../games/game-rules";
+import { gameRules, type GameSlug, type MoveDepsOf } from "../games/rules";
 import { isValidWordGuess } from "./word-lists";
 
 export interface ProgressState {
@@ -29,11 +29,17 @@ export class CorruptStoredDataError extends Error {
   override name = "CorruptStoredDataError";
 }
 
-/** The word lists bundled into the Worker, for games that check new moves against them. */
-const bundledWordLists = { isValidWordGuess };
+/** What each game's rules need from the Worker to check new moves, such as the bundled Guesswork guess list. */
+const moveDeps: { [G in GameSlug]: MoveDepsOf<G> } = {
+  "word-guess": { isValidGuess: isValidWordGuess },
+  anagram: undefined,
+};
 
-function adapt(rules: GameRules<unknown, unknown, unknown>): GameAdapter {
-  function parseSavedProgress(puzzle: unknown, storedProgress: unknown): unknown {
+function adapt<Puzzle, Progress, Outcome, MoveDeps>(
+  rules: GameRules<Puzzle, Progress, Outcome, MoveDeps>,
+  deps: MoveDeps,
+): GameAdapter {
+  function parseSavedProgress(puzzle: Puzzle, storedProgress: unknown): Progress {
     const stored = rules.parseStoredProgress(puzzle, storedProgress);
     if (stored === undefined) throw new CorruptStoredDataError("A saved play's progress no longer parses");
     return stored;
@@ -48,7 +54,7 @@ function adapt(rules: GameRules<unknown, unknown, unknown>): GameAdapter {
       const puzzle = rules.parsePuzzle(definition);
       if (puzzle === undefined) throw new CorruptStoredDataError("A published puzzle definition no longer parses");
       const saved = storedProgress === undefined ? undefined : parseSavedProgress(puzzle, storedProgress);
-      const checked = rules.validateProgress(puzzle, snapshot, saved, bundledWordLists);
+      const checked = rules.validateProgress(puzzle, snapshot, saved, deps);
       if (checked === undefined) return { accepted: false, reason: "invalid_progress" };
       const progress =
         saved !== undefined && rules.mergeProgress ? rules.mergeProgress(puzzle, saved, checked) : checked;
@@ -70,10 +76,6 @@ function adapt(rules: GameRules<unknown, unknown, unknown>): GameAdapter {
   };
 }
 
-const gameAdapters = new Map(games.map((game) => [game.slug, adapt(game.rules)]));
-
-export function adapterFor(game: GameSlug): GameAdapter {
-  const adapter = gameAdapters.get(game);
-  if (!adapter) throw new Error(`No rules for the game "${game}"`);
-  return adapter;
+export function adapterFor<G extends GameSlug>(game: G): GameAdapter {
+  return adapt(gameRules[game], moveDeps[game]);
 }

@@ -9,30 +9,32 @@ import {
   startProgress,
   type WordGuessOutcome,
   type WordGuessProgress,
+  type IsValidGuess,
 } from "./game";
 import { isFiveLetterWord, parsePuzzle, repeatKeyOf, type WordGuessPuzzle } from "./puzzle";
-import { shareText } from "./share";
+
+/** What checking new Guesswork guesses needs: the valid-guess list, which lives outside the rules. */
+export interface GuessworkMoveDeps {
+  isValidGuess: IsValidGuess;
+}
 
 /**
  * Guesswork's rules. New guesses are checked against the valid-guess list; saved guesses were checked when they were
  * made, so they are read back as any five-letter words. Guesses are made in order, so progress from two places isn't
  * merged. A play counts toward the streak once it's finished, won or lost.
  */
-export const guessworkRules: GameRules<WordGuessPuzzle, WordGuessProgress, WordGuessOutcome> = {
+export const guessworkRules: GameRules<WordGuessPuzzle, WordGuessProgress, WordGuessOutcome, GuessworkMoveDeps> = {
   game: "word-guess",
   parsePuzzle,
   repeatKeyOf,
   startProgress,
   hasStarted,
-  validateProgress: (puzzle, snapshot, saved, wordLists) =>
-    progressIfValid(
-      replayProgress(puzzle, snapshot, (guess) => saved?.guesses.includes(guess) || wordLists.isValidWordGuess(guess)),
-    ),
+  validateProgress: (puzzle, snapshot, saved, { isValidGuess }) =>
+    progressIfValid(replayProgress(puzzle, snapshot, (guess) => saved?.guesses.includes(guess) || isValidGuess(guess))),
   parseStoredProgress: (puzzle, stored) => progressIfValid(replayProgress(puzzle, stored, isFiveLetterWord)),
   extendsProgress,
   outcomeOf,
   parseOutcome,
   isFinished,
   countsTowardStreak: isFinished,
-  shareText,
 };

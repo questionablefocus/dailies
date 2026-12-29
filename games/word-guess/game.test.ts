@@ -4,6 +4,7 @@ import {
   startProgress,
   type WordGuessProgress,
   isFinished,
+  parseOutcome,
   extendsProgress,
   outcomeOf,
   gameStatus,
@@ -168,5 +169,21 @@ describe("Progress that moves forward in Guesswork", () => {
     ["changes a saved guess", guessed("slate"), guessed("pious"), false],
   ])("extends the saved progress when it %s", (_, saved, next, expected) => {
     expect(extendsProgress(saved, next)).toBe(expected);
+  });
+});
+
+describe("reading a stored Guesswork outcome", () => {
+  it("reads a solved or unsolved play of up to six guesses", () => {
+    expect(parseOutcome({ solved: true, guesses: 4 })).toEqual({ solved: true, guesses: 4 });
+    expect(parseOutcome({ solved: false, guesses: 0 })).toEqual({ solved: false, guesses: 0 });
+  });
+
+  it.each([
+    ["more guesses than a game allows", { solved: false, guesses: 7 }],
+    ["a negative guess count", { solved: false, guesses: -1 }],
+    ["a fractional guess count", { solved: true, guesses: 2.5 }],
+    ["no solved flag", { guesses: 2 }],
+  ])("refuses %s", (_, stored) => {
+    expect(parseOutcome(stored)).toBeUndefined();
   });
 });

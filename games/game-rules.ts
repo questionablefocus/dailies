@@ -1,20 +1,14 @@
-import type { GameSlug } from "./catalog";
-
-/**
- * Word lists a game checks new moves against. They're bundled into the Worker, not the rules, so `games/` stays free
- * of IO; the server passes them in. Saved moves are never re-checked against them, so a word-list change can't break a
- * play in progress.
- */
-export interface MoveWordLists {
-  isValidWordGuess(word: string): boolean;
-}
+import type { GameSlug } from "./rules";
 
 /**
  * One game's rules: everything the server, the generator and the browser need to know about a game's puzzles, progress
- * and outcomes. Each `games/<game>/index.ts` exports one, and `games/catalog.ts` lists them. Every read of untrusted or
+ * and outcomes. Each `games/<game>/index.ts` exports one, and `games/rules.ts` lists them. Every read of untrusted or
  * stored data returns undefined when it isn't valid.
+ *
+ * `MoveDeps` is what checking new moves needs from outside the rules, such as Guesswork's valid-guess list, which is
+ * bundled into the Worker so `games/` stays free of IO. Games that need nothing leave it `void`.
  */
-export interface GameRules<Puzzle, Progress, Outcome> {
+export interface GameRules<Puzzle, Progress, Outcome, MoveDeps = void> {
   game: GameSlug;
 
   /** The puzzle, if a stored or submitted definition has the shape this game's puzzles need. */
@@ -34,7 +28,7 @@ export interface GameRules<Puzzle, Progress, Outcome> {
     puzzle: Puzzle,
     snapshot: unknown,
     saved: Progress | undefined,
-    wordLists: MoveWordLists,
+    deps: MoveDeps,
   ): Progress | undefined;
   /**
    * Progress saved earlier, on the server or in a browser: its shape and the puzzle's own rules, but not the word
@@ -57,14 +51,11 @@ export interface GameRules<Puzzle, Progress, Outcome> {
   isFinished(outcome: Outcome): boolean;
   /** True once the play has done enough to count toward the daily streak. */
   countsTowardStreak(outcome: Outcome): boolean;
-
-  /** A spoiler-free summary to share, or undefined while there's nothing to share yet. */
-  shareText(puzzleNumber: number, puzzle: Puzzle, progress: Progress): string | undefined;
 }
 
 /** The rules the browser's daily puzzle kit needs to read and keep a player's progress. */
 export type ProgressRules<Puzzle, Progress> = Pick<
-  GameRules<Puzzle, Progress, unknown>,
+  GameRules<Puzzle, Progress, unknown, unknown>,
   "game" | "parsePuzzle" | "startProgress" | "parseStoredProgress" | "extendsProgress" | "mergeProgress"
 >;
 

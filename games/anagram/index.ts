@@ -9,7 +9,6 @@ import {
   startProgress,
 } from "./progress";
 import { type AnagramPuzzle, parsePuzzle, repeatKeyOf } from "./puzzle";
-import { shareText } from "./share";
 
 /**
  * Wordsmith's rules. A puzzle carries its own word list, so new and saved progress are both checked against the puzzle
@@ -30,5 +29,4 @@ export const wordsmithRules: GameRules<AnagramPuzzle, AnagramProgress, AnagramOu
   parseOutcome,
   isFinished,
   countsTowardStreak,
-  shareText: (puzzleNumber, puzzle, progress) => shareText(puzzleNumber, outcomeOf(puzzle, progress)),
 };

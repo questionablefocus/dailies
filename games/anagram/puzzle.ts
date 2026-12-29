@@ -17,17 +17,24 @@ export const MIN_WORD_LENGTH = 4;
 export function parsePuzzle(definition: unknown): AnagramPuzzle | undefined {
   if (typeof definition !== "object" || definition === null) return undefined;
   const { letters, words, pangrams, maxScore } = definition as Record<string, unknown>;
-  if (!isListOf(letters, (letter) => /^[a-z]$/.test(letter)) || new Set(letters).size !== LETTER_COUNT)
-    return undefined;
+  if (!isListOf(letters, (letter) => /^[a-z]$/.test(letter)) || !isSortedLetterSet(letters)) return undefined;
   if (!isListOf(words, (word) => /^[a-z]+$/.test(word))) return undefined;
   if (!isListOf(pangrams, (pangram) => words.includes(pangram)) || pangrams.length === 0) return undefined;
   if (typeof maxScore !== "number" || !Number.isInteger(maxScore) || maxScore <= 0) return undefined;
   return { letters, words, pangrams, maxScore };
 }
 
-/** What may never repeat across Wordsmith puzzles: the letter set, such as "acelnrt". */
+/** What may never repeat across Wordsmith puzzles: the letter set, such as "acelnrt" (`parsePuzzle` keeps letters sorted). */
 export function repeatKeyOf(puzzle: AnagramPuzzle): string {
-  return [...puzzle.letters].toSorted().join("");
+  return puzzle.letters.join("");
+}
+
+/** Seven distinct letters in alphabetical order. */
+function isSortedLetterSet(letters: readonly string[]): boolean {
+  return (
+    letters.length === LETTER_COUNT &&
+    letters.every((letter, index) => index === 0 || (letters[index - 1] as string) < letter)
+  );
 }
 
 function isListOf(value: unknown, isValidItem: (item: string) => boolean): value is string[] {

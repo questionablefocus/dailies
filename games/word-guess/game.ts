@@ -66,11 +66,15 @@ export function isFinished(outcome: WordGuessOutcome): boolean {
   return outcome.solved || outcome.guesses >= MAX_GUESSES;
 }
 
+function isGuessCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_GUESSES;
+}
+
 /** An outcome stored with a play, if it has the shape of a Guesswork outcome. */
 export function parseOutcome(stored: unknown): WordGuessOutcome | undefined {
   if (typeof stored !== "object" || stored === null) return undefined;
   const { solved, guesses } = stored as Record<string, unknown>;
-  if (typeof solved !== "boolean" || typeof guesses !== "number" || !Number.isInteger(guesses)) return undefined;
+  if (typeof solved !== "boolean" || !isGuessCount(guesses)) return undefined;
   return { solved, guesses };
 }
 

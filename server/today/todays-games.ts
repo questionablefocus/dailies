@@ -1,4 +1,5 @@
-import { gameBySlug, type GameSlug, games, type OutcomeOf } from "../../games/catalog";
+import { gameBySlug, games } from "../../games/catalog";
+import type { GameSlug, OutcomeOf } from "../../games/rules";
 import type { PlayerContext } from "../players/player-identity";
 import type { PlaySummary } from "../plays/plays";
 import type { Services } from "../services";

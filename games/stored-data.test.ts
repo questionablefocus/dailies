@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { gameBySlug, type GameSlug, games } from "./catalog";
+import { games } from "./catalog";
+import { gameRules, type GameSlug } from "./rules";
 
 /**
  * Rows as the code before the shared rules contract stored them (puzzles from `word-guess@1` and `anagram@1`, plays
@@ -44,26 +45,44 @@ const storedRows: Record<
   },
 };
 
+type StoredRows = (typeof storedRows)[GameSlug];
+
+/** Reads a stored definition with its game's rules, and its repeat key. */
+function readStoredPuzzle<G extends GameSlug>(game: G, definition: string) {
+  const rules = gameRules[game];
+  const puzzle = rules.parsePuzzle(JSON.parse(definition));
+  return { puzzle, repeatKey: puzzle && rules.repeatKeyOf(puzzle) };
+}
+
+/** Reads a stored play with its game's rules, and the outcome the rules work out from its progress. */
+function readStoredPlay<G extends GameSlug>(game: G, definition: string, play: StoredRows["plays"][number]) {
+  const rules = gameRules[game];
+  const { puzzle } = readStoredPuzzle(game, definition);
+  if (puzzle === undefined) throw new Error(`The stored ${game} definition doesn't parse`);
+  const progress = rules.parseStoredProgress(puzzle, JSON.parse(play.progress));
+  return {
+    progress,
+    outcome: rules.parseOutcome(JSON.parse(play.outcome)),
+    workedOutOutcome: progress && rules.outcomeOf(puzzle, progress),
+  };
+}
+
 describe.each(games.map((game) => game.slug))("%s data stored by earlier code", (game) => {
-  const { rules } = gameBySlug[game];
   const rows = storedRows[game];
 
   it("reads its puzzle definitions, with the repeat key migration 0002 gave them", () => {
-    const puzzle = rules.parsePuzzle(JSON.parse(rows.definition));
-
-    expect(puzzle).toEqual(JSON.parse(rows.definition));
-    expect(puzzle && rules.repeatKeyOf(puzzle)).toBe(rows.repeatKey);
+    expect(readStoredPuzzle(game, rows.definition)).toEqual({
+      puzzle: JSON.parse(rows.definition),
+      repeatKey: rows.repeatKey,
+    });
   });
 
   it.each(rows.plays)("reads saved progress $progress and its outcome, which the rules work out the same", (play) => {
-    const puzzle = rules.parsePuzzle(JSON.parse(rows.definition));
-    if (!puzzle) throw new Error("The stored definition doesn't parse");
-
-    const progress = rules.parseStoredProgress(puzzle, JSON.parse(play.progress));
-    const outcome = rules.parseOutcome(JSON.parse(play.outcome));
-
-    expect(progress).toEqual(JSON.parse(play.progress));
-    expect(outcome).toEqual(JSON.parse(play.outcome));
-    expect(progress && rules.outcomeOf(puzzle, progress)).toEqual(outcome);
+    const outcome = JSON.parse(play.outcome);
+    expect(readStoredPlay(game, rows.definition, play)).toEqual({
+      progress: JSON.parse(play.progress),
+      outcome,
+      workedOutOutcome: outcome,
+    });
   });
 });

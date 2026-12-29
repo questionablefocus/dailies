@@ -1,5 +1,6 @@
-import { gameRules, type GameSlug, games } from "../../games/catalog";
-import type { Plays, PlaySummaryOf } from "../plays/plays";
+import { games } from "../../games/catalog";
+import { gameRules, type GameSlug } from "../../games/rules";
+import type { Plays, PlaySummaryOf, StreakPlay } from "../plays/plays";
 import type { CalendarDate } from "../shared/calendar-date";
 import { type GamePlayerStats, type GamePuzzleStats, statsFor } from "./game-stats";
 import { streaksOver } from "./streaks";
@@ -38,10 +39,7 @@ export function createStats(plays: Plays) {
     },
 
     /** The player's current daily streak in one game, worked out from their plays of it. */
-    currentStreak(
-      playsOfGame: readonly { puzzleDate: CalendarDate; onTheDay: boolean }[],
-      today: CalendarDate,
-    ): number {
+    currentStreak(playsOfGame: readonly StreakPlay[], today: CalendarDate): number {
       return dailyStreaks(playsOfGame, today).current;
     },
 
@@ -85,7 +83,7 @@ async function puzzleStats<G extends GameSlug>(
 }
 
 /** Runs of consecutive puzzle dates whose play counted toward the streak on the day. */
-function dailyStreaks(plays: readonly { puzzleDate: CalendarDate; onTheDay: boolean }[], today: CalendarDate) {
+function dailyStreaks(plays: readonly StreakPlay[], today: CalendarDate) {
   return streaksOver(
     plays.filter((play) => play.onTheDay).map((play) => play.puzzleDate),
     today,

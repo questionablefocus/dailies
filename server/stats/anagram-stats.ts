@@ -18,7 +18,7 @@ export interface AnagramPuzzleStats {
   shareReachingMilestone: Record<MilestoneId, number>;
 }
 
-export const anagramStats: GameStats<AnagramOutcome, AnagramPlayerStats, AnagramPuzzleStats> = {
+export const anagramStats: GameStats<"anagram", AnagramPlayerStats, AnagramPuzzleStats> = {
   playerStats(plays) {
     const outcomes = plays.map((play) => play.outcome);
     return {
