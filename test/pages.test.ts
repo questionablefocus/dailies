@@ -100,6 +100,15 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
     expect(html).toMatch(new RegExp(`<a[^>]*href="/${game}"[^>]*>Today&#x27;s ${name}</a>`));
   });
 
+  it(`/${game.toUpperCase()} is the same page: game paths are case-insensitive`, async () => {
+    await publishFixturePuzzle(game, today());
+
+    const { response, html } = await pageFor(`/${game.toUpperCase()}`);
+
+    expect(response.status).toBe(200);
+    expect(html).toContain(`<title>${name} #${puzzleNumber(game, today())} | Dailies</title>`);
+  });
+
   it("responds with the site's 404 page for a date that isn't a date", async () => {
     const { response, html } = await pageFor(`/${game}/not-a-date`);
 
@@ -164,10 +173,14 @@ describe("the Wordsmith page", () => {
 });
 
 describe("unknown pages", () => {
-  it("respond with a 404 page", async () => {
-    const { response, html } = await fetchPage("/no-such-page");
+  it.each(["/no-such-page", `/no-such-game/${today()}`])(
+    "%s responds with the site's 404 page, without giving the visitor an identity",
+    async (path) => {
+      const { response, html } = await fetchPage(path);
 
-    expect(response.status).toBe(404);
-    expect(html).toContain("Page not found");
-  });
+      expect(response.status).toBe(404);
+      expect(html).toContain("Page not found");
+      expect(playerIdFrom(response)).toBeUndefined();
+    },
+  );
 });

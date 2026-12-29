@@ -18,7 +18,10 @@ export interface GameTheme {
   soft: string;
 }
 
-/** What pages need from each game's UI, so they never branch on which game it is. */
+/**
+ * What pages need from each game's UI outside the game itself (the game is in `game-components.ts`), so they never
+ * branch on which game it is.
+ */
 export interface GameUi<G extends GameSlug> {
   theme: GameTheme;
   describePlay(play: PlaySoFar<G> | null): PlayStatus;
