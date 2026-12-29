@@ -1,24 +1,34 @@
 import { GuessworkGame } from "~/games/word-guess/GuessworkGame";
+import { loadDailyPuzzleInBrowser } from "~/play/daily-puzzle-client-loader";
+import { dailyPuzzleHeaders, loadDailyPuzzle } from "~/play/daily-puzzle.server";
+import { DailyPuzzle, dailyPuzzleTitle } from "~/play/DailyPuzzle";
+import { PuzzleUnavailable } from "~/play/PuzzleUnavailable";
 
-import { isFiveLetterWord, type WordGuessPuzzle } from "../../games/word-guess/puzzle";
+import { guessworkProgressRules } from "../../games/word-guess/progress-rules";
 import type { Route } from "./+types/word-guess";
 
-// A fixed practice puzzle until daily puzzles and saved progress are wired up.
-const PRACTICE_PUZZLE: WordGuessPuzzle = { answer: "plank" };
-const PRACTICE_PUZZLE_NUMBER = 0;
+/** `/word-guess` is today's puzzle in the player's time zone; `/word-guess/:date` is the puzzle for a date. */
+export const loader = ({ request, params }: Route.LoaderArgs) =>
+  loadDailyPuzzle(request, params.date, guessworkProgressRules);
 
-export function meta(): Route.MetaDescriptors {
-  return [{ title: "Guesswork: practice | Dailies" }];
+export const clientLoader = (args: Route.ClientLoaderArgs) => loadDailyPuzzleInBrowser(args);
+
+export const headers = dailyPuzzleHeaders;
+
+export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
+  return [{ title: dailyPuzzleTitle("word-guess", loaderData) }];
 }
 
-export default function GuessworkPage() {
+export default function GuessworkPage({ loaderData: page }: Route.ComponentProps) {
   return (
-    <>
-      <div className="mb-4 flex items-baseline justify-between">
-        <h1 className="text-2xl font-semibold">Guesswork</h1>
-        <span className="rounded-full bg-orange-100 px-3 py-0.5 text-sm font-medium text-orange-800">Practice</span>
-      </div>
-      <GuessworkGame puzzle={PRACTICE_PUZZLE} puzzleNumber={PRACTICE_PUZZLE_NUMBER} isValidGuess={isFiveLetterWord} />
-    </>
+    <DailyPuzzle rules={guessworkProgressRules} page={page}>
+      {(progress, onProgress) => (
+        <GuessworkGame puzzle={page.puzzle} puzzleNumber={page.number} progress={progress} onProgress={onProgress} />
+      )}
+    </DailyPuzzle>
   );
+}
+
+export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  return <PuzzleUnavailable error={error} game="word-guess" />;
 }

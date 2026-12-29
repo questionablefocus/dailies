@@ -2,7 +2,7 @@ import { index, type RouteConfig, route } from "@react-router/dev/routes";
 
 export default [
   index("routes/home.tsx"),
-  route("word-guess", "routes/word-guess.tsx"),
+  route("word-guess/:date?", "routes/word-guess.tsx"),
   route("anagram/:date?", "routes/anagram.tsx"),
   route("stats", "routes/stats.tsx"),
   route("api/health", "routes/api.health.ts"),

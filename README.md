@@ -6,7 +6,7 @@ A collection of free daily word and number puzzles at [dailies.questionablefocus
 
 | Game | Status | How it plays |
 |---|---|---|
-| **Guesswork** | Practice puzzle | Find the hidden five-letter word in six guesses. Each guess shows which letters are in the right place, in the word but elsewhere, or not in the word. |
+| **Guesswork** | Daily puzzle | Find the hidden five-letter word in six guesses. Each guess shows which letters are in the right place, in the word but elsewhere, or not in the word. |
 | **Wordsmith** | Daily puzzle | Seven letters. Make as many words of four or more letters as you can. Letters can be reused. No time limit; milestones show how you're doing. |
 
 Number games are planned after launch.
@@ -19,7 +19,7 @@ Built:
 - Home page: a card per game in its own colours with today's puzzle number and date and how you're doing with it ("Play", "In progress · 3 of 6 guesses", "Done · Solved in 4"), plus your current streak. Cards still open the game when today's puzzle hasn't been published.
 - `GET /api/health` reports `{ "status": "ok", "commit": "<sha>" }` plus the deployed Worker version
 - Guesswork rules (`games/word-guess/`): guess feedback with the duplicate-letter rule, guess submission and rejection, win/loss and streak qualification, keyboard state, re-validation of saved progress, and share text.
-- Guesswork UI (`app/games/word-guess/`): a mobile-first 6×5 board with a staggered tile reveal (off when the player prefers reduced motion), an on-screen keyboard coloured by what you've learned, physical keyboard support, rejection messages with a shake, and a result panel with a Share button (Web Share, or copy to the clipboard). Blue = correct, orange = present, slate = absent, and every tile and key also has a text label. `/word-guess` plays a fixed practice puzzle until daily puzzles and saved progress are wired up.
+- Guesswork UI (`app/games/word-guess/`): a mobile-first 6×5 board with a staggered tile reveal (off when the player prefers reduced motion), an on-screen keyboard coloured by what you've learned, physical keyboard support, rejection messages with a shake, and a result panel with a Share button (Web Share, or copy to the clipboard). Blue = correct, orange = present, slate = absent, and every tile and key also has a text label. `/word-guess` is today's puzzle in your time zone and `/word-guess/YYYY-MM-DD` the puzzle for a date, with your guesses saved; the valid-guess list (about 29 kB gzipped) loads as its own chunk after the page while the puzzle is unfinished, so the board is ready straight away and a guess made before it arrives is asked to wait. If two tabs guess differently, online or offline, the guesses made first win and the other tab shows them.
 - Wordsmith rules (`games/anagram/`): word checks with clear rejection reasons, scoring with pangram bonus, milestones scaled to each puzzle's max score, progress validation, daily-streak qualification, letter shuffling and share text.
 - Wordsmith game (`app/games/anagram/`, at `/anagram`): tap the seven letter tiles or type on a keyboard, Delete, Shuffle and Enter; feedback for every word (points, a "Pangram!" moment, or why it wasn't accepted, announced to screen readers); score, current milestone and a milestone track with the points to the next; found words listed alphabetically; share your result (Web Share, or copy to the clipboard); an "Every word" celebration at 100%. `/anagram` is today's puzzle in your time zone and `/anagram/YYYY-MM-DD` the puzzle for a date, headed with its number and date ("Wordsmith #3 · 30 Dec"); older puzzles say the archive is coming soon and future or unpublished ones say they aren't out yet.
 - Daily puzzle pages (`app/play/`, shared by the games): one loader (`loadDailyPuzzle`) and one page component (`DailyPuzzle`) per game route, a friendly page for locked and not-yet-out puzzles (and a Try again page when offline), and saved progress. Progress the server hasn't confirmed is kept in the browser with the date it was made, so play survives reloads and works offline and still counts on the day; it is sent with the v1 API, retried with backoff, and sent the next time the game is opened (any day). Wordsmith words found in another tab or device are merged on the server (and in the browser between offline tabs); Guesswork keeps the saved guesses. Each game's progress rules, shared by the server and the browser, live in `games/<game>/progress-rules.ts`. On a first visit, today's page switches to the player's own date once the browser has told the server its time zone.
@@ -32,7 +32,6 @@ Built:
 
 Planned:
 
-- Guesswork wired to the daily puzzle, with progress saved
 - The latest 7 days of puzzles free to play; older puzzles in a paid archive later
 - Accounts for syncing progress across devices (progress is already saved for anonymous players)
 - How everyone did, shown on the game pages after you finish a puzzle

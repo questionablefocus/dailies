@@ -1,33 +1,21 @@
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import { evaluateGuess } from "../../../games/word-guess/evaluation";
-import { gameOutcome, type IsValidGuess, type WordGuessProgress } from "../../../games/word-guess/game";
-import type { WordGuessPuzzle } from "../../../games/word-guess/puzzle";
+import { gameOutcome } from "../../../games/word-guess/game";
 import { shareText } from "../../../games/word-guess/share";
 import { Board } from "./Board";
 import { type GameKey, Keyboard } from "./Keyboard";
 import { ResultPanel } from "./ResultPanel";
 import { FEEDBACK_LABELS } from "./tileStyles";
-import { useGuessworkGame } from "./useGuessworkGame";
+import { type GuessworkGameOptions, useGuessworkGame } from "./useGuessworkGame";
 
-export interface GuessworkGameProps {
-  puzzle: WordGuessPuzzle;
+export interface GuessworkGameProps extends GuessworkGameOptions {
   /** Shown in the share text, e.g. "Guesswork #12". */
   puzzleNumber: number;
-  initialProgress?: WordGuessProgress;
-  isValidGuess: IsValidGuess;
-  /** Called after every accepted guess, so the caller can save progress. */
-  onProgressChange?: (progress: WordGuessProgress) => void;
 }
 
-export function GuessworkGame({
-  puzzle,
-  puzzleNumber,
-  initialProgress,
-  isValidGuess,
-  onProgressChange,
-}: GuessworkGameProps) {
-  const game = useGuessworkGame({ puzzle, initialProgress, isValidGuess, onProgressChange });
+export function GuessworkGame({ puzzle, puzzleNumber, progress, onProgress }: GuessworkGameProps) {
+  const game = useGuessworkGame({ puzzle, progress, onProgress });
   const isHydrated = useIsHydrated();
   usePhysicalKeyboard(game.pressKey);
 
@@ -35,7 +23,7 @@ export function GuessworkGame({
     <div className="flex flex-col gap-4">
       <Board
         answer={puzzle.answer}
-        guesses={game.progress.guesses}
+        guesses={progress.guesses}
         currentGuess={game.currentGuess}
         revealingRowIndex={game.revealingRowIndex}
         rejectionCount={game.rejectionCount}
@@ -44,14 +32,14 @@ export function GuessworkGame({
         {game.rejectionMessage}
       </output>
       <p aria-live="polite" className="sr-only">
-        {describeLatestGuess(puzzle.answer, game.progress.guesses)}
+        {describeLatestGuess(puzzle.answer, progress.guesses)}
       </p>
       {game.isFinished ? (
         <ResultPanel
-          solved={gameOutcome(puzzle, game.progress).solved}
-          guessCount={game.progress.guesses.length}
+          solved={gameOutcome(puzzle, progress).solved}
+          guessCount={progress.guesses.length}
           answer={puzzle.answer}
-          shareText={shareText(puzzleNumber, puzzle, game.progress) ?? ""}
+          shareText={shareText(puzzleNumber, puzzle, progress) ?? ""}
         />
       ) : (
         <Keyboard letterFeedback={game.letterFeedback} onKey={game.pressKey} enabled={isHydrated} />

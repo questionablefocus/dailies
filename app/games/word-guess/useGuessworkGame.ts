@@ -1,20 +1,19 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { keyboardState } from "../../../games/word-guess/evaluation";
-import {
-  gameStatus,
-  type GuessRejection,
-  type IsValidGuess,
-  NO_PROGRESS,
-  submitGuess,
-  type WordGuessProgress,
-} from "../../../games/word-guess/game";
+import { gameStatus, type GuessRejection, submitGuess, type WordGuessProgress } from "../../../games/word-guess/game";
 import { WORD_LENGTH, type WordGuessPuzzle } from "../../../games/word-guess/puzzle";
 import { TILE_REVEAL_DURATION_MS, TILE_REVEAL_STAGGER_MS } from "./tileStyles";
+import { type GuessList, useGuessList } from "./useGuessList";
 
 const REJECTION_MESSAGES: Record<Exclude<GuessRejection, "game_over">, string> = {
   wrong_length: "Not enough letters",
   not_a_word: "Not in word list",
+};
+
+const GUESS_LIST_MESSAGES: Record<Exclude<GuessList["status"], "ready">, string> = {
+  loading: "Loading the word list…",
+  unavailable: "Couldn't load the word list. Check your connection",
 };
 
 const REJECTION_MESSAGE_VISIBLE_MS = 1500;
@@ -27,24 +26,23 @@ interface Rejection {
 
 export interface GuessworkGameOptions {
   puzzle: WordGuessPuzzle;
-  initialProgress?: WordGuessProgress;
-  isValidGuess: IsValidGuess;
-  onProgressChange?: (progress: WordGuessProgress) => void;
+  /** The player's guesses, owned by the page (which saves them). */
+  progress: WordGuessProgress;
+  /** Called with the new progress after every accepted guess. */
+  onProgress: (progress: WordGuessProgress) => void;
 }
 
-/** Game state for one Guesswork puzzle. Every rule decision is delegated to `games/word-guess`. */
-export function useGuessworkGame({
-  puzzle,
-  initialProgress = NO_PROGRESS,
-  isValidGuess,
-  onProgressChange,
-}: GuessworkGameOptions) {
-  const [progress, setProgress] = useState(initialProgress);
+/**
+ * Game state for one Guesswork puzzle: the guess being typed, rejections and the reveal. Every rule decision is
+ * delegated to `games/word-guess`.
+ */
+export function useGuessworkGame({ puzzle, progress, onProgress }: GuessworkGameOptions) {
   const [currentGuess, setCurrentGuess] = useState("");
   const [rejection, setRejection] = useState<Rejection | null>(null);
   const [revealingRowIndex, setRevealingRowIndex] = useState<number | null>(null);
 
   const status = gameStatus(puzzle, progress);
+  const { guessList, retry: retryLoadingGuessList } = useGuessList(status === "in_progress");
   const isRevealing = revealingRowIndex !== null;
   const revealedGuesses = isRevealing ? progress.guesses.slice(0, -1) : progress.guesses;
 
@@ -61,16 +59,25 @@ export function useGuessworkGame({
   }
 
   function submitCurrentGuess() {
-    const result = submitGuess(puzzle, progress, currentGuess, isValidGuess);
+    if (guessList.status !== "ready") {
+      waitForGuessList(guessList.status);
+      return;
+    }
+    const result = submitGuess(puzzle, progress, currentGuess, guessList.isValidGuess);
     if (!result.accepted) {
       if (result.reason !== "game_over") rejectGuess(REJECTION_MESSAGES[result.reason]);
       return;
     }
-    setProgress(result.progress);
     setCurrentGuess("");
     setRejection(null);
     setRevealingRowIndex(prefersReducedMotion() ? null : result.progress.guesses.length - 1);
-    onProgressChange?.(result.progress);
+    onProgress(result.progress);
+  }
+
+  /** Guesses can't be checked until the word list is in: say so, and try loading it again if it failed. */
+  function waitForGuessList(listStatus: Exclude<GuessList["status"], "ready">) {
+    rejectGuess(GUESS_LIST_MESSAGES[listStatus]);
+    if (listStatus === "unavailable") retryLoadingGuessList();
   }
 
   function rejectGuess(message: string) {
@@ -78,9 +85,7 @@ export function useGuessworkGame({
   }
 
   return {
-    progress,
     currentGuess,
-    status,
     revealingRowIndex,
     /** Results wait until the last row has finished revealing, so they don't spoil it. */
     isFinished: status !== "in_progress" && !isRevealing,
