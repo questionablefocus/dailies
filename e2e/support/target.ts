@@ -1,19 +1,30 @@
 import { type Page, test as base } from "@playwright/test";
 
 import type { TargetProgress } from "../../games/target/progress";
-import type { TargetPuzzle } from "../../games/target/puzzle";
+import type { PublicTargetPuzzle, TargetPuzzle } from "../../games/target/puzzle";
 import { OPERATOR_NAMES, type Step, workThrough } from "../../games/target/steps";
+import { solveTarget } from "../../generator/target/solver";
 import { type DailyPuzzle, puzzleFor, savedProgress, todaysDate } from "./daily-puzzle";
 
 export type DailyTarget = DailyPuzzle<TargetPuzzle>;
 
-/** Tests that start on today's Target page, knowing today's puzzle as the player's browser sees it. */
+/**
+ * Tests that start on today's Target page, knowing today's puzzle as the player's browser sees it. Players never get
+ * the solution, so the test works one out with the puzzle generator's solver.
+ */
 export const test = base.extend<{ today: DailyTarget }>({
   today: async ({ page }, provide) => {
     await openTarget(page);
-    await provide(await puzzleFor(page, "target", await todaysDate(page, "target")));
+    const today = await puzzleFor<PublicTargetPuzzle>(page, "target", await todaysDate(page, "target"));
+    await provide({ ...today, definition: withParSolution(today.definition) });
   },
 });
+
+function withParSolution(puzzle: PublicTargetPuzzle): TargetPuzzle {
+  const solved = solveTarget(puzzle.numbers, puzzle.target);
+  if (solved === undefined) throw new Error(`Today's Target puzzle can't make ${puzzle.target}`);
+  return { ...puzzle, solution: solved.solution };
+}
 
 export const feedback = (page: Page) => page.getByRole("status", { name: "Feedback" });
 export const result = (page: Page) => page.getByRole("region", { name: "Result" });

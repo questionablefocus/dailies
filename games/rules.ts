@@ -1,5 +1,5 @@
 import { wordsmithRules } from "./anagram";
-import type { GameRules } from "./game-rules";
+import { type GameRules, publicDefinitionOf } from "./game-rules";
 import { targetRules } from "./target";
 import { guessworkRules } from "./word-guess";
 
@@ -37,6 +37,13 @@ export type RulesOf<G extends GameSlug> = GameRules<
 
 /** Every game's rules by slug. Indexed with a generic slug, it gives rules typed for that slug's game. */
 export const gameRules: { [G in GameSlug]: RulesOf<G> } = rulesBySlug;
+
+/** What players get of a stored definition, by its game's rules; undefined if the definition doesn't parse. */
+export function publicDefinitionFor<G extends GameSlug>(game: G, definition: unknown): PublicPuzzleOf<G> | undefined {
+  const rules = gameRules[game];
+  const puzzle = rules.parsePuzzle(definition);
+  return puzzle === undefined ? undefined : publicDefinitionOf(rules, puzzle);
+}
 
 /** A definition's repeat key, by its game's rules; undefined if the definition doesn't parse. */
 export function repeatKeyOf<G extends GameSlug>(game: G, definition: unknown): string | undefined {

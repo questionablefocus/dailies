@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   daysFromToday,
   fixtureDefinitionOn,
+  fixtureTargetPuzzleOn,
   newPlayer,
   playerCookies,
   publishFixturePuzzle,
@@ -84,6 +85,18 @@ describe("GET /api/v1/games/:game/puzzles/:date", () => {
       },
       play: null,
     });
+  });
+
+  it("gives players a Target puzzle's numbers, target and par, but never its solution", async () => {
+    const today = daysFromToday(0);
+    await publishFixturePuzzle("target", today);
+    const { numbers, target, par } = fixtureTargetPuzzleOn(today);
+
+    const response = await requestAsPlayer(`/api/v1/games/target/puzzles/${today}`);
+
+    const { puzzle } = await response.json<{ puzzle: { definition: object } }>();
+    expect(puzzle.definition).toEqual({ numbers, target, par });
+    expect(puzzle.definition).not.toHaveProperty("solution");
   });
 
   it("returns a puzzle from 6 days ago, the end of the free window", async () => {

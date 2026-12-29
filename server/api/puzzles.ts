@@ -1,4 +1,5 @@
 import { findGame } from "../../games/catalog";
+import { publicDefinitionFor } from "../../games/rules";
 import { openPuzzle, type PuzzleRefusal } from "../open-puzzle";
 import { isTodaySomewhere } from "../players/local-date";
 import type { PlayerContext } from "../players/player-identity";
@@ -23,13 +24,18 @@ const SAVE_REJECTION_STATUS: Record<SaveRejection, number> = {
 
 type OpenPuzzleResult = { puzzle: PublishedPuzzle } | { refusal: Response };
 
-/** `GET /api/v1/games/:game/puzzles/:date`: the puzzle's definition, if this player may open it, and their play. */
+/**
+ * `GET /api/v1/games/:game/puzzles/:date`: the puzzle's definition as players get it (without anything play doesn't
+ * need, such as Target's solution), if this player may open it, and their play.
+ */
 export function getPuzzle(request: Request, params: PuzzleParams, services: Services, now: Date): Promise<Response> {
   return respondToPlayer(request, services, now, async (player) => {
     const opened = await openPuzzleForApi(params, player.playerId, player.today, services);
     if ("refusal" in opened) return opened.refusal;
 
-    const { id, game, date, number, definition } = opened.puzzle;
+    const { id, game, date, number } = opened.puzzle;
+    const definition = publicDefinitionFor(game, opened.puzzle.definition);
+    if (definition === undefined) throw new Error(`The stored ${game} puzzle for ${date} has an invalid definition`);
     const play = await services.plays.find(player.playerId, id);
     return json({ puzzle: { game, date, number, definition }, play: play ? playView(play) : null });
   });
