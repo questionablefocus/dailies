@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { keepFocusOffOnPointerDown } from "~/components/physical-keyboard";
 import { ShareButton } from "~/components/ShareButton";
 
 import { shuffleLetters } from "../../../games/anagram/letters";
@@ -129,8 +130,7 @@ function ControlButton({
   return (
     <button
       type="button"
-      // Keep focus off the controls so a physical Enter submits the word instead of pressing the last one tapped.
-      onPointerDown={(event) => event.preventDefault()}
+      onPointerDown={keepFocusOffOnPointerDown}
       onClick={onClick}
       className={`rounded-full border-2 px-5 py-2 font-medium ${
         primary ? "border-teal-700 bg-teal-700 text-white" : "border-stone-300 bg-white text-stone-800"

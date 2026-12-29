@@ -15,7 +15,7 @@ export const guessworkUi: GameUi<"word-guess"> = {
     soft: "bg-yellow-100 text-yellow-900",
   },
 
-  HowToPlay: GuessworkHowToPlay,
+  Rules: GuessworkHowToPlay,
 
   describePlay(play) {
     if (!play) return NOT_STARTED;

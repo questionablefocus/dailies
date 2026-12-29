@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef } from "react";
 
+import { keepFocusOffOnPointerDown } from "~/components/physical-keyboard";
+
 import { gameBySlug, type GameSlug } from "../../games/catalog";
 import { gameUis } from "../games";
 import { hasSeenHowToPlay, rememberSeenHowToPlay } from "./seen-how-to-play";
@@ -13,7 +15,7 @@ export function HowToPlay({ game }: { game: GameSlug }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const { name } = gameBySlug[game];
-  const { HowToPlay: Rules } = gameUis[game];
+  const { Rules } = gameUis[game];
 
   useEffect(() => {
     if (hasSeenHowToPlay(game)) return;
@@ -27,6 +29,7 @@ export function HowToPlay({ game }: { game: GameSlug }) {
         type="button"
         aria-label="How to play"
         aria-haspopup="dialog"
+        onPointerDown={keepFocusOffOnPointerDown}
         onClick={() => dialog.current?.showModal()}
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-stone-300 bg-white text-lg font-bold text-stone-700 hover:border-stone-500"
       >

@@ -1,6 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import type { GameSlug } from "../games/catalog";
+import { puzzleFor, todaysDate } from "./support/daily-puzzle";
+import { shortestWord } from "./support/wordsmith";
 
 const howToPlay = (page: Page, gameName: string) => page.getByRole("dialog", { name: `How to play ${gameName}` });
 const helpButton = (page: Page) => page.getByRole("button", { name: "How to play" });
@@ -10,6 +13,8 @@ interface GamePage {
   slug: GameSlug;
   name: string;
   expectTyped(page: Page, letters: string): Promise<void>;
+  /** Types a valid word, presses Enter, and checks the game took it as a guess or a found word. */
+  submitAWord(page: Page): Promise<void>;
 }
 
 const guessworkRow = (page: Page) => page.getByRole("group", { name: "Guess 1", exact: true }).getByRole("img");
@@ -28,12 +33,27 @@ const GAME_PAGES: readonly GamePage[] = [
         page.getByRole("group", { name: "Guess 1", exact: true }).getByRole("img", { name: "empty" }),
       ).toHaveCount(5 - letters.length);
     },
+    async submitAWord(page) {
+      await page.keyboard.type("sound");
+      // Enter again if the guess had to wait for the word list.
+      await expect(async () => {
+        await page.keyboard.press("Enter");
+        await expect(guessworkRow(page).first()).toHaveAccessibleName(/^S, /, { timeout: 1_000 });
+      }).toPass();
+    },
   },
   {
     slug: "anagram",
     name: "Wordsmith",
     async expectTyped(page, letters) {
       await expect(page.getByRole("status", { name: "Current word" })).toHaveText(letters);
+    },
+    async submitAWord(page) {
+      const date = await todaysDate(page, "anagram");
+      const word = shortestWord((await puzzleFor<AnagramPuzzle>(page, "anagram", date)).definition);
+      await page.keyboard.type(word);
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("status", { name: "Word feedback" })).toContainText("+");
     },
   },
 ];
@@ -74,23 +94,26 @@ for (const game of GAME_PAGES) {
       await waitUntilPlayable(page, game);
     });
 
-    test("opens from the ? button and closes with its Close button, giving focus back", async ({ page }) => {
-      await helpButton(page).click();
+    test("opened from the keyboard, closing gives focus back to the ? button", async ({ page }) => {
+      await helpButton(page).focus();
+      await page.keyboard.press("Enter");
       await expect(howToPlay(page, name)).toBeVisible();
       await expect(howToPlay(page, name).getByRole("button", { name: "Close" })).toBeFocused();
 
-      await howToPlay(page, name).getByRole("button", { name: "Close" }).click();
+      await page.keyboard.press("Enter");
+
       await expect(howToPlay(page, name)).toBeHidden();
       await expect(helpButton(page)).toBeFocused();
     });
 
-    test("once closed, typing goes to the game again", async ({ page }) => {
+    test("opened and closed with the mouse, a word typed afterwards is submitted with Enter", async ({ page }) => {
       await helpButton(page).click();
       await howToPlay(page, name).getByRole("button", { name: "Close" }).click();
+      await expect(howToPlay(page, name)).toBeHidden();
 
-      await page.keyboard.type("ab");
+      await game.submitAWord(page);
 
-      await game.expectTyped(page, "ab");
+      await expect(howToPlay(page, name)).toBeHidden();
     });
 
     test("typing while it's open leaves the game alone", async ({ page }) => {
@@ -105,6 +128,21 @@ for (const game of GAME_PAGES) {
     });
   });
 }
+
+test("after clicking Share mid-game in Wordsmith, a word typed afterwards is submitted with Enter", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    navigator.share = async () => {};
+  });
+  const wordsmith = GAME_PAGES.find((game) => game.slug === "anagram")!;
+  await page.goto("/anagram");
+  await waitUntilPlayable(page, wordsmith);
+
+  await page.getByRole("button", { name: "Share" }).click();
+
+  await wordsmith.submitAWord(page);
+});
 
 test("How to play Guesswork shows what each tile colour means, with the board's own tiles", async ({ page }) => {
   await page.goto("/word-guess");

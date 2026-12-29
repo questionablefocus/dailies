@@ -1,6 +1,6 @@
 import { evaluateGuess, type LetterFeedback } from "../../../games/word-guess/evaluation";
-import { MAX_GUESSES } from "../../../games/word-guess/puzzle";
-import { FEEDBACK_COLOURS, FEEDBACK_LABELS, TILE_POSITIONS, TILE_REVEAL_STAGGER_MS, TYPED_TILE } from "./tileStyles";
+import { MAX_GUESSES, WORD_LENGTH } from "../../../games/word-guess/puzzle";
+import { FEEDBACK_COLOURS, FEEDBACK_LABELS, TILE_REVEAL_STAGGER_MS, TYPED_TILE } from "./tileStyles";
 
 interface BoardProps {
   answer: string;
@@ -13,6 +13,7 @@ interface BoardProps {
 }
 
 const ROW_INDEXES = Array.from({ length: MAX_GUESSES }, (_, rowIndex) => rowIndex);
+export const TILE_POSITIONS = Array.from({ length: WORD_LENGTH }, (_, position) => position);
 
 export function Board({ answer, guesses, currentGuess, revealingRowIndex, rejectionCount }: BoardProps) {
   const isStillGuessing = guesses.length < MAX_GUESSES && !guesses.includes(answer);

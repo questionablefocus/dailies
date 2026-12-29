@@ -8,3 +8,12 @@ export function keyBelongsToFocusedControl(event: KeyboardEvent): boolean {
   if (event.target.closest("input, textarea, select")) return true;
   return (event.key === "Enter" || event.key === " ") && event.target.closest("button, a") !== null;
 }
+
+/**
+ * The other half of the rule, for buttons a pointer user presses mid-game (game keys, letter tiles, Share, How to
+ * play): pressing one doesn't move focus to it, so a physical Enter afterwards goes to the game instead of pressing
+ * the button again. Keyboard users still Tab to buttons and focus them as usual.
+ */
+export function keepFocusOffOnPointerDown(event: { preventDefault(): void }): void {
+  event.preventDefault();
+}

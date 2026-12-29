@@ -18,7 +18,7 @@ const theme: GameTheme = {
 export const wordsmithUi: GameUi<"anagram"> = {
   theme,
 
-  HowToPlay: WordsmithHowToPlay,
+  Rules: WordsmithHowToPlay,
 
   describePlay(play) {
     if (!play) return NOT_STARTED;
