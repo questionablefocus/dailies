@@ -6,6 +6,7 @@ import { submitTry, type TargetProgress } from "../../../games/target/progress";
 import type { TargetPuzzle } from "../../../games/target/puzzle";
 import { applyStep, type Operator, type Step, workThrough } from "../../../games/target/steps";
 import { refusalMessage } from "./feedback";
+import { lineOf } from "./working";
 
 /** Where the player is in picking the next step: its first number, then an operator, then its second number. */
 export type Picking =
@@ -31,12 +32,25 @@ export interface TargetTryOptions {
 export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions) {
   const [steps, setSteps] = useState<Step[]>([]);
   const [picking, setPicking] = useState<Picking>(PICK_FIRST);
+  /** The step just made, read out to screen readers; cleared by Undo and Reset so nothing old is announced as new. */
+  const [announcement, setAnnouncement] = useState("");
   const { feedback, show } = useFeedback();
   const record = workThrough(puzzle, steps);
 
   function changeTry(next: Step[]) {
     setSteps(next);
     setPicking(PICK_FIRST);
+    setAnnouncement("");
+  }
+
+  function addStep(next: Step[]) {
+    changeTry(next);
+    const added = workThrough(puzzle, next).steps.at(-1);
+    setAnnouncement(added ? lineOf(added) : "");
+  }
+
+  function undo() {
+    changeTry(steps.slice(0, -1));
   }
 
   function recordTry(tryToRecord: Step[]) {
@@ -68,12 +82,12 @@ export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions)
       return;
     }
     if (played.record.made.value === puzzle.target) recordTry([...steps, step]);
-    else changeTry([...steps, step]);
+    else addStep([...steps, step]);
   }
 
   /** Backspace: cancels the step being picked, if any, otherwise undoes the last step. */
   function cancelPickOrUndo() {
-    if (picking.stage === "first") changeTry(steps.slice(0, -1));
+    if (picking.stage === "first") undo();
     else setPicking(PICK_FIRST);
   }
 
@@ -86,10 +100,11 @@ export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions)
     record,
     picking,
     feedback,
+    announcement,
     hasSteps: steps.length > 0,
     pickNumber,
     pickOperator,
-    undo: () => changeTry(steps.slice(0, -1)),
+    undo,
     cancelPickOrUndo,
     reset: () => changeTry([]),
     bank: () => recordTry(steps),

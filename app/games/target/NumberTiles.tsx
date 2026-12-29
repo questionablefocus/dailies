@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { type FocusEvent, useEffect, useRef } from "react";
 
 import { GameButton } from "~/components/GameButton";
 
@@ -20,13 +20,15 @@ export function NumberTiles({
   const newest = record.steps.at(-1)?.made.id;
   const tiles = useFocusKeptInTiles(newest);
   return (
-    <ul ref={tiles} aria-label="Numbers" className="grid grid-cols-3 gap-3">
+    <ul ref={tiles.ref} aria-label="Numbers" className="grid grid-cols-3 gap-3">
       {record.tryInPlay.available.map((number) => (
         <li key={number.id}>
           <GameButton
             data-number-id={number.id}
             aria-pressed={picked === number.id}
             onClick={() => onPick(number.id)}
+            onFocus={tiles.onTileFocus}
+            onBlur={tiles.onTileBlur}
             className={`h-16 w-20 rounded-lg text-2xl font-bold tabular-nums shadow-sm ${tileStyle(
               picked === number.id,
               newest === number.id,
@@ -42,7 +44,8 @@ export function NumberTiles({
 
 /**
  * A keyboard user presses tiles that then disappear, as two numbers become one. When focus was on a tile and is lost
- * that way, it moves to the newest result's tile, or the first tile when there is none.
+ * that way, it moves to the newest result's tile, or the first tile when there is none. Focus moving anywhere else
+ * leaves it alone. Tiles only disappear when the newest result changes (a step, Undo, Reset or a bank).
  */
 function useFocusKeptInTiles(newest: number | undefined) {
   const ref = useRef<HTMLUListElement>(null);
@@ -50,30 +53,23 @@ function useFocusKeptInTiles(newest: number | undefined) {
 
   useEffect(() => {
     const list = ref.current;
-    if (!list) return;
-    const focusIn = () => {
-      hadFocus.current = true;
-    };
-    const focusOut = (event: FocusEvent) => {
-      if (event.relatedTarget instanceof Node && !list.contains(event.relatedTarget)) hadFocus.current = false;
-    };
-    list.addEventListener("focusin", focusIn);
-    list.addEventListener("focusout", focusOut);
-    return () => {
-      list.removeEventListener("focusin", focusIn);
-      list.removeEventListener("focusout", focusOut);
-    };
-  }, []);
-
-  useEffect(() => {
-    const list = ref.current;
     const focusLost = document.activeElement === null || document.activeElement === document.body;
     if (!list || !hadFocus.current || !focusLost) return;
     const newestTile = list.querySelector<HTMLButtonElement>(`[data-number-id="${newest}"]`);
     (newestTile ?? list.querySelector<HTMLButtonElement>("button"))?.focus();
-  });
+  }, [newest]);
 
-  return ref;
+  return {
+    ref,
+    onTileFocus: () => {
+      hadFocus.current = true;
+    },
+    /** A tile that disappears loses focus to nothing (no related target), which keeps the flag for the effect. */
+    onTileBlur: (event: FocusEvent<HTMLButtonElement>) => {
+      const movedTo = event.relatedTarget;
+      if (movedTo !== null && !ref.current?.contains(movedTo)) hadFocus.current = false;
+    },
+  };
 }
 
 function tileStyle(isPicked: boolean, isNewest: boolean): string {
