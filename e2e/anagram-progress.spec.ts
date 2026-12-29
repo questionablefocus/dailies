@@ -1,7 +1,5 @@
 import { expect } from "@playwright/test";
 
-import { countsTowardStreak, outcomeOf } from "../games/anagram/outcome";
-import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import { scoreWord } from "../games/anagram/scoring";
 import { earliestFirstPuzzleDate } from "../games/catalog";
 import { addDays, calendarDateIn, toCalendarDate } from "../server/shared/calendar-date";
@@ -17,6 +15,7 @@ import {
   shortWords,
   test,
   wordsmithPuzzle,
+  wordsThatCountForTheStreak,
 } from "./support/wordsmith";
 
 const SAVES = "**/play";
@@ -148,16 +147,6 @@ test("words left unsaved on an earlier day are saved the next time the game is o
   await saved;
   expect(await savedFoundWords(page, yesterday)).toEqual([word]);
 });
-
-/** Non-pangram words, in order, up to the first set that counts toward the daily streak. */
-function wordsThatCountForTheStreak(puzzle: AnagramPuzzle): string[] {
-  const words: string[] = [];
-  for (const word of shortWords(puzzle)) {
-    words.push(word);
-    if (countsTowardStreak(outcomeOf(puzzle, { foundWords: words }))) return words;
-  }
-  throw new Error("No set of short words reaches the streak milestone");
-}
 
 test("words found offline before midnight are saved with their own date, and still count on the day", async ({
   browser,

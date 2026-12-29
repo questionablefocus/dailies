@@ -1,5 +1,6 @@
 import { expect, type Page, test as base } from "@playwright/test";
 
+import { countsTowardStreak, outcomeOf } from "../../games/anagram/outcome";
 import type { AnagramProgress } from "../../games/anagram/progress";
 import type { AnagramPuzzle } from "../../games/anagram/puzzle";
 import { isPangram } from "../../games/anagram/scoring";
@@ -39,6 +40,16 @@ export async function savedFoundWords(page: Page, date: string): Promise<string[
 /** Non-pangram words, shortest first. */
 export function shortWords(puzzle: AnagramPuzzle): string[] {
   return puzzle.words.filter((word) => !isPangram(word)).toSorted((a, b) => a.length - b.length);
+}
+
+/** Non-pangram words, in order, up to the first set that counts toward the daily streak. */
+export function wordsThatCountForTheStreak(puzzle: AnagramPuzzle): string[] {
+  const words: string[] = [];
+  for (const word of shortWords(puzzle)) {
+    words.push(word);
+    if (countsTowardStreak(outcomeOf(puzzle, { foundWords: words }))) return words;
+  }
+  throw new Error("No set of short words reaches the streak milestone");
 }
 
 export function shortestWord(puzzle: AnagramPuzzle): string {

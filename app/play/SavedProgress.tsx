@@ -10,14 +10,23 @@ import {
   type PuzzleRef,
 } from "./unsent-progress";
 
+export interface SavedPlay<Progress> {
+  progress: Progress;
+  onProgress: (progress: Progress) => void;
+  confirmedProgress: Progress;
+}
+
 interface SavedProgressProps<Puzzle, Progress> {
   rules: ProgressRules<Puzzle, Progress>;
   date: CalendarDate;
   puzzle: Puzzle;
   /** The player's progress as saved on the server (the game's start if they haven't played), from the loader. */
   serverProgress: Progress;
-  /** Renders the game with the player's `progress`, calling `onProgress` whenever they make a move. */
-  children: (progress: Progress, onProgress: (progress: Progress) => void) => ReactNode;
+  /**
+   * Renders the game with the player's `progress`, calling `onProgress` whenever they make a move.
+   * `confirmedProgress` is the progress the server has confirmed, which trails `progress` while a save is on its way.
+   */
+  children: (play: SavedPlay<Progress>) => ReactNode;
 }
 
 /**
@@ -38,13 +47,16 @@ function SavedProgressOnPuzzle<Puzzle, Progress>({
   children,
 }: SavedProgressProps<Puzzle, Progress>) {
   const [progress, setProgress] = useState(serverProgress);
+  const [confirmedProgress, setConfirmedProgress] = useState(serverProgress);
   const [saver] = useState(() =>
     createProgressSaver(
       { game: rules.game, date },
       {
         onServerProgress(saved) {
           const parsed = rules.parseStoredProgress(puzzle, saved);
-          if (parsed !== undefined) setProgress(parsed);
+          if (parsed === undefined) return;
+          setProgress(parsed);
+          setConfirmedProgress(parsed);
         },
       },
     ),
@@ -65,7 +77,7 @@ function SavedProgressOnPuzzle<Puzzle, Progress>({
     [rules, puzzle, date, saver, progress],
   );
 
-  return children(progress, onProgress);
+  return children({ progress, onProgress, confirmedProgress });
 }
 
 interface SavingStart<Puzzle, Progress> {

@@ -1,7 +1,8 @@
 import type { ComponentType } from "react";
 
 import type { GameSlug } from "../../games/catalog";
-import type { PlayerGameStatsOf } from "../../server/stats/stats";
+import type { OutcomeOf } from "../../games/rules";
+import type { PlayerGameStatsOf, PuzzleStatsOf } from "../../server/stats/stats";
 import type { PlaySoFar } from "../../server/today/todays-games";
 import type { PlayStatus } from "./play-status";
 
@@ -23,6 +24,11 @@ export interface GameUi<G extends GameSlug> {
   describePlay(play: PlaySoFar<G> | null): PlayStatus;
   /** How to play the game, shown in the game's help panel. */
   Rules: ComponentType;
+  /**
+   * How everyone did on one puzzle, shown on the game page once the player's own play counts. `yourOutcome` is the
+   * player's outcome as counted in `stats`, to pick out; null while their play isn't counted.
+   */
+  PuzzleStatsDetail: ComponentType<{ stats: PuzzleStatsOf<G>; yourOutcome: OutcomeOf<G> | null }>;
   /** The game's own stats for a player who has played it, below the streaks every game has. */
   PlayerStatsDetail: ComponentType<{ stats: PlayerGameStatsOf<G> }>;
 }

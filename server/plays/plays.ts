@@ -49,6 +49,15 @@ export function createPlays(db: D1Database) {
       return repository.find(playerId, puzzleId);
     },
 
+    /** A player's play of one puzzle, with its outcome read by the game's rules and when it last changed. */
+    async findSummary<G extends GameSlug>(
+      playerId: string,
+      puzzle: { id: string; game: G },
+    ): Promise<(PlaySummaryOf<G> & Pick<Play, "updatedAt">) | undefined> {
+      const stored = await repository.find(playerId, puzzle.id);
+      return stored && { ...withOutcomeOf(puzzle.game, stored), updatedAt: stored.updatedAt };
+    },
+
     /** True when the player started playing any puzzle before `instant` (an ISO timestamp). */
     hasPlayedBefore(playerId: string, instant: string): Promise<boolean> {
       return repository.hasAnyStartedBefore(playerId, instant);

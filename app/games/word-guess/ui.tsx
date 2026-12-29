@@ -6,6 +6,8 @@ import { NOT_STARTED } from "../play-status";
 import { GuessworkRules } from "./Rules";
 import { FEEDBACK_COLOURS } from "./tileStyles";
 
+const OTHER_PLAYERS_BAR = "bg-slate-200 text-slate-900";
+
 /** Guesswork's UI for pages outside the game: green, yellow and slate, like its board. */
 export const guessworkUi: GameUi<"word-guess"> = {
   theme: {
@@ -22,6 +24,32 @@ export const guessworkUi: GameUi<"word-guess"> = {
     const { solved, guesses } = play.outcome;
     if (play.status === "in_progress") return { state: "in-progress", detail: `${guesses} of ${MAX_GUESSES} guesses` };
     return { state: "done", detail: solved ? `Solved in ${guesses}` : "Missed it" };
+  },
+
+  PuzzleStatsDetail({ stats, yourOutcome }) {
+    const yourBucket = yourOutcome && (yourOutcome.solved ? String(yourOutcome.guesses) : "X");
+    return (
+      <>
+        <StatTiles
+          tiles={[
+            ["Players", stats.players],
+            ["Solved %", stats.solveRate],
+          ]}
+        />
+        <h3 className="mt-4 mb-2 text-sm font-semibold text-stone-700">Guesses taken (% of finished players)</h3>
+        <BarChart
+          label="Everyone's guesses taken"
+          max={100}
+          yoursColour={FEEDBACK_COLOURS.correct}
+          bars={Object.entries(stats.guessDistributionShare).map(([guesses, share]) => ({
+            label: guesses,
+            value: share,
+            colour: OTHER_PLAYERS_BAR,
+            yours: guesses === yourBucket,
+          }))}
+        />
+      </>
+    );
   },
 
   PlayerStatsDetail({ stats }) {

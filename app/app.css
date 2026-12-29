@@ -8,6 +8,18 @@
   --animate-tile-pop: tile-pop 100ms ease-out;
   --animate-row-shake: row-shake 300ms ease-in-out;
   --animate-row-shake-again: row-shake-again 300ms ease-in-out;
+  /*
+   * How everyone did: fades in once a game's own result has had time to show (Guesswork reveals its last row over
+   * about a second), so the stats never give it away first. `backwards` keeps it hidden until then.
+   */
+  --animate-results-in: results-in 300ms ease-out 1100ms backwards;
+
+  @keyframes results-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
 
   @keyframes tile-reveal {
     0%,
