@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 
-import { keepFocusOffOnPointerDown } from "~/components/physical-keyboard";
+import { GameButton } from "~/components/GameButton";
 
 import { gameBySlug, type GameSlug } from "../../games/catalog";
 import { gameUis } from "../games";
@@ -25,16 +25,14 @@ export function HowToPlay({ game }: { game: GameSlug }) {
 
   return (
     <>
-      <button
-        type="button"
+      <GameButton
         aria-label="How to play"
         aria-haspopup="dialog"
-        onPointerDown={keepFocusOffOnPointerDown}
         onClick={() => dialog.current?.showModal()}
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-stone-300 bg-white text-lg font-bold text-stone-700 hover:border-stone-500"
       >
         ?
-      </button>
+      </GameButton>
       <dialog
         ref={dialog}
         aria-labelledby={titleId}

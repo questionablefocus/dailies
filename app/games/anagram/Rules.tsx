@@ -3,7 +3,7 @@ import { LETTER_COUNT, MIN_WORD_LENGTH } from "../../../games/anagram/puzzle";
 import { PANGRAM_BONUS } from "../../../games/anagram/scoring";
 
 /** Wordsmith's rules in brief: making words, points and milestones. */
-export function WordsmithHowToPlay() {
+export function WordsmithRules() {
   const milestoneNames = SCORING_MILESTONES.map((milestone) => milestone.name);
   return (
     <>

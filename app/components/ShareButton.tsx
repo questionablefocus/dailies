@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { keepFocusOffOnPointerDown } from "./physical-keyboard";
+import { GameButton } from "./GameButton";
 
 type ShareStatus = "idle" | "copied" | "failed";
 
@@ -30,14 +30,12 @@ export function ShareButton({ text }: { text: string }) {
 
   return (
     <div className="flex items-center gap-3">
-      <button
-        type="button"
-        onPointerDown={keepFocusOffOnPointerDown}
+      <GameButton
         onClick={share}
         className="rounded-full bg-stone-900 px-5 py-2 font-medium text-white hover:bg-stone-700"
       >
         Share
-      </button>
+      </GameButton>
       <output className="text-sm text-stone-600">
         {status === "copied" && "Copied"}
         {status === "failed" && "Couldn't copy your result"}

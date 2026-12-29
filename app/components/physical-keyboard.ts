@@ -1,3 +1,5 @@
+import { useEffect, useEffectEvent } from "react";
+
 /**
  * True when a key press belongs to whatever has focus rather than to the game: any key typed in a form field, and
  * Enter or Space on a focused button or link (which presses it). Letters and Backspace still reach the game from a
@@ -16,4 +18,42 @@ export function keyBelongsToFocusedControl(event: KeyboardEvent): boolean {
  */
 export function keepFocusOffOnPointerDown(event: { preventDefault(): void }): void {
   event.preventDefault();
+}
+
+export interface PhysicalKeyboardHandlers {
+  /** A letter key, as a lowercase letter a–z. */
+  onLetter(letter: string): void;
+  onBackspace(): void;
+  onEnter(): void;
+  /** Delete, for games where it removes a letter too. Without it, Delete is left to the browser. */
+  onDelete?(): void;
+}
+
+/**
+ * Lets players play on a physical keyboard: letters, Backspace (and Delete, if the game takes it) and Enter. Keys with
+ * Ctrl, Cmd or Alt, and keys that belong to the focused control, are left alone. Keys the game takes don't also reach
+ * the browser.
+ */
+export function usePhysicalKeyboard(handlers: PhysicalKeyboardHandlers) {
+  const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || keyBelongsToFocusedControl(event)) return;
+    const handle = gameKeyHandler(event.key, handlers);
+    if (!handle) return;
+    event.preventDefault();
+    handle();
+  });
+
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => handleKeyDown(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
+}
+
+function gameKeyHandler(key: string, handlers: PhysicalKeyboardHandlers): (() => void) | undefined {
+  if (/^[a-z]$/i.test(key)) return () => handlers.onLetter(key.toLowerCase());
+  if (key === "Backspace") return handlers.onBackspace;
+  if (key === "Delete") return handlers.onDelete;
+  if (key === "Enter") return handlers.onEnter;
+  return undefined;
 }

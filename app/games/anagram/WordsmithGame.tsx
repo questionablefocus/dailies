@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { keepFocusOffOnPointerDown } from "~/components/physical-keyboard";
+import { GameButton } from "~/components/GameButton";
+import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import { ShareButton } from "~/components/ShareButton";
 
 import { shuffleLetters } from "../../../games/anagram/letters";
@@ -12,7 +13,6 @@ import { feedbackFor, type SubmissionFeedback } from "./feedback";
 import { FoundWordsList } from "./FoundWordsList";
 import { LetterTiles } from "./LetterTiles";
 import { MilestoneTrack } from "./MilestoneTrack";
-import { usePhysicalKeyboard } from "./usePhysicalKeyboard";
 
 const MAX_WORD_LENGTH = 20;
 
@@ -53,7 +53,7 @@ export function WordsmithGame({ puzzle, puzzleNumber, progress, onProgress }: Wo
     if (submission.check.accepted) onProgress(submission.progress);
   }
 
-  usePhysicalKeyboard({ onLetter: addLetter, onDelete: deleteLetter, onEnter: enterWord });
+  usePhysicalKeyboard({ onLetter: addLetter, onBackspace: deleteLetter, onDelete: deleteLetter, onEnter: enterWord });
 
   return (
     <div className="space-y-6">
@@ -128,15 +128,13 @@ function ControlButton({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      onPointerDown={keepFocusOffOnPointerDown}
+    <GameButton
       onClick={onClick}
       className={`rounded-full border-2 px-5 py-2 font-medium ${
         primary ? "border-teal-700 bg-teal-700 text-white" : "border-stone-300 bg-white text-stone-800"
       }`}
     >
       {children}
-    </button>
+    </GameButton>
   );
 }
