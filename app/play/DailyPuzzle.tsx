@@ -35,10 +35,10 @@ export function DailyPuzzle<Puzzle, Progress>({ rules, page, children }: DailyPu
         <HowToPlay game={rules.game} />
       </div>
       <SavedProgress rules={rules} date={page.date} puzzle={page.puzzle} serverProgress={page.progress}>
-        {(progress, onProgress, savedProgress) => (
+        {({ progress, onProgress, confirmedProgress }) => (
           <>
             {children(progress, onProgress)}
-            <HowEveryoneDid rules={rules} puzzle={page.puzzle} date={page.date} savedProgress={savedProgress} />
+            <HowEveryoneDid rules={rules} puzzle={page.puzzle} date={page.date} confirmedProgress={confirmedProgress} />
           </>
         )}
       </SavedProgress>

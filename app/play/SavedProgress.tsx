@@ -10,6 +10,12 @@ import {
   type PuzzleRef,
 } from "./unsent-progress";
 
+export interface SavedPlay<Progress> {
+  progress: Progress;
+  onProgress: (progress: Progress) => void;
+  confirmedProgress: Progress;
+}
+
 interface SavedProgressProps<Puzzle, Progress> {
   rules: ProgressRules<Puzzle, Progress>;
   date: CalendarDate;
@@ -17,10 +23,10 @@ interface SavedProgressProps<Puzzle, Progress> {
   /** The player's progress as saved on the server (the game's start if they haven't played), from the loader. */
   serverProgress: Progress;
   /**
-   * Renders the game with the player's `progress`, calling `onProgress` whenever they make a move. `savedProgress` is
-   * the progress the server has confirmed, which trails `progress` while a save is on its way.
+   * Renders the game with the player's `progress`, calling `onProgress` whenever they make a move.
+   * `confirmedProgress` is the progress the server has confirmed, which trails `progress` while a save is on its way.
    */
-  children: (progress: Progress, onProgress: (progress: Progress) => void, savedProgress: Progress) => ReactNode;
+  children: (play: SavedPlay<Progress>) => ReactNode;
 }
 
 /**
@@ -41,7 +47,7 @@ function SavedProgressOnPuzzle<Puzzle, Progress>({
   children,
 }: SavedProgressProps<Puzzle, Progress>) {
   const [progress, setProgress] = useState(serverProgress);
-  const [savedProgress, setSavedProgress] = useState(serverProgress);
+  const [confirmedProgress, setConfirmedProgress] = useState(serverProgress);
   const [saver] = useState(() =>
     createProgressSaver(
       { game: rules.game, date },
@@ -50,7 +56,7 @@ function SavedProgressOnPuzzle<Puzzle, Progress>({
           const parsed = rules.parseStoredProgress(puzzle, saved);
           if (parsed === undefined) return;
           setProgress(parsed);
-          setSavedProgress(parsed);
+          setConfirmedProgress(parsed);
         },
       },
     ),
@@ -71,7 +77,7 @@ function SavedProgressOnPuzzle<Puzzle, Progress>({
     [rules, puzzle, date, saver, progress],
   );
 
-  return children(progress, onProgress, savedProgress);
+  return children({ progress, onProgress, confirmedProgress });
 }
 
 interface SavingStart<Puzzle, Progress> {

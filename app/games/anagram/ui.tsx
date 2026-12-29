@@ -41,14 +41,13 @@ export const wordsmithUi: GameUi<"anagram"> = {
         <BarChart
           label="Players reaching each milestone"
           max={100}
-          bars={SCORING_MILESTONES.map((milestone) => {
-            const isYours = milestone.id === yourOutcome.milestone;
-            return {
-              label: isYours ? `${milestone.name} · you` : milestone.name,
-              value: stats.shareReachingMilestone[milestone.id],
-              colour: isYours ? theme.fill : theme.soft,
-            };
-          })}
+          yoursColour={theme.fill}
+          bars={SCORING_MILESTONES.map((milestone) => ({
+            label: milestone.name,
+            value: stats.shareReachingMilestone[milestone.id],
+            colour: theme.soft,
+            yours: milestone.id === yourOutcome?.milestone,
+          }))}
         />
       </>
     );

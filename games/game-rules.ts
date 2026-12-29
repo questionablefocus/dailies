@@ -53,10 +53,20 @@ export interface GameRules<Puzzle, Progress, Outcome, MoveDeps = void> {
   countsTowardStreak(outcome: Outcome): boolean;
 }
 
-/** The rules the browser's daily puzzle kit needs to read and keep a player's progress. */
+/**
+ * The rules the browser's daily puzzle kit needs to read and keep a player's progress, and to tell when the play
+ * counts (to show how everyone did).
+ */
 export type ProgressRules<Puzzle, Progress> = Pick<
   GameRules<Puzzle, Progress, unknown, unknown>,
-  "game" | "parsePuzzle" | "startProgress" | "parseStoredProgress" | "extendsProgress" | "mergeProgress"
+  | "game"
+  | "parsePuzzle"
+  | "startProgress"
+  | "parseStoredProgress"
+  | "extendsProgress"
+  | "mergeProgress"
+  | "outcomeOf"
+  | "countsTowardStreak"
 >;
 
 /** The progress from a replay that says why it refused, or undefined if it was refused. */

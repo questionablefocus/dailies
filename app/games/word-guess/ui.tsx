@@ -27,7 +27,7 @@ export const guessworkUi: GameUi<"word-guess"> = {
   },
 
   PuzzleStatsDetail({ stats, yourOutcome }) {
-    const yourBucket = yourOutcome.solved ? String(yourOutcome.guesses) : "X";
+    const yourBucket = yourOutcome && (yourOutcome.solved ? String(yourOutcome.guesses) : "X");
     return (
       <>
         <StatTiles
@@ -40,14 +40,13 @@ export const guessworkUi: GameUi<"word-guess"> = {
         <BarChart
           label="Everyone's guesses taken"
           max={100}
-          bars={Object.entries(stats.guessDistributionShare).map(([guesses, share]) => {
-            const isYours = guesses === yourBucket;
-            return {
-              label: isYours ? `${guesses} · you` : guesses,
-              value: share,
-              colour: isYours ? FEEDBACK_COLOURS.correct : OTHER_PLAYERS_BAR,
-            };
-          })}
+          yoursColour={FEEDBACK_COLOURS.correct}
+          bars={Object.entries(stats.guessDistributionShare).map(([guesses, share]) => ({
+            label: guesses,
+            value: share,
+            colour: OTHER_PLAYERS_BAR,
+            yours: guesses === yourBucket,
+          }))}
         />
       </>
     );

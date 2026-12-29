@@ -1,59 +1,74 @@
 import { useCallback, useEffect, useState } from "react";
 
-import type { GameSlug } from "../../games/catalog";
-import type { GameOutcome } from "../../games/game-outcomes";
-import type { ProgressRules } from "../../games/progress-rules";
+import type { ProgressRules } from "../../games/game-rules";
+import type { GameSlug } from "../../games/rules";
+import type { PuzzleStatsAnswerOf } from "../../server/api/stats";
 import type { CalendarDate } from "../../server/shared/calendar-date";
-import type { PuzzleStats, PuzzleStatsOf } from "../../server/stats/stats";
 import { gameUis } from "../games";
 import { fetchPuzzleStats } from "./puzzle-stats-client";
+
+/** How long to wait before asking again while the player's own play isn't counted yet (the server's recount limit). */
+const ASK_AGAIN_AFTER_MS = 10_000;
 
 interface HowEveryoneDidProps<Puzzle, Progress> {
   rules: ProgressRules<Puzzle, Progress>;
   puzzle: Puzzle;
   date: CalendarDate;
-  /** The player's progress as the server has it, so the stats it sends back count it. */
-  savedProgress: Progress;
+  /** The player's progress as the server has confirmed it, so the stats it sends back can count it. */
+  confirmedProgress: Progress;
 }
 
 /**
- * Everyone's stats for today's puzzle, shown once the player's own saved play counts toward the streak (a finished
- * Guesswork, or Wordsmith at Getting going). Loaded once the server has that play, so it is counted, with the
- * player's own result picked out by each game's UI.
+ * Everyone's stats for the puzzle, shown once the player's own confirmed play counts toward the streak (a finished
+ * Guesswork, or Wordsmith at Getting going). Loaded only once the server has that play, with the player's result, as
+ * the server counted it, picked out by each game's UI.
  */
 export function HowEveryoneDid<Puzzle, Progress>({
   rules,
   puzzle,
   date,
-  savedProgress,
+  confirmedProgress,
 }: HowEveryoneDidProps<Puzzle, Progress>) {
-  const yourOutcome = rules.outcomeOf(puzzle, savedProgress);
-  if (!rules.countsTowardStreak(yourOutcome)) return null;
-  return <PuzzleStatsPanel game={rules.game} date={date} yourOutcome={yourOutcome} />;
+  if (!rules.countsTowardStreak(rules.outcomeOf(puzzle, confirmedProgress))) return null;
+  return <PuzzleStatsPanel game={rules.game} date={date} />;
 }
 
-type LoadedStats = { status: "loading" } | { status: "loaded"; stats: PuzzleStats } | { status: "failed" };
+type LoadedStats<G extends GameSlug> =
+  | { status: "loading" }
+  | { status: "loaded"; answer: PuzzleStatsAnswerOf<G> }
+  | { status: "failed" };
 
-function PuzzleStatsPanel({ game, date, yourOutcome }: { game: GameSlug; date: CalendarDate; yourOutcome: unknown }) {
-  const [loaded, setLoaded] = useState<LoadedStats>({ status: "loading" });
+function PuzzleStatsPanel<G extends GameSlug>({ game, date }: { game: G; date: CalendarDate }) {
+  const [loaded, setLoaded] = useState<LoadedStats<G>>({ status: "loading" });
 
   const load = useCallback(() => {
     fetchPuzzleStats(game, date).then(
-      (stats) => setLoaded({ status: "loaded", stats }),
+      (answer) => setLoaded({ status: "loaded", answer }),
       () => setLoaded({ status: "failed" }),
     );
   }, [game, date]);
 
   useEffect(load, [load]);
 
+  // Until the server has counted the player's play, ask again once it will recount.
+  const waitingToBeCounted = loaded.status === "loaded" && !loaded.answer.yourPlayCounted;
+  useEffect(() => {
+    if (!waitingToBeCounted) return undefined;
+    const timer = setTimeout(load, ASK_AGAIN_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [waitingToBeCounted, load]);
+
   return (
     <section
       aria-labelledby="how-everyone-did"
       className="mt-6 rounded-lg border border-stone-200 bg-white p-4 motion-safe:animate-results-in"
     >
-      <h2 id="how-everyone-did" className="text-lg font-semibold">
-        How everyone did
-      </h2>
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 id="how-everyone-did" className="text-lg font-semibold">
+          How everyone did
+        </h2>
+        {waitingToBeCounted && <p className="text-sm text-stone-500">Updating…</p>}
+      </div>
       {loaded.status === "loading" && <p className="mt-2 text-stone-600">Loading…</p>}
       {loaded.status === "failed" && (
         <div role="alert" className="mt-2 flex items-center gap-3 text-stone-700">
@@ -70,21 +85,14 @@ function PuzzleStatsPanel({ game, date, yourOutcome }: { game: GameSlug; date: C
           </button>
         </div>
       )}
-      {loaded.status === "loaded" && (
-        // The outcome came from this game's own rules (`rules.outcomeOf`), so it matches the stats' game.
-        <PuzzleStatsDetailFor stats={loaded.stats} yourOutcome={yourOutcome as GameOutcome<typeof loaded.stats.game>} />
-      )}
+      {loaded.status === "loaded" && <PuzzleStatsDetailFor answer={loaded.answer} />}
     </section>
   );
 }
 
-function PuzzleStatsDetailFor<G extends GameSlug>({
-  stats,
-  yourOutcome,
-}: {
-  stats: PuzzleStatsOf<G>;
-  yourOutcome: GameOutcome<G>;
-}) {
-  const { PuzzleStatsDetail } = gameUis[stats.game];
-  return <PuzzleStatsDetail stats={stats} yourOutcome={yourOutcome} />;
+/** The game's own rendering of the stats, picking out the player's outcome only once the stats count it. */
+function PuzzleStatsDetailFor<G extends GameSlug>({ answer }: { answer: PuzzleStatsAnswerOf<G> }) {
+  const { PuzzleStatsDetail } = gameUis[answer.stats.game];
+  const yourOutcome = answer.yourPlayCounted ? (answer.yourOutcome ?? undefined) : undefined;
+  return <PuzzleStatsDetail stats={answer.stats} yourOutcome={yourOutcome} />;
 }
