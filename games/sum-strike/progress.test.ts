@@ -1,0 +1,189 @@
+import { describe, expect, it } from "vitest";
+
+import { columnSums, livesLeft, type Move, rowSums } from "./board";
+import {
+  boardOf,
+  extendsProgress,
+  hasStarted,
+  MAX_MOVES,
+  replayProgress,
+  startProgress,
+  submitMove,
+  type SumStrikeProgress,
+} from "./progress";
+import {
+  circle,
+  KEPT_CELLS,
+  restart,
+  strike,
+  strikePuzzle,
+  STRUCK_CELLS,
+  threeMistakes,
+  uncircle,
+} from "./test-puzzles";
+
+function play(...moves: Move[]): SumStrikeProgress {
+  return moves.reduce((progress, move) => {
+    const submission = submitMove(strikePuzzle, progress, move);
+    if (!submission.accepted) throw new Error(`move refused: ${submission.reason}`);
+    return submission.progress;
+  }, startProgress());
+}
+
+const board = (...moves: Move[]) => boardOf(strikePuzzle, play(...moves));
+const struckCell = STRUCK_CELLS[0]!;
+const keptCell = KEPT_CELLS[0]!;
+
+describe("Striking out a cell in Strikeout", () => {
+  it("strikes out a cell the solution strikes out", () => {
+    const submission = submitMove(strikePuzzle, startProgress(), strike(struckCell));
+
+    expect(submission).toMatchObject({ accepted: true, effect: "struck" });
+    expect(board(strike(struckCell)).cells[0]![1]).toBe("struck");
+  });
+
+  it("doesn't strike out a cell the solution keeps: it is kept with a fixed circle and costs a life", () => {
+    const submission = submitMove(strikePuzzle, startProgress(), strike(keptCell));
+    const afterMistake = board(strike(keptCell));
+
+    expect(submission).toMatchObject({ accepted: true, effect: "mistake" });
+    expect(afterMistake.cells[0]![0]).toBe("kept");
+    expect(afterMistake.mistakes).toBe(1);
+    expect(livesLeft(afterMistake)).toBe(2);
+  });
+
+  it("refuses to strike a cell that is already struck or circled", () => {
+    expect(submitMove(strikePuzzle, play(strike(struckCell)), strike(struckCell))).toEqual({
+      accepted: false,
+      reason: "cell_struck",
+    });
+    expect(submitMove(strikePuzzle, play(circle(struckCell)), strike(struckCell))).toEqual({
+      accepted: false,
+      reason: "cell_circled",
+    });
+    expect(submitMove(strikePuzzle, play(strike(keptCell)), strike(keptCell))).toEqual({
+      accepted: false,
+      reason: "cell_circled",
+    });
+  });
+
+  it("solves the puzzle once every cell the solution strikes out is struck, and takes no moves after", () => {
+    const solved = board(...STRUCK_CELLS.map(strike));
+
+    expect(solved.solved).toBe(true);
+    expect(rowSums(strikePuzzle, solved).every((line) => line.complete)).toBe(true);
+    expect(columnSums(strikePuzzle, solved).every((line) => line.complete)).toBe(true);
+    expect(submitMove(strikePuzzle, play(...STRUCK_CELLS.map(strike)), circle(keptCell))).toEqual({
+      accepted: false,
+      reason: "solved",
+    });
+  });
+});
+
+describe("Circling a cell in Strikeout", () => {
+  it("circles an open cell as a note, and uncircles it again", () => {
+    expect(board(circle(keptCell)).cells[0]![0]).toBe("circled");
+    expect(board(circle(keptCell), uncircle(keptCell)).cells[0]![0]).toBe("open");
+  });
+
+  it("refuses to circle a struck or circled cell, or to uncircle one that isn't circled", () => {
+    expect(submitMove(strikePuzzle, play(strike(struckCell)), circle(struckCell))).toMatchObject({
+      reason: "cell_struck",
+    });
+    expect(submitMove(strikePuzzle, play(circle(keptCell)), circle(keptCell))).toMatchObject({
+      reason: "cell_circled",
+    });
+    expect(submitMove(strikePuzzle, startProgress(), uncircle(keptCell))).toMatchObject({ reason: "not_circled" });
+  });
+
+  it("refuses to uncircle a cell a mistake kept", () => {
+    expect(submitMove(strikePuzzle, play(strike(keptCell)), uncircle(keptCell))).toEqual({
+      accepted: false,
+      reason: "fixed_circle",
+    });
+  });
+});
+
+describe("Running out of lives in Strikeout", () => {
+  it("locks the board after the third mistake: only a restart is allowed", () => {
+    const outOfLives = play(...threeMistakes);
+
+    expect(livesLeft(boardOf(strikePuzzle, outOfLives))).toBe(0);
+    expect(submitMove(strikePuzzle, outOfLives, strike(struckCell))).toEqual({
+      accepted: false,
+      reason: "out_of_lives",
+    });
+    expect(submitMove(strikePuzzle, outOfLives, circle(struckCell))).toEqual({
+      accepted: false,
+      reason: "out_of_lives",
+    });
+  });
+
+  it("refuses a restart while lives are left", () => {
+    expect(submitMove(strikePuzzle, play(strike(keptCell)), restart)).toEqual({
+      accepted: false,
+      reason: "lives_left",
+    });
+  });
+
+  it("restarts with a clear board and three lives, counting the restart and only this attempt's mistakes", () => {
+    const restarted = board(strike(struckCell), ...threeMistakes, restart, strike(keptCell));
+
+    expect(restarted.cells.flat().filter((cell) => cell !== "open")).toEqual(["kept"]);
+    expect(restarted.mistakes).toBe(1);
+    expect(restarted.restarts).toBe(1);
+    expect(livesLeft(restarted)).toBe(2);
+  });
+});
+
+describe("Starting a Strikeout play", () => {
+  it("has started once a move is made", () => {
+    expect(hasStarted(startProgress())).toBe(false);
+    expect(hasStarted(play(circle(keptCell)))).toBe(true);
+  });
+});
+
+describe("Re-checking saved Strikeout progress", () => {
+  it("accepts progress made with the rules, keeping only the moves' own fields", () => {
+    const progress = play(strike(struckCell), circle(keptCell), ...threeMistakes.slice(1));
+    const snapshot = { moves: progress.moves.map((move) => ({ ...move, note: "extra" })) };
+
+    expect(replayProgress(strikePuzzle, snapshot)).toMatchObject({ valid: true, progress });
+  });
+
+  it("refuses a move the rules refuse, saying which", () => {
+    const snapshot = { moves: [strike(struckCell), strike(struckCell)] };
+
+    expect(replayProgress(strikePuzzle, snapshot)).toEqual({ valid: false, reason: "cell_struck", moveIndex: 1 });
+  });
+
+  it.each([
+    ["not an object", "moves"],
+    ["no moves list", {}],
+    ["a cell off the grid", { moves: [{ action: "strike", cell: [7, 0] }] }],
+    ["an unknown action", { moves: [{ action: "erase", cell: [0, 0] }] }],
+    ["a restart with a cell", { moves: [{ action: "restart", cell: [0, 0] }] }],
+    ["more moves than the cap", { moves: Array.from({ length: MAX_MOVES + 1 }, () => circle(keptCell)) }],
+  ])("refuses progress with %s", (_, snapshot) => {
+    expect(replayProgress(strikePuzzle, snapshot)).toEqual({ valid: false, reason: "malformed" });
+  });
+
+  it("refuses a move past the cap rather than making a log the server would refuse", () => {
+    const atTheCap = {
+      moves: Array.from({ length: MAX_MOVES }, (_, index) => (index % 2 === 0 ? circle(keptCell) : uncircle(keptCell))),
+    };
+
+    expect(replayProgress(strikePuzzle, atTheCap).valid).toBe(true);
+    expect(submitMove(strikePuzzle, atTheCap, circle(keptCell))).toEqual({ accepted: false, reason: "too_many_moves" });
+  });
+});
+
+describe("Moving saved Strikeout progress forward", () => {
+  it("allows adding moves, and refuses dropping or changing one", () => {
+    const saved = play(strike(struckCell), circle(keptCell));
+
+    expect(extendsProgress(saved, play(strike(struckCell), circle(keptCell), uncircle(keptCell)))).toBe(true);
+    expect(extendsProgress(saved, play(strike(struckCell)))).toBe(false);
+    expect(extendsProgress(saved, play(strike(struckCell), circle(KEPT_CELLS[1]!)))).toBe(false);
+  });
+});
