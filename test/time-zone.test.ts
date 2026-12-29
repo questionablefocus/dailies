@@ -11,7 +11,7 @@ beforeEach(async () => {
 
 describe("a player's time zone", () => {
   // At noon UTC a raw offset of −23:59 would make it 9 Mar, a day earlier than anywhere on Earth.
-  const spoofedTimeZone = playerCookies(undefined, "-23:59");
+  const spoofedTimeZone = playerCookies({ timeZone: "-23:59" });
 
   it.each([
     `/api/v1/games/word-guess/puzzles/${FIRST_LOCKED_DAY}`,

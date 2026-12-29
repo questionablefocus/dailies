@@ -1,10 +1,10 @@
+/**
+ * Cookies from before they took the __Host- prefix, still read while browsers may hold them under their old names.
+ * Each is removed once the last cookie set under its old name (400 days, set up to the day of its switch) has expired.
+ */
 import { readCookie } from "./player-cookie";
 
-/**
- * Cookies from before they took the __Host- prefix, still read so nobody's progress or local date is lost when the
- * names change. Remove this module after 2028-02-03, once every cookie set under an old name (400 days, the last on
- * the day of the switch) has expired.
- */
+/** Remove after 2028-02-03 (400 days after the switch on 2026-12-30; move it on if the deploy slips). */
 const LEGACY_TIME_ZONE_COOKIE = "dailies_tz";
 
 /** The time zone in the old cookie, for a browser that hasn't set the __Host- one yet. */

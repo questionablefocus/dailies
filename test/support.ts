@@ -104,7 +104,10 @@ export async function publishFixturePuzzle(game: GameSlug, date: string) {
 }
 
 /** The cookies a player's browser sends: their identity, if they have one, and their time zone. */
-export function playerCookies(playerId?: string, timeZone = "UTC"): Record<string, string> {
+export function playerCookies({ playerId, timeZone = "UTC" }: { playerId?: string; timeZone?: string } = {}): Record<
+  string,
+  string
+> {
   return { ...(playerId === undefined ? {} : { [PLAYER_COOKIE]: playerId }), [TIME_ZONE_COOKIE]: timeZone };
 }
 
@@ -126,7 +129,7 @@ export function playerIdFrom(response: Response): string | undefined {
 /** A player with their own identity cookie, who plays puzzles through the API. */
 export async function newPlayer({ timeZone = "UTC" } = {}) {
   const playerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
-  const cookies = playerCookies(playerId, timeZone);
+  const cookies = playerCookies({ playerId, timeZone });
   const saveProgress = (game: GameSlug, date: string, progress: unknown, localDate = daysFromToday(0)) =>
     requestAsPlayer(`/api/v1/games/${game}/puzzles/${date}/play`, cookies, {
       method: "PUT",

@@ -43,7 +43,7 @@ describe("GET /api/v1/games", () => {
     const player = await newPlayer();
     await player.playEachOnTheDay("word-guess", [{ date: today, progress: { guesses: ["slate", "crane"] } }]);
 
-    const response = await requestAsPlayer("/api/v1/games", playerCookies(player.playerId));
+    const response = await requestAsPlayer("/api/v1/games", playerCookies({ playerId: player.playerId }));
     const { games } = await response.json<{ games: unknown[] }>();
 
     expect(games[0]).toMatchObject({
@@ -53,7 +53,7 @@ describe("GET /api/v1/games", () => {
   });
 
   it("follows the player's time zone", async () => {
-    const response = await requestAsPlayer("/api/v1/games", playerCookies(undefined, "Pacific/Kiritimati"));
+    const response = await requestAsPlayer("/api/v1/games", playerCookies({ timeZone: "Pacific/Kiritimati" }));
     const { games } = await response.json<{ games: { today: { date: string } }[] }>();
 
     expect(games[0]?.today.date).toBe("2027-03-11");

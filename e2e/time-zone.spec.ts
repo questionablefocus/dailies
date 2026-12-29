@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { TIME_ZONE_COOKIE } from "../server/players/local-date";
-import { timeZoneCookie } from "./support/daily-puzzle";
+import { TIME_ZONE_COOKIE, timeZoneCookie } from "./support/daily-puzzle";
 
 test("every page keeps the browser's time zone in the __Host- cookie and clears the old, unprefixed one", async ({
   page,

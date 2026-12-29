@@ -30,7 +30,7 @@ async function pageFor(path: string, cookies?: Record<string, string>) {
 
 async function returningPlayerWith(game: GameSlug, progress: unknown) {
   const playerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
-  const cookies = playerCookies(playerId);
+  const cookies = playerCookies({ playerId });
   await requestAsPlayer(`/api/v1/games/${game}/puzzles/${today()}/play`, cookies, {
     method: "PUT",
     body: JSON.stringify({ progress, localDate: today() }),
