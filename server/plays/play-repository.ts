@@ -33,8 +33,8 @@ interface PlayRow {
   finished_at: string | null;
 }
 
-/** What Stats needs from a play: its puzzle's date, how far it got, and whether it counted on the day. */
-export type PlaySummary = Pick<PlayRecord, "game" | "puzzleDate" | "status" | "outcome" | "onTheDay">;
+/** What Stats needs from a play, as stored: its puzzle's date, how far it got, and whether it counted on the day. */
+export type StoredPlaySummary = Pick<PlayRecord, "game" | "puzzleDate" | "status" | "outcome" | "onTheDay">;
 
 type PlaySummaryRow = Pick<PlayRow, "game" | "puzzle_date" | "status" | "outcome" | "on_the_day">;
 
@@ -61,7 +61,7 @@ export function createPlayRepository(db: D1Database) {
       return row !== null;
     },
 
-    async listSummariesByPlayer(playerId: string, game: GameSlug): Promise<PlaySummary[]> {
+    async listSummariesByPlayer(playerId: string, game: GameSlug): Promise<StoredPlaySummary[]> {
       const { results } = await db
         .prepare(`SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE player_id = ? AND game = ? ORDER BY puzzle_date`)
         .bind(playerId, game)
@@ -69,7 +69,7 @@ export function createPlayRepository(db: D1Database) {
       return results.map(summaryFromRow);
     },
 
-    async listSummariesByPuzzle(puzzleId: string): Promise<PlaySummary[]> {
+    async listSummariesByPuzzle(puzzleId: string): Promise<StoredPlaySummary[]> {
       const { results } = await db
         .prepare(`SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE puzzle_id = ?`)
         .bind(puzzleId)
@@ -145,7 +145,7 @@ function fromRow(row: PlayRow): PlayRecord {
   };
 }
 
-function summaryFromRow(row: PlaySummaryRow): PlaySummary {
+function summaryFromRow(row: PlaySummaryRow): StoredPlaySummary {
   return {
     game: row.game,
     puzzleDate: row.puzzle_date,

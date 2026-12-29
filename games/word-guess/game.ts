@@ -28,7 +28,9 @@ export type ProgressValidationResult =
 /** Decides whether a word may be guessed. Word lists live outside the game rules, so callers supply this. */
 export type IsValidGuess = (word: string) => boolean;
 
-export const NO_PROGRESS: WordGuessProgress = { guesses: [] };
+export function startProgress(): WordGuessProgress {
+  return { guesses: [] };
+}
 
 export function normaliseGuess(input: string): string {
   return input.trim().toLowerCase();
@@ -55,8 +57,25 @@ export function gameStatus(puzzle: WordGuessPuzzle, progress: WordGuessProgress)
   return "in_progress";
 }
 
-export function gameOutcome(puzzle: WordGuessPuzzle, progress: WordGuessProgress): WordGuessOutcome {
+export function outcomeOf(puzzle: WordGuessPuzzle, progress: WordGuessProgress): WordGuessOutcome {
   return { solved: gameStatus(puzzle, progress) === "won", guesses: progress.guesses.length };
+}
+
+/** A play is finished once the answer is found or every guess is used. */
+export function isFinished(outcome: WordGuessOutcome): boolean {
+  return outcome.solved || outcome.guesses >= MAX_GUESSES;
+}
+
+function isGuessCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_GUESSES;
+}
+
+/** An outcome stored with a play, if it has the shape of a Guesswork outcome. */
+export function parseOutcome(stored: unknown): WordGuessOutcome | undefined {
+  if (typeof stored !== "object" || stored === null) return undefined;
+  const { solved, guesses } = stored as Record<string, unknown>;
+  if (typeof solved !== "boolean" || !isGuessCount(guesses) || (solved && guesses === 0)) return undefined;
+  return { solved, guesses };
 }
 
 /** A play has started once a guess has been made; until then there is nothing to save. */
@@ -69,23 +88,18 @@ export function extendsProgress(saved: WordGuessProgress, next: WordGuessProgres
   return saved.guesses.every((guess, index) => next.guesses[index] === guess);
 }
 
-/** A Guesswork play counts toward the daily streak once it is finished, whether won or lost. */
-export function countsTowardStreak(puzzle: WordGuessPuzzle, progress: WordGuessProgress): boolean {
-  return gameStatus(puzzle, progress) !== "in_progress";
-}
-
 /**
- * Checks a progress snapshot sent by a client by replaying every guess through the rules.
+ * Replays every guess of a progress snapshot through the rules, saying why it was refused if it was.
  * On success, returns the progress as the rules would have recorded it (normalised guesses).
  */
-export function validateProgress(
+export function replayProgress(
   puzzle: WordGuessPuzzle,
   snapshot: unknown,
   isValidGuess: IsValidGuess,
 ): ProgressValidationResult {
   if (!isProgressShaped(snapshot)) return { valid: false, reason: "malformed" };
 
-  let progress = NO_PROGRESS;
+  let progress = startProgress();
   for (const [guessIndex, guess] of snapshot.guesses.entries()) {
     const result = submitGuess(puzzle, progress, guess, isValidGuess);
     if (!result.accepted) return { valid: false, reason: result.reason, guessIndex };

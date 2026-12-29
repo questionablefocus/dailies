@@ -12,6 +12,7 @@ describe("parsing a Wordsmith puzzle definition", () => {
     ["is not an object", "central"],
     ["has six letters", { ...centralPuzzle, letters: ["a", "c", "e", "l", "n", "r"] }],
     ["repeats a letter", { ...centralPuzzle, letters: ["a", "a", "e", "l", "n", "r", "t"] }],
+    ["has letters out of alphabetical order", { ...centralPuzzle, letters: ["c", "a", "e", "l", "n", "r", "t"] }],
     ["has a non-string word", { ...centralPuzzle, words: [...centralPuzzle.words, 7] }],
     ["has no pangram", { ...centralPuzzle, pangrams: [] }],
     ["has a pangram that is not a word", { ...centralPuzzle, pangrams: ["centrals"] }],

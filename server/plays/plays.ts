@@ -1,11 +1,20 @@
 import type { GameSlug } from "../../games/catalog";
-import { adapterFor, type ProgressRejection, type ProgressState } from "../game-adapters";
+import { gameRules, type OutcomeOf } from "../../games/rules";
+import { adapterFor, CorruptStoredDataError, type ProgressRejection, type ProgressState } from "../game-adapters";
 import type { CalendarDate } from "../shared/calendar-date";
 import { newUlid } from "../shared/ulid";
-import { createPlayRepository, type PlayRecord, type PlaySummary } from "./play-repository";
+import { createPlayRepository, type PlayRecord, type StoredPlaySummary } from "./play-repository";
 
 export type Play = PlayRecord;
-export type { PlaySummary };
+
+/** A stored play summary of game `G`, with its outcome read by that game's rules. */
+export type PlaySummaryOf<G extends GameSlug> = Omit<StoredPlaySummary, "game" | "outcome"> & {
+  game: G;
+  outcome: OutcomeOf<G>;
+};
+
+/** What a daily streak needs from a play: its puzzle's date and whether it counted on the day. */
+export type StreakPlay = Pick<StoredPlaySummary, "puzzleDate" | "onTheDay">;
 
 /** The puzzle being played, as Plays knows it: its ID plus a snapshot of what it needs from the Puzzle Catalog. */
 export interface PuzzleBeingPlayed {
@@ -46,13 +55,15 @@ export function createPlays(db: D1Database) {
     },
 
     /** Every play of one game by a player, oldest puzzle first. */
-    listByPlayer(playerId: string, game: GameSlug): Promise<PlaySummary[]> {
-      return repository.listSummariesByPlayer(playerId, game);
+    async listByPlayer<G extends GameSlug>(playerId: string, game: G): Promise<PlaySummaryOf<G>[]> {
+      const stored = await repository.listSummariesByPlayer(playerId, game);
+      return stored.map((play) => withOutcomeOf(game, play));
     },
 
     /** Every player's play of one puzzle. */
-    listByPuzzle(puzzleId: string): Promise<PlaySummary[]> {
-      return repository.listSummariesByPuzzle(puzzleId);
+    async listByPuzzle<G extends GameSlug>(puzzle: { id: string; game: G }): Promise<PlaySummaryOf<G>[]> {
+      const stored = await repository.listSummariesByPuzzle(puzzle.id);
+      return stored.map((play) => withOutcomeOf(puzzle.game, play));
     },
 
     /** Saves progress after re-checking it with the game's rules. Progress may only move forward. */
@@ -74,6 +85,13 @@ export function createPlays(db: D1Database) {
       return written ? { saved: true, play } : { saved: false, reason: "conflict" };
     },
   };
+}
+
+/** A stored play summary with its outcome read by its game's rules. */
+function withOutcomeOf<G extends GameSlug>(game: G, play: StoredPlaySummary): PlaySummaryOf<G> {
+  const outcome = gameRules[game].parseOutcome(play.outcome);
+  if (outcome === undefined) throw new CorruptStoredDataError("A saved play's outcome no longer parses");
+  return { game, puzzleDate: play.puzzleDate, status: play.status, outcome, onTheDay: play.onTheDay };
 }
 
 function advancePlay(stored: Play | undefined, request: ProgressToSave, state: ProgressState, now: Date): Play {

@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { data } from "react-router";
 
-import type { ProgressRules } from "../../games/progress-rules";
+import type { ProgressRules } from "../../games/game-rules";
 import { recognisePlayer } from "../../server/api/player-request";
 import { openPuzzle, type PuzzleRefusal } from "../../server/open-puzzle";
 import { createServices } from "../../server/services";

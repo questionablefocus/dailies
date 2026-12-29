@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 
-import { countsForStreak, outcomeOf } from "../games/anagram/outcome";
+import { countsTowardStreak, outcomeOf } from "../games/anagram/outcome";
 import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import { scoreWord } from "../games/anagram/scoring";
 import { earliestFirstPuzzleDate } from "../games/catalog";
@@ -154,7 +154,7 @@ function wordsThatCountForTheStreak(puzzle: AnagramPuzzle): string[] {
   const words: string[] = [];
   for (const word of shortWords(puzzle)) {
     words.push(word);
-    if (countsForStreak(outcomeOf(puzzle, { foundWords: words }))) return words;
+    if (countsTowardStreak(outcomeOf(puzzle, { foundWords: words }))) return words;
   }
   throw new Error("No set of short words reaches the streak milestone");
 }

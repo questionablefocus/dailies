@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
-import type { ProgressRules } from "../../games/progress-rules";
+import type { ProgressRules } from "../../games/game-rules";
 import type { CalendarDate } from "../../server/shared/calendar-date";
 import { createProgressSaver, type ProgressSaver } from "./progress-saver";
 import {

@@ -1,14 +1,14 @@
-import { type Game, type GameSlug, games } from "../../games/catalog";
-import type { GameOutcome } from "../../games/game-outcomes";
+import { gameBySlug, type GameSlug, games } from "../../games/catalog";
+import type { OutcomeOf } from "../../games/rules";
 import type { PlayerContext } from "../players/player-identity";
-import type { PlaySummary } from "../plays/plays";
+import type { StoredPlaySummary } from "../plays/play-repository";
 import type { Services } from "../services";
-import type { CalendarDate } from "../shared/calendar-date";
+import type { CalendarDate, DateRange } from "../shared/calendar-date";
 
 /** How far a player has got with a puzzle of game `G`. */
 export interface PlaySoFar<G extends GameSlug> {
-  status: PlaySummary["status"];
-  outcome: GameOutcome<G>;
+  status: StoredPlaySummary["status"];
+  outcome: OutcomeOf<G>;
 }
 
 /** A published puzzle and the player's play of it, if any. */
@@ -29,39 +29,43 @@ export interface TodaysGameOf<G extends GameSlug> {
   currentStreak: number;
 }
 
-export type TodaysGame = { [G in GameSlug]: TodaysGameOf<G> }[GameSlug];
+/** One of the games in `G` with today's puzzle and the player's plays, discriminated by `slug`. */
+export type TodaysGameFor<G extends GameSlug> = { [K in G]: TodaysGameOf<K> }[G];
+
+export type TodaysGame = TodaysGameFor<GameSlug>;
 
 /**
  * Each game with its puzzle for the player's today, the last week of puzzles, how far they've got with each, and
  * their current daily streak. Used by `GET /api/v1/games` and the home page.
  */
 export function todaysGames(services: Services, player: PlayerContext): Promise<TodaysGame[]> {
-  const window = services.access.freeWindow(player.today);
-  return Promise.all(games.map((game) => todaysGame(game, window, services, player)));
+  const freeWindow = services.access.freeWindow(player.today);
+  return Promise.all(games.map((game) => todaysGame(game.slug, freeWindow, services, player)));
 }
 
-async function todaysGame(
-  game: Game,
-  window: { from: CalendarDate; to: CalendarDate },
+async function todaysGame<G extends GameSlug>(
+  slug: G,
+  freeWindow: DateRange,
   services: Services,
   player: PlayerContext,
-): Promise<TodaysGame> {
+): Promise<TodaysGameFor<G>> {
   const [published, plays] = await Promise.all([
-    services.puzzles.listPublished(game.slug, window.from, window.to),
-    services.plays.listByPlayer(player.playerId, game.slug),
+    services.puzzles.listPublished(slug, freeWindow.from, freeWindow.to),
+    services.plays.listByPlayer(player.playerId, slug),
   ]);
   const playsByDate = new Map(plays.map((play) => [play.puzzleDate, play]));
-  const recent = published.toReversed().map(({ date, number }) => {
+  const recent: PuzzleWithPlay<G>[] = published.toReversed().map(({ date, number }) => {
     const play = playsByDate.get(date);
     return { date, number, play: play ? { status: play.status, outcome: play.outcome } : null };
   });
-  // A play's outcome was written by its own game's rules, so it is that game's outcome.
-  return {
-    slug: game.slug,
-    name: game.name,
-    tagline: game.tagline,
+  const { name, tagline } = gameBySlug[slug];
+  const game: TodaysGameOf<G> = {
+    slug,
+    name,
+    tagline,
     today: { date: player.today, puzzle: recent[0]?.date === player.today ? recent[0] : null },
     recent,
     currentStreak: services.stats.currentStreak(plays, player.today),
-  } as TodaysGame;
+  };
+  return game;
 }

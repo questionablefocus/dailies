@@ -1,6 +1,5 @@
-import type { WordGuessOutcome } from "../../games/word-guess/game";
 import { MAX_GUESSES } from "../../games/word-guess/puzzle";
-import type { PlaySummary } from "../plays/plays";
+import type { PlaySummaryOf } from "../plays/plays";
 import type { CalendarDate } from "../shared/calendar-date";
 import type { GameStats } from "./game-stats";
 import { percentage } from "./numbers";
@@ -25,13 +24,12 @@ export interface WordGuessPuzzleStats {
   guessDistributionShare: GuessDistribution;
 }
 
-const outcomeOf = (play: PlaySummary) => play.outcome as WordGuessOutcome;
-const isFinished = (play: PlaySummary) => play.status === "finished";
-const isSolved = (play: PlaySummary) => outcomeOf(play).solved;
+type WordGuessPlay = PlaySummaryOf<"word-guess">;
 
-export const wordGuessStats: GameStats<WordGuessPlayerStats, WordGuessPuzzleStats> = {
-  isCompleted: isFinished,
+const isFinished = (play: WordGuessPlay) => play.status === "finished";
+const isSolved = (play: WordGuessPlay) => play.outcome.solved;
 
+export const wordGuessStats: GameStats<"word-guess", WordGuessPlayerStats, WordGuessPuzzleStats> = {
   playerStats(plays, today) {
     const finished = plays.filter(isFinished);
     const wins = finished.filter(isSolved).length;
@@ -60,18 +58,18 @@ export const wordGuessStats: GameStats<WordGuessPlayerStats, WordGuessPuzzleStat
 };
 
 /** Consecutive puzzles solved on the day. Losing today's puzzle ends it straight away. */
-function winStreakOf(plays: readonly PlaySummary[], today: CalendarDate) {
+function winStreakOf(plays: readonly WordGuessPlay[], today: CalendarDate) {
   const daysWon = plays.filter((play) => play.onTheDay && isSolved(play)).map((play) => play.puzzleDate);
   const todayFinished = plays.some((play) => play.puzzleDate === today && isFinished(play));
   return streaksOver(daysWon, today, { todayStillOpen: !todayFinished });
 }
 
-function guessDistributionOf(finished: readonly PlaySummary[]): GuessDistribution {
+function guessDistributionOf(finished: readonly WordGuessPlay[]): GuessDistribution {
   const distribution: GuessDistribution = {};
   for (let guess = 1; guess <= MAX_GUESSES; guess += 1) distribution[String(guess)] = 0;
   distribution.X = 0;
   for (const play of finished) {
-    const { solved, guesses } = outcomeOf(play);
+    const { solved, guesses } = play.outcome;
     const bucket = solved ? String(guesses) : "X";
     distribution[bucket] = (distribution[bucket] ?? 0) + 1;
   }

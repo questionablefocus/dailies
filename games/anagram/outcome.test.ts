@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { countsForStreak, outcomeOf } from "./outcome";
+import { countsTowardStreak, outcomeOf } from "./outcome";
 import { shareText } from "./share";
 import { centralPuzzle } from "./test-puzzles";
 
@@ -23,15 +23,15 @@ describe("Wordsmith outcome", () => {
 
 describe("Wordsmith daily streak", () => {
   it("doesn't count a play that is still Warming up", () => {
-    expect(countsForStreak(outcomeOf(centralPuzzle, { foundWords: ["race"] }))).toBe(false);
+    expect(countsTowardStreak(outcomeOf(centralPuzzle, { foundWords: ["race"] }))).toBe(false);
   });
 
   it("counts a play once it reaches Getting going", () => {
-    expect(countsForStreak(outcomeOf(centralPuzzle, { foundWords: ["race", "acre"] }))).toBe(true);
+    expect(countsTowardStreak(outcomeOf(centralPuzzle, { foundWords: ["race", "acre"] }))).toBe(true);
   });
 
   it("counts a play that has gone further", () => {
-    expect(countsForStreak(outcomeOf(centralPuzzle, { foundWords: ["central"] }))).toBe(true);
+    expect(countsTowardStreak(outcomeOf(centralPuzzle, { foundWords: ["central"] }))).toBe(true);
   });
 });
 

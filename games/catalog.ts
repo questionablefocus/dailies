@@ -1,4 +1,7 @@
-export type GameSlug = "word-guess" | "anagram";
+import type { GameSlug } from "./rules";
+
+/** Every game's slug, as used in URLs, the API and stored rows (the keys of `games/rules.ts`); import it from here. */
+export type { GameSlug };
 
 export interface Game {
   slug: GameSlug;
@@ -8,7 +11,7 @@ export interface Game {
   firstPuzzleDate: string;
 }
 
-/** Every game, by slug. */
+/** Every game's name and dates, by slug. Each game's rules are in `games/rules.ts`. */
 export const gameBySlug: { [G in GameSlug]: Game & { slug: G } } = {
   "word-guess": {
     slug: "word-guess",

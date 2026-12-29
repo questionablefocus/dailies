@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  NO_PROGRESS,
+  startProgress,
   type WordGuessProgress,
-  countsTowardStreak,
+  isFinished,
+  parseOutcome,
   extendsProgress,
-  gameOutcome,
+  outcomeOf,
   gameStatus,
   submitGuess,
-  validateProgress,
+  replayProgress,
 } from "./game";
 import type { WordGuessPuzzle } from "./puzzle";
 
@@ -21,16 +22,16 @@ function playGuesses(guesses: string[]): WordGuessProgress {
     const result = submitGuess(puzzle, progress, guess, isValidGuess);
     if (!result.accepted) throw new Error(`"${guess}" was rejected: ${result.reason}`);
     return result.progress;
-  }, NO_PROGRESS);
+  }, startProgress());
 }
 
 const sixWrongGuesses = ["trace", "slate", "audio", "pious", "nymph", "ghost"];
 
 describe("Guesswork play", () => {
   it("starts in progress with no guesses", () => {
-    expect(gameStatus(puzzle, NO_PROGRESS)).toBe("in_progress");
-    expect(gameOutcome(puzzle, NO_PROGRESS)).toEqual({ solved: false, guesses: 0 });
-    expect(countsTowardStreak(puzzle, NO_PROGRESS)).toBe(false);
+    expect(gameStatus(puzzle, startProgress())).toBe("in_progress");
+    expect(outcomeOf(puzzle, startProgress())).toEqual({ solved: false, guesses: 0 });
+    expect(isFinished(outcomeOf(puzzle, startProgress()))).toBe(false);
   });
 
   it("records an accepted guess", () => {
@@ -48,37 +49,43 @@ describe("Guesswork play", () => {
     const progress = playGuesses(["trace", "crane"]);
 
     expect(gameStatus(puzzle, progress)).toBe("won");
-    expect(gameOutcome(puzzle, progress)).toEqual({ solved: true, guesses: 2 });
-    expect(countsTowardStreak(puzzle, progress)).toBe(true);
+    expect(outcomeOf(puzzle, progress)).toEqual({ solved: true, guesses: 2 });
+    expect(isFinished(outcomeOf(puzzle, progress))).toBe(true);
   });
 
   it("is won by guessing the answer on the last guess", () => {
     const progress = playGuesses([...sixWrongGuesses.slice(0, 5), "crane"]);
 
     expect(gameStatus(puzzle, progress)).toBe("won");
-    expect(gameOutcome(puzzle, progress)).toEqual({ solved: true, guesses: 6 });
+    expect(outcomeOf(puzzle, progress)).toEqual({ solved: true, guesses: 6 });
   });
 
   it("is lost after six wrong guesses, and still counts toward the streak", () => {
     const progress = playGuesses(sixWrongGuesses);
 
     expect(gameStatus(puzzle, progress)).toBe("lost");
-    expect(gameOutcome(puzzle, progress)).toEqual({ solved: false, guesses: 6 });
-    expect(countsTowardStreak(puzzle, progress)).toBe(true);
+    expect(outcomeOf(puzzle, progress)).toEqual({ solved: false, guesses: 6 });
+    expect(isFinished(outcomeOf(puzzle, progress))).toBe(true);
   });
 });
 
 describe("Guesswork guess rejections", () => {
   it("rejects a guess that is not five letters", () => {
-    expect(submitGuess(puzzle, NO_PROGRESS, "cran", isValidGuess)).toEqual({ accepted: false, reason: "wrong_length" });
-    expect(submitGuess(puzzle, NO_PROGRESS, "cranes", isValidGuess)).toEqual({
+    expect(submitGuess(puzzle, startProgress(), "cran", isValidGuess)).toEqual({
+      accepted: false,
+      reason: "wrong_length",
+    });
+    expect(submitGuess(puzzle, startProgress(), "cranes", isValidGuess)).toEqual({
       accepted: false,
       reason: "wrong_length",
     });
   });
 
   it("rejects a five-letter guess that is not in the word list", () => {
-    expect(submitGuess(puzzle, NO_PROGRESS, "xqzvw", isValidGuess)).toEqual({ accepted: false, reason: "not_a_word" });
+    expect(submitGuess(puzzle, startProgress(), "xqzvw", isValidGuess)).toEqual({
+      accepted: false,
+      reason: "not_a_word",
+    });
   });
 
   it("rejects any guess once the game is won", () => {
@@ -98,15 +105,15 @@ describe("Guesswork saved progress validation", () => {
   it("accepts progress made by playing by the rules", () => {
     const snapshot = { guesses: ["trace", "crane"] };
 
-    expect(validateProgress(puzzle, snapshot, isValidGuess)).toEqual({ valid: true, progress: snapshot });
+    expect(replayProgress(puzzle, snapshot, isValidGuess)).toEqual({ valid: true, progress: snapshot });
   });
 
   it("accepts a game that has not started", () => {
-    expect(validateProgress(puzzle, { guesses: [] }, isValidGuess)).toEqual({ valid: true, progress: NO_PROGRESS });
+    expect(replayProgress(puzzle, { guesses: [] }, isValidGuess)).toEqual({ valid: true, progress: startProgress() });
   });
 
   it("returns the progress with normalised guesses", () => {
-    expect(validateProgress(puzzle, { guesses: ["TRACE"] }, isValidGuess)).toEqual({
+    expect(replayProgress(puzzle, { guesses: ["TRACE"] }, isValidGuess)).toEqual({
       valid: true,
       progress: { guesses: ["trace"] },
     });
@@ -114,12 +121,12 @@ describe("Guesswork saved progress validation", () => {
 
   it("rejects progress that is not a list of guesses", () => {
     for (const snapshot of [null, "crane", {}, { guesses: "crane" }, { guesses: ["crane", 7] }]) {
-      expect(validateProgress(puzzle, snapshot, isValidGuess)).toEqual({ valid: false, reason: "malformed" });
+      expect(replayProgress(puzzle, snapshot, isValidGuess)).toEqual({ valid: false, reason: "malformed" });
     }
   });
 
   it("rejects a guess that is not in the word list", () => {
-    expect(validateProgress(puzzle, { guesses: ["trace", "xqzvw"] }, isValidGuess)).toEqual({
+    expect(replayProgress(puzzle, { guesses: ["trace", "xqzvw"] }, isValidGuess)).toEqual({
       valid: false,
       reason: "not_a_word",
       guessIndex: 1,
@@ -127,7 +134,7 @@ describe("Guesswork saved progress validation", () => {
   });
 
   it("rejects a guess of the wrong length", () => {
-    expect(validateProgress(puzzle, { guesses: ["cranes"] }, isValidGuess)).toEqual({
+    expect(replayProgress(puzzle, { guesses: ["cranes"] }, isValidGuess)).toEqual({
       valid: false,
       reason: "wrong_length",
       guessIndex: 0,
@@ -135,7 +142,7 @@ describe("Guesswork saved progress validation", () => {
   });
 
   it("rejects guesses made after the answer was found", () => {
-    expect(validateProgress(puzzle, { guesses: ["crane", "trace"] }, isValidGuess)).toEqual({
+    expect(replayProgress(puzzle, { guesses: ["crane", "trace"] }, isValidGuess)).toEqual({
       valid: false,
       reason: "game_over",
       guessIndex: 1,
@@ -143,7 +150,7 @@ describe("Guesswork saved progress validation", () => {
   });
 
   it("rejects more than six guesses", () => {
-    expect(validateProgress(puzzle, { guesses: [...sixWrongGuesses, "crane"] }, isValidGuess)).toEqual({
+    expect(replayProgress(puzzle, { guesses: [...sixWrongGuesses, "crane"] }, isValidGuess)).toEqual({
       valid: false,
       reason: "game_over",
       guessIndex: 6,
@@ -162,5 +169,22 @@ describe("Progress that moves forward in Guesswork", () => {
     ["changes a saved guess", guessed("slate"), guessed("pious"), false],
   ])("extends the saved progress when it %s", (_, saved, next, expected) => {
     expect(extendsProgress(saved, next)).toBe(expected);
+  });
+});
+
+describe("reading a stored Guesswork outcome", () => {
+  it("reads a solved or unsolved play of up to six guesses", () => {
+    expect(parseOutcome({ solved: true, guesses: 4 })).toEqual({ solved: true, guesses: 4 });
+    expect(parseOutcome({ solved: false, guesses: 0 })).toEqual({ solved: false, guesses: 0 });
+  });
+
+  it.each([
+    ["more guesses than a game allows", { solved: false, guesses: 7 }],
+    ["a negative guess count", { solved: false, guesses: -1 }],
+    ["a fractional guess count", { solved: true, guesses: 2.5 }],
+    ["no solved flag", { guesses: 2 }],
+    ["a solve with no guesses", { solved: true, guesses: 0 }],
+  ])("refuses %s", (_, stored) => {
+    expect(parseOutcome(stored)).toBeUndefined();
   });
 });
