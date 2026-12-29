@@ -117,6 +117,29 @@ test("when two tabs guess differently offline, the guess made first is kept", as
   await expect.poll(() => savedGuesses(page, today.date)).toEqual([firstTabGuess]);
 });
 
+test("offline, a tab that fell behind can't rewind the tab that's ahead", async ({ page, context, today }) => {
+  const [first, second, staleTabGuess, third] = today.wrongGuesses;
+  const staleTab = await context.newPage();
+  await openGuesswork(staleTab);
+  for (const word of [first!, second!]) {
+    const saved = progressSaved(page, today.date);
+    // oxlint-disable-next-line no-await-in-loop -- guesses are made one after another
+    await guess(page, word);
+    // oxlint-disable-next-line no-await-in-loop
+    await saved;
+  }
+  await context.setOffline(true);
+
+  await guess(staleTab, staleTabGuess!);
+  await expectGuessInRow(staleTab, 1, staleTabGuess!);
+  await guess(page, third!);
+
+  await expectGuessInRow(page, 1, first!);
+  await expectGuessInRow(page, 3, third!);
+  await context.setOffline(false);
+  await expect.poll(() => savedGuesses(page, today.date)).toEqual([first, second, third]);
+});
+
 test("guesses made offline are saved once the browser is back online", async ({ page, context, today }) => {
   const [offlineGuess] = today.wrongGuesses;
   await context.setOffline(true);

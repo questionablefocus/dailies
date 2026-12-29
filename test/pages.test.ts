@@ -134,6 +134,7 @@ describe("the Guesswork page", () => {
 
     const { html } = await pageFor("/word-guess", cookies);
 
+    expect(html).toContain('aria-label="Guess 1"');
     expect(html).toContain('aria-label="S, not in the word"');
     expect(html).toContain('aria-label="C, correct"');
     expect(html).toContain("Solved in 2 guesses");

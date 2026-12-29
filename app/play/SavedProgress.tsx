@@ -57,11 +57,12 @@ function SavedProgressOnPuzzle<Puzzle, Progress>({
 
   const onProgress = useCallback(
     (next: Progress) => {
-      const withOtherTabs = withUnsentProgressFromOtherTabs(rules, puzzle, { game: rules.game, date }, next);
+      const where = { game: rules.game, date };
+      const withOtherTabs = withUnsentProgressFromOtherTabs(rules, puzzle, where, progress, next);
       setProgress(withOtherTabs);
       saver.save(withOtherTabs);
     },
-    [rules, puzzle, date, saver],
+    [rules, puzzle, date, saver, progress],
   );
 
   return children(progress, onProgress);
@@ -123,17 +124,20 @@ function unsentProgressOn<Puzzle, Progress>(
 
 /**
  * Two tabs playing offline share this browser's unsent progress. Where moves merge, keep the other tab's moves too
- * rather than overwrite them. Where they can't, the progress made first wins, as it would on the server: a move that
- * doesn't carry on from the other tab's unsent progress gives way to it.
+ * rather than overwrite them. Where they can't, the progress made first wins, as it would on the server: if the other
+ * tab carried on from where this tab was (`previous`) and this move doesn't carry on from it, the move gives way.
+ * Unsent progress that this tab was never at (stale, or from a tab that fell behind) never rewinds it.
  */
 function withUnsentProgressFromOtherTabs<Puzzle, Progress>(
   rules: ProgressRules<Puzzle, Progress>,
   puzzle: Puzzle,
   where: PuzzleRef,
+  previous: Progress,
   next: Progress,
 ): Progress {
   const unsent = unsentProgressOn(rules, puzzle, where);
   if (unsent === undefined) return next;
   if (rules.mergeProgress) return rules.mergeProgress(puzzle, next, unsent);
-  return rules.extendsProgress(unsent, next) ? next : unsent;
+  const otherTabMovedFirst = rules.extendsProgress(previous, unsent) && !rules.extendsProgress(unsent, next);
+  return otherTabMovedFirst ? unsent : next;
 }
