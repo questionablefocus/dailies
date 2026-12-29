@@ -27,6 +27,20 @@ export const targetUi: GameUi<"target"> = {
     return { state: "in-progress", detail: `Closest ${outcome.closestAway} away` };
   },
 
+  PuzzleStatsDetail({ stats }) {
+    return (
+      <StatTiles
+        tiles={[
+          ["Players", stats.players],
+          ["Solve %", stats.solveRate],
+          ["Average tries", stats.averageTries],
+          ["On par %", stats.shareOnPar],
+          ["Revealed %", stats.shareRevealed],
+        ]}
+      />
+    );
+  },
+
   PlayerStatsDetail({ stats }) {
     return (
       <StatTiles
