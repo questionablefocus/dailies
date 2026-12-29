@@ -41,6 +41,13 @@ describe("GET /api/v1/games", () => {
           recent: [],
           currentStreak: 0,
         }),
+        expect.objectContaining({
+          slug: "sum-strike",
+          name: "Strikeout",
+          today: { date: today, puzzle: null },
+          recent: [],
+          currentStreak: 0,
+        }),
       ],
     });
   });

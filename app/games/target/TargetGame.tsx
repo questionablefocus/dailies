@@ -55,9 +55,7 @@ export function TargetGame({ puzzle, puzzleNumber, progress, onProgress }: Targe
             messageClassName={() => "rounded-full bg-indigo-100 px-4 py-1 font-medium text-indigo-900"}
           />
           <WorkingLines label="This try" record={game.record} />
-          <p aria-live="polite" className="sr-only">
-            {game.announcement}
-          </p>
+          <FeedbackMessage feedback={game.announcement} label="Latest step" className="sr-only" />
           <NumberTiles
             record={game.record}
             picked={picking.stage === "first" ? undefined : picking.left}

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import type { GameTheme } from "../games/game-ui";
 import { GameButton } from "./GameButton";
@@ -9,9 +9,12 @@ export function ControlButton({
   onClick,
   disabled = false,
   primary = false,
+  ref,
   children,
 }: {
   theme: GameTheme;
+  /** For a game that moves focus to the button, such as Strikeout's Restart. */
+  ref?: Ref<HTMLButtonElement>;
   onClick: () => void;
   disabled?: boolean;
   primary?: boolean;
@@ -19,6 +22,7 @@ export function ControlButton({
 }) {
   return (
     <GameButton
+      ref={ref}
       onClick={onClick}
       disabled={disabled}
       className={`rounded-full border-2 px-5 py-2 font-medium disabled:opacity-40 ${

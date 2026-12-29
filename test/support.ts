@@ -4,6 +4,8 @@ import { vi } from "vitest";
 import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import { centralPuzzle, puzzleWith } from "../games/anagram/test-puzzles";
 import type { GameSlug } from "../games/catalog";
+import type { SumStrikePuzzle } from "../games/sum-strike/puzzle";
+import { strikePuzzle } from "../games/sum-strike/test-puzzles";
 import type { TargetPuzzle } from "../games/target/puzzle";
 import type { Step } from "../games/target/steps";
 import { puzzle803 } from "../games/target/test-puzzles";
@@ -118,11 +120,28 @@ export function fixtureTargetPuzzleOn(date: string): TargetPuzzle {
   return FIXTURE_TARGET_PUZZLES[fixtureIndexOn(date, FIXTURE_TARGET_PUZZLES.length)]!;
 }
 
+/**
+ * The fixture Strikeout puzzle on a date: `strikePuzzle` today, then the same solution with two kept digits in the last
+ * column changed, so every day's grid differs (81 of them) while the cells to strike stay the same.
+ */
+export function fixtureSumStrikePuzzleOn(date: string): SumStrikePuzzle {
+  const shift = fixtureIndexOn(date, 81);
+  const grid = structuredClone(strikePuzzle.grid);
+  grid[6]![6] = shifted(grid[6]![6]!, shift % 9);
+  grid[5]![6] = shifted(grid[5]![6]!, Math.floor(shift / 9));
+  return { grid, solution: strikePuzzle.solution };
+}
+
+function shifted(digit: number, by: number): number {
+  return ((digit - 1 + by) % 9) + 1;
+}
+
 /** Each game's fixture puzzle definition on a date. */
 const fixtureDefinitions: { [G in GameSlug]: (date: string) => unknown } = {
   "word-guess": (date) => ({ answer: fixtureAnswerOn(date) }),
   anagram: fixtureAnagramPuzzleOn,
   target: fixtureTargetPuzzleOn,
+  "sum-strike": fixtureSumStrikePuzzleOn,
 };
 
 export function fixtureDefinitionOn(game: GameSlug, date: string): unknown {

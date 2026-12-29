@@ -31,6 +31,12 @@ export const gameBySlug: { [G in GameSlug]: Game & { slug: G } } = {
     tagline: "Combine six numbers to hit a target from 101 to 999.",
     firstPuzzleDate: "2026-12-29",
   },
+  "sum-strike": {
+    slug: "sum-strike",
+    name: "Strikeout",
+    tagline: "Strike out digits until every row and column hits its target.",
+    firstPuzzleDate: "2026-12-29",
+  },
 };
 
 /** Every game, in the order they're shown. */

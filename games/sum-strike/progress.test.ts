@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { cellState, isSolved, lineSums, livesLeft, mistakesOf, type Move } from "./board";
+import { cellState, isSolved, lineSums, livesLeft, type Move } from "./board";
 import {
   boardOf,
   extendsProgress,
   hasStarted,
   MAX_MOVES,
+  phaseOf,
   replayProgress,
   startProgress,
   submitMove,
@@ -48,8 +49,8 @@ describe("Striking out a cell in Strikeout", () => {
 
     expect(submission).toMatchObject({ accepted: true, effect: "mistake" });
     expect(cellState(afterMistake, keptCell)).toBe("kept");
-    expect(mistakesOf(afterMistake)).toBe(1);
-    expect(livesLeft(afterMistake)).toBe(2);
+    expect(afterMistake.mistakes).toBe(1);
+    expect(livesLeft(afterMistake.mistakes)).toBe(2);
   });
 
   it("refuses to strike a cell that is already struck or circled", () => {
@@ -61,9 +62,18 @@ describe("Striking out a cell in Strikeout", () => {
       accepted: false,
       reason: "cell_circled",
     });
-    expect(submitMove(strikePuzzle, play(strike(keptCell)), strike(keptCell))).toEqual({
+  });
+
+  it("refuses to strike or circle a cell a mistake kept, since its fixed circle never comes off", () => {
+    const afterMistake = play(strike(keptCell));
+
+    expect(submitMove(strikePuzzle, afterMistake, strike(keptCell))).toEqual({
       accepted: false,
-      reason: "cell_circled",
+      reason: "fixed_circle",
+    });
+    expect(submitMove(strikePuzzle, afterMistake, circle(keptCell))).toEqual({
+      accepted: false,
+      reason: "fixed_circle",
     });
   });
 
@@ -72,7 +82,7 @@ describe("Striking out a cell in Strikeout", () => {
 
     const { rows, columns } = lineSums(strikePuzzle, solved);
 
-    expect(isSolved(strikePuzzle, solved)).toBe(true);
+    expect(isSolved(solved)).toBe(true);
     expect([...rows, ...columns].every((line) => line.complete)).toBe(true);
     expect(submitMove(strikePuzzle, play(...STRUCK_CELLS.map(strike)), circle(keptCell))).toEqual({
       accepted: false,
@@ -109,7 +119,7 @@ describe("Running out of lives in Strikeout", () => {
   it("locks the board after the third mistake: only a restart is allowed", () => {
     const outOfLives = play(...threeMistakes);
 
-    expect(livesLeft(boardOf(strikePuzzle, outOfLives))).toBe(0);
+    expect(livesLeft(boardOf(strikePuzzle, outOfLives).mistakes)).toBe(0);
     expect(submitMove(strikePuzzle, outOfLives, strike(struckCell))).toEqual({
       accepted: false,
       reason: "out_of_lives",
@@ -132,8 +142,8 @@ describe("Running out of lives in Strikeout", () => {
 
     expect(cellState(restarted, struckCell)).toBe("open");
     expect(cellState(restarted, keptCell)).toBe("kept");
-    expect(mistakesOf(restarted)).toBe(1);
-    expect(livesLeft(restarted)).toBe(2);
+    expect(restarted.mistakes).toBe(1);
+    expect(livesLeft(restarted.mistakes)).toBe(2);
   });
 });
 
@@ -146,6 +156,19 @@ describe("Row and column sums in Strikeout", () => {
 
     expect(rows[row]).toEqual({ target: expect.any(Number), sum: rowDigits - digit, complete: false });
     expect(columns[column]?.complete).toBe(false);
+  });
+});
+
+describe("Where a Strikeout play stands", () => {
+  it("is playing, out of lives, solved, or out of moves once the log is full", () => {
+    const fullLog = {
+      moves: Array.from({ length: MAX_MOVES }, (_, index) => (index % 2 === 0 ? circle(keptCell) : uncircle(keptCell))),
+    };
+
+    expect(phaseOf(strikePuzzle, play(strike(keptCell)))).toBe("playing");
+    expect(phaseOf(strikePuzzle, play(...threeMistakes))).toBe("out-of-lives");
+    expect(phaseOf(strikePuzzle, play(...STRUCK_CELLS.map(strike)))).toBe("solved");
+    expect(phaseOf(strikePuzzle, fullLog)).toBe("out-of-moves");
   });
 });
 

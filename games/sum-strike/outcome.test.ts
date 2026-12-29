@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { countsTowardStreak, isFinished, outcomeOf, parseOutcome, type SumStrikeOutcome } from "./outcome";
+import { livesLeft } from "./board";
+import {
+  countsTowardStreak,
+  heartsFor,
+  isFinished,
+  isMistakeFree,
+  outcomeOf,
+  parseOutcome,
+  type SumStrikeOutcome,
+} from "./outcome";
 import { startProgress } from "./progress";
 import { restart, strike, strikePuzzle, STRUCK_CELLS, threeMistakes } from "./test-puzzles";
 
@@ -26,5 +35,19 @@ describe("A Strikeout play's outcome", () => {
     expect(parseOutcome({ ...solvedOutcome, mistakes: 4 })).toBeUndefined();
     expect(parseOutcome({ ...solvedOutcome, restarts: -1 })).toBeUndefined();
     expect(parseOutcome({ mistakes: 0, restarts: 0 })).toBeUndefined();
+  });
+});
+
+describe("How a Strikeout play went", () => {
+  it("is mistake-free only with no mistake in this attempt and no restart before it", () => {
+    expect(isMistakeFree({ solved: true, mistakes: 0, restarts: 0 })).toBe(true);
+    expect(isMistakeFree({ solved: true, mistakes: 1, restarts: 0 })).toBe(false);
+    expect(isMistakeFree({ solved: true, mistakes: 0, restarts: 1 })).toBe(false);
+  });
+
+  it("counts the lives left and shows them as hearts", () => {
+    expect(livesLeft(1)).toBe(2);
+    expect(heartsFor(2)).toBe("❤️❤️🤍");
+    expect(heartsFor(0)).toBe("🤍🤍🤍");
   });
 });

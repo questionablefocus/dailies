@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameSlug } from "../games/catalog";
+import { restart, strike, STRUCK_CELLS, threeMistakes } from "../games/sum-strike/test-puzzles";
 import {
   daysFromToday,
   fixtureAnagramPuzzleOn,
@@ -43,6 +44,12 @@ const solvedOverParInTwoToday: ProgressOn = () => ({
   revealed: false,
 });
 
+/** Fixture Strikeout puzzles strike out `strikePuzzle`'s cells every day, whatever their digits. */
+const struckEveryCell: ProgressOn = () => ({ moves: STRUCK_CELLS.map(strike) });
+const mistakeThenSolved: ProgressOn = () => ({ moves: [threeMistakes[0]!, ...STRUCK_CELLS.map(strike)] });
+const restartedThenSolved: ProgressOn = () => ({ moves: [...threeMistakes, restart, ...STRUCK_CELLS.map(strike)] });
+const oneStrike: ProgressOn = () => ({ moves: [strike(STRUCK_CELLS[0]!)] });
+
 type Player = Awaited<ReturnType<typeof newPlayer>>;
 
 async function expectSaved(response: Promise<Response>) {
@@ -81,6 +88,7 @@ beforeEach(async () => {
       publishFixturePuzzle("word-guess", date),
       publishFixturePuzzle("anagram", date),
       publishFixturePuzzle("target", date),
+      publishFixturePuzzle("sum-strike", date),
     ]),
   );
 });
@@ -133,6 +141,16 @@ describe("GET /api/v1/me/stats", () => {
           solveRate: 0,
           averageTries: 0,
           onPar: 0,
+        },
+        {
+          game: "sum-strike",
+          puzzlesPlayed: 0,
+          currentStreak: 0,
+          bestStreak: 0,
+          solved: 0,
+          solveRate: 0,
+          mistakeFreeSolves: 0,
+          averageRestarts: 0,
         },
       ],
     });
@@ -253,6 +271,24 @@ describe("GET /api/v1/me/stats", () => {
     });
   });
 
+  it("reports Strikeout solves out of started puzzles, solves with no mistake or restart, and average restarts", async () => {
+    const player = await newPlayer();
+    await playOnTheDay(player, "sum-strike", [2], struckEveryCell);
+    await playOnTheDay(player, "sum-strike", [1], restartedThenSolved);
+    await playOnTheDay(player, "sum-strike", [0], oneStrike);
+
+    expect(await statsOf(player, "sum-strike")).toEqual({
+      game: "sum-strike",
+      puzzlesPlayed: 3,
+      currentStreak: 2,
+      bestStreak: 2,
+      solved: 2,
+      solveRate: 67,
+      mistakeFreeSolves: 1,
+      averageRestarts: 0.3,
+    });
+  });
+
   it("measures streaks up to the player's local today", async () => {
     const player = await newPlayer({ timeZone: "Pacific/Kiritimati" });
     await playOnTheDay(player, "word-guess", [1], solvedInOne);
@@ -325,6 +361,23 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
       averageTries: 1.5,
       shareOnPar: 50,
       bestClosestAway: 0,
+    });
+  });
+
+  it("aggregates every player's Strikeout play of the puzzle", async () => {
+    await playByNewPlayers("sum-strike", today(), [struckEveryCell, mistakeThenSolved, restartedThenSolved, oneStrike]);
+
+    const response = await puzzleStats("sum-strike", today());
+
+    expect(await response.json()).toMatchObject({
+      stats: {
+        game: "sum-strike",
+        players: 4,
+        completions: 3,
+        solveRate: 75,
+        shareMistakeFree: 33,
+        averageRestarts: 0.3,
+      },
     });
   });
 

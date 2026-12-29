@@ -19,9 +19,22 @@ export type Move = { action: "strike" | "circle" | "uncircle"; cell: Cell } | { 
  */
 export type CellState = "open" | "struck" | "circled" | "kept";
 
-/** The board in the current attempt (since the last restart). Mistakes, lives and solving all follow from it. */
-export interface Board {
+/**
+ * The board in the current attempt (since the last restart), with running counts kept alongside the cells so every
+ * move costs the same however full the board is: the mistakes so far (cells kept by a wrong strike) and the cells the
+ * solution strikes that are still to strike.
+ */
+export type Board = Readonly<{
+  cells: readonly (readonly CellState[])[];
+  mistakes: number;
+  strikesLeft: number;
+}>;
+
+/** A board replay can change as it plays moves; never handed out as one. */
+interface BoardInPlay {
   cells: CellState[][];
+  mistakes: number;
+  strikesLeft: number;
 }
 
 export type MoveRefusal =
@@ -31,7 +44,7 @@ export type MoveRefusal =
   | "cell_circled"
   /** Only a circled cell can be uncircled. */
   | "not_circled"
-  /** A cell kept by a mistake stays circled. */
+  /** A cell kept by a mistake stays circled: it can't be struck, circled again or uncircled. */
   | "fixed_circle"
   /** Every life is lost: the only move left is to restart. */
   | "out_of_lives"
@@ -47,71 +60,116 @@ export type MoveResult =
   | { accepted: true; board: Board; effect: MoveEffect }
   | { accepted: false; reason: MoveRefusal };
 
-export function startBoard(): Board {
-  return { cells: Array.from({ length: GRID_SIZE }, () => Array<CellState>(GRID_SIZE).fill("open")) };
+/** What a move did to the board in play, or why it isn't allowed. */
+type MovePlayed = { accepted: true; effect: MoveEffect } | { accepted: false; reason: MoveRefusal };
+
+function startBoard(puzzle: SumStrikePuzzle): BoardInPlay {
+  return {
+    cells: Array.from({ length: GRID_SIZE }, () => Array<CellState>(GRID_SIZE).fill("open")),
+    mistakes: 0,
+    strikesLeft: struckCellCount(puzzle),
+  };
 }
 
 export function cellState(board: Board, [row, column]: Cell): CellState {
   return board.cells[row]![column]!;
 }
 
-/** Wrong strikes in this attempt: each one left a cell kept. */
-export function mistakesOf(board: Board): number {
-  return board.cells.flat().filter((state) => state === "kept").length;
-}
-
-export function livesLeft(board: Board): number {
-  return LIVES - mistakesOf(board);
+/** Lives left after some mistakes in one attempt, such as a board's or an outcome's. */
+export function livesLeft(mistakes: number): number {
+  return LIVES - mistakes;
 }
 
 /** Every cell the solution strikes is struck. Struck cells are always right, so then every target is met. */
-export function isSolved(puzzle: SumStrikePuzzle, board: Board): boolean {
-  return puzzle.solution.every((row, rowIndex) =>
-    row.every((keep, column) => keep || board.cells[rowIndex]![column] === "struck"),
-  );
+export function isSolved(board: Board): boolean {
+  return board.strikesLeft === 0;
 }
 
-/** Applies one move to the board, or says why it isn't allowed. */
+/** Applies one move to a copy of the board, or says why it isn't allowed. The board passed in is left as it was. */
 export function applyMove(puzzle: SumStrikePuzzle, board: Board, move: Move): MoveResult {
-  if (isSolved(puzzle, board)) return { accepted: false, reason: "solved" };
-  if (move.action === "restart") {
-    if (livesLeft(board) > 0) return { accepted: false, reason: "lives_left" };
-    return { accepted: true, board: startBoard(), effect: "restarted" };
-  }
-  if (livesLeft(board) === 0) return { accepted: false, reason: "out_of_lives" };
+  const next = copyToPlay(board);
+  const played = playMove(puzzle, next, move);
+  return played.accepted ? { accepted: true, board: next, effect: played.effect } : played;
+}
 
-  const state = cellState(board, move.cell);
-  const withCell = (next: CellState): Board => ({ cells: withCellState(board.cells, move.cell, next) });
+/**
+ * Replays moves on one board in play, keeping its counts up to date, so every move costs the same however full the
+ * board is. Stops at the first move the rules refuse, saying which.
+ */
+export function replayMoves(
+  puzzle: SumStrikePuzzle,
+  moves: readonly Move[],
+): { accepted: true; board: Board } | { accepted: false; reason: MoveRefusal; moveIndex: number } {
+  const board = startBoard(puzzle);
+  for (const [moveIndex, move] of moves.entries()) {
+    const played = playMove(puzzle, board, move);
+    if (!played.accepted) return { accepted: false, reason: played.reason, moveIndex };
+  }
+  return { accepted: true, board };
+}
+
+/** Clears the board in play for a fresh attempt, without making a new grid. */
+function clearBoard(puzzle: SumStrikePuzzle, board: BoardInPlay) {
+  for (const row of board.cells) row.fill("open");
+  board.mistakes = 0;
+  board.strikesLeft = struckCellCount(puzzle);
+}
+
+function struckCellCount(puzzle: SumStrikePuzzle): number {
+  return puzzle.solution.reduce((count, row) => count + row.filter((keep) => !keep).length, 0);
+}
+
+function copyToPlay(board: Board): BoardInPlay {
+  return { ...board, cells: board.cells.map((row) => [...row]) };
+}
+
+/** Plays one move on the board in play itself, or says why it isn't allowed (leaving the board as it was). */
+function playMove(puzzle: SumStrikePuzzle, board: BoardInPlay, move: Move): MovePlayed {
+  if (isSolved(board)) return { accepted: false, reason: "solved" };
+  if (move.action === "restart") {
+    if (livesLeft(board.mistakes) > 0) return { accepted: false, reason: "lives_left" };
+    clearBoard(puzzle, board);
+    return { accepted: true, effect: "restarted" };
+  }
+  if (livesLeft(board.mistakes) === 0) return { accepted: false, reason: "out_of_lives" };
+
+  const [row, column] = move.cell;
+  const state = board.cells[row]![column]!;
+  const setCell = (next: CellState) => {
+    board.cells[row]![column] = next;
+  };
   switch (move.action) {
     case "strike": {
       const refusal = refusalToMark(state);
       if (refusal) return { accepted: false, reason: refusal };
-      const [row, column] = move.cell;
-      if (puzzle.solution[row]![column]) return { accepted: true, board: withCell("kept"), effect: "mistake" };
-      return { accepted: true, board: withCell("struck"), effect: "struck" };
+      if (puzzle.solution[row]![column]) {
+        setCell("kept");
+        board.mistakes += 1;
+        return { accepted: true, effect: "mistake" };
+      }
+      setCell("struck");
+      board.strikesLeft -= 1;
+      return { accepted: true, effect: "struck" };
     }
     case "circle": {
       const refusal = refusalToMark(state);
       if (refusal) return { accepted: false, reason: refusal };
-      return { accepted: true, board: withCell("circled"), effect: "circled" };
+      setCell("circled");
+      return { accepted: true, effect: "circled" };
     }
     case "uncircle": {
       if (state === "kept") return { accepted: false, reason: "fixed_circle" };
       if (state !== "circled") return { accepted: false, reason: "not_circled" };
-      return { accepted: true, board: withCell("open"), effect: "uncircled" };
+      setCell("open");
+      return { accepted: true, effect: "uncircled" };
     }
   }
 }
 
-function withCellState(cells: CellState[][], [row, column]: Cell, next: CellState): CellState[][] {
-  return cells.map((cellsInRow, rowIndex) =>
-    rowIndex === row ? cellsInRow.map((state, columnIndex) => (columnIndex === column ? next : state)) : cellsInRow,
-  );
-}
-
 function refusalToMark(state: CellState): MoveRefusal | undefined {
   if (state === "struck") return "cell_struck";
-  if (state === "circled" || state === "kept") return "cell_circled";
+  if (state === "circled") return "cell_circled";
+  if (state === "kept") return "fixed_circle";
   return undefined;
 }
 

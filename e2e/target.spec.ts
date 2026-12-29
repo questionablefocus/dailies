@@ -1,8 +1,9 @@
 import { expect } from "@playwright/test";
 
-import { OPERATOR_NAMES, OPERATORS, workThrough } from "../games/target/steps";
+import { OPERATOR_NAMES, OPERATORS, type Step, workThrough } from "../games/target/steps";
 import { progressSaved } from "./support/daily-puzzle";
 import { feedback, numberTiles, openTarget, playSteps, result, savedTargetProgress, test } from "./support/target";
+import { TARGET_FIXTURE } from "./support/target-fixture";
 
 test("making the target with the fewest numbers solves the puzzle on par, and stays solved after a reload", async ({
   page,
@@ -29,7 +30,7 @@ test("a try that misses can be undone, or banked as the closest so far, but only
   const firstStep = puzzle.solution.slice(0, 1);
   const value = workThrough(puzzle, firstStep).steps[0]!.made.value;
 
-  const announcement = page.locator('p[aria-live="polite"]');
+  const announcement = page.getByRole("status", { name: "Latest step" });
   await playSteps(page, puzzle, firstStep);
   await expect(announcement).toHaveText(new RegExp(`= ${value}$`));
   await page.getByRole("button", { name: "Undo" }).click();
@@ -145,4 +146,26 @@ test("on a keyboard, Backspace cancels a pick before it undoes a step", async ({
 
   await page.keyboard.press("Backspace");
   await expect(page.getByRole("list", { name: "This try" })).toHaveCount(0);
+});
+
+test("a step is read out to screen readers even when it reads the same as the one before", async ({ page, today }) => {
+  // Today's puzzle is the e2e fixture, with 9, 9, 8 and 8: "9 + 8 = 17" can be made twice in a row.
+  expect(today.definition).toMatchObject({ numbers: TARGET_FIXTURE.numbers, target: TARGET_FIXTURE.target });
+  const steps: Step[] = [
+    { left: 1, operator: "+", right: 3 },
+    { left: 2, operator: "+", right: 4 },
+  ];
+  const announcement = page.getByRole("status", { name: "Latest step" }).locator("p");
+
+  await playSteps(page, today.definition, steps.slice(0, 1));
+  await expect(announcement).toHaveText("9 + 8 = 17");
+  const firstLine = await announcement.elementHandle();
+  await playSteps(page, today.definition, steps, { from: 1 });
+
+  await expect(page.getByRole("list", { name: "This try" }).getByRole("listitem")).toHaveText([
+    "9 + 8 = 17",
+    "9 + 8 = 17",
+  ]);
+  await expect(announcement).toHaveText("9 + 8 = 17");
+  expect(await firstLine?.evaluate((line) => line.isConnected), "the line is read out again as a new one").toBe(false);
 });

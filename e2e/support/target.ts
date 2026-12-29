@@ -36,11 +36,11 @@ export async function openTarget(page: Page) {
 }
 
 /**
- * Taps the steps' numbers and operators in order. Tiles are found by position, as the rules order the numbers still
- * to use, since two tiles can show the same number.
+ * Taps the steps' numbers and operators in order, from step `from` when the ones before it are already played. Tiles
+ * are found by position, as the rules order the numbers still to use, since two tiles can show the same number.
  */
-export async function playSteps(page: Page, puzzle: TargetPuzzle, steps: readonly Step[]) {
-  for (const { step, availableBefore } of workThrough(puzzle, steps).steps) {
+export async function playSteps(page: Page, puzzle: TargetPuzzle, steps: readonly Step[], { from = 0 } = {}) {
+  for (const { step, availableBefore } of workThrough(puzzle, steps).steps.slice(from)) {
     const position = (id: number) => availableBefore.findIndex((number) => number.id === id);
     // oxlint-disable-next-line no-await-in-loop -- taps happen one after another
     await numberTiles(page).nth(position(step.left)).click();
