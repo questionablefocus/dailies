@@ -1,6 +1,6 @@
 import { type Game, type GameSlug, games } from "../../games/catalog";
 import type { GameOutcome } from "../../games/game-outcomes";
-import type { PlayerContext } from "../api/player-request";
+import type { PlayerContext } from "../players/player-identity";
 import type { PlaySummary } from "../plays/plays";
 import type { Services } from "../services";
 import type { CalendarDate } from "../shared/calendar-date";

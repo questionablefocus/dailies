@@ -53,6 +53,14 @@ export function createPlayRepository(db: D1Database) {
       return row ? fromRow(row) : undefined;
     },
 
+    async hasAnyStartedBefore(playerId: string, instant: string): Promise<boolean> {
+      const row = await db
+        .prepare("SELECT 1 FROM plays WHERE player_id = ? AND started_at < ? LIMIT 1")
+        .bind(playerId, instant)
+        .first();
+      return row !== null;
+    },
+
     async listSummariesByPlayer(playerId: string, game: GameSlug): Promise<PlaySummary[]> {
       const { results } = await db
         .prepare(`SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE player_id = ? AND game = ? ORDER BY puzzle_date`)

@@ -16,7 +16,7 @@ How we get from an empty repo to a collection of free daily puzzles at `dailies.
 - A home page with one card per game. Each game has one new puzzle per day.
 - Free to play, no ads. The latest 7 days of puzzles are free. Older puzzles (the archive) will later be unlocked by a one-time payment.
 - Mobile-responsive website first. Native iOS and Android apps come later, so the server exposes a versioned JSON API (`/api/v1`) that the apps can reuse.
-- No accounts yet. Every visitor gets an anonymous player identity (a long-lived cookie). Accounts will later claim an anonymous player so progress follows the user across devices.
+- No accounts yet. Every visitor gets an anonymous player identity (a long-lived cookie) on their first visit; the player is stored when they first save progress, so crawlers and link previews never create players. Accounts will later claim an anonymous player so progress follows the user across devices.
 - Stats per player: a daily streak per game plus game-specific stats. The same data is aggregated globally (for example "62% of players solved today's puzzle").
 
 ### 1.2 Games at launch
@@ -179,9 +179,9 @@ Puzzle definitions (owned by each game in `games/<game>/puzzle.ts`):
 
 | Column | Type | Notes |
 |---|---|---|
-| `id` | TEXT PK | ULID, stored in an HttpOnly cookie |
+| `id` | TEXT PK | ULID, from the HttpOnly `__Host-dailies_player` cookie issued on the first visit; the row is created on the first save |
 | `created_at` | TEXT | |
-| `last_seen_at` | TEXT | |
+| `last_seen_at` | TEXT | The day of the player's latest save (updated at most once a day) |
 
 Later: an `accounts` table and an `account_players` link, so an account can claim one or more anonymous players. Nothing else changes, because every other context refers to `player_id` only.
 
@@ -265,9 +265,9 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
   - [x] Stats page
   - [ ] Post-game stats on the game pages (how everyone did)
 - [x] **Recent puzzles**: list of the last 7 days per game, locked archive teaser
-- [ ] **Security hardening**
+- [x] **Security hardening**
   - [x] Time zone clamp and `__Host-dailies_tz`, home page follows the browser's date, CI token scoped to its steps, actions pinned (Dependabot), LF word lists
-  - [ ] Player identity: read-only GETs, players stored on first save, `__Host-dailies_player` with migration
+  - [x] Player identity: read-only GETs, players stored on first save, `__Host-dailies_player` with migration
 
 ### Milestone 2: after launch
 
@@ -347,3 +347,4 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-29 | Time zone hardening: the time zone cookie must look like an IANA zone name (Intl also accepts raw offsets such as `-23:59`, which reach a day beyond UTC−12 and opened a locked puzzle), and the player's today is clamped between the earliest and latest dates on Earth. The cookie is now `__Host-dailies_tz`. Until the browser has set it, the server reads the old `dailies_tz` (the clamp bounds anything it says), so pages don't fall back to UTC for a load after deploy; the inline script expires the old cookie. The old name, its read fallback and its expiry live in `server/players/legacy-cookies.ts`: remove them after 2028-02-03, when the last old cookie (400 days after a 2026-12-30 deploy) has expired; move that date on if the deploy is later. The home page does that reload too, with the hook today's game pages use (`app/hooks/useTodayInThisBrowser.ts`; the browser's date is `app/dates/today-in-this-browser.ts`). CI gives `CLOUDFLARE_API_TOKEN` only to the steps that use it, every action is pinned to a commit SHA (Dependabot updates the pins), and `.gitattributes` keeps the word lists and the Target puzzle pool LF. |
 | 2026-12-29 | Guesswork palette changed at the user's request: green = correct, yellow = present, light slate grey = absent, replacing blue/orange. The three also differ in brightness (dark green, bright yellow, mid grey), so colour-blind players and greyscale screens can tell them apart by brightness as well as by the per-tile and per-key text labels. Text meets WCAG AA: white on green, dark text on yellow and grey; yellow tiles have a darker border so their edges reach 3:1 against the white page. Share squares match: 🟩 🟨 ⬛. |
 | 2026-12-29 | Each game page has a "?" How to play button opening a native modal `<dialog>` (focus moves in and back, Escape and a Close button, and keys pressed in it never reach the game). The rules come from each game's UI module (`GameUi.HowToPlay`), so pages don't branch on the game. It opens by itself on the first visit to each game, remembered in `localStorage` (`app/play/seen-how-to-play.ts`); end-to-end tests start with it marked as seen, except its own tests. Both games share one physical-keyboard rule (`keyBelongsToFocusedControl`): any key typed in a form field, and Enter or Space on a focused button or link, belong to that control; letters and Backspace reach the game even from a focused button. Buttons a pointer user presses mid-game (Guesswork keys, Wordsmith tiles and controls, Share, the found-words toggle and the "?" button) keep focus off with `keepFocusOffOnPointerDown`, so a physical Enter afterwards submits instead of pressing the button again; keyboard users still Tab to them and get focus back on the "?" button when How to play closes. |
+| 2026-12-29 | Player identity: page loaders and API GETs never write to D1. Any request without a valid identity cookie (a well-formed ULID in `__Host-dailies_player`, Secure, Path=/, no Domain) is given one, with no database write, so a visitor keeps the same identity from their first page load. The player row is created on the first save (an insert-or-ignore keyed by that ID, before the play is written), so concurrent first saves from several tabs or flushed dates all land on one player. Every save reissues the cookie, so it never runs out while the player plays; `last_seen_at` moves at most once a day, on save. Identity lives in the Players context (`server/players/player-identity.ts`). The old `dailies_player` cookie is still read (`server/players/legacy-cookies.ts`), but only when it names a player who started a play before the cutover (`PLAYER_COOKIE_CUTOVER`, 2026-12-29T19:30:00Z; the Plays service's `hasPlayedBefore`, one indexed query on `started_at`, which never changes, only on this path). Before the cutover every cookieless visit (crawlers, link previews) stored a player, and since it anyone can store a player and play under an ID of their choosing, so an unprefixed cookie planted from another subdomain could name either; any other ID in it is ignored and the visitor gets a fresh identity instead. A play started before the cutover can't be made now, so the set of honoured IDs only shrinks: in production it is exactly the one real player. That player is reissued under the new name, and wins over a `__Host-` cookie that names nobody stored. The old cookie is expired whenever it's sent, so a browser is looked up by it at most once. Remove `legacy-cookies.ts` (and the old `dailies_tz` fallback in it) after 2028-02-03, when the last old cookie (400 days) has expired, and with it the repository's `isStored`, the Plays service's `hasPlayedBefore` (and Players' dependency on it) and the `createPlayerIdentity` factory: `identify` becomes a plain, synchronous function. A rollback to before this change would lose identities created since. |

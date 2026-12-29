@@ -1,9 +1,18 @@
-export const PLAYER_COOKIE = "dailies_player";
+import { isUlid } from "../shared/ulid";
+
+/** The player's identity cookie. The __Host- prefix makes browsers insist on Secure, Path=/ and no Domain. */
+export const PLAYER_COOKIE = "__Host-dailies_player";
 
 const PLAYER_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
 
 export function playerCookie(playerId: string): string {
   return `${PLAYER_COOKIE}=${playerId}; Path=/; Max-Age=${PLAYER_COOKIE_MAX_AGE_SECONDS}; HttpOnly; Secure; SameSite=Lax`;
+}
+
+/** The player ID in a cookie, if it holds a well-formed one. */
+export function readPlayerId(request: Request, cookieName: string): string | undefined {
+  const value = readCookie(request, cookieName);
+  return value !== undefined && isUlid(value) ? value : undefined;
 }
 
 export function readCookie(request: Request, name: string): string | undefined {

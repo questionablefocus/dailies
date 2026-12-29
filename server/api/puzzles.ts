@@ -1,6 +1,7 @@
 import { findGame } from "../../games/catalog";
 import { openPuzzle, type PuzzleRefusal } from "../open-puzzle";
 import { isTodaySomewhere } from "../players/local-date";
+import type { PlayerContext } from "../players/player-identity";
 import type { Play, SaveRejection } from "../plays/plays";
 import type { PublishedPuzzle } from "../puzzles/puzzle-catalog";
 import type { Services } from "../services";
@@ -34,15 +35,20 @@ export function getPuzzle(request: Request, params: PuzzleParams, services: Serv
   });
 }
 
-/** `PUT /api/v1/games/:game/puzzles/:date/play` with `{ progress, localDate }`: saves the player's progress. */
+/**
+ * `PUT /api/v1/games/:game/puzzles/:date/play` with `{ progress, localDate }`: saves the player's progress, storing
+ * the player first if this is their first save. Every save reissues the identity cookie, so it never runs out on a
+ * player who keeps playing.
+ */
 export function savePlay(request: Request, params: PuzzleParams, services: Services, now: Date): Promise<Response> {
-  return respondToPlayer(request, services, now, async (player) => {
+  const saveForPlayer = async (player: PlayerContext) => {
     const body = await readSaveRequest(request, now);
     if (!body) return json({ error: "invalid_request" }, 400);
 
     const opened = await openPuzzleForApi(params, player.playerId, body.localDate, services);
     if ("refusal" in opened) return opened.refusal;
 
+    await services.players.ensureStored(player.playerId, now);
     const result = await services.plays.saveProgress(
       { playerId: player.playerId, puzzle: opened.puzzle, snapshot: body.progress, localDate: body.localDate },
       now,
@@ -53,7 +59,8 @@ export function savePlay(request: Request, params: PuzzleParams, services: Servi
       return json({ error: result.reason, ...savedPlay }, SAVE_REJECTION_STATUS[result.reason]);
     }
     return json({ play: playView(result.play) });
-  });
+  };
+  return respondToPlayer(request, services, now, saveForPlayer, { renew: true });
 }
 
 const REFUSAL_STATUS: Record<PuzzleRefusal, number> = { not_available: 404, locked: 403 };

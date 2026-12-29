@@ -1,31 +1,21 @@
-import { isUlid, newUlid } from "../shared/ulid";
+import type { PlayerLookups } from "./legacy-cookies";
+import { createPlayerIdentity } from "./player-identity";
 import { createPlayerRepository } from "./player-repository";
 
-export interface RecognisedPlayer {
-  playerId: string;
-  /** True when the player is new or was seen on an earlier day, so their identity cookie should be (re)issued. */
-  renewIdentity: boolean;
-}
-
-/** Players application service: anonymous player identities. */
-export function createPlayers(db: D1Database) {
+/**
+ * Players application service: anonymous player identities. Asks the Plays service whether a player has played,
+ * to recognise players from before the __Host- cookie.
+ */
+export function createPlayers(db: D1Database, { hasPlayedBefore }: Pick<PlayerLookups, "hasPlayedBefore">) {
   const repository = createPlayerRepository(db);
-
-  async function startNewPlayer(now: Date): Promise<RecognisedPlayer> {
-    const player = { id: newUlid(now.getTime()), createdAt: now.toISOString(), lastSeenAt: now.toISOString() };
-    await repository.insert(player);
-    return { playerId: player.id, renewIdentity: true };
-  }
+  const { identify } = createPlayerIdentity({ isStored: repository.isStored, hasPlayedBefore });
 
   return {
-    /** Recognises the player behind an identity (from their cookie), or starts a new player if there is none. */
-    async recognise(claimedPlayerId: string | undefined, now: Date): Promise<RecognisedPlayer> {
-      const player = claimedPlayerId && isUlid(claimedPlayerId) ? await repository.find(claimedPlayerId) : undefined;
-      if (!player) return startNewPlayer(now);
+    identify,
 
-      const seenEarlierDay = player.lastSeenAt.slice(0, 10) < now.toISOString().slice(0, 10);
-      if (seenEarlierDay) await repository.updateLastSeen(player.id, now.toISOString());
-      return { playerId: player.id, renewIdentity: seenEarlierDay };
+    /** Stores the player on their first save, and notes the day of later ones. Safe to call on every save. */
+    async ensureStored(playerId: string, now: Date): Promise<void> {
+      await repository.store(playerId, now.toISOString());
     },
   };
 }

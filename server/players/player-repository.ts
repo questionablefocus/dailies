@@ -1,34 +1,19 @@
-export interface PlayerRecord {
-  id: string;
-  createdAt: string;
-  lastSeenAt: string;
-}
-
-interface PlayerRow {
-  id: string;
-  created_at: string;
-  last_seen_at: string;
-}
-
 export function createPlayerRepository(db: D1Database) {
   return {
-    async find(id: string): Promise<PlayerRecord | undefined> {
-      const row = await db
-        .prepare("SELECT id, created_at, last_seen_at FROM players WHERE id = ?")
-        .bind(id)
-        .first<PlayerRow>();
-      return row ? { id: row.id, createdAt: row.created_at, lastSeenAt: row.last_seen_at } : undefined;
+    async isStored(id: string): Promise<boolean> {
+      return (await db.prepare("SELECT 1 FROM players WHERE id = ?").bind(id).first()) !== null;
     },
 
-    async insert(player: PlayerRecord): Promise<void> {
+    /** Inserts the player, or moves a stored player's `last_seen_at` to `seenAt` when that's a later day. */
+    async store(id: string, seenAt: string): Promise<void> {
       await db
-        .prepare("INSERT INTO players (id, created_at, last_seen_at) VALUES (?, ?, ?)")
-        .bind(player.id, player.createdAt, player.lastSeenAt)
+        .prepare(
+          `INSERT INTO players (id, created_at, last_seen_at) VALUES (?1, ?2, ?2)
+           ON CONFLICT (id) DO UPDATE SET last_seen_at = excluded.last_seen_at
+           WHERE substr(players.last_seen_at, 1, 10) < substr(excluded.last_seen_at, 1, 10)`,
+        )
+        .bind(id, seenAt)
         .run();
-    },
-
-    async updateLastSeen(id: string, lastSeenAt: string): Promise<void> {
-      await db.prepare("UPDATE players SET last_seen_at = ? WHERE id = ?").bind(lastSeenAt, id).run();
     },
   };
 }
