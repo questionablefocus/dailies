@@ -1,5 +1,5 @@
 import { isTodaySomewhere } from "../../server/players/local-date";
-import { todayInThisBrowser } from "./today-in-this-browser";
+import { todayInThisBrowser } from "../dates/today-in-this-browser";
 import {
   type PuzzleRef,
   queueUnsentProgress,

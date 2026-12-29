@@ -1,10 +1,9 @@
 import { type CalendarDate, calendarDateIn, toCalendarDate } from "../shared/calendar-date";
+import { legacyTimeZone, legacyTimeZoneCookieExpiryScript } from "./legacy-cookies";
+import { readCookie } from "./player-cookie";
 
 /** Cookie holding the browser's IANA time zone, set by a tiny inline script on every page. */
 export const TIME_ZONE_COOKIE = "__Host-dailies_tz";
-
-/** The time zone cookie's name before it took the __Host- prefix. The inline script expires it. */
-const LEGACY_TIME_ZONE_COOKIE = "dailies_tz";
 
 const LATEST_UTC_OFFSET_HOURS = 14;
 const EARLIEST_UTC_OFFSET_HOURS = -12;
@@ -23,7 +22,13 @@ const IANA_TIME_ZONE_NAME = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/;
 export function playerToday(timeZone: string | undefined, now: Date): CalendarDate {
   const today = isIanaTimeZoneName(timeZone) ? calendarDateIn(timeZone, now) : undefined;
   if (!today) return toCalendarDate(now);
+  // The clamp is what keeps today "today somewhere": the name check alone can't vouch for every zone Intl accepts.
   return clamp(today, earliestDateOnEarth(now), latestDateOnEarth(now));
+}
+
+/** The time zone the player's browser reported, from its cookie. */
+export function playerTimeZone(request: Request): string | undefined {
+  return readCookie(request, TIME_ZONE_COOKIE) ?? legacyTimeZone(request);
 }
 
 /** True when `date` is "today" somewhere on Earth (UTC−12 to UTC+14) at this instant. */
@@ -54,4 +59,4 @@ function dateAtUtcOffset(now: Date, offsetHours: number): CalendarDate {
 }
 
 /** Inline script for the page head that keeps the time zone cookie up to date (and clears its old, unprefixed name). */
-export const timeZoneCookieScript = `document.cookie="${TIME_ZONE_COOKIE}="+encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)+";path=/;max-age=34560000;samesite=lax;secure";document.cookie="${LEGACY_TIME_ZONE_COOKIE}=;path=/;max-age=0"`;
+export const timeZoneCookieScript = `document.cookie="${TIME_ZONE_COOKIE}="+encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)+";path=/;max-age=34560000;samesite=lax;secure";${legacyTimeZoneCookieExpiryScript}`;

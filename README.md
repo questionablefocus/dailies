@@ -99,7 +99,7 @@ The Questionable Focus account is on the Workers Free plan, so Dailies has to fi
 
 To see a Cron Trigger run's CPU time and outcome in production, use the Worker's **Logs** (Workers Logs, `observability` is on) or `pnpm exec wrangler tail dailies --format json`, which shows each scheduled event's `outcome` (`ok`, `exception`, or `exceededCpu`), its logs ("Published N puzzles, skipped N, N games failed") and exceptions.
 
-TypeScript is split in two: `tsconfig.node.json` (tooling, scripts, generator, e2e) and `tsconfig.cloudflare.json` (app, Worker, `server/`, Worker tests). `games/` is in both, because the UI, the server and the generator all use it.
+TypeScript is split in two: `tsconfig.node.json` (tooling, scripts, generator, e2e) and `tsconfig.cloudflare.json` (app, Worker, `server/`, Worker tests). `games/` is in both, because the UI, the server and the generator all use it, as are the cookie modules in `server/players/` that e2e tests import for cookie names.
 
 ## Deployment
 

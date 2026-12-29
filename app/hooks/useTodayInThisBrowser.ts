@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useRevalidator } from "react-router";
 
 import type { CalendarDate } from "../../server/shared/calendar-date";
-import { todayInThisBrowser } from "../play/today-in-this-browser";
+import { todayInThisBrowser } from "../dates/today-in-this-browser";
 
 /**
  * For a page that shows the player's today (`date`, the server's idea of it), reloads its data whenever the date in
@@ -13,7 +13,7 @@ import { todayInThisBrowser } from "../play/today-in-this-browser";
  */
 export function useTodayInThisBrowser({ followsToday, date }: { followsToday: boolean; date: CalendarDate }) {
   const { revalidate } = useRevalidator();
-  const reloadedFor = useRef<string>(undefined);
+  const reloadedFor = useRef<CalendarDate>(undefined);
 
   useEffect(() => {
     if (!followsToday) return undefined;

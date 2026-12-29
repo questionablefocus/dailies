@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { daysFromToday, fixtureDefinitionOn, newPlayer, publishFixturePuzzle, requestAsPlayer } from "./support";
+import {
+  daysFromToday,
+  fixtureDefinitionOn,
+  newPlayer,
+  playerCookies,
+  publishFixturePuzzle,
+  requestAsPlayer,
+} from "./support";
 
 describe("GET /api/v1/games", () => {
   it("lists each game with its puzzle for the player's today", async () => {
@@ -36,10 +43,7 @@ describe("GET /api/v1/games", () => {
     const player = await newPlayer();
     await player.playEachOnTheDay("word-guess", [{ date: today, progress: { guesses: ["slate", "crane"] } }]);
 
-    const response = await requestAsPlayer("/api/v1/games", {
-      dailies_player: player.playerId,
-      "__Host-dailies_tz": "UTC",
-    });
+    const response = await requestAsPlayer("/api/v1/games", playerCookies(player.playerId));
     const { games } = await response.json<{ games: unknown[] }>();
 
     expect(games[0]).toMatchObject({
@@ -49,7 +53,7 @@ describe("GET /api/v1/games", () => {
   });
 
   it("follows the player's time zone", async () => {
-    const response = await requestAsPlayer("/api/v1/games", { "__Host-dailies_tz": "Pacific/Kiritimati" });
+    const response = await requestAsPlayer("/api/v1/games", playerCookies(undefined, "Pacific/Kiritimati"));
     const { games } = await response.json<{ games: { today: { date: string } }[] }>();
 
     expect(games[0]?.today.date).toBe("2027-03-11");

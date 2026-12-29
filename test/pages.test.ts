@@ -2,7 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { type GameSlug, games } from "../games/catalog";
-import { daysFromToday, playerIdFrom, publishFixturePuzzle, requestAsPlayer } from "./support";
+import { daysFromToday, playerCookies, playerIdFrom, publishFixturePuzzle, requestAsPlayer } from "./support";
 
 async function fetchPage(path: string) {
   const response = await exports.default.fetch(`https://dailies.test${path}`);
@@ -30,7 +30,7 @@ async function pageFor(path: string, cookies?: Record<string, string>) {
 
 async function returningPlayerWith(game: GameSlug, progress: unknown) {
   const playerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
-  const cookies = { dailies_player: playerId, "__Host-dailies_tz": "UTC" };
+  const cookies = playerCookies(playerId);
   await requestAsPlayer(`/api/v1/games/${game}/puzzles/${today()}/play`, cookies, {
     method: "PUT",
     body: JSON.stringify({ progress, localDate: today() }),

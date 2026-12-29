@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { earliestFirstPuzzleDate, type GameSlug } from "../../games/catalog";
+import { TIME_ZONE_COOKIE } from "../../server/players/local-date";
 import { calendarDateIn, toCalendarDate } from "../../server/shared/calendar-date";
 
 export interface DailyPuzzle<Definition> {
@@ -59,7 +60,7 @@ export function timeZoneOnAnotherDate(): { timeZone: string; localDate: string }
 /** The time zone cookie the page's inline script sets, for `context.addCookies`: host-only, Secure and on `/`. */
 export function timeZoneCookie(baseURL: string) {
   return {
-    name: "__Host-dailies_tz",
+    name: TIME_ZONE_COOKIE,
     domain: new URL(baseURL).hostname,
     path: "/",
     secure: true,

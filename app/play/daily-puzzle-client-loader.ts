@@ -1,7 +1,7 @@
 import { data } from "react-router";
 
+import { todayInThisBrowser } from "../dates/today-in-this-browser";
 import type { UnavailablePuzzle } from "./PuzzleUnavailable";
-import { todayInThisBrowser } from "./today-in-this-browser";
 
 export interface ClientLoaderArgs<PageData> {
   params: { date?: string };
