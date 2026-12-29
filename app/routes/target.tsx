@@ -1,3 +1,4 @@
+import { TargetGame } from "~/games/target/TargetGame";
 import { loadDailyPuzzleInBrowser } from "~/play/daily-puzzle-client-loader";
 import { dailyPuzzleHeaders, loadDailyPuzzle } from "~/play/daily-puzzle.server";
 import { DailyPuzzle, dailyPuzzleTitle } from "~/play/DailyPuzzle";
@@ -17,14 +18,11 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
   return [{ title: dailyPuzzleTitle("target", loaderData) }];
 }
 
-/** Until the game's UI lands, the puzzle page says it's coming soon. */
 export default function TargetPage({ loaderData: page }: Route.ComponentProps) {
   return (
     <DailyPuzzle rules={targetRules} page={page}>
-      {() => (
-        <p className="rounded-lg bg-indigo-50 p-4 text-indigo-900">
-          Target is coming soon: make {page.puzzle.target} from six numbers.
-        </p>
+      {(progress, onProgress) => (
+        <TargetGame puzzle={page.puzzle} puzzleNumber={page.number} progress={progress} onProgress={onProgress} />
       )}
     </DailyPuzzle>
   );
