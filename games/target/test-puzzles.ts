@@ -1,4 +1,5 @@
-import type { Operator, Step, TargetPuzzle } from "./puzzle";
+import type { TargetPuzzle } from "./puzzle";
+import type { Operator, Step } from "./steps";
 
 /**
  * Numbers 100 8 7 5 3 2 (ids 0–5) and target 803, par 3: 100 × 8 = 800 (id 6), then 800 + 3 = 803.

@@ -12,6 +12,7 @@ describe("Reading a Target puzzle definition", () => {
     ["five numbers", { ...puzzle803, numbers: [100, 8, 7, 5, 3] }],
     ["a fraction", { ...puzzle803, numbers: [100, 8, 7, 5, 3, 2.5] }],
     ["a zero", { ...puzzle803, numbers: [100, 8, 7, 5, 3, 0] }],
+    ["a number over 100", { ...puzzle803, numbers: [101, 8, 7, 5, 3, 2] }],
     ["a target under 101", { ...puzzle803, target: 100 }],
     ["a target over 999", { ...puzzle803, target: 1000 }],
     ["no par", { ...puzzle803, par: undefined }],

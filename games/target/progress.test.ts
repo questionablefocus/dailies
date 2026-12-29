@@ -4,13 +4,14 @@ import { outcomeOf } from "./outcome";
 import {
   extendsProgress,
   hasStarted,
+  MAX_TRIES,
   revealSolution,
   startProgress,
   submitTry,
   type TargetProgress,
   validateProgress,
 } from "./progress";
-import type { Step } from "./puzzle";
+import type { Step } from "./steps";
 import { puzzle803, step } from "./test-puzzles";
 
 /** 100 + 8 = 108: 695 away. */
@@ -38,14 +39,18 @@ describe("Recording a try in Target", () => {
   it("solves the puzzle with a try that makes the target", () => {
     const submission = submitTry(puzzle803, startProgress(), puzzle803.solution);
 
-    expect(submission).toMatchObject({ accepted: true, result: { value: 803, numbersUsed: 3, reachedTarget: true } });
-    expect(submission.accepted && outcomeOf(puzzle803, submission.progress)).toMatchObject({ solved: true, tries: 1 });
+    expect(submission).toEqual({
+      accepted: true,
+      progress: { tries: [puzzle803.solution], revealed: false },
+      result: { value: 803, numbersUsed: 3, reachedTarget: true },
+    });
   });
 
   it("banks a try that doesn't make the target as the closest so far", () => {
     const progress = playTries(try108, try700);
 
-    expect(outcomeOf(puzzle803, progress)).toMatchObject({ solved: false, tries: 2, closest: 700 });
+    expect(progress.tries).toEqual([try108, try700]);
+    expect(outcomeOf(puzzle803, progress)).toMatchObject({ solved: false, tries: 2, closestAway: 103 });
   });
 
   it("refuses to bank a try that isn't closer than the closest so far", () => {
@@ -53,6 +58,14 @@ describe("Recording a try in Target", () => {
 
     expect(submitTry(puzzle803, progress, try108)).toEqual({ accepted: false, reason: "not_closer" });
     expect(submitTry(puzzle803, progress, try700)).toEqual({ accepted: false, reason: "not_closer" });
+  });
+
+  it("only records a try that makes the target once every other try has been banked", () => {
+    // Stands in for 49 tries banked closer each time: the next try only depends on the count and the last one.
+    const progress = { tries: Array.from({ length: MAX_TRIES - 1 }, () => try108), revealed: false };
+
+    expect(submitTry(puzzle803, progress, try807)).toEqual({ accepted: false, reason: "too_many_tries" });
+    expect(submitTry(puzzle803, progress, puzzle803.solution)).toMatchObject({ accepted: true });
   });
 
   it("passes on why a step was refused, and which step", () => {
@@ -81,7 +94,7 @@ describe("Revealing a solution in Target", () => {
   it("finishes the puzzle unsolved, keeping the closest banked try", () => {
     const progress = reveal(playTries(try807));
 
-    expect(outcomeOf(puzzle803, progress)).toMatchObject({ solved: false, revealed: true, tries: 1, closest: 807 });
+    expect(outcomeOf(puzzle803, progress)).toMatchObject({ solved: false, revealed: true, tries: 1, closestAway: 4 });
   });
 
   it("can't happen once the puzzle is solved or already revealed", () => {
@@ -105,7 +118,7 @@ describe("Re-checking saved Target progress", () => {
     expect(validateProgress(puzzle803, JSON.parse(JSON.stringify(progress)))).toEqual({ valid: true, progress });
   });
 
-  it("keeps only the step fields", () => {
+  it("keeps only the step fields a client sent", () => {
     const snapshot = { tries: [[{ ...step(0, "+", 1), note: "hi" }]], revealed: false };
 
     expect(validateProgress(puzzle803, snapshot)).toEqual({ valid: true, progress: playTries(try108) });
@@ -115,6 +128,12 @@ describe("Re-checking saved Target progress", () => {
     ["not an object", "tries"],
     ["no reveal flag", { tries: [] }],
     ["a step that isn't a step", { tries: [[{ left: 0, operator: "%", right: 1 }]], revealed: false }],
+    ["an empty try", { tries: [[]], revealed: false }],
+    [
+      "more steps than six numbers allow",
+      { tries: [Array.from({ length: 6 }, () => step(0, "+", 1))], revealed: false },
+    ],
+    ["more than 50 tries", { tries: Array.from({ length: MAX_TRIES + 1 }, () => try108), revealed: false }],
   ])("refuses progress with %s", (_, snapshot) => {
     expect(validateProgress(puzzle803, snapshot)).toEqual({ valid: false, reason: "malformed" });
   });
@@ -130,15 +149,8 @@ describe("Re-checking saved Target progress", () => {
     });
   });
 
-  it("refuses an empty try", () => {
-    expect(validateProgress(puzzle803, { tries: [[]], revealed: false })).toMatchObject({
-      valid: false,
-      reason: "no_steps",
-    });
-  });
-
   it("refuses a banked try that isn't closer than the one before", () => {
-    expect(validateProgress(puzzle803, { tries: [try700, try108], revealed: false })).toMatchObject({
+    expect(validateProgress(puzzle803, { tries: [try700, try108], revealed: false })).toEqual({
       valid: false,
       reason: "not_closer",
       tryIndex: 1,
@@ -146,7 +158,7 @@ describe("Re-checking saved Target progress", () => {
   });
 
   it("refuses tries after a solve", () => {
-    expect(validateProgress(puzzle803, { tries: [puzzle803.solution, try807], revealed: false })).toMatchObject({
+    expect(validateProgress(puzzle803, { tries: [puzzle803.solution, try807], revealed: false })).toEqual({
       valid: false,
       reason: "finished",
       tryIndex: 1,
@@ -154,9 +166,9 @@ describe("Re-checking saved Target progress", () => {
   });
 
   it("refuses a reveal after a solve", () => {
-    expect(validateProgress(puzzle803, { tries: [puzzle803.solution], revealed: true })).toMatchObject({
+    expect(validateProgress(puzzle803, { tries: [puzzle803.solution], revealed: true })).toEqual({
       valid: false,
-      reason: "finished",
+      reason: "revealed_after_solve",
     });
   });
 });

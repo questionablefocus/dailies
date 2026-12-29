@@ -1,5 +1,6 @@
-import { isFinished, standingOf, type TargetProgress } from "./progress";
+import type { TargetProgress } from "./progress";
 import type { TargetPuzzle } from "./puzzle";
+import { playTry, type TryResult } from "./steps";
 
 /** A summary of a play so far. Stored as JSON in `plays.outcome`. */
 export interface TargetOutcome {
@@ -11,28 +12,42 @@ export interface TargetOutcome {
   numbersUsed: number | null;
   /** Copied from the puzzle, so Stats can judge "On par" without reading the Puzzle Catalog. */
   par: number;
-  /** The value nearest the target among recorded tries (the target once solved); null before the first try. */
-  closest: number | null;
+  /** How far the closest try is from the target (0 once solved); null before the first try. */
+  closestAway: number | null;
 }
 
+/**
+ * Works out the outcome from the last try alone: every banked try is closer than the one before, and a solve ends the
+ * tries, so the last try is the closest. Progress must follow the rules (see `validateProgress`).
+ */
 export function outcomeOf(puzzle: TargetPuzzle, progress: TargetProgress): TargetOutcome {
-  const standing = standingOf(puzzle, progress);
+  const lastTry = progress.tries.at(-1);
+  const last = lastTry && resultOfRecordedTry(puzzle, lastTry);
   return {
-    solved: standing.solved,
-    revealed: standing.revealed,
+    solved: last?.reachedTarget ?? false,
+    revealed: progress.revealed,
     tries: progress.tries.length,
-    numbersUsed: standing.solvingTry?.numbersUsed ?? null,
+    numbersUsed: last?.reachedTarget ? last.numbersUsed : null,
     par: puzzle.par,
-    closest: standing.closest ?? null,
+    closestAway: last ? Math.abs(last.value - puzzle.target) : null,
   };
+}
+
+function resultOfRecordedTry(puzzle: TargetPuzzle, steps: TargetProgress["tries"][number]): TryResult {
+  const played = playTry(puzzle, steps);
+  if (!played.accepted) throw new Error(`A recorded Target try breaks the rules (${played.reason})`);
+  return played.result;
+}
+
+/** A Target play is finished once it is solved or revealed. */
+export function isFinished(outcome: Pick<TargetOutcome, "solved" | "revealed">): boolean {
+  return outcome.solved || outcome.revealed;
 }
 
 /** A Target play counts toward the daily streak once it is finished, whether solved or revealed. */
 export function countsTowardStreak(outcome: TargetOutcome): boolean {
   return isFinished(outcome);
 }
-
-export const ON_PAR_MILESTONE = { id: "on-par", name: "On par" } as const;
 
 /** Solving with par numbers (the fewest possible) earns "On par". */
 export function isOnPar(outcome: TargetOutcome): boolean {
