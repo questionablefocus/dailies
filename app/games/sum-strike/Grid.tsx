@@ -1,10 +1,15 @@
-import { type Ref, useRef, useState } from "react";
+import { type Ref, useImperativeHandle, useRef, useState } from "react";
 
 import { GameButton } from "~/components/GameButton";
 
 import { type Board, cellState, type CellState, type LineSum } from "../../../games/sum-strike/board";
 import { type ByLine, type Cell, GRID_SIZE, type SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
 import { CELL_STATE_LABELS } from "./feedback";
+
+/** What the game can ask of the grid: to take focus, on the cell that takes Tab focus. */
+export interface GridHandle {
+  focus(): void;
+}
 
 /**
  * The 7×7 grid with each row's target on its right and each column's underneath, a tick once a line meets its target.
@@ -18,7 +23,7 @@ export function Grid({
   locked,
   onTap,
 }: {
-  ref?: Ref<HTMLTableElement>;
+  ref?: Ref<GridHandle>;
   puzzle: SumStrikePuzzle;
   board: Board;
   lineSums: ByLine<LineSum>;
@@ -26,9 +31,11 @@ export function Grid({
   locked: boolean;
   onTap: (cell: Cell) => void;
 }) {
-  const { tabStop, setTabStop, cellRef, moveFocus } = useRovingFocus();
+  const table = useRef<HTMLTableElement>(null);
+  const { tabStop, setTabStop, moveFocus, focusTabStop } = useRovingFocus(table);
+  useImperativeHandle(ref, () => ({ focus: focusTabStop }));
   return (
-    <table ref={ref} aria-label="Grid" className="mx-auto border-separate border-spacing-1">
+    <table ref={table} aria-label="Grid" className="mx-auto border-separate border-spacing-1">
       <tbody>
         {puzzle.grid.map((digits, row) => (
           // oxlint-disable-next-line react/no-array-index-key -- rows never move
@@ -37,7 +44,6 @@ export function Grid({
               // oxlint-disable-next-line react/no-array-index-key -- cells never move
               <td key={column}>
                 <CellButton
-                  ref={cellRef([row, column])}
                   digit={digit}
                   cell={[row, column]}
                   state={cellState(board, [row, column])}
@@ -73,15 +79,11 @@ const ARROW_STEPS: Record<string, Cell> = {
 };
 
 /** One cell takes Tab focus (the last one focused); arrow keys move focus between cells, stopping at the edges. */
-function useRovingFocus() {
+function useRovingFocus(table: { current: HTMLTableElement | null }) {
   const [tabStop, setTabStop] = useState<Cell>([0, 0]);
-  const buttons = useRef(new Map<string, HTMLButtonElement>());
 
-  function cellRef([row, column]: Cell) {
-    return (button: HTMLButtonElement | null) => {
-      if (button) buttons.current.set(`${row},${column}`, button);
-      else buttons.current.delete(`${row},${column}`);
-    };
+  function focusCell([row, column]: Cell) {
+    table.current?.querySelector<HTMLButtonElement>(`[data-cell="${row},${column}"]`)?.focus();
   }
 
   function moveFocus([row, column]: Cell, key: string): boolean {
@@ -89,11 +91,11 @@ function useRovingFocus() {
     if (!step) return false;
     const next: Cell = [clamp(row + step[0]), clamp(column + step[1])];
     setTabStop(next);
-    buttons.current.get(`${next[0]},${next[1]}`)?.focus();
+    focusCell(next);
     return true;
   }
 
-  return { tabStop, setTabStop, cellRef, moveFocus };
+  return { tabStop, setTabStop, moveFocus, focusTabStop: () => focusCell(tabStop) };
 }
 
 const CELL_STYLES: Record<CellState, string> = {
@@ -104,7 +106,6 @@ const CELL_STYLES: Record<CellState, string> = {
 };
 
 function CellButton({
-  ref,
   digit,
   cell,
   state,
@@ -114,7 +115,6 @@ function CellButton({
   onFocus,
   onArrow,
 }: {
-  ref: Ref<HTMLButtonElement>;
   digit: number;
   cell: Cell;
   state: CellState;
@@ -127,7 +127,7 @@ function CellButton({
 }) {
   return (
     <GameButton
-      ref={ref}
+      data-cell={`${cell[0]},${cell[1]}`}
       tabIndex={isTabStop ? 0 : -1}
       aria-label={cellLabel(digit, cell, state)}
       disabled={locked}

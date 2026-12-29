@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cellState, isSolved, lineSums, livesLeft, mistakesOf, type Move } from "./board";
+import { cellState, isSolved, lineSums, livesLeft, type Move } from "./board";
 import {
   boardOf,
   extendsProgress,
@@ -48,7 +48,7 @@ describe("Striking out a cell in Strikeout", () => {
 
     expect(submission).toMatchObject({ accepted: true, effect: "mistake" });
     expect(cellState(afterMistake, keptCell)).toBe("kept");
-    expect(mistakesOf(afterMistake)).toBe(1);
+    expect(afterMistake.mistakes).toBe(1);
     expect(livesLeft(afterMistake)).toBe(2);
   });
 
@@ -61,9 +61,18 @@ describe("Striking out a cell in Strikeout", () => {
       accepted: false,
       reason: "cell_circled",
     });
-    expect(submitMove(strikePuzzle, play(strike(keptCell)), strike(keptCell))).toEqual({
+  });
+
+  it("refuses to strike or circle a cell a mistake kept, since its fixed circle never comes off", () => {
+    const afterMistake = play(strike(keptCell));
+
+    expect(submitMove(strikePuzzle, afterMistake, strike(keptCell))).toEqual({
       accepted: false,
-      reason: "cell_circled",
+      reason: "fixed_circle",
+    });
+    expect(submitMove(strikePuzzle, afterMistake, circle(keptCell))).toEqual({
+      accepted: false,
+      reason: "fixed_circle",
     });
   });
 
@@ -132,7 +141,7 @@ describe("Running out of lives in Strikeout", () => {
 
     expect(cellState(restarted, struckCell)).toBe("open");
     expect(cellState(restarted, keptCell)).toBe("kept");
-    expect(mistakesOf(restarted)).toBe(1);
+    expect(restarted.mistakes).toBe(1);
     expect(livesLeft(restarted)).toBe(2);
   });
 });

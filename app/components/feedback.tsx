@@ -1,7 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { createFeedbackCounter } from "./feedback-count";
-
 /**
  * A message flashed after a move, such as "Not in word list". `count` grows every time one is shown, even after a
  * clear, so the same message shown again is a new one.
@@ -18,7 +16,7 @@ export interface Feedback<Kind extends string> {
  */
 export function useFeedback<Kind extends string = never>({ clearAfterMs }: { clearAfterMs?: number } = {}) {
   const [feedback, setFeedback] = useState<Feedback<Kind>>();
-  const counter = useRef(createFeedbackCounter());
+  const shownCount = useRef(0);
   const clearOnTimeout = useEffectEvent(() => setFeedback(undefined));
 
   useEffect(() => {
@@ -30,7 +28,8 @@ export function useFeedback<Kind extends string = never>({ clearAfterMs }: { cle
   return {
     feedback,
     show(message: string, kind?: Kind) {
-      setFeedback({ message, kind, count: counter.current.next() });
+      shownCount.current += 1;
+      setFeedback({ message, kind, count: shownCount.current });
     },
     clear() {
       setFeedback(undefined);

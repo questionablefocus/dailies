@@ -1,14 +1,13 @@
 import {
   applyMove,
-  applyMoveInPlace,
   type Board,
   isMoveShaped,
   type Move,
   type MoveEffect,
   type MoveRefusal,
   normaliseMove,
+  replayMoves,
   sameMove,
-  startBoard,
 } from "./board";
 import type { SumStrikePuzzle } from "./puzzle";
 
@@ -33,28 +32,37 @@ export function hasStarted(progress: SumStrikeProgress): boolean {
 }
 
 /**
- * The board each replayed or extended progress leads to, remembered with that progress object, so a request or a page
- * that replays a log once can then work out the outcome and draw the board without replaying it again. Progress
- * objects are never changed once made, so the board stays right for them.
+ * The board each replayed or extended progress leads to on a puzzle, remembered with that puzzle and progress, so a
+ * request or a page that replays a log once can then work out the outcome and draw the board without replaying it
+ * again. Puzzles, progress and boards are never changed once made, so a remembered board stays right.
  */
-const boardsByProgress = new WeakMap<SumStrikeProgress, Board>();
+const boardsByPuzzle = new WeakMap<SumStrikePuzzle, WeakMap<SumStrikeProgress, Board>>();
+
+function rememberBoard(puzzle: SumStrikePuzzle, progress: SumStrikeProgress, board: Board) {
+  const boards = boardsByPuzzle.get(puzzle) ?? new WeakMap<SumStrikeProgress, Board>();
+  boardsByPuzzle.set(puzzle, boards);
+  boards.set(progress, board);
+}
 
 /**
- * The board after every move: the one remembered for this progress if it was replayed or extended here, otherwise
- * replayed now. Progress must follow the rules (see `replayProgress`).
+ * The board after every move: the one remembered for this puzzle and progress if they were replayed or extended here,
+ * otherwise replayed now. Progress must follow the rules (see `replayProgress`).
  */
 export function boardOf(puzzle: SumStrikePuzzle, progress: SumStrikeProgress): Board {
-  const remembered = boardsByProgress.get(progress);
+  const remembered = boardsByPuzzle.get(puzzle)?.get(progress);
   if (remembered) return remembered;
   const replay = replayProgress(puzzle, progress);
   if (!replay.valid) throw new Error(`Recorded Strikeout progress breaks the rules (${replay.reason})`);
-  boardsByProgress.set(progress, replay.board);
+  rememberBoard(puzzle, progress, replay.board);
   return replay.board;
 }
 
+/** Why a move wasn't added to the log: the rules refuse it, or the log is at its cap. */
+export type SubmitMoveRefusal = MoveRefusal | "too_many_moves";
+
 export type SubmitMoveResult =
   | { accepted: true; progress: SumStrikeProgress; board: Board; effect: MoveEffect }
-  | { accepted: false; reason: MoveRefusal | "too_many_moves" };
+  | { accepted: false; reason: SubmitMoveRefusal };
 
 /** Makes a move on the board the progress leads to, adding it to the log if the rules allow it. */
 export function submitMove(puzzle: SumStrikePuzzle, progress: SumStrikeProgress, move: Move): SubmitMoveResult {
@@ -62,7 +70,7 @@ export function submitMove(puzzle: SumStrikePuzzle, progress: SumStrikeProgress,
   const result = applyMove(puzzle, boardOf(puzzle, progress), move);
   if (!result.accepted) return result;
   const extended = { moves: [...progress.moves, normaliseMove(move)] };
-  boardsByProgress.set(extended, result.board);
+  rememberBoard(puzzle, extended, result.board);
   return { accepted: true, progress: extended, board: result.board, effect: result.effect };
 }
 
@@ -77,14 +85,11 @@ export type ProgressReplay =
  */
 export function replayProgress(puzzle: SumStrikePuzzle, snapshot: unknown): ProgressReplay {
   if (!isProgressShaped(snapshot)) return { valid: false, reason: "malformed" };
-  const board = startBoard(puzzle);
-  for (const [moveIndex, move] of snapshot.moves.entries()) {
-    const outcome = applyMoveInPlace(puzzle, board, move);
-    if (!outcome.accepted) return { valid: false, reason: outcome.reason, moveIndex };
-  }
+  const replay = replayMoves(puzzle, snapshot.moves);
+  if (!replay.accepted) return { valid: false, reason: replay.reason, moveIndex: replay.moveIndex };
   const progress = { moves: snapshot.moves.map(normaliseMove) };
-  boardsByProgress.set(progress, board);
-  return { valid: true, progress, board };
+  rememberBoard(puzzle, progress, replay.board);
+  return { valid: true, progress, board: replay.board };
 }
 
 function isProgressShaped(snapshot: unknown): snapshot is SumStrikeProgress {

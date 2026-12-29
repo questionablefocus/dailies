@@ -1,9 +1,9 @@
 import { expect } from "@playwright/test";
 
-import type { TargetPuzzle } from "../games/target/puzzle";
 import { OPERATOR_NAMES, OPERATORS, type Step, workThrough } from "../games/target/steps";
-import { progressSaved, puzzleFor } from "./support/daily-puzzle";
+import { progressSaved } from "./support/daily-puzzle";
 import { feedback, numberTiles, openTarget, playSteps, result, savedTargetProgress, test } from "./support/target";
+import { TARGET_FIXTURE } from "./support/target-fixture";
 
 test("making the target with the fewest numbers solves the puzzle on par, and stays solved after a reload", async ({
   page,
@@ -148,33 +148,24 @@ test("on a keyboard, Backspace cancels a pick before it undoes a step", async ({
   await expect(page.getByRole("list", { name: "This try" })).toHaveCount(0);
 });
 
-/** Two steps that read the same, such as "2 + 3 = 5" twice, from a deal with two pairs of equal numbers. */
-function twoStepsThatReadTheSame(numbers: readonly number[]): [Step, Step] | undefined {
-  const idsOf = (value: number) => numbers.flatMap((number, id) => (number === value ? [id] : []));
-  const pairs = [...new Set(numbers)].filter((value) => idsOf(value).length >= 2);
-  if (pairs.length < 2) return undefined;
-  const [first, second] = [idsOf(pairs[0]!), idsOf(pairs[1]!)];
-  return [
-    { left: first[0]!, operator: "+", right: second[0]! },
-    { left: first[1]!, operator: "+", right: second[1]! },
+test("a step is read out to screen readers even when it reads the same as the one before", async ({ page, today }) => {
+  // Today's puzzle is the e2e fixture, with 9, 9, 8 and 8: "9 + 8 = 17" can be made twice in a row.
+  expect(today.definition).toEqual(TARGET_FIXTURE);
+  const steps: Step[] = [
+    { left: 1, operator: "+", right: 3 },
+    { left: 2, operator: "+", right: 4 },
   ];
-}
-
-test("a step is read out to screen readers even when it reads the same as the one before", async ({ page }) => {
-  const { games } = await (await page.request.get("/api/v1/games")).json();
-  const recent: { date: string }[] = games.find((game: { slug: string }) => game.slug === "target").recent;
-  const puzzles = await Promise.all(recent.map(({ date }) => puzzleFor<TargetPuzzle>(page, "target", date)));
-  const found = puzzles.find((puzzle) => twoStepsThatReadTheSame(puzzle.definition.numbers));
-  test.skip(!found, "No Target puzzle this week has two pairs of equal numbers");
-  const steps = twoStepsThatReadTheSame(found!.definition.numbers)!;
-  await page.goto(`/target/${found!.date}`);
-  await page.waitForLoadState("networkidle");
   const announcement = page.getByRole("status", { name: "Latest step" }).locator("p");
 
-  await playSteps(page, found!.definition, steps.slice(0, 1));
+  await playSteps(page, today.definition, steps.slice(0, 1));
+  await expect(announcement).toHaveText("9 + 8 = 17");
   const firstLine = await announcement.elementHandle();
-  await playSteps(page, found!.definition, steps, { from: 1 });
+  await playSteps(page, today.definition, steps, { from: 1 });
 
-  await expect(page.getByRole("list", { name: "This try" }).getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("list", { name: "This try" }).getByRole("listitem")).toHaveText([
+    "9 + 8 = 17",
+    "9 + 8 = 17",
+  ]);
+  await expect(announcement).toHaveText("9 + 8 = 17");
   expect(await firstLine?.evaluate((line) => line.isConnected), "the line is read out again as a new one").toBe(false);
 });

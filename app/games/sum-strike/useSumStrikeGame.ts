@@ -4,9 +4,12 @@ import { useFeedback } from "~/components/feedback";
 
 import { cellState, lineSums, livesLeft, type Move } from "../../../games/sum-strike/board";
 import { outcomeOf } from "../../../games/sum-strike/outcome";
-import { boardOf, submitMove, type SumStrikeProgress } from "../../../games/sum-strike/progress";
+import { boardOf, MAX_MOVES, submitMove, type SumStrikeProgress } from "../../../games/sum-strike/progress";
 import type { Cell, SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
 import { effectMessage, refusalMessage } from "./feedback";
+
+/** Where a play stands: still playing, locked until a restart, out of moves for good, or solved. */
+export type SumStrikePhase = "playing" | "out-of-lives" | "out-of-moves" | "solved";
 
 /** What tapping a cell does: strike it out, or circle and uncircle it as a note. */
 export type TapMode = "strike" | "circle";
@@ -51,14 +54,19 @@ export function useSumStrikeGame({ puzzle, progress, onProgress }: SumStrikeGame
   return {
     board,
     outcome,
+    phase: phaseOf(outcome.solved, progress.moves.length, livesLeft(board)),
     lineSums: lineSums(puzzle, board),
     livesLeft: livesLeft(board),
-    /** True once the grid takes no more taps: solved, or out of lives. */
-    locked: outcome.solved || livesLeft(board) === 0,
     mode,
     setMode,
     feedback,
     tapCell,
     restart: () => makeMove({ action: "restart" }),
   };
+}
+
+function phaseOf(solved: boolean, moveCount: number, lives: number): SumStrikePhase {
+  if (solved) return "solved";
+  if (moveCount >= MAX_MOVES) return "out-of-moves";
+  return lives === 0 ? "out-of-lives" : "playing";
 }

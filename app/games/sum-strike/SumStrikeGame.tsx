@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import { flushSync } from "react-dom";
 
 import { ControlButton } from "~/components/ControlButton";
 import { FeedbackMessage } from "~/components/feedback";
@@ -6,9 +7,10 @@ import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import { ShareButton } from "~/components/ShareButton";
 
 import type { SumStrikeProgress } from "../../../games/sum-strike/progress";
-import type { SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
+import type { Cell, SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
 import { shareText } from "../../../games/sum-strike/share";
-import { Grid } from "./Grid";
+import { MOVE_LIMIT_MESSAGE } from "./feedback";
+import { Grid, type GridHandle } from "./Grid";
 import { Lives } from "./Lives";
 import { ModeToggle } from "./ModeToggle";
 import { ResultPanel } from "./ResultPanel";
@@ -26,21 +28,35 @@ export interface SumStrikeGameProps {
 
 export function SumStrikeGame({ puzzle, puzzleNumber, progress, onProgress }: SumStrikeGameProps) {
   const game = useSumStrikeGame({ puzzle, progress, onProgress });
-  const { outcome } = game;
-  const outOfLives = !outcome.solved && game.livesLeft === 0;
+  const { phase, outcome } = game;
   const share = shareText(puzzleNumber, outcome);
-  const { gridRef, restartRef } = useFocusAcrossRestart(outOfLives);
+  const gridRef = useRef<GridHandle>(null);
+  const restartRef = useRef<HTMLButtonElement>(null);
 
   // On a physical keyboard: X switches to striking out and O to circling; arrow keys move between cells, and Enter or
   // Space taps the focused one.
+  const toStrike = () => game.setMode("strike");
+  const toCircle = () => game.setMode("circle");
   usePhysicalKeyboard(
-    { otherKeys: { x: () => game.setMode("strike"), o: () => game.setMode("circle") } },
-    { enabled: !game.locked },
+    { otherKeys: { x: toStrike, X: toStrike, o: toCircle, O: toCircle } },
+    { enabled: phase === "playing" },
   );
+
+  /** A tap that loses the last life disables the grid, so focus moves to Restart, which has just appeared. */
+  function tap(cell: Cell) {
+    flushSync(() => game.tapCell(cell));
+    restartRef.current?.focus();
+  }
+
+  /** Restart goes away once pressed, so focus moves back to the grid. */
+  function restart() {
+    flushSync(() => game.restart());
+    gridRef.current?.focus();
+  }
 
   return (
     <div className="flex flex-col items-center gap-4">
-      {outcome.solved ? (
+      {phase === "solved" ? (
         <ResultPanel outcome={outcome} />
       ) : (
         <>
@@ -58,40 +74,17 @@ export function SumStrikeGame({ puzzle, puzzleNumber, progress, onProgress }: Su
         puzzle={puzzle}
         board={game.board}
         lineSums={game.lineSums}
-        locked={game.locked}
-        onTap={game.tapCell}
+        locked={phase !== "playing"}
+        onTap={tap}
       />
-      {!outcome.solved &&
-        (outOfLives ? (
-          <ControlButton ref={restartRef} theme={sumStrikeUi.theme} onClick={game.restart} primary>
-            Restart
-          </ControlButton>
-        ) : (
-          <ModeToggle mode={game.mode} onChange={game.setMode} />
-        ))}
+      {phase === "playing" && <ModeToggle mode={game.mode} onChange={game.setMode} />}
+      {phase === "out-of-lives" && (
+        <ControlButton ref={restartRef} theme={sumStrikeUi.theme} onClick={restart} primary>
+          Restart
+        </ControlButton>
+      )}
+      {phase === "out-of-moves" && <p className="text-center text-stone-700">{MOVE_LIMIT_MESSAGE}.</p>}
       {share && <ShareButton text={share} />}
     </div>
   );
-}
-
-/**
- * The grid's cells are disabled once every life is lost, and Restart goes away once pressed, so a keyboard player's
- * focus would drop to the page. When the grid locks with focus in it (or lost), focus moves to Restart; after a
- * restart, it moves back to the grid.
- */
-function useFocusAcrossRestart(outOfLives: boolean) {
-  const gridRef = useRef<HTMLTableElement>(null);
-  const restartRef = useRef<HTMLButtonElement>(null);
-  const wasOutOfLives = useRef(outOfLives);
-
-  useEffect(() => {
-    if (wasOutOfLives.current === outOfLives) return;
-    wasOutOfLives.current = outOfLives;
-    const focused = document.activeElement;
-    const focusLost = focused === null || focused === document.body;
-    if (outOfLives && (focusLost || gridRef.current?.contains(focused))) restartRef.current?.focus();
-    if (!outOfLives && focusLost) gridRef.current?.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus();
-  }, [outOfLives]);
-
-  return { gridRef, restartRef };
 }

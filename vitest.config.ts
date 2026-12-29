@@ -7,7 +7,7 @@ export default defineConfig({
       {
         test: {
           name: "domain",
-          include: ["games/**/*.test.ts", "generator/**/*.test.ts", "server/**/*.test.ts", "app/**/*.test.ts"],
+          include: ["games/**/*.test.ts", "generator/**/*.test.ts", "server/**/*.test.ts"],
           environment: "node",
         },
       },

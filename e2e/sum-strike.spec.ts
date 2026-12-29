@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 
+import { MAX_MOVES } from "../games/sum-strike/progress";
 import { progressSaved } from "./support/daily-puzzle";
 import { cell, cellsOf, feedback, lives, result, savedMoves, tapCells, test } from "./support/sum-strike";
 
@@ -13,6 +14,7 @@ test("striking out every cell the solution strikes solves the puzzle, and it sta
   await tapCells(page, struck);
 
   await expect(result(page)).toContainText("Solved without a mistake!");
+  await expect(result(page).getByRole("heading", { name: "Solved without a mistake!" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Share" })).toBeVisible();
   await saved;
   await page.reload();
@@ -42,12 +44,26 @@ test("striking a cell that stays is a mistake: it's kept with a fixed circle and
   await expect(lives(page, 2)).toBeAttached();
 });
 
+test("tapping a kept cell again, in either mode, says it stays", async ({ page, today }) => {
+  const [keptCell] = cellsOf(today.definition).kept;
+  await cell(page, keptCell!).click();
+
+  await cell(page, keptCell!).click();
+  await expect(feedback(page)).toContainText("That cell stays: a mistake showed it's kept");
+
+  await page.getByRole("button", { name: "Circle", exact: true }).click();
+  await cell(page, keptCell!).click();
+  await expect(feedback(page)).toContainText("That cell stays: a mistake showed it's kept");
+  await expect(lives(page, 2)).toBeAttached();
+});
+
 test("after three mistakes the board locks until the player restarts with three lives", async ({ page, today }) => {
   const kept = cellsOf(today.definition).kept.slice(0, 3);
 
   await tapCells(page, kept);
   await expect(lives(page, 0)).toBeAttached();
   await expect(cell(page, kept[0]!)).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Restart" })).toBeFocused();
 
   const saved = progressSaved(page, today.date);
   await page.getByRole("button", { name: "Restart" }).click();
@@ -55,6 +71,9 @@ test("after three mistakes the board locks until the player restarts with three 
 
   await expect(lives(page, 3)).toBeAttached();
   await expect(cell(page, kept[0]!)).toHaveAccessibleName(/column \d$/);
+  await expect(
+    page.getByRole("table", { name: "Grid" }).getByRole("button", { name: /row 1, column 1/ }),
+  ).toBeFocused();
   expect((await savedMoves(page, today.date))?.at(-1)).toEqual({ action: "restart" });
   await page.reload();
   await expect(lives(page, 3)).toBeAttached();
@@ -132,4 +151,21 @@ test("on a keyboard, arrow keys move between cells, O and X switch mode, and Ent
   await expect(cell(page, keptCell!)).toHaveAccessibleName(/, circled$/);
   await page.keyboard.press("x");
   await expect(page.getByRole("button", { name: "Strike out", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a play that has made every move a log can hold says it can't be finished", async ({ page, today }) => {
+  const [keptCell] = cellsOf(today.definition).kept;
+  const toggling = Array.from({ length: MAX_MOVES }, (_, index) => ({
+    action: index % 2 === 0 ? "circle" : "uncircle",
+    cell: keptCell,
+  }));
+  const saved = await page.request.put(`/api/v1/games/sum-strike/puzzles/${today.date}/play`, {
+    data: { progress: { moves: toggling }, localDate: today.date },
+  });
+  expect(saved.ok()).toBe(true);
+
+  await page.reload();
+
+  await expect(page.getByText("This puzzle has reached the move limit and can't be finished today")).toBeVisible();
+  await expect(cell(page, keptCell!)).toBeDisabled();
 });
