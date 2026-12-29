@@ -3,13 +3,16 @@ import type { TargetPuzzle } from "./puzzle";
 import { isStepList, normaliseStep, playTry, sameStep, type Step, type TryRefusal, type TryResult } from "./steps";
 
 /**
- * A player's progress on one puzzle. Stored as JSON in `plays.progress`. Append-only: tries only grow, `revealed` only
- * goes from false to true, and nothing is added after a solve or a reveal.
+ * A player's progress on one puzzle. Stored as JSON in `plays.progress`. Append-only: tries only grow, and nothing is
+ * added after a solve.
  */
 export interface TargetProgress {
   /** Every recorded try, in order: banked tries closer each time, then possibly one that made the target. */
   tries: Step[][];
-  /** True once the player gave up and revealed a solution. */
+  /**
+   * Always false for new progress. True only for a play stored when players could give up and reveal a solution:
+   * those stay finished, unsolved, with nothing added after the reveal.
+   */
   revealed: boolean;
 }
 
@@ -20,14 +23,14 @@ export function startProgress(): TargetProgress {
   return { tries: [], revealed: false };
 }
 
-/** A play has started once a try is recorded or a solution revealed; until then there is nothing to save. */
+/** A play has started once a try is recorded; until then there is nothing to save. */
 export function hasStarted(progress: TargetProgress): boolean {
-  return progress.tries.length > 0 || progress.revealed;
+  return progress.tries.length > 0;
 }
 
 export type SubmitTryRefusal =
   | TryRefusal
-  /** The puzzle was already solved or revealed. */
+  /** The puzzle was already solved (or revealed, in a play stored before Reveal was removed). */
   | { reason: "finished" }
   /** A banked try must be strictly closer to the target than the closest so far. */
   | { reason: "not_closer" }
@@ -57,27 +60,30 @@ export function submitTry(puzzle: TargetPuzzle, progress: TargetProgress, steps:
   return { accepted: true, progress: { ...progress, tries }, result: played.result };
 }
 
-export type RevealResult = { accepted: true; progress: TargetProgress } | { accepted: false; reason: "finished" };
-
-/** Gives up: shows the puzzle's solution and finishes the puzzle unsolved. */
-export function revealSolution(puzzle: TargetPuzzle, progress: TargetProgress): RevealResult {
-  if (isFinished(outcomeOf(puzzle, progress))) return { accepted: false, reason: "finished" };
-  return { accepted: true, progress: { ...progress, revealed: true } };
-}
-
 export type ProgressReplay =
   | { valid: true; progress: TargetProgress }
   | { valid: false; reason: "malformed" }
+  /** Players can no longer reveal a solution, so only progress stored before then may carry a reveal. */
+  | { valid: false; reason: "reveal_removed" }
   | ({ valid: false; tryIndex: number } & SubmitTryRefusal)
   | { valid: false; reason: "revealed_after_solve" };
 
+/** Whether a reveal is read: only from progress stored when players could still reveal a solution. */
+export type EarlierReveal = "refused" | "read";
+
 /**
- * Re-checks a progress snapshot sent by a client (for example before saving it on the server) by replaying every
- * try, then the reveal, through the rules. One pass: each try is checked against the one before it. A snapshot can't
- * show whether a try came after the reveal; `extendsProgress` refuses tries added to revealed progress.
+ * Re-checks a progress snapshot (sent by a client, or stored earlier) by replaying every try through the rules. One
+ * pass: each try is checked against the one before it. New progress can't carry a reveal; stored progress from before
+ * Reveal was removed can, unless it was also solved. A snapshot can't show whether a try came after the reveal;
+ * `extendsProgress` refuses tries added to revealed progress.
  */
-export function replayProgress(puzzle: TargetPuzzle, snapshot: unknown): ProgressReplay {
+export function replayProgress(
+  puzzle: TargetPuzzle,
+  snapshot: unknown,
+  earlierReveal: EarlierReveal = "refused",
+): ProgressReplay {
   if (!isProgressShaped(snapshot)) return { valid: false, reason: "malformed" };
+  if (snapshot.revealed && earlierReveal === "refused") return { valid: false, reason: "reveal_removed" };
 
   let progress = startProgress();
   for (const [tryIndex, steps] of snapshot.tries.entries()) {
@@ -89,10 +95,8 @@ export function replayProgress(puzzle: TargetPuzzle, snapshot: unknown): Progres
     progress = submission.progress;
   }
   if (!snapshot.revealed) return { valid: true, progress };
-  const reveal = revealSolution(puzzle, progress);
-  return reveal.accepted
-    ? { valid: true, progress: reveal.progress }
-    : { valid: false, reason: "revealed_after_solve" };
+  if (outcomeOf(puzzle, progress).solved) return { valid: false, reason: "revealed_after_solve" };
+  return { valid: true, progress: { ...progress, revealed: true } };
 }
 
 function isProgressShaped(snapshot: unknown): snapshot is TargetProgress {
@@ -101,9 +105,12 @@ function isProgressShaped(snapshot: unknown): snapshot is TargetProgress {
   return Array.isArray(tries) && tries.length <= MAX_TRIES && tries.every(isStepList) && typeof revealed === "boolean";
 }
 
-/** True when `next` keeps every saved try, step for step, and a reveal once made, with no tries after it. */
+/**
+ * True when `next` keeps every saved try, step for step, and adds no reveal. A play revealed before Reveal was
+ * removed keeps its reveal, with no tries after it.
+ */
 export function extendsProgress(saved: TargetProgress, next: TargetProgress): boolean {
-  if (saved.revealed && !next.revealed) return false;
+  if (saved.revealed !== next.revealed) return false;
   if (saved.revealed && next.tries.length > saved.tries.length) return false;
   return saved.tries.every((steps, tryIndex) => {
     const nextSteps = next.tries[tryIndex];

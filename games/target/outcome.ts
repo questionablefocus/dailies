@@ -3,6 +3,7 @@ import { NUMBER_COUNT, type TargetPuzzle } from "./puzzle";
 import { playTry, type TryResult } from "./steps";
 
 interface OutcomeOfAnyPlay {
+  /** Always false for new plays; true only for a play revealed before players could no longer reveal a solution. */
   revealed: boolean;
   /** Recorded tries: banked ones plus the one that made the target. */
   tries: number;
@@ -43,12 +44,17 @@ function resultOfRecordedTry(puzzle: TargetPuzzle, steps: TargetProgress["tries"
   return played.result;
 }
 
-/** A Target play is finished once it is solved or revealed. */
+/**
+ * A Target play is finished once it is solved. A play revealed before Reveal was removed stays finished, unsolved.
+ */
 export function isFinished(outcome: Pick<TargetOutcome, "solved" | "revealed">): boolean {
   return outcome.solved || outcome.revealed;
 }
 
-/** A Target play counts toward the daily streak once it is finished, whether solved or revealed. */
+/**
+ * A Target play counts toward the daily streak once it is solved. A play revealed before Reveal was removed still
+ * counts, as it did when it was played, so past streaks don't change.
+ */
 export function countsTowardStreak(outcome: TargetOutcome): boolean {
   return isFinished(outcome);
 }

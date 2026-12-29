@@ -19,7 +19,8 @@ const solvedWith = (numbersUsed: number): TargetOutcome => ({
   closestAway: 0,
 });
 const banked: TargetOutcome = { ...notStarted, tries: 1, closestAway: 3 };
-const revealed: TargetOutcome = { ...notStarted, revealed: true };
+/** Stored when players could give up and reveal a solution. */
+const revealedEarlier: TargetOutcome = { ...notStarted, revealed: true };
 
 describe("A Target play's outcome", () => {
   it("starts with nothing tried and the puzzle's par", () => {
@@ -45,25 +46,28 @@ describe("A Target play's outcome", () => {
     });
   });
 
-  it("is finished and counts toward the streak once solved or revealed", () => {
+  it("is finished and counts toward the streak only once solved", () => {
     expect(isFinished(solvedWith(4))).toBe(true);
-    expect(isFinished(revealed)).toBe(true);
     expect(isFinished(banked)).toBe(false);
     expect(countsTowardStreak(solvedWith(4))).toBe(true);
-    expect(countsTowardStreak(revealed)).toBe(true);
     expect(countsTowardStreak(banked)).toBe(false);
+  });
+
+  it("stays finished, unsolved and counted toward the streak when revealed before Reveal was removed", () => {
+    expect(isFinished(revealedEarlier)).toBe(true);
+    expect(countsTowardStreak(revealedEarlier)).toBe(true);
   });
 
   it("is on par when solved with par numbers", () => {
     expect(isOnPar(solvedWith(3))).toBe(true);
     expect(isOnPar(solvedWith(4))).toBe(false);
-    expect(isOnPar(revealed)).toBe(false);
+    expect(isOnPar(revealedEarlier)).toBe(false);
   });
 });
 
 describe("Reading a stored Target outcome", () => {
   it("reads back every kind of outcome as it was stored", () => {
-    for (const outcome of [notStarted, banked, revealed, solvedWith(4)]) {
+    for (const outcome of [notStarted, banked, revealedEarlier, solvedWith(4)]) {
       expect(parseOutcome(JSON.parse(JSON.stringify(outcome)))).toEqual(outcome);
     }
   });

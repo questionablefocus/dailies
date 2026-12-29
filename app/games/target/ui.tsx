@@ -23,7 +23,7 @@ export const targetUi: GameUi<"target"> = {
       const par = isOnPar(outcome) ? "On par" : pluralise(outcome.numbersUsed, "number");
       return { state: "done", detail: `Solved in ${pluralise(outcome.tries, "try", "tries")} · ${par}` };
     }
-    if (outcome.revealed) return { state: "done", detail: "Revealed" };
+    if (outcome.revealed) return { state: "done", detail: "Not solved" };
     return { state: "in-progress", detail: `Closest ${outcome.closestAway} away` };
   },
 
@@ -35,7 +35,6 @@ export const targetUi: GameUi<"target"> = {
           ["Solve %", stats.solveRate],
           ["Average tries", stats.averageTries],
           ["On par %", stats.shareOnPar],
-          ["Revealed %", stats.shareRevealed],
         ]}
       />
     );
@@ -49,7 +48,6 @@ export const targetUi: GameUi<"target"> = {
           ["Solve %", stats.solveRate],
           ["Average tries", stats.averageTries],
           ["On par", stats.onPar],
-          ["Revealed", stats.revealed],
         ]}
       />
     );

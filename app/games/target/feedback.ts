@@ -13,7 +13,7 @@ export function refusalMessage({ reason }: Pick<SubmitTryRefusal, "reason">): st
     case "not_closer":
       return "That's no closer than your closest try";
     case "too_many_tries":
-      return "No more tries to bank: make the target or reveal a solution";
+      return "No more tries to bank: make the target";
     case "no_steps":
       return "Combine some numbers first";
     case "past_target":

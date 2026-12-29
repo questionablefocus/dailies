@@ -129,6 +129,29 @@ export function fixtureDefinitionOn(game: GameSlug, date: string): unknown {
   return fixtureDefinitions[game](date);
 }
 
+function withReveal(storedJson: string): string {
+  return JSON.stringify({ ...JSON.parse(storedJson), revealed: true });
+}
+
+/**
+ * Turns a player's saved Target play into one revealed after its banked tries, as stored when players could still
+ * reveal a solution: finished, unsolved, and counted toward the streak on the day (so save it on its day first).
+ */
+export async function revealSavedTargetPlay(playerId: string, date: string) {
+  const play = await env.DB.prepare(
+    "SELECT progress, outcome FROM plays WHERE player_id = ? AND game = 'target' AND puzzle_date = ?",
+  )
+    .bind(playerId, date)
+    .first<{ progress: string; outcome: string }>();
+  if (play === null) throw new Error(`No Target play on ${date} to reveal`);
+  await env.DB.prepare(
+    `UPDATE plays SET status = 'finished', progress = ?, outcome = ?, on_the_day = 1, finished_at = updated_at
+     WHERE player_id = ? AND game = 'target' AND puzzle_date = ?`,
+  )
+    .bind(withReveal(play.progress), withReveal(play.outcome), playerId, date)
+    .run();
+}
+
 /** A date relative to the tests' today in UTC, which is "today" for players whose time zone cookie is UTC. */
 export function daysFromToday(days: number): string {
   return addDays(toCalendarDate(new Date()), days);

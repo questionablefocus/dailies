@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { MAX_TRIES } from "../games/target/progress";
 import { puzzle803, step } from "../games/target/test-puzzles";
 import { createPlayRepository } from "../server/plays/play-repository";
-import { daysFromToday, fixtureAnswerOn, newPlayer, publishFixturePuzzle } from "./support";
+import { daysFromToday, fixtureAnswerOn, newPlayer, publishFixturePuzzle, revealSavedTargetPlay } from "./support";
 
 const today = () => daysFromToday(0);
 
@@ -181,16 +181,15 @@ describe("saving Target progress", () => {
     });
   });
 
-  it("finishes the play unsolved when the player reveals a solution, still counting toward the streak", async () => {
+  it("rejects a reveal, since players can no longer reveal a solution", async () => {
     const player = await newPlayer();
+    const saved = await playFrom(await player.saveProgress("target", today(), { tries: [banked807], revealed: false }));
 
-    const play = await playFrom(await player.saveProgress("target", today(), { tries: [banked807], revealed: true }));
+    const response = await player.saveProgress("target", today(), { tries: [banked807], revealed: true });
 
-    expect(play).toMatchObject({
-      status: "finished",
-      onTheDay: true,
-      outcome: { solved: false, revealed: true, closestAway: 4 },
-    });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "invalid_progress" });
+    expect(await (await player.loadPuzzle("target", today())).json()).toMatchObject({ play: saved });
   });
 
   it.each([
@@ -214,14 +213,22 @@ describe("saving Target progress", () => {
     expect(await response.json()).toEqual({ error: "invalid_progress" });
   });
 
-  it("refuses a try banked after the solution was revealed, answering with the saved play", async () => {
+  it("still loads a play revealed before Reveal was removed, finished and unsolved, refusing any more tries", async () => {
     const player = await newPlayer();
-    const saved = await playFrom(await player.saveProgress("target", today(), { tries: [banked108], revealed: true }));
+    await player.saveProgressOnTheDay("target", today(), { tries: [banked108], revealed: false });
+    await revealSavedTargetPlay(player.playerId, today());
 
+    const revealed = await playFrom(await player.loadPuzzle("target", today()));
     const response = await player.saveProgress("target", today(), { tries: [banked108, banked807], revealed: true });
 
+    expect(revealed).toMatchObject({
+      status: "finished",
+      onTheDay: true,
+      progress: { tries: [banked108], revealed: true },
+      outcome: { solved: false, revealed: true, closestAway: 695 },
+    });
     expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ error: "progress_rewound", play: saved });
+    expect(await response.json()).toEqual({ error: "progress_rewound", play: revealed });
   });
 });
 

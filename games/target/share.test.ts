@@ -29,8 +29,10 @@ describe("Sharing a Target result", () => {
     expect(shareText(12, { ...notStarted, tries: 2, closestAway: 3 })).toBe("Target #12 · closest 3 away");
   });
 
-  it("says revealed once a solution is revealed, even after banking", () => {
-    expect(shareText(12, { ...notStarted, revealed: true, tries: 1, closestAway: 3 })).toBe("Target #12 · revealed");
+  it("shares only the closest try of a play revealed before Reveal was removed, never the reveal", () => {
+    expect(shareText(12, { ...notStarted, revealed: true, tries: 1, closestAway: 3 })).toBe(
+      "Target #12 · closest 3 away",
+    );
   });
 
   it("has nothing to share before the first try", () => {

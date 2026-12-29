@@ -6,7 +6,8 @@ import { parsePuzzle, repeatKeyOf, type TargetPuzzle } from "./puzzle";
 /**
  * Target's rules. A puzzle carries everything its tries are checked against, so new and saved progress are both
  * replayed against the puzzle alone. Tries are made in order, so progress from two places isn't merged. A play is
- * finished once solved or revealed, and counts toward the streak then.
+ * finished once solved, and counts toward the streak then. Players can no longer reveal a solution: new progress with
+ * a reveal is refused, but plays revealed before then still read back, finished and unsolved, counting as they did.
  */
 export const targetRules: GameRules<TargetPuzzle, TargetProgress, TargetOutcome> = {
   game: "target",
@@ -14,8 +15,9 @@ export const targetRules: GameRules<TargetPuzzle, TargetProgress, TargetOutcome>
   repeatKeyOf,
   startProgress,
   hasStarted,
-  validateProgress: (puzzle, snapshot) => progressIfValid(replayProgress(puzzle, snapshot)),
-  parseStoredProgress: (puzzle, stored) => progressIfValid(replayProgress(puzzle, stored)),
+  validateProgress: (puzzle, snapshot, saved) =>
+    progressIfValid(replayProgress(puzzle, snapshot, saved?.revealed ? "read" : "refused")),
+  parseStoredProgress: (puzzle, stored) => progressIfValid(replayProgress(puzzle, stored, "read")),
   extendsProgress,
   outcomeOf,
   parseOutcome,

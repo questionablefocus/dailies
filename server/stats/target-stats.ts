@@ -4,7 +4,7 @@ import type { GameStats } from "./game-stats";
 import { average, percentage } from "./numbers";
 
 export interface TargetPlayerStats {
-  /** Puzzles solved or revealed. */
+  /** Puzzles solved, or revealed before Reveal was removed. */
   finished: number;
   solved: number;
   /** Whole percentage of finished puzzles that were solved. */
@@ -13,7 +13,6 @@ export interface TargetPlayerStats {
   averageTries: number;
   /** Puzzles solved with par numbers. */
   onPar: number;
-  revealed: number;
 }
 
 export interface TargetPuzzleStats {
@@ -23,8 +22,6 @@ export interface TargetPuzzleStats {
   averageTries: number;
   /** Whole percentage of finished plays solved with par numbers. */
   shareOnPar: number;
-  /** Whole percentage of finished plays given up with a reveal. */
-  shareRevealed: number;
   /** How close anyone got: 0 once someone solved it, null before anyone tried. */
   bestClosestAway: number | null;
 }
@@ -33,24 +30,22 @@ type TargetPlay = PlaySummaryOf<"target">;
 
 export const targetStats: GameStats<"target", TargetPlayerStats, TargetPuzzleStats> = {
   playerStats(plays) {
-    const { finished, solved, revealed } = splitPlays(plays);
+    const { finished, solved } = splitPlays(plays);
     return {
       finished: finished.length,
       solved: solved.length,
       solveRate: percentage(solved.length, finished.length),
       averageTries: averageTriesOf(solved),
       onPar: solved.filter((play) => isOnPar(play.outcome)).length,
-      revealed: revealed.length,
     };
   },
 
   puzzleStats(plays) {
-    const { finished, solved, revealed } = splitPlays(plays);
+    const { finished, solved } = splitPlays(plays);
     return {
       solveRate: percentage(solved.length, finished.length),
       averageTries: averageTriesOf(solved),
       shareOnPar: percentage(solved.filter((play) => isOnPar(play.outcome)).length, finished.length),
-      shareRevealed: percentage(revealed.length, finished.length),
       bestClosestAway: bestClosestAwayOf(plays),
     };
   },
@@ -60,7 +55,6 @@ function splitPlays(plays: readonly TargetPlay[]) {
   return {
     finished: plays.filter((play) => play.status === "finished"),
     solved: plays.filter((play) => play.outcome.solved),
-    revealed: plays.filter((play) => play.outcome.revealed),
   };
 }
 

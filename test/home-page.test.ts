@@ -9,6 +9,7 @@ import {
   playerIdFrom,
   publishFixturePuzzle,
   requestAsPlayer,
+  revealSavedTargetPlay,
   visibleText,
 } from "./support";
 
@@ -24,7 +25,6 @@ const pangramOnly = { foundWords: ["central"] };
 /** Today's fixture Target puzzle is `puzzle803`: 100 8 7 5 3 2, target 803, par 3. */
 const bankedOneTry = { tries: [[step(0, "+", 1)]], revealed: false };
 const solvedOnPar = { tries: [puzzle803.solution], revealed: false };
-const revealed = { tries: [], revealed: true };
 
 /** The visible text of the home page card that links to a game, with tags and whitespace collapsed. */
 function cardText(html: string, slug: string): string {
@@ -73,15 +73,16 @@ describe("home page", () => {
     expect(cardText(html, "target")).toContain("In progress Closest 695 away");
   });
 
-  it("shows a finished Target puzzle as done, solved or revealed", async () => {
+  it("shows a finished Target puzzle as done: solved, or not solved if revealed before Reveal was removed", async () => {
     await publishTodaysPuzzles();
     const solver = await newPlayer();
     const revealer = await newPlayer();
     await solver.saveProgress("target", today(), solvedOnPar);
-    await revealer.saveProgress("target", today(), revealed);
+    await revealer.saveProgressOnTheDay("target", today(), bankedOneTry);
+    await revealSavedTargetPlay(revealer.playerId, today());
 
     expect(cardText(await solver.page("/"), "target")).toContain("Done Solved in 1 try · On par");
-    expect(cardText(await revealer.page("/"), "target")).toContain("Done Revealed");
+    expect(cardText(await revealer.page("/"), "target")).toContain("Done Not solved");
   });
 
   it("shows a finished Guesswork puzzle as done, solved or missed", async () => {
