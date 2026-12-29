@@ -2,8 +2,8 @@ import type { KeyboardEvent } from "react";
 
 import { GameButton } from "~/components/GameButton";
 
-import type { Board, CellState, LineSum } from "../../../games/sum-strike/board";
-import { type Cell, GRID_SIZE, type SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
+import { type Board, cellState, type CellState, type LineSum } from "../../../games/sum-strike/board";
+import { type ByLine, type Cell, GRID_SIZE, type SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
 import { CELL_STATE_LABELS } from "./feedback";
 
 /**
@@ -13,15 +13,13 @@ import { CELL_STATE_LABELS } from "./feedback";
 export function Grid({
   puzzle,
   board,
-  rowSums,
-  columnSums,
+  lineSums,
   locked,
   onTap,
 }: {
   puzzle: SumStrikePuzzle;
   board: Board;
-  rowSums: readonly LineSum[];
-  columnSums: readonly LineSum[];
+  lineSums: ByLine<LineSum>;
   /** True once the board takes no more taps: solved, or out of lives. */
   locked: boolean;
   onTap: (cell: Cell) => void;
@@ -37,23 +35,23 @@ export function Grid({
               <td key={column}>
                 <GameButton
                   data-cell={`${row},${column}`}
-                  aria-label={cellLabel(digit, [row, column], board.cells[row]![column]!)}
+                  aria-label={cellLabel(digit, [row, column], cellState(board, [row, column]))}
                   disabled={locked}
                   onClick={() => onTap([row, column])}
                   onKeyDown={moveFocusWithArrows}
-                  className={`h-10 w-10 text-xl font-semibold tabular-nums sm:h-12 sm:w-12 ${CELL_STYLES[board.cells[row]![column]!]}`}
+                  className={`h-10 w-10 text-xl font-semibold tabular-nums sm:h-12 sm:w-12 ${CELL_STYLES[cellState(board, [row, column])]}`}
                 >
                   {digit}
                 </GameButton>
               </td>
             ))}
-            <LineTarget label={`Row ${row + 1}`} line={rowSums[row]!} />
+            <LineTarget label={`Row ${row + 1}`} line={lineSums.rows[row]!} />
           </tr>
         ))}
       </tbody>
       <tfoot>
         <tr>
-          {columnSums.map((line, column) => (
+          {lineSums.columns.map((line, column) => (
             // oxlint-disable-next-line react/no-array-index-key -- columns never move
             <LineTarget key={column} label={`Column ${column + 1}`} line={line} />
           ))}

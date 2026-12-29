@@ -6,7 +6,7 @@ import { gameRules, publicDefinitionFor } from "./rules";
 /**
  * Rows as the code before the shared rules contract stored them (puzzles from `word-guess@1` and `anagram@1`, plays
  * saved through the API), copied verbatim from a database it wrote. Production holds rows of exactly these shapes, so
- * every one must still read back the same. Target's rows are the shapes it launches with, so they stay readable too.
+ * every one must still read back the same. Target's and Strikeout's rows are the shapes they launched with, so they stay readable too.
  */
 const storedRows: Record<
   GameSlug,
@@ -58,6 +58,36 @@ const storedRows: Record<
           '{"tries":[[{"left":0,"operator":"+","right":1}],[{"left":2,"operator":"+","right":3},' +
           '{"left":0,"operator":"*","right":1},{"left":7,"operator":"+","right":4}]],"revealed":false}',
         outcome: '{"revealed":false,"tries":2,"par":3,"solved":true,"numbersUsed":3,"closestAway":0}',
+      },
+    ],
+  },
+  "sum-strike": {
+    definition:
+      '{"grid":[[3,8,1,7,2,6,4],[5,2,9,1,4,7,3],[6,4,2,8,5,1,9],[1,7,3,5,9,2,8],[9,1,6,4,3,8,2],[2,5,8,3,7,' +
+      '4,6],[4,6,7,2,1,9,5]],"solution":[[true,false,true,true,true,false,true],[true,true,false,true,true,' +
+      "true,false],[false,true,true,false,true,true,true],[true,true,true,true,false,true,true],[true,false" +
+      ",true,true,true,true,false],[true,true,false,true,true,false,true],[false,true,true,false,true,true," +
+      "true]]}",
+    repeatKey: "3817264529147364285191735928916438225837464672195 1011101110111001101111111011101111011011010110111",
+    plays: [
+      {
+        progress: '{"moves":[{"action":"strike","cell":[0,1]}]}',
+        outcome: '{"solved":false,"mistakes":0,"restarts":0}',
+      },
+      {
+        progress:
+          '{"moves":[{"action":"strike","cell":[0,1]},{"action":"circle","cell":[3,3]},{"action":"strike","cell":[0,0]}]}',
+        outcome: '{"solved":false,"mistakes":1,"restarts":0}',
+      },
+      {
+        progress:
+          '{"moves":[{"action":"strike","cell":[0,0]},{"action":"strike","cell":[3,3]},{"action":"strike","cell' +
+          '":[6,6]},{"action":"restart"},{"action":"strike","cell":[0,1]},{"action":"strike","cell":[0,5]},{"ac' +
+          'tion":"strike","cell":[1,2]},{"action":"strike","cell":[1,6]},{"action":"strike","cell":[2,0]},{"act' +
+          'ion":"strike","cell":[2,3]},{"action":"strike","cell":[3,4]},{"action":"strike","cell":[4,1]},{"acti' +
+          'on":"strike","cell":[4,6]},{"action":"strike","cell":[5,2]},{"action":"strike","cell":[5,5]},{"actio' +
+          'n":"strike","cell":[6,0]},{"action":"strike","cell":[6,3]}]}',
+        outcome: '{"solved":true,"mistakes":0,"restarts":1}',
       },
     ],
   },

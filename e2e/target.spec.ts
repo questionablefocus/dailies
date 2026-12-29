@@ -29,7 +29,7 @@ test("a try that misses can be undone, or banked as the closest so far, but only
   const firstStep = puzzle.solution.slice(0, 1);
   const value = workThrough(puzzle, firstStep).steps[0]!.made.value;
 
-  const announcement = page.locator('p[aria-live="polite"]');
+  const announcement = page.getByRole("status", { name: "Latest step" });
   await playSteps(page, puzzle, firstStep);
   await expect(announcement).toHaveText(new RegExp(`= ${value}$`));
   await page.getByRole("button", { name: "Undo" }).click();

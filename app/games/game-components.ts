@@ -30,6 +30,7 @@ const loadableGames: { [G in GameSlug]: LoadableGame<G> } = {
   "word-guess": loadableGame(() => import("./word-guess/GuessworkGame").then((module) => module.GuessworkGame)),
   anagram: loadableGame(() => import("./anagram/WordsmithGame").then((module) => module.WordsmithGame)),
   target: loadableGame(() => import("./target/TargetGame").then((module) => module.TargetGame)),
+  "sum-strike": loadableGame(() => import("./sum-strike/SumStrikeGame").then((module) => module.SumStrikeGame)),
 };
 
 /**
@@ -45,7 +46,11 @@ export function gameComponent<G extends GameSlug>(game: G): GameComponent<G> {
   return loadableGames[game].Component;
 }
 
-/** Loads a component once; a failed load is forgotten, so the next one tries again. */
+/**
+ * Loads a component once. `load` forgets a failed load, so the next call (such as the next page's `clientLoader`) tries
+ * again. The lazy `Component`, like any `React.lazy`, keeps its failure until the page reloads, which
+ * `importOrReloadOnce` does once for a chunk missing after a deploy.
+ */
 function loadableGame<G extends GameSlug>(importComponent: () => Promise<GameComponent<G>>): LoadableGame<G> {
   let loading: Promise<GameComponent<G>> | undefined;
   const load = () => {

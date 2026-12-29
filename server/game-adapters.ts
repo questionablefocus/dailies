@@ -35,6 +35,7 @@ const moveDeps: { [G in GameSlug]: MoveDepsOf<G> } = {
   "word-guess": { isValidGuess: isValidWordGuess },
   anagram: undefined,
   target: undefined,
+  "sum-strike": undefined,
 };
 
 function adapt<Puzzle, Progress, Outcome, MoveDeps, PublicPuzzle>(

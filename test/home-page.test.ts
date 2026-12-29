@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { strikePuzzle } from "../games/sum-strike/test-puzzles";
 import { puzzle803, step } from "../games/target/test-puzzles";
 import {
   daysFromToday,
@@ -12,7 +13,7 @@ import {
   visibleText,
 } from "./support";
 
-/** Worker tests run on Wed 10 Mar 2027: puzzle #73 of Guesswork and Wordsmith, and #72 of Target. */
+/** Worker tests run on Wed 10 Mar 2027: puzzle #73 of Guesswork and Wordsmith, and #72 of Target and Strikeout. */
 const today = () => daysFromToday(0);
 
 /** Today's fixture Guesswork answer is "crane"; the fixture Wordsmith puzzle reaches "Wordy" with its pangram. */
@@ -37,6 +38,7 @@ async function publishTodaysPuzzles() {
     publishFixturePuzzle("word-guess", today()),
     publishFixturePuzzle("anagram", today()),
     publishFixturePuzzle("target", today()),
+    publishFixturePuzzle("sum-strike", today()),
   ]);
 }
 
@@ -56,6 +58,9 @@ describe("home page", () => {
     expect(cardText(html, "target")).toBe(
       "Target Combine six numbers to hit a target from 101 to 999. #72 · Wed 10 Mar Play",
     );
+    expect(cardText(html, "sum-strike")).toBe(
+      "Strikeout Strike out digits until every row and column hits its target. #72 · Wed 10 Mar Play",
+    );
   });
 
   it("shows how far the player has got with today's puzzles", async () => {
@@ -70,6 +75,21 @@ describe("home page", () => {
     expect(cardText(html, "word-guess")).toContain("In progress 3 of 6 guesses");
     expect(cardText(html, "anagram")).toContain("In progress Wordy · 1 word");
     expect(cardText(html, "target")).toContain("In progress Closest 695 away");
+  });
+
+  it("shows how a Strikeout play stands: lives left while playing, and solved", async () => {
+    await publishTodaysPuzzles();
+    const playing = await newPlayer();
+    const solver = await newPlayer();
+    await playing.saveProgress("sum-strike", today(), { moves: [{ action: "strike", cell: [0, 0] }] });
+    await solver.saveProgress("sum-strike", today(), {
+      moves: strikePuzzle.solution.flatMap((row, rowIndex) =>
+        row.flatMap((keep, column) => (keep ? [] : [{ action: "strike", cell: [rowIndex, column] }])),
+      ),
+    });
+
+    expect(cardText(await playing.page("/"), "sum-strike")).toContain("In progress 2 lives left");
+    expect(cardText(await solver.page("/"), "sum-strike")).toContain("Done Solved · No mistakes");
   });
 
   it("shows a solved Target puzzle as done", async () => {
@@ -114,6 +134,7 @@ describe("home page", () => {
     expect(cardText(html, "word-guess")).toContain("Today's puzzle is on its way Play");
     expect(cardText(html, "anagram")).toContain("Today's puzzle is on its way Play");
     expect(cardText(html, "target")).toContain("Today's puzzle is on its way Play");
+    expect(cardText(html, "sum-strike")).toContain("Today's puzzle is on its way Play");
   });
 
   it("gives a first-time visitor a player cookie and is never cached", async () => {

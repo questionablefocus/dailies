@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { useFeedback } from "~/components/feedback";
 
-import { columnSums, livesLeft, type Move, rowSums } from "../../../games/sum-strike/board";
+import { cellState, lineSums, livesLeft, type Move } from "../../../games/sum-strike/board";
 import { boardOf, submitMove, type SumStrikeProgress } from "../../../games/sum-strike/progress";
 import type { Cell, SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
 import { effectMessage, refusalMessage } from "./feedback";
@@ -40,15 +40,14 @@ export function useSumStrikeGame({ puzzle, progress, onProgress }: SumStrikeGame
 
   /** In strike mode a tap strikes the cell out; in circle mode it circles an open cell or uncircles a circled one. */
   function tapCell(cell: Cell) {
-    const state = board.cells[cell[0]]![cell[1]]!;
+    const state = cellState(board, cell);
     if (mode === "strike") makeMove({ action: "strike", cell });
     else makeMove({ action: state === "circled" ? "uncircle" : "circle", cell });
   }
 
   return {
     board,
-    rowSums: rowSums(puzzle, board),
-    columnSums: columnSums(puzzle, board),
+    lineSums: lineSums(puzzle, board),
     livesLeft: livesLeft(board),
     mode,
     setMode,

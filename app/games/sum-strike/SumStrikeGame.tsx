@@ -11,7 +11,7 @@ import { Grid } from "./Grid";
 import { Lives } from "./Lives";
 import { ModeToggle } from "./ModeToggle";
 import { ResultPanel } from "./ResultPanel";
-import { strikeoutTheme } from "./theme";
+import { sumStrikeUi } from "./ui";
 import { useSumStrikeGame } from "./useSumStrikeGame";
 
 export interface SumStrikeGameProps {
@@ -59,14 +59,13 @@ export function SumStrikeGame({ puzzle, puzzleNumber, progress, onProgress }: Su
       <Grid
         puzzle={puzzle}
         board={game.board}
-        rowSums={game.rowSums}
-        columnSums={game.columnSums}
+        lineSums={game.lineSums}
         locked={outcome.solved || outOfLives}
         onTap={game.tapCell}
       />
       {!outcome.solved &&
         (outOfLives ? (
-          <ControlButton theme={strikeoutTheme} onClick={game.restart} primary>
+          <ControlButton theme={sumStrikeUi.theme} onClick={game.restart} primary>
             Restart
           </ControlButton>
         ) : (

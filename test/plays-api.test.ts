@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { MAX_MOVES } from "../games/sum-strike/progress";
+import { circle, KEPT_CELLS, restart, strike, STRUCK_CELLS, threeMistakes } from "../games/sum-strike/test-puzzles";
 import { MAX_TRIES } from "../games/target/progress";
 import { puzzle803, step } from "../games/target/test-puzzles";
 import { createPlayRepository } from "../server/plays/play-repository";
@@ -26,6 +28,7 @@ beforeEach(async () => {
     publishFixturePuzzle("word-guess", today()),
     publishFixturePuzzle("anagram", today()),
     publishFixturePuzzle("target", today()),
+    publishFixturePuzzle("sum-strike", today()),
     publishFixturePuzzle("word-guess", daysFromToday(-1)),
     publishFixturePuzzle("word-guess", daysFromToday(-8)),
   ]);
@@ -72,6 +75,7 @@ describe("saving progress", () => {
     ["word-guess", { guesses: [] }],
     ["anagram", { foundWords: [] }],
     ["target", { tries: [], revealed: false }],
+    ["sum-strike", { moves: [] }],
   ] as const)("refuses to start a %s play with no moves", async (game, progress) => {
     const player = await newPlayer();
 
@@ -208,6 +212,53 @@ describe("saving Target progress", () => {
     const player = await newPlayer();
 
     const response = await player.saveProgress("target", today(), progress);
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "invalid_progress" });
+  });
+});
+
+/** Today's Strikeout fixture is `strikePuzzle`: striking its `STRUCK_CELLS` solves it, striking a kept cell is a mistake. */
+describe("saving Strikeout progress", () => {
+  it("saves strikes and mistakes, and finishes the play once every struck cell is struck", async () => {
+    const player = await newPlayer();
+
+    const started = await playFrom(
+      await player.saveProgress("sum-strike", today(), { moves: [strike(STRUCK_CELLS[0]!), strike(KEPT_CELLS[0]!)] }),
+    );
+    const solved = await playFrom(
+      await player.saveProgress("sum-strike", today(), {
+        moves: [strike(STRUCK_CELLS[0]!), strike(KEPT_CELLS[0]!), ...STRUCK_CELLS.slice(1).map(strike)],
+      }),
+    );
+
+    expect(started).toMatchObject({ status: "in_progress", outcome: { solved: false, mistakes: 1, restarts: 0 } });
+    expect(solved).toMatchObject({ status: "finished", onTheDay: true, outcome: { solved: true, mistakes: 1 } });
+  });
+
+  it("keeps a play going after every life is lost, until a restart", async () => {
+    const player = await newPlayer();
+
+    const outOfLives = await playFrom(await player.saveProgress("sum-strike", today(), { moves: threeMistakes }));
+    const restarted = await playFrom(
+      await player.saveProgress("sum-strike", today(), { moves: [...threeMistakes, restart] }),
+    );
+
+    expect(outOfLives).toMatchObject({ status: "in_progress", outcome: { solved: false, mistakes: 3 } });
+    expect(restarted.outcome).toEqual({ solved: false, mistakes: 0, restarts: 1 });
+  });
+
+  it.each([
+    ["a cell struck twice", { moves: [strike(STRUCK_CELLS[0]!), strike(STRUCK_CELLS[0]!)] }],
+    ["a restart with lives left", { moves: [strike(KEPT_CELLS[0]!), restart] }],
+    ["a move after every life is lost", { moves: [...threeMistakes, circle(STRUCK_CELLS[0]!)] }],
+    ["a move after the solve", { moves: [...STRUCK_CELLS.map(strike), circle(KEPT_CELLS[0]!)] }],
+    ["a cell off the grid", { moves: [{ action: "strike", cell: [7, 0] }] }],
+    ["more moves than the cap", { moves: Array.from({ length: MAX_MOVES + 1 }, () => circle(KEPT_CELLS[0]!)) }],
+  ])("rejects tampered Strikeout progress: %s", async (_, progress) => {
+    const player = await newPlayer();
+
+    const response = await player.saveProgress("sum-strike", today(), progress);
 
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({ error: "invalid_progress" });

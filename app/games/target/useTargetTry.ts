@@ -32,21 +32,24 @@ export interface TargetTryOptions {
 export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions) {
   const [steps, setSteps] = useState<Step[]>([]);
   const [picking, setPicking] = useState<Picking>(PICK_FIRST);
-  /** The step just made, read out to screen readers; cleared by Undo and Reset so nothing old is announced as new. */
-  const [announcement, setAnnouncement] = useState("");
+  /**
+   * The step just made, read out to screen readers, even when it reads the same as the one before. Undo and Reset clear
+   * it, so nothing old is announced as new.
+   */
+  const announcer = useFeedback();
   const { feedback, show } = useFeedback();
   const record = workThrough(puzzle, steps);
 
   function changeTry(next: Step[]) {
     setSteps(next);
     setPicking(PICK_FIRST);
-    setAnnouncement("");
+    announcer.clear();
   }
 
   function addStep(next: Step[]) {
     changeTry(next);
     const added = workThrough(puzzle, next).steps.at(-1);
-    setAnnouncement(added ? lineOf(added) : "");
+    if (added) announcer.show(lineOf(added));
   }
 
   function undo() {
@@ -100,7 +103,7 @@ export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions)
     record,
     picking,
     feedback,
-    announcement,
+    announcement: announcer.feedback,
     hasSteps: steps.length > 0,
     pickNumber,
     pickOperator,
