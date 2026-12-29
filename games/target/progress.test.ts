@@ -188,6 +188,14 @@ describe("Moving saved Target progress forward", () => {
     expect(extendsProgress(saved, playTries(try108, try807))).toBe(false);
   });
 
+  it("refuses banking a try after a solution was revealed", () => {
+    const saved = reveal(playTries(try108));
+    const closerAfterTheReveal = { tries: [try108, try807], revealed: true };
+
+    expect(extendsProgress(saved, closerAfterTheReveal)).toBe(false);
+    expect(extendsProgress(saved, saved)).toBe(true);
+  });
+
   it("refuses taking back a reveal", () => {
     const saved = reveal(playTries(try108));
 

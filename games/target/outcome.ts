@@ -2,19 +2,28 @@ import type { TargetProgress } from "./progress";
 import type { TargetPuzzle } from "./puzzle";
 import { playTry, type TryResult } from "./steps";
 
-/** A summary of a play so far. Stored as JSON in `plays.outcome`. */
-export interface TargetOutcome {
-  solved: boolean;
+interface OutcomeOfAnyPlay {
   revealed: boolean;
   /** Recorded tries: banked ones plus the one that made the target. */
   tries: number;
-  /** Starting numbers in the result that made the target; null until solved. */
-  numbersUsed: number | null;
   /** Copied from the puzzle, so Stats can judge "On par" without reading the Puzzle Catalog. */
   par: number;
-  /** How far the closest try is from the target (0 once solved); null before the first try. */
-  closestAway: number | null;
 }
+
+/** A summary of a play so far. Stored as JSON in `plays.outcome`. */
+export type TargetOutcome =
+  | (OutcomeOfAnyPlay & {
+      solved: true;
+      /** Starting numbers in the result that made the target. */
+      numbersUsed: number;
+      closestAway: 0;
+    })
+  | (OutcomeOfAnyPlay & {
+      solved: false;
+      numbersUsed: null;
+      /** How far the closest banked try is from the target; null before the first try. */
+      closestAway: number | null;
+    });
 
 /**
  * Works out the outcome from the last try alone: every banked try is closer than the one before, and a solve ends the
@@ -23,14 +32,9 @@ export interface TargetOutcome {
 export function outcomeOf(puzzle: TargetPuzzle, progress: TargetProgress): TargetOutcome {
   const lastTry = progress.tries.at(-1);
   const last = lastTry && resultOfRecordedTry(puzzle, lastTry);
-  return {
-    solved: last?.reachedTarget ?? false,
-    revealed: progress.revealed,
-    tries: progress.tries.length,
-    numbersUsed: last?.reachedTarget ? last.numbersUsed : null,
-    par: puzzle.par,
-    closestAway: last ? Math.abs(last.value - puzzle.target) : null,
-  };
+  const play = { revealed: progress.revealed, tries: progress.tries.length, par: puzzle.par };
+  if (last?.reachedTarget) return { ...play, solved: true, numbersUsed: last.numbersUsed, closestAway: 0 };
+  return { ...play, solved: false, numbersUsed: null, closestAway: last ? Math.abs(last.value - puzzle.target) : null };
 }
 
 function resultOfRecordedTry(puzzle: TargetPuzzle, steps: TargetProgress["tries"][number]): TryResult {
@@ -51,5 +55,5 @@ export function countsTowardStreak(outcome: TargetOutcome): boolean {
 
 /** Solving with par numbers (the fewest possible) earns "On par". */
 export function isOnPar(outcome: TargetOutcome): boolean {
-  return outcome.solved && outcome.numbersUsed !== null && outcome.numbersUsed <= outcome.par;
+  return outcome.solved && outcome.numbersUsed <= outcome.par;
 }

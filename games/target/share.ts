@@ -10,7 +10,7 @@ export function shareText(puzzleNumber: number, outcome: TargetOutcome): string 
   const title = `${GAME_NAME} #${puzzleNumber}`;
   if (outcome.solved) {
     const tries = pluralise(outcome.tries, "try", "tries");
-    const numbers = pluralise(outcome.numbersUsed ?? 0, "number", "numbers");
+    const numbers = pluralise(outcome.numbersUsed, "number", "numbers");
     return `${title} 🎯 solved in ${tries} · ${numbers} (par ${outcome.par})`;
   }
   if (outcome.revealed) return `${title} · revealed`;

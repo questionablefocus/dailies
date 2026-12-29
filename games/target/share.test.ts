@@ -14,13 +14,13 @@ const notStarted: TargetOutcome = {
 
 describe("Sharing a Target result", () => {
   it("shows the tries and numbers used against par once solved", () => {
-    const solved = { ...notStarted, solved: true, tries: 2, numbersUsed: 4, closestAway: 0 };
+    const solved: TargetOutcome = { ...notStarted, solved: true, tries: 2, numbersUsed: 4, closestAway: 0 };
 
     expect(shareText(12, solved)).toBe("Target #12 🎯 solved in 2 tries · 4 numbers (par 3)");
   });
 
   it("uses the singular for one try", () => {
-    const solved = { ...notStarted, solved: true, tries: 1, numbersUsed: 3, closestAway: 0 };
+    const solved: TargetOutcome = { ...notStarted, solved: true, tries: 1, numbersUsed: 3, closestAway: 0 };
 
     expect(shareText(12, solved)).toBe("Target #12 🎯 solved in 1 try · 3 numbers (par 3)");
   });

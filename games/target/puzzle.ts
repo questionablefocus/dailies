@@ -29,10 +29,13 @@ export function parsePuzzle(definition: unknown): TargetPuzzle | undefined {
   return { numbers, target, par, solution };
 }
 
-/** What may never repeat across Target puzzles: the sorted numbers plus the target, such as "2 3 5 7 8 100 → 803". */
+/**
+ * What may never repeat across Target puzzles: the numbers largest first, then the target, such as
+ * "100 8 7 5 3 2 803". That is how a line of the puzzle pool starts, so the pool's keys need no parsing.
+ */
 export function repeatKeyOf(puzzle: Pick<TargetPuzzle, "numbers" | "target">): string {
-  const sortedNumbers = puzzle.numbers.toSorted((first, second) => first - second);
-  return `${sortedNumbers.join(" ")} → ${puzzle.target}`;
+  const largestFirst = puzzle.numbers.toSorted((first, second) => second - first);
+  return [...largestFirst, puzzle.target].join(" ");
 }
 
 function isStartingNumber(value: unknown): value is number {

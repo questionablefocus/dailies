@@ -27,10 +27,10 @@ describe("Reading a Target puzzle definition", () => {
 });
 
 describe("A Target puzzle's repeat key", () => {
-  it("is its numbers in order of size plus its target, so the same deal in another order is a repeat", () => {
+  it("is its numbers largest first, then its target, so the same deal in another order is a repeat", () => {
     const reordered = { ...puzzle803, numbers: [2, 3, 5, 7, 8, 100] };
 
-    expect(repeatKeyOf(puzzle803)).toBe("2 3 5 7 8 100 → 803");
+    expect(repeatKeyOf(puzzle803)).toBe("100 8 7 5 3 2 803");
     expect(repeatKeyOf(reordered)).toBe(repeatKeyOf(puzzle803));
   });
 

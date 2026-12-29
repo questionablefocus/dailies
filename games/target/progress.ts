@@ -73,7 +73,8 @@ export type ProgressValidation =
 
 /**
  * Re-checks a progress snapshot sent by a client (for example before saving it on the server) by replaying every
- * try, then the reveal, through the rules. One pass: each try is checked against the one before it.
+ * try, then the reveal, through the rules. One pass: each try is checked against the one before it. A snapshot can't
+ * show whether a try came after the reveal; `extendsProgress` refuses tries added to revealed progress.
  */
 export function validateProgress(puzzle: TargetPuzzle, snapshot: unknown): ProgressValidation {
   if (!isProgressShaped(snapshot)) return { valid: false, reason: "malformed" };
@@ -100,9 +101,10 @@ function isProgressShaped(snapshot: unknown): snapshot is TargetProgress {
   return Array.isArray(tries) && tries.length <= MAX_TRIES && tries.every(isStepList) && typeof revealed === "boolean";
 }
 
-/** True when `next` keeps every saved try, step for step, and a reveal once made. */
+/** True when `next` keeps every saved try, step for step, and a reveal once made, with no tries after it. */
 export function extendsProgress(saved: TargetProgress, next: TargetProgress): boolean {
   if (saved.revealed && !next.revealed) return false;
+  if (saved.revealed && next.tries.length > saved.tries.length) return false;
   return saved.tries.every((steps, tryIndex) => {
     const nextSteps = next.tries[tryIndex];
     return nextSteps?.length === steps.length && steps.every((step, index) => sameStepAt(nextSteps, index, step));

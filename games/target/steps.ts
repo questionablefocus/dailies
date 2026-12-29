@@ -26,7 +26,7 @@ export function isStepList(value: unknown): value is Step[] {
 function isStepShaped(value: unknown): value is Step {
   if (typeof value !== "object" || value === null) return false;
   const { left, operator, right } = value as Record<string, unknown>;
-  return isNumberId(left) && isNumberId(right) && OPERATORS.includes(operator as Operator);
+  return isNumberId(left) && isNumberId(right) && OPERATORS.some((known) => known === operator);
 }
 
 function isNumberId(value: unknown): value is number {
@@ -123,17 +123,17 @@ export type PlayedTry = { accepted: true; result: TryResult } | ({ accepted: fal
 
 /** Plays a try's steps in order from the starting numbers. */
 export function playTry(puzzle: TargetPuzzle, steps: readonly Step[]): PlayedTry {
-  const [firstStep, ...laterSteps] = steps;
-  if (!firstStep) return { accepted: false, reason: "no_steps" };
-  let played = applyStep(startTry(puzzle), firstStep);
-  if (!played.accepted) return { accepted: false, reason: played.reason, stepIndex: 0 };
-  for (const [laterIndex, step] of laterSteps.entries()) {
-    const stepIndex = laterIndex + 1;
-    if (played.made.value === puzzle.target) return { accepted: false, reason: "past_target", stepIndex };
-    const next = applyStep(played.tryInPlay, step);
-    if (!next.accepted) return { accepted: false, reason: next.reason, stepIndex };
-    played = next;
+  let tryInPlay = startTry(puzzle);
+  let made: WorkingNumber | undefined;
+  for (const [stepIndex, step] of steps.entries()) {
+    if (made?.value === puzzle.target) return { accepted: false, reason: "past_target", stepIndex };
+    const played = applyStep(tryInPlay, step);
+    if (!played.accepted) return { accepted: false, reason: played.reason, stepIndex };
+    ({ tryInPlay, made } = played);
   }
-  const { value, numbersUsed } = played.made;
-  return { accepted: true, result: { value, numbersUsed, reachedTarget: value === puzzle.target } };
+  if (!made) return { accepted: false, reason: "no_steps" };
+  return {
+    accepted: true,
+    result: { value: made.value, numbersUsed: made.numbersUsed, reachedTarget: made.value === puzzle.target },
+  };
 }
