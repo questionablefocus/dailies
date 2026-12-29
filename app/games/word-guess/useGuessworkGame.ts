@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
+import { useFeedback } from "~/components/feedback";
+
 import { keyboardState } from "../../../games/word-guess/evaluation";
 import {
   gameStatus,
@@ -24,11 +26,6 @@ const GUESS_LIST_MESSAGES: Record<Exclude<GuessList["status"], "ready">, string>
 const REJECTION_MESSAGE_VISIBLE_MS = 1500;
 const FULL_ROW_REVEAL_MS = (WORD_LENGTH - 1) * TILE_REVEAL_STAGGER_MS + TILE_REVEAL_DURATION_MS;
 
-interface Rejection {
-  message: string;
-  count: number;
-}
-
 export interface GuessworkGameOptions {
   puzzle: WordGuessPuzzle;
   /** The player's guesses, owned by the page (which saves them). */
@@ -43,7 +40,7 @@ export interface GuessworkGameOptions {
  */
 export function useGuessworkGame({ puzzle, progress, onProgress }: GuessworkGameOptions) {
   const [currentGuess, setCurrentGuess] = useState("");
-  const [rejection, setRejection] = useState<Rejection | null>(null);
+  const rejection = useFeedback({ clearAfterMs: REJECTION_MESSAGE_VISIBLE_MS });
   const [revealingRowIndex, setRevealingRowIndex] = useState<number | null>(null);
 
   const status = gameStatus(puzzle, progress);
@@ -51,7 +48,6 @@ export function useGuessworkGame({ puzzle, progress, onProgress }: GuessworkGame
   const isRevealing = revealingRowIndex !== null;
   const revealedGuesses = isRevealing ? progress.guesses.slice(0, -1) : progress.guesses;
 
-  useClearAfter(rejection, REJECTION_MESSAGE_VISIBLE_MS, () => setRejection(null));
   useClearAfter(revealingRowIndex, FULL_ROW_REVEAL_MS, () => setRevealingRowIndex(null));
 
   /** Adds a letter a–z to the guess being typed, up to five. */
@@ -78,7 +74,7 @@ export function useGuessworkGame({ puzzle, progress, onProgress }: GuessworkGame
       return;
     }
     setCurrentGuess("");
-    setRejection(null);
+    rejection.clear();
     setRevealingRowIndex(prefersReducedMotion() ? null : result.progress.guesses.length - 1);
     onProgress(result.progress);
   }
@@ -90,7 +86,7 @@ export function useGuessworkGame({ puzzle, progress, onProgress }: GuessworkGame
   }
 
   function rejectGuess(message: string) {
-    setRejection((previous) => ({ message, count: (previous?.count ?? 0) + 1 }));
+    rejection.show(message);
   }
 
   return {
@@ -99,8 +95,8 @@ export function useGuessworkGame({ puzzle, progress, onProgress }: GuessworkGame
     /** Results wait until the last row has finished revealing, so they don't spoil it. */
     isFinished: status !== "in_progress" && !isRevealing,
     letterFeedback: keyboardState(puzzle.answer, revealedGuesses),
-    rejectionMessage: rejection?.message ?? "",
-    rejectionCount: rejection?.count ?? 0,
+    /** The latest rejection, until it fades; its count changes on every rejected guess. */
+    rejection: rejection.feedback,
     typeLetter,
     deleteLetter,
     submitGuess,

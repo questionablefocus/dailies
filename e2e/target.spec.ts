@@ -1,8 +1,7 @@
 import { expect } from "@playwright/test";
 
-import { playTry } from "../games/target/steps";
 import { progressSaved } from "./support/daily-puzzle";
-import { feedback, playSteps, result, savedTargetProgress, test } from "./support/target";
+import { feedback, playSteps, result, savedTargetProgress, steppedThrough, test } from "./support/target";
 
 test("making the target with the fewest numbers solves the puzzle on par, and stays solved after a reload", async ({
   page,
@@ -27,8 +26,7 @@ test("a try that misses can be undone, or banked as the closest so far, but only
 }) => {
   const { definition: puzzle } = today;
   const firstStep = puzzle.solution.slice(0, 1);
-  const played = playTry(puzzle, firstStep);
-  const value = played.accepted ? played.result.value : NaN;
+  const value = steppedThrough(puzzle, firstStep)[0]!.made.value;
 
   await playSteps(page, puzzle, firstStep);
   await page.getByRole("button", { name: "Undo" }).click();
@@ -74,4 +72,18 @@ test("a try banked while offline is saved once the browser is back online", asyn
   await context.setOffline(false);
   await saved;
   expect(await savedTargetProgress(page, today.date)).toEqual({ tries: [firstStep], revealed: false });
+});
+
+test("on a keyboard, Backspace undoes a step and Enter banks the try", async ({ page, today, isMobile }) => {
+  test.skip(isMobile, "Phones have no physical keyboard");
+  const { definition: puzzle } = today;
+  const firstStep = puzzle.solution.slice(0, 1);
+
+  await playSteps(page, puzzle, firstStep);
+  await page.keyboard.press("Backspace");
+  await expect(page.getByRole("list", { name: "This try" })).toHaveCount(0);
+
+  await playSteps(page, puzzle, firstStep);
+  await page.keyboard.press("Enter");
+  await expect(feedback(page)).toContainText("Banked");
 });

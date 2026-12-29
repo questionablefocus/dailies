@@ -1,8 +1,8 @@
 import type { SubmitTryRefusal } from "../../../games/target/progress";
 
 /** Why a step couldn't be made, or a try couldn't be banked, for the player. */
-export function refusalMessage(refusal: SubmitTryRefusal): string {
-  switch (refusal.reason) {
+export function refusalMessage({ reason }: Pick<SubmitTryRefusal, "reason">): string {
+  switch (reason) {
     case "unavailable_number":
     case "same_number":
       return "Pick two different numbers";

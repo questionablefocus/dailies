@@ -1,13 +1,11 @@
-import { expect, type Page, test as base } from "@playwright/test";
+import { type Page, test as base } from "@playwright/test";
 
 import type { TargetProgress } from "../../games/target/progress";
 import type { TargetPuzzle } from "../../games/target/puzzle";
-import { applyStep, type Step, startTry } from "../../games/target/steps";
+import { OPERATOR_NAMES, type Step, stepThrough } from "../../games/target/steps";
 import { type DailyPuzzle, puzzleFor, savedProgress, todaysDate } from "./daily-puzzle";
 
 export type DailyTarget = DailyPuzzle<TargetPuzzle>;
-
-const OPERATOR_NAMES = { "+": "plus", "-": "minus", "*": "times", "/": "divided by" } as const;
 
 /** Tests that start on today's Target page, knowing today's puzzle as the player's browser sees it. */
 export const test = base.extend<{ today: DailyTarget }>({
@@ -31,19 +29,22 @@ export async function openTarget(page: Page) {
  * to use, since two tiles can show the same number.
  */
 export async function playSteps(page: Page, puzzle: TargetPuzzle, steps: readonly Step[]) {
-  let tryInPlay = startTry(puzzle);
-  for (const step of steps) {
-    const position = (id: number) => tryInPlay.available.findIndex((number) => number.id === id);
+  for (const { step, availableBefore } of steppedThrough(puzzle, steps)) {
+    const position = (id: number) => availableBefore.findIndex((number) => number.id === id);
     // oxlint-disable-next-line no-await-in-loop -- taps happen one after another
     await numberTiles(page).nth(position(step.left)).click();
     // oxlint-disable-next-line no-await-in-loop -- taps happen one after another
     await page.getByRole("button", { name: OPERATOR_NAMES[step.operator], exact: true }).click();
     // oxlint-disable-next-line no-await-in-loop -- taps happen one after another
     await numberTiles(page).nth(position(step.right)).click();
-    const played = applyStep(tryInPlay, step);
-    expect(played.accepted, "the test's steps follow the rules").toBe(true);
-    if (played.accepted) tryInPlay = played.tryInPlay;
   }
+}
+
+/** What each of a try's steps made, failing the test if the test's own steps break the rules. */
+export function steppedThrough(puzzle: TargetPuzzle, steps: readonly Step[]) {
+  const stepped = stepThrough(puzzle, steps);
+  if (!stepped.accepted) throw new Error(`The test's steps break the rules (${stepped.reason})`);
+  return stepped.record.steps;
 }
 
 export async function savedTargetProgress(page: Page, date: string): Promise<TargetProgress | undefined> {
