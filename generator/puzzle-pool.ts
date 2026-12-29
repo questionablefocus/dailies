@@ -1,0 +1,82 @@
+import { type DataFiles, loadOnce } from "./data-files";
+import type { PuzzleMaker } from "./puzzles";
+import { pickUnused } from "./seeded-random";
+
+/**
+ * A game's puzzles, worked out ahead of time and committed under `data/`, so publishing is a pick rather than a search.
+ * Pools are read in the Worker, so reading one must stay cheap: keys up front, puzzles only when asked for.
+ */
+export interface PuzzlePool<Puzzle> {
+  /** Every puzzle's repeat key, in pool order. */
+  repeatKeys: readonly string[];
+  /** The pool's puzzle with this repeat key, or undefined if it isn't in the pool. Throws if its entry is malformed. */
+  puzzleFor(repeatKey: string): Puzzle | undefined;
+}
+
+export interface LinePoolFormat<Puzzle> {
+  /** A line's repeat key, found without parsing the rest of the line. */
+  keyOfLine(line: string): string;
+  /** The puzzle on a line, parsed strictly; throws if the line is malformed. */
+  parseLine(line: string, repeatKey: string): Puzzle;
+}
+
+/**
+ * Reads a pool file with one puzzle per line: each line's key is taken up front, and a line is parsed only when its
+ * puzzle is asked for. A publishing run looks up a puzzle or two, so a scan is cheaper than indexing every key.
+ */
+export function readLinePool<Puzzle>(
+  poolFile: string,
+  { keyOfLine, parseLine }: LinePoolFormat<Puzzle>,
+): PuzzlePool<Puzzle> {
+  const lines = poolFile.split("\n").filter((line) => line.length > 0);
+  const repeatKeys = lines.map(keyOfLine);
+  return {
+    repeatKeys,
+    puzzleFor(repeatKey) {
+      const line = lines[repeatKeys.indexOf(repeatKey)];
+      return line === undefined ? undefined : parseLine(line, repeatKey);
+    },
+  };
+}
+
+/** Picks a puzzle the game hasn't used yet, at random from the puzzle's seed. Throws once the pool is used up. */
+export function pickFromPool<Puzzle>(
+  seed: string,
+  pool: PuzzlePool<Puzzle>,
+  usedRepeatKeys: ReadonlySet<string>,
+  gameName: string,
+): Puzzle {
+  const repeatKey = pickUnused(seed, pool.repeatKeys, usedRepeatKeys);
+  const puzzle = repeatKey === undefined ? undefined : pool.puzzleFor(repeatKey);
+  if (!puzzle) throw new Error(`Every ${gameName} puzzle in the pool has been used`);
+  return puzzle;
+}
+
+export interface PoolMakerOptions<Puzzle> {
+  generatorVersion: string;
+  /** Shown in the error once every puzzle has been used, such as "Target". */
+  gameName: string;
+  /** The pool file's path under `data/`. */
+  poolPath: string;
+  readPool(poolFile: string): PuzzlePool<Puzzle>;
+  /** Everything wrong with a definition for publishing, checked against the pool. */
+  validate(definition: unknown, context: { pool: PuzzlePool<Puzzle>; usedRepeatKeys: ReadonlySet<string> }): string[];
+}
+
+/** A maker for a game whose puzzles come from a one-file pool: read the first time it's needed, then picked from. */
+export function createPoolMaker<Puzzle>({
+  generatorVersion,
+  gameName,
+  poolPath,
+  readPool,
+  validate,
+}: PoolMakerOptions<Puzzle>): (files: DataFiles) => PuzzleMaker {
+  return (files) => {
+    const pool = loadOnce(async () => readPool(await files.read(poolPath)));
+    return {
+      generatorVersion,
+      generate: async (seed, usedRepeatKeys) => pickFromPool(seed, await pool(), usedRepeatKeys, gameName),
+      validate: async (definition, usedRepeatKeys) => validate(definition, { pool: await pool(), usedRepeatKeys }),
+    };
+  };
+}
