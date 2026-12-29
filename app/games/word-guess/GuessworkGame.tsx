@@ -19,11 +19,7 @@ export interface GuessworkGameProps extends GuessworkGameOptions {
 export function GuessworkGame({ puzzle, puzzleNumber, progress, onProgress }: GuessworkGameProps) {
   const game = useGuessworkGame({ puzzle, progress, onProgress });
   const isHydrated = useIsHydrated();
-  usePhysicalKeyboard({
-    onLetter: game.pressKey,
-    onBackspace: () => game.pressKey("Backspace"),
-    onEnter: () => game.pressKey("Enter"),
-  });
+  usePhysicalKeyboard({ onLetter: game.typeLetter, onBackspace: game.deleteLetter, onEnter: game.submitGuess });
 
   return (
     <div className="flex flex-col gap-4">
@@ -48,7 +44,13 @@ export function GuessworkGame({ puzzle, puzzleNumber, progress, onProgress }: Gu
           shareText={shareText(puzzleNumber, puzzle, progress) ?? ""}
         />
       ) : (
-        <Keyboard letterFeedback={game.letterFeedback} onKey={game.pressKey} enabled={isHydrated} />
+        <Keyboard
+          letterFeedback={game.letterFeedback}
+          onLetter={game.typeLetter}
+          onDelete={game.deleteLetter}
+          onEnter={game.submitGuess}
+          enabled={isHydrated}
+        />
       )}
     </div>
   );

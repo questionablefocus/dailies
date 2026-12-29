@@ -64,6 +64,24 @@ test("a guess that is too short is rejected with a message", async ({ page }) =>
   await expect(row(page, 1).getByRole("img", { name: "empty" })).toHaveCount(3);
 });
 
+test("a physical Delete is left to the browser, while Backspace removes the last letter", async ({ page }) => {
+  await page.keyboard.type("pla");
+  await page.keyboard.press("Delete");
+  await expect(row(page, 1).getByRole("img", { name: "empty" })).toHaveCount(2);
+
+  await page.keyboard.press("Backspace");
+  await expect(row(page, 1).getByRole("img", { name: "empty" })).toHaveCount(3);
+});
+
+test("a letter typed with Ctrl or Cmd is left to the browser", async ({ page }) => {
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Alt+a");
+  await page.keyboard.press("b");
+
+  await expect(row(page, 1).getByRole("img", { name: "B" })).toBeVisible();
+  await expect(row(page, 1).getByRole("img", { name: "empty" })).toHaveCount(4);
+});
+
 test("a word that isn't in the word list is rejected", async ({ page }) => {
   await guess(page, "qzxvj");
 
