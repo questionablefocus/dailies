@@ -1,7 +1,7 @@
 import { createPuzzleSeeder } from "../../generator/seeded-random";
 import { createServices } from "../services";
 import { toCalendarDate } from "../shared/calendar-date";
-import { MAX_PUZZLES_PER_GAME_PER_RUN, publishingWindow } from "./publishing-pace";
+import { MAX_PUZZLES_PER_GAME_PER_RUN, publishingWindow } from "../shared/publishing-pace";
 import type { PublishingRun } from "./puzzle-publishing";
 
 /**
@@ -16,9 +16,11 @@ import type { PublishingRun } from "./puzzle-publishing";
 export const publishPuzzlesOnSchedule: ExportedHandlerScheduledHandler<Env> = async (controller, env) => {
   const seeder = await createPuzzleSeeder(env.PUZZLE_SEED_SECRET);
   const today = toCalendarDate(new Date(controller.scheduledTime));
-  const run = await createServices(env).publishing.publishMissing(publishingWindow(today), seeder, {
-    maxPerGame: MAX_PUZZLES_PER_GAME_PER_RUN,
-  });
+  const run = await createServices(env).publishing.publishMissing(
+    publishingWindow(today),
+    seeder,
+    MAX_PUZZLES_PER_GAME_PER_RUN,
+  );
   const summary = logSummary(run);
   // The AggregateError's message is only the summary, so log each failed game's error, cause included.
   for (const error of run.errors) console.error(error);

@@ -7,11 +7,11 @@ import { earliestFirstPuzzleDate, type GameSlug, games } from "../games/catalog"
 import { parsePuzzle as parseWordGuessPuzzle } from "../games/word-guess/puzzle";
 import { createPuzzleMakers, findScheduleProblems, type PuzzleMakers } from "../generator/puzzles";
 import { createPuzzleSeeder } from "../generator/seeded-random";
-import { RUNS_TO_FILL_WINDOW } from "../server/publishing/publishing-pace";
 import { createPuzzlePublishing } from "../server/publishing/puzzle-publishing";
 import { createServices } from "../server/services";
 import { addDays, daysBetween } from "../server/shared/calendar-date";
-import { loadPuzzleSources } from "../server/word-lists";
+import { publishingWindow, runsToFillWindow } from "../server/shared/publishing-pace";
+import { bundledPuzzleSources } from "../server/word-lists";
 import worker from "../workers/app";
 import { puzzleCatalog } from "./support";
 
@@ -34,7 +34,8 @@ async function runHourlyCronAt(instant: string, workerEnv: Env = env) {
 
 /** Runs the Cron Trigger as many times as it takes to fill an empty publishing window, as a fresh deploy would. */
 async function runHourlyCronUntilWindowIsFull(instant: string) {
-  for (let run = 0; run < RUNS_TO_FILL_WINDOW; run++) {
+  const runs = runsToFillWindow(publishingWindow(instant.slice(0, 10)));
+  for (let run = 0; run < runs; run++) {
     // oxlint-disable-next-line no-await-in-loop -- runs happen one after another, an hour apart
     await runHourlyCronAt(instant);
   }
@@ -55,19 +56,24 @@ async function publishedPuzzles(game: GameSlug): Promise<PublishedRow[]> {
   }));
 }
 
+/** Stands in for loading the puzzle sources, failing the run if it's ever called. */
+function failIfLoaded(): Promise<PuzzleMakers> {
+  return Promise.reject(new Error("loaded the puzzle sources"));
+}
+
 function datesOf(puzzles: PublishedRow[]) {
   return { first: puzzles[0]?.date, last: puzzles.at(-1)?.date, count: puzzles.length };
 }
 
 /** Stores earlier puzzles of a game (only their repeat keys matter here), dated long before any real puzzle. */
-async function storeEarlierPuzzles(game: GameSlug, definitions: readonly unknown[]) {
+async function storeEarlierPuzzles(game: GameSlug, repeatKeys: readonly string[]) {
   const insert = env.DB.prepare(
-    `INSERT INTO puzzles (id, game, puzzle_date, number, definition, generator_version, created_at)
-     VALUES (?, ?, ?, ?, ?, 'test', '')`,
+    `INSERT INTO puzzles (id, game, puzzle_date, number, definition, generator_version, created_at, repeat_key)
+     VALUES (?, ?, ?, ?, '{}', 'test', '', ?)`,
   );
   await env.DB.batch(
-    definitions.map((definition, index) =>
-      insert.bind(`${game}-earlier-${index}`, game, addDays("2000-01-01", index), -index, JSON.stringify(definition)),
+    repeatKeys.map((repeatKey, index) =>
+      insert.bind(`${game}-earlier-${index}`, game, addDays("2000-01-01", index), -index, repeatKey),
     ),
   );
 }
@@ -114,7 +120,7 @@ describe("the hourly puzzle publishing run", () => {
     const wordGuess = await publishedPuzzles("word-guess");
     const anagram = await publishedPuzzles("anagram");
 
-    const makers = createPuzzleMakers(await loadPuzzleSources());
+    const makers = createPuzzleMakers(await bundledPuzzleSources());
     expect(await findScheduleProblems(makers, [...wordGuess, ...anagram])).toEqual([]);
     const answers = wordGuess.map((puzzle) => parseWordGuessPuzzle(puzzle.definition)?.answer);
     const letterSets = anagram.map((puzzle) => parseAnagramPuzzle(puzzle.definition)?.letters.join(""));
@@ -123,17 +129,11 @@ describe("the hourly puzzle publishing run", () => {
   });
 
   it("picks only answers and letter sets that no earlier puzzle has used", async () => {
-    const { wordGuessAnswers, anagramPool } = await loadPuzzleSources();
+    const { wordGuessAnswers, anagramPool } = await bundledPuzzleSources();
     const [unusedAnswers, usedAnswers] = [wordGuessAnswers.slice(0, 2), wordGuessAnswers.slice(2)];
     const [unusedLetterSets, usedLetterSets] = [anagramPool.letterSets.slice(0, 2), anagramPool.letterSets.slice(2)];
-    await storeEarlierPuzzles(
-      "word-guess",
-      usedAnswers.map((answer) => ({ answer })),
-    );
-    await storeEarlierPuzzles(
-      "anagram",
-      usedLetterSets.map((letterSet) => ({ letters: [...letterSet] })),
-    );
+    await storeEarlierPuzzles("word-guess", usedAnswers);
+    await storeEarlierPuzzles("anagram", usedLetterSets);
 
     await runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
 
@@ -207,11 +207,8 @@ describe("the hourly puzzle publishing run", () => {
 
   it("fails when a game's generation throws, still publishing the other game", async () => {
     // Every Guesswork answer is already used, so the Guesswork generator has nothing left to pick.
-    const { wordGuessAnswers } = await loadPuzzleSources();
-    await storeEarlierPuzzles(
-      "word-guess",
-      wordGuessAnswers.map((answer) => ({ answer })),
-    );
+    const { wordGuessAnswers } = await bundledPuzzleSources();
+    await storeEarlierPuzzles("word-guess", wordGuessAnswers);
 
     const logError = vi.spyOn(console, "error").mockImplementation(() => {});
     const run = runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
@@ -240,8 +237,8 @@ describe("publishing a date range", () => {
     const { publishing } = createServices(env);
     const seeder = await createPuzzleSeeder("test-seed-secret");
 
-    const first = await publishing.publishMissing(range, seeder, { maxPerGame: 5 });
-    const second = await publishing.publishMissing(range, seeder, { maxPerGame: 5 });
+    const first = await publishing.publishMissing(range, seeder, 5);
+    const second = await publishing.publishMissing(range, seeder, 5);
 
     expect(first.errors).toEqual([]);
     expect(first.outcomes).toHaveLength(10);
@@ -249,17 +246,14 @@ describe("publishing a date range", () => {
     expect(second).toEqual({ outcomes: [], errors: [] });
   });
 
+  // A performance guard: on the Workers Free plan a cron run has 10 ms of CPU, and every hourly run but one a day
+  // finds nothing missing, so those runs must never load the Guesswork answers or the Wordsmith pool.
   it("doesn't load the answers or the Wordsmith pool when nothing is missing", async () => {
-    const { publishing } = createServices(env);
     const seeder = await createPuzzleSeeder("test-seed-secret");
-    await publishing.publishMissing(range, seeder, { maxPerGame: 5 });
-    const loadMakers = vi.fn<() => Promise<PuzzleMakers>>(() => Promise.reject(new Error("loaded the puzzle sources")));
+    await createServices(env).publishing.publishMissing(range, seeder, 5);
 
-    const run = await createPuzzlePublishing(puzzleCatalog(), loadMakers).publishMissing(range, seeder, {
-      maxPerGame: 5,
-    });
+    const run = createPuzzlePublishing(puzzleCatalog(), failIfLoaded).publishMissing(range, seeder, 5);
 
-    expect(run).toEqual({ outcomes: [], errors: [] });
-    expect(loadMakers).not.toHaveBeenCalled();
+    await expect(run).resolves.toEqual({ outcomes: [], errors: [] });
   });
 });

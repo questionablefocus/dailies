@@ -1,4 +1,6 @@
+import { parsePuzzle as parseAnagramPuzzle, repeatKeyOf as anagramRepeatKeyOf } from "../games/anagram/puzzle";
 import type { GameSlug } from "../games/catalog";
+import { parsePuzzle as parseWordGuessPuzzle, repeatKeyOf as wordGuessRepeatKeyOf } from "../games/word-guess/puzzle";
 import type { CalendarDate } from "../server/shared/calendar-date";
 import { ANAGRAM_GENERATOR_VERSION, generateAnagramPuzzle } from "./anagram/generate";
 import type { AnagramPool } from "./anagram/pool";
@@ -16,15 +18,14 @@ export interface ScheduledPuzzle {
 }
 
 /**
- * One game's generator and validator. A puzzle may not repeat an earlier one: each game names the field of a
- * definition that must be new (its repeat key), and callers pass the keys already used.
+ * One game's generator and validator. A puzzle may not repeat an earlier one: each game names the part of a
+ * definition that must be new (its repeat key, defined with the game's puzzle), and callers pass the keys already
+ * used. Generating and validating are async because a Wordsmith pool shard is imported the first time it's needed.
  */
 export interface PuzzleMaker {
   generatorVersion: string;
-  /** The top-level definition field that holds the repeat key, so it can be read without the rest of a definition. */
-  repeatKeyField: string;
-  /** The repeat key in that field's value (the Guesswork answer or the Wordsmith letter set), if it has one. */
-  repeatKeyOf(fieldValue: unknown): string | undefined;
+  /** The Guesswork answer or the Wordsmith letter set; undefined if the definition doesn't parse. */
+  repeatKeyOf(definition: unknown): string | undefined;
   generate(seed: string, usedKeys: ReadonlySet<string>): Promise<unknown>;
   /** Everything wrong with a definition. No problems means it can be published. */
   validate(definition: unknown, usedKeys: ReadonlySet<string>): Promise<string[]>;
@@ -48,15 +49,19 @@ export function createPuzzleMakers({ wordGuessAnswers, anagramPool }: PuzzleSour
   return {
     "word-guess": {
       generatorVersion: WORD_GUESS_GENERATOR_VERSION,
-      repeatKeyField: "answer",
-      repeatKeyOf: (answer) => (typeof answer === "string" ? answer : undefined),
+      repeatKeyOf: (definition) => {
+        const puzzle = parseWordGuessPuzzle(definition);
+        return puzzle && wordGuessRepeatKeyOf(puzzle);
+      },
       generate: async (seed, usedAnswers) => generateWordGuessPuzzle(seed, wordGuessAnswers, usedAnswers),
       validate: async (definition, usedAnswers) => validateWordGuessPuzzle(definition, { answers, usedAnswers }),
     },
     anagram: {
       generatorVersion: ANAGRAM_GENERATOR_VERSION,
-      repeatKeyField: "letters",
-      repeatKeyOf: (letters) => (isStringArray(letters) ? letters.join("") : undefined),
+      repeatKeyOf: (definition) => {
+        const puzzle = parseAnagramPuzzle(definition);
+        return puzzle && anagramRepeatKeyOf(puzzle);
+      },
       generate: (seed, usedLetterSets) => generateAnagramPuzzle(seed, anagramPool, usedLetterSets),
       validate: (definition, usedLetterSets) =>
         validateAnagramPuzzleFromPool(definition, { pool: anagramPool, usedLetterSets }),
@@ -64,24 +69,9 @@ export function createPuzzleMakers({ wordGuessAnswers, anagramPool }: PuzzleSour
   };
 }
 
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
-
-/** The repeat key of a whole definition. */
-export function repeatKeyOfDefinition(maker: PuzzleMaker, definition: unknown): string | undefined {
-  if (typeof definition !== "object" || definition === null) return undefined;
-  return maker.repeatKeyOf((definition as Record<string, unknown>)[maker.repeatKeyField]);
-}
-
 function rememberRepeatKey(maker: PuzzleMaker, definition: unknown, usedKeys: Set<string>) {
-  const key = repeatKeyOfDefinition(maker, definition);
+  const key = maker.repeatKeyOf(definition);
   if (key !== undefined) usedKeys.add(key);
-}
-
-/** The repeat keys of a game's earlier puzzles, from their repeat key fields' values. */
-export function usedRepeatKeys(maker: PuzzleMaker, repeatKeyFieldValues: readonly unknown[]): Set<string> {
-  return new Set(repeatKeyFieldValues.flatMap((value) => maker.repeatKeyOf(value) ?? []));
 }
 
 /** One date of a generated schedule: a valid puzzle, or the problems that keep it from being published. */

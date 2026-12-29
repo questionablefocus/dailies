@@ -1,15 +1,86 @@
 import { env, exports } from "cloudflare:workers";
 import { vi } from "vitest";
 
-import { centralPuzzle } from "../games/anagram/test-puzzles";
+import type { AnagramPuzzle } from "../games/anagram/puzzle";
+import { centralPuzzle, puzzleWith } from "../games/anagram/test-puzzles";
 import type { GameSlug } from "../games/catalog";
 import { createPuzzleCatalog } from "../server/puzzles/puzzle-catalog";
-import { addDays, toCalendarDate } from "../server/shared/calendar-date";
+import { addDays, daysBetween, toCalendarDate } from "../server/shared/calendar-date";
+import { TEST_NOW } from "./test-clock";
 
-export const fixtureDefinitions: Record<GameSlug, unknown> = {
-  "word-guess": { answer: "crane" },
-  anagram: centralPuzzle,
-};
+/** Guesswork fixture answers, one per day: answers never repeat. None is a guess the tests make to miss. */
+const FIXTURE_ANSWERS = [
+  "crane",
+  "brick",
+  "flame",
+  "glove",
+  "jumpy",
+  "knelt",
+  "prowl",
+  "quart",
+  "sword",
+  "whisk",
+  "dwarf",
+  "fjord",
+  "nymph",
+  "gusty",
+  "vodka",
+  "zebra",
+  "chunk",
+  "blimp",
+  "frost",
+  "wreck",
+];
+
+/**
+ * Letters that stand in for central's l, n and t in each day's Wordsmith fixture: letter sets never repeat, but every
+ * day's puzzle plays like `centralPuzzle` (acre, care and race, a 14-point pangram, a max score of 39).
+ */
+const FIXTURE_LETTER_SWAPS = [
+  "lnt",
+  "bdf",
+  "ghk",
+  "mps",
+  "ouy",
+  "ilv",
+  "bmw",
+  "dgp",
+  "fhs",
+  "kmo",
+  "nsu",
+  "bpt",
+  "dhy",
+  "glw",
+  "ikm",
+  "fot",
+  "bnv",
+  "hps",
+  "dlu",
+  "gmt",
+];
+
+/** Which fixture a date gets: today's (the tests' fixed today) is the first, and any 20 days in a row differ. */
+function fixtureIndexOn(date: string, fixtureCount: number): number {
+  const offset = daysBetween(toCalendarDate(TEST_NOW), date);
+  return ((offset % fixtureCount) + fixtureCount) % fixtureCount;
+}
+
+/** The fixture Guesswork answer on a date: "crane" today. */
+export function fixtureAnswerOn(date: string): string {
+  return FIXTURE_ANSWERS[fixtureIndexOn(date, FIXTURE_ANSWERS.length)]!;
+}
+
+/** The fixture Wordsmith puzzle on a date: `centralPuzzle` today, the same puzzle with other letters on other days. */
+export function fixtureAnagramPuzzleOn(date: string): AnagramPuzzle {
+  const swap = FIXTURE_LETTER_SWAPS[fixtureIndexOn(date, FIXTURE_LETTER_SWAPS.length)]!;
+  const swapLetters = (word: string) => word.replace(/[lnt]/g, (letter) => swap["lnt".indexOf(letter)]!);
+  const letters = [...swapLetters(centralPuzzle.letters.join(""))].toSorted().join("");
+  return puzzleWith(letters, centralPuzzle.words.map(swapLetters).toSorted());
+}
+
+export function fixtureDefinitionOn(game: GameSlug, date: string): unknown {
+  return game === "word-guess" ? { answer: fixtureAnswerOn(date) } : fixtureAnagramPuzzleOn(date);
+}
 
 /** A date relative to the tests' today in UTC, which is "today" for players whose time zone cookie is UTC. */
 export function daysFromToday(days: number): string {
@@ -22,7 +93,7 @@ export function puzzleCatalog() {
 
 export async function publishFixturePuzzle(game: GameSlug, date: string) {
   const result = await puzzleCatalog().publish([
-    { game, date, definition: fixtureDefinitions[game], generatorVersion: "test" },
+    { game, date, definition: fixtureDefinitionOn(game, date), generatorVersion: "test" },
   ]);
   if (!result.published) throw new Error(`Could not publish ${game} ${date}: ${result.reason}`);
   const [puzzle] = result.puzzles;

@@ -1,4 +1,4 @@
-import type { AnagramPuzzle } from "../../games/anagram/puzzle";
+import { MIN_WORD_LENGTH, type AnagramPuzzle } from "../../games/anagram/puzzle";
 import { isPangram, totalScore } from "../../games/anagram/scoring";
 import type { AnagramDictionary } from "./dictionary";
 
@@ -58,6 +58,24 @@ export function findPlayablePuzzles(
     .filter((puzzle) => isPlayable(puzzle, bounds));
 }
 
+/**
+ * Everything wrong with a pool puzzle, checked against the whole dictionary: its word list must be exactly the
+ * dictionary words its letters make, with its pangrams, max score and a playable size. Too costly for the Worker, so it
+ * runs over every pool puzzle in CI.
+ */
+export function findPoolPuzzleProblems(
+  puzzle: AnagramPuzzle,
+  dictionary: AnagramDictionary,
+  bounds: PlayabilityBounds = DEFAULT_PLAYABILITY_BOUNDS,
+): string[] {
+  return [
+    ...findWordListProblems(puzzle, dictionary),
+    ...findPangramProblems(puzzle),
+    ...findScoreProblems(puzzle),
+    ...findPlayabilityProblems(puzzle, bounds),
+  ];
+}
+
 export function isPlayable(puzzle: AnagramPuzzle, bounds: PlayabilityBounds): boolean {
   return (
     puzzle.words.length >= bounds.minWords &&
@@ -65,6 +83,58 @@ export function isPlayable(puzzle: AnagramPuzzle, bounds: PlayabilityBounds): bo
     puzzle.maxScore >= bounds.minScore &&
     puzzle.maxScore <= bounds.maxScore
   );
+}
+
+function findWordListProblems(puzzle: AnagramPuzzle, dictionary: AnagramDictionary): string[] {
+  const listed = new Set(puzzle.words);
+  const expected = dictionary.wordsMakeableFrom(puzzle.letters);
+  const missing = expected.filter((word) => !listed.has(word));
+  const tooShort = puzzle.words.filter((word) => word.length < MIN_WORD_LENGTH);
+  const usesOtherLetters = puzzle.words.filter((word) => ![...word].every((letter) => puzzle.letters.includes(letter)));
+  const notInDictionary = puzzle.words.filter((word) => !dictionary.has(word));
+
+  return [
+    ...describeWords(tooShort, `shorter than ${MIN_WORD_LENGTH} letters`),
+    ...describeWords(usesOtherLetters, "using letters outside the puzzle"),
+    ...describeWords(notInDictionary, "not in the dictionary"),
+    ...describeWords(missing, "missing from the word list"),
+    ...(isSortedAndUnique(puzzle.words) ? [] : ["words must be sorted with no duplicates"]),
+  ];
+}
+
+function findPangramProblems(puzzle: AnagramPuzzle): string[] {
+  const expected = puzzle.words.filter(isPangram);
+  if (expected.length === 0) return ["has no pangram"];
+  const matches =
+    expected.length === puzzle.pangrams.length && expected.every((word, index) => puzzle.pangrams[index] === word);
+  return matches ? [] : [`pangrams must be exactly ${expected.join(", ")}`];
+}
+
+function findScoreProblems(puzzle: AnagramPuzzle): string[] {
+  const expected = totalScore(puzzle.words);
+  return puzzle.maxScore === expected ? [] : [`maxScore must be ${expected}, got ${puzzle.maxScore}`];
+}
+
+function findPlayabilityProblems(puzzle: AnagramPuzzle, bounds: PlayabilityBounds): string[] {
+  const problems: string[] = [];
+  const wordCount = puzzle.words.length;
+  if (wordCount < bounds.minWords || wordCount > bounds.maxWords) {
+    problems.push(`has ${wordCount} words, outside ${bounds.minWords}–${bounds.maxWords}`);
+  }
+  if (puzzle.maxScore < bounds.minScore || puzzle.maxScore > bounds.maxScore) {
+    problems.push(`max score ${puzzle.maxScore} is outside ${bounds.minScore}–${bounds.maxScore}`);
+  }
+  return problems;
+}
+
+function describeWords(words: string[], problem: string): string[] {
+  if (words.length === 0) return [];
+  const count = words.length === 1 ? "1 word" : `${words.length} words`;
+  return [`${count} ${problem}: ${words.join(", ")}`];
+}
+
+export function isSortedAndUnique(values: readonly string[]): boolean {
+  return values.every((value, index) => index === 0 || (values[index - 1] as string) < value);
 }
 
 export function formatAnagramPool(puzzles: readonly AnagramPuzzle[]): AnagramPoolFiles {
@@ -95,8 +165,10 @@ export function readAnagramPool(letterSetsFile: string, loadShard: (shard: numbe
     async puzzleFor(letterSet) {
       const position = positionOf.get(letterSet);
       if (position === undefined) return undefined;
-      const line = (await shardHolding(position)).split("\n").find((entry) => entry.startsWith(`${letterSet} `));
-      return line === undefined ? undefined : puzzleFromWords(letterSet, line.split(" ").slice(1));
+      const line = (await shardHolding(position)).split("\n")[position % POOL_SHARD_SIZE];
+      if (!line?.startsWith(`${letterSet} `))
+        throw new Error(`The Wordsmith pool's shard doesn't match its index at "${letterSet}"`);
+      return puzzleFromWords(letterSet, line.split(" ").slice(1));
     },
   };
 }

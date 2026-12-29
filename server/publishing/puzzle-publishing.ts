@@ -4,17 +4,11 @@ import {
   generateSchedule,
   type PuzzleMaker,
   type PuzzleMakers,
-  usedRepeatKeys,
   validPuzzlesOf,
 } from "../../generator/puzzles";
 import type { PuzzleSeeder } from "../../generator/seeded-random";
 import type { PuzzleCatalog } from "../puzzles/puzzle-catalog";
 import { type CalendarDate, type DateRange, datesBetween } from "../shared/calendar-date";
-
-export interface PublishingLimits {
-  /** At most this many puzzles are published per game in one run, earliest dates first. */
-  maxPerGame: number;
-}
 
 export type PublishingOutcome =
   | { game: GameSlug; date: CalendarDate; status: "published" }
@@ -49,10 +43,10 @@ export function createPuzzlePublishing(puzzles: PuzzleCatalog, loadMakers: () =>
     maker: PuzzleMaker,
     seeder: PuzzleSeeder,
   ): Promise<PublishingOutcome[]> {
-    const usedKeys = usedRepeatKeys(maker, await puzzles.listDefinitionField(game.slug, maker.repeatKeyField));
+    const usedKeys = new Set(await puzzles.listRepeatKeys(game.slug));
     const schedule = await generateSchedule(maker, seeder, game.slug, missingDates, usedKeys);
-    // If another run published any of these dates first, the whole batch fails and the next run retries with
-    // an up-to-date list of earlier puzzles, so answers and letter sets can't repeat.
+    // If another run published any of these dates, answers or letter sets first, the database refuses the whole batch
+    // and the next run retries with up-to-date repeat keys.
     const result = await puzzles.publish(validPuzzlesOf(schedule));
     const refusal = result.published ? undefined : `catalog refused: ${result.reason}`;
     return schedule.map((generated) => outcomeOf(generated, refusal));
@@ -60,15 +54,15 @@ export function createPuzzlePublishing(puzzles: PuzzleCatalog, loadMakers: () =>
 
   return {
     /**
-     * Publishes every game's earliest missing puzzles from `range.from` to `range.to`, up to `limits.maxPerGame`
-     * each, never before a game's first day. Games are published independently: one game's error is returned in
+     * Publishes every game's earliest missing puzzles from `range.from` to `range.to`, up to `maxPerGame` each,
+     * never before a game's first day. Games are published independently: one game's error is returned in
      * `errors` while the others still publish.
      */
-    async publishMissing(range: DateRange, seeder: PuzzleSeeder, limits: PublishingLimits): Promise<PublishingRun> {
+    async publishMissing(range: DateRange, seeder: PuzzleSeeder, maxPerGame: number): Promise<PublishingRun> {
       const gamesToTopUp = await Promise.all(
         games.map(async (game) => ({
           game,
-          missingDates: (await findMissingDates(game, range)).slice(0, limits.maxPerGame),
+          missingDates: (await findMissingDates(game, range)).slice(0, maxPerGame),
         })),
       );
       const withMissingDates = gamesToTopUp.filter(({ missingDates }) => missingDates.length > 0);

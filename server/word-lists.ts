@@ -1,6 +1,6 @@
 import wordGuessGuessesText from "../data/words/word-guess-guesses.txt?raw";
 import { WORD_LENGTH } from "../games/word-guess/puzzle";
-import { type AnagramPool, poolShardFile, readAnagramPool } from "../generator/anagram/pool";
+import { type AnagramPool, POOL_LETTER_SETS_FILE, poolShardFile, readAnagramPool } from "../generator/anagram/pool";
 import type { PuzzleSources } from "../generator/puzzles";
 import { parseWordList } from "../generator/words/word-lists";
 
@@ -24,21 +24,24 @@ export function isValidWordGuess(word: string): boolean {
   return false;
 }
 
-/** Each Wordsmith pool shard is its own module, imported only when a puzzle in it is picked or checked. */
-const anagramPoolShards = import.meta.glob<string>("../data/words/anagram-pool/shard-*.txt", {
+/** Where the Wordsmith pool's files are, as keys of `anagramPoolFiles` (`import.meta.glob` needs the literal path). */
+const ANAGRAM_POOL_DIR = "../data/words/anagram-pool";
+
+/** Each file of the Wordsmith pool is its own module, imported only when a publishing run needs it. */
+const anagramPoolFiles = import.meta.glob<string>("../data/words/anagram-pool/*.txt", {
   query: "?raw",
   import: "default",
 });
 
-function loadAnagramPoolShard(shard: number): Promise<string> {
-  const load = anagramPoolShards[`../data/words/anagram-pool/${poolShardFile(shard)}`];
-  if (!load) return Promise.reject(new Error(`The Wordsmith pool has no shard ${shard}`));
+function loadAnagramPoolFile(fileName: string): Promise<string> {
+  const load = anagramPoolFiles[`${ANAGRAM_POOL_DIR}/${fileName}`];
+  if (!load) return Promise.reject(new Error(`The Wordsmith pool has no file ${fileName}`));
   return load();
 }
 
 async function loadAnagramPool(): Promise<AnagramPool> {
-  const { default: letterSets } = await import("../data/words/anagram-pool/letter-sets.txt?raw");
-  return readAnagramPool(letterSets, loadAnagramPoolShard);
+  const letterSets = await loadAnagramPoolFile(POOL_LETTER_SETS_FILE);
+  return readAnagramPool(letterSets, (shard) => loadAnagramPoolFile(poolShardFile(shard)));
 }
 
 let puzzleSources: Promise<PuzzleSources> | undefined;
@@ -47,7 +50,7 @@ let puzzleSources: Promise<PuzzleSources> | undefined;
  * What the generators pick puzzles from, bundled into the Worker from `data/words/`. Imported on first use, so only a
  * publishing run that has puzzles to make loads the Guesswork answers and the Wordsmith pool's index.
  */
-export function loadPuzzleSources(): Promise<PuzzleSources> {
+export function bundledPuzzleSources(): Promise<PuzzleSources> {
   puzzleSources ??= Promise.all([import("../data/words/word-guess-answers.txt?raw"), loadAnagramPool()]).then(
     ([answers, anagramPool]) => ({ wordGuessAnswers: parseWordList(answers.default), anagramPool }),
   );

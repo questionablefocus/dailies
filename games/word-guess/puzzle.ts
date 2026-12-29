@@ -19,3 +19,8 @@ export function parsePuzzle(definition: unknown): WordGuessPuzzle | undefined {
   if (typeof answer !== "string" || !isFiveLetterWord(answer)) return undefined;
   return { answer };
 }
+
+/** What may never repeat across Guesswork puzzles: the answer. */
+export function repeatKeyOf(puzzle: WordGuessPuzzle): string {
+  return puzzle.answer;
+}

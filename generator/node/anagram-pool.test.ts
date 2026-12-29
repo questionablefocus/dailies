@@ -8,11 +8,11 @@ import { type AnagramDictionary, createAnagramDictionary } from "../anagram/dict
 import {
   type AnagramPool,
   findPlayablePuzzles,
+  findPoolPuzzleProblems,
   formatAnagramPool,
   POOL_LETTER_SETS_FILE,
   poolShardFile,
 } from "../anagram/pool";
-import { validateAnagramPuzzle } from "../anagram/validate";
 import { ANAGRAM_POOL_DIR, loadPuzzleSources, loadWordLists } from "./load-word-lists";
 
 let dictionary: AnagramDictionary;
@@ -38,6 +38,7 @@ describe("the Wordsmith puzzle pool", () => {
     const expectedFiles = [POOL_LETTER_SETS_FILE, ...expected.shards.map((_, shard) => poolShardFile(shard))];
 
     expect(readdirSync(ANAGRAM_POOL_DIR).toSorted()).toEqual(expectedFiles.toSorted());
+    // Compared as booleans and file names: a diff of the whole 650 KB pool would drown the test output.
     expect(committedPoolFile(POOL_LETTER_SETS_FILE) === expected.letterSets).toBe(true);
     const staleShards = expected.shards.flatMap((shard, index) =>
       committedPoolFile(poolShardFile(index)) === shard ? [] : [poolShardFile(index)],
@@ -49,9 +50,7 @@ describe("the Wordsmith puzzle pool", () => {
     const puzzles = await poolPuzzles();
     expect(puzzles).toHaveLength(pool.letterSets.length);
     const problems = puzzles.flatMap((puzzle) =>
-      validateAnagramPuzzle(puzzle, { dictionary, usedLetterSets: new Set() }).map(
-        (problem) => `${puzzle.letters.join("")}: ${problem}`,
-      ),
+      findPoolPuzzleProblems(puzzle, dictionary).map((problem) => `${puzzle.letters.join("")}: ${problem}`),
     );
     expect(problems).toEqual([]);
   });
@@ -61,12 +60,11 @@ describe("the Wordsmith puzzle pool", () => {
   });
 });
 
-function validate(definition: unknown, earlier: AnagramPuzzle[] = []): string[] {
-  const usedLetterSets = new Set(earlier.map((earlierPuzzle) => earlierPuzzle.letters.join("")));
-  return validateAnagramPuzzle(definition, { dictionary, usedLetterSets });
+function validate(puzzle: AnagramPuzzle): string[] {
+  return findPoolPuzzleProblems(puzzle, dictionary);
 }
 
-describe("validating a Wordsmith puzzle against the dictionary", () => {
+describe("checking a pool puzzle against the dictionary", () => {
   let puzzle: AnagramPuzzle;
   const withWord = (word: string) => {
     const words = [...puzzle.words, word];
@@ -78,7 +76,7 @@ describe("validating a Wordsmith puzzle against the dictionary", () => {
     puzzle = (await pool.puzzleFor(pool.letterSets[0]!))!;
   });
 
-  it("accepts a puzzle from the pool", () => {
+  it("finds nothing wrong with a puzzle from the pool", () => {
     expect(validate(puzzle)).toEqual([]);
   });
 
@@ -119,16 +117,6 @@ describe("validating a Wordsmith puzzle against the dictionary", () => {
     expect(validate({ ...puzzle, maxScore: puzzle.maxScore + 1 })).toEqual([
       `maxScore must be ${puzzle.maxScore}, got ${puzzle.maxScore + 1}`,
     ]);
-  });
-
-  it("catches bad letters", () => {
-    expect(validate({ ...puzzle, letters: puzzle.letters.map((letter) => letter.toUpperCase()) })).toContain(
-      "letters must be single lowercase letters a–z",
-    );
-  });
-
-  it("catches a letter set that has been used before", () => {
-    expect(validate(puzzle, [puzzle])).toEqual([`letters "${puzzle.letters.join("")}" have been used before`]);
   });
 
   it("catches a puzzle with too few words to be playable", () => {

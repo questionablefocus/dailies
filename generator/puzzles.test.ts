@@ -10,7 +10,6 @@ import {
   findScheduleProblems,
   generateSchedule,
   type PuzzleMakers,
-  repeatKeyOfDefinition,
   type ScheduledPuzzle,
   validPuzzlesOf,
 } from "./puzzles";
@@ -42,7 +41,7 @@ function generateYear(game: GameSlug, fromDate = "2027-01-01") {
 }
 
 function repeatKeysOf(game: GameSlug, definitions: readonly unknown[]): Set<string> {
-  return new Set(definitions.flatMap((definition) => repeatKeyOfDefinition(makers[game], definition) ?? []));
+  return new Set(definitions.flatMap((definition) => makers[game].repeatKeyOf(definition) ?? []));
 }
 
 function validate(game: GameSlug, definition: unknown, earlier: unknown[] = []): Promise<string[]> {

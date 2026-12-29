@@ -5,7 +5,6 @@
     "generator/**/*.ts",
     "scripts/**/*.ts",
     "server/shared/**/*.ts",
-    "server/publishing/publishing-pace.ts",
     "e2e/**/*.ts",
     "vite.config.ts",
     "vitest.config.ts",
