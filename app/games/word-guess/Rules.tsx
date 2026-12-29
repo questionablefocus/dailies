@@ -18,7 +18,7 @@ const EXAMPLES: readonly Example[] = [
 ];
 
 /** Guesswork's rules in brief, with example rows drawn with the board's own tiles and colours. */
-export function GuessworkHowToPlay() {
+export function GuessworkRules() {
   return (
     <>
       <p>

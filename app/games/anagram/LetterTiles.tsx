@@ -1,4 +1,4 @@
-import { keepFocusOffOnPointerDown } from "~/components/physical-keyboard";
+import { GameButton } from "~/components/GameButton";
 
 interface LetterTilesProps {
   letters: readonly string[];
@@ -22,15 +22,13 @@ function TileRow({ letters, onLetter }: LetterTilesProps) {
   return (
     <div className="flex gap-2">
       {letters.map((letter) => (
-        <button
+        <GameButton
           key={letter}
-          type="button"
-          onPointerDown={keepFocusOffOnPointerDown}
           onClick={() => onLetter(letter)}
           className="size-16 rounded-2xl border-2 border-teal-700 bg-teal-50 text-3xl font-bold text-teal-900 uppercase shadow-sm select-none active:translate-y-0.5 active:bg-teal-200 sm:size-18"
         >
           {letter}
-        </button>
+        </GameButton>
       ))}
     </div>
   );

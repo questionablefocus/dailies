@@ -1,12 +1,12 @@
-import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
-import { keyBelongsToFocusedControl } from "~/components/physical-keyboard";
+import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 
 import { evaluateGuess } from "../../../games/word-guess/evaluation";
 import { outcomeOf } from "../../../games/word-guess/game";
 import { shareText } from "../../../games/word-guess/share";
 import { Board } from "./Board";
-import { type GameKey, Keyboard } from "./Keyboard";
+import { Keyboard } from "./Keyboard";
 import { ResultPanel } from "./ResultPanel";
 import { FEEDBACK_LABELS } from "./tileStyles";
 import { type GuessworkGameOptions, useGuessworkGame } from "./useGuessworkGame";
@@ -19,7 +19,11 @@ export interface GuessworkGameProps extends GuessworkGameOptions {
 export function GuessworkGame({ puzzle, puzzleNumber, progress, onProgress }: GuessworkGameProps) {
   const game = useGuessworkGame({ puzzle, progress, onProgress });
   const isHydrated = useIsHydrated();
-  usePhysicalKeyboard(game.pressKey);
+  usePhysicalKeyboard({
+    onLetter: game.pressKey,
+    onBackspace: () => game.pressKey("Backspace"),
+    onEnter: () => game.pressKey("Enter"),
+  });
 
   return (
     <div className="flex flex-col gap-4">
@@ -58,23 +62,6 @@ function describeLatestGuess(answer: string, guesses: readonly string[]): string
     (feedback, index) => `${guess[index]?.toUpperCase()} ${FEEDBACK_LABELS[feedback]}`,
   );
   return `Guess ${guesses.length}, ${guess.toUpperCase()}: ${letters.join(", ")}`;
-}
-
-function usePhysicalKeyboard(onKey: (key: GameKey) => void) {
-  const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (keyBelongsToFocusedControl(event)) return;
-    if (event.key === "Enter" || event.key === "Backspace" || /^[a-z]$/i.test(event.key)) {
-      event.preventDefault();
-      onKey(event.key);
-    }
-  });
-
-  useEffect(() => {
-    const listener = (event: KeyboardEvent) => handleKeyDown(event);
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, []);
 }
 
 const subscribeToNothing = () => () => {};
