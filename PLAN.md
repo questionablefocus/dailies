@@ -81,13 +81,14 @@ Slug `sum-strike` (named after the mechanic, so a rename doesn't change URLs or 
 - The player **strikes out** (deletes) cells so that the digits left in every row and every column add up to that row's and column's target.
 - Every puzzle has **exactly one** keep/strike pattern that meets every sum, proven by an exhaustive solver before it is published.
 - The player can **circle** a cell to mark that they are confident it stays. Circling is only a note: it doesn't affect checking, and a circled cell can't be struck out until it is uncircled.
-- A struck-out cell can be restored. A row or column shows as complete when its remaining digits hit its target.
+- A row or column shows as complete when its remaining digits hit its target.
 - The puzzle is **solved** when every row and column sum is met (by uniqueness, that is exactly the solution). Solving finishes the puzzle and counts toward the streak.
-- Mistakes: by default there is no penalty and no lives (open question 5).
-- Outcome: `{ solved, moves }`, where `moves` counts strikes and restores (circles are notes).
-- Share: `Strikeout #12 ✅ solved in 64 moves` (no grid shared).
+- **Mistakes and lives** (decided by the user, 2026-12-29): the player has **three lives**. Striking out a cell that belongs to the solution is a **mistake**. The strike is not applied, the cell is marked as kept (a fixed circle that can't be uncircled), and one life is lost. Because a wrong strike is never applied, every struck cell is correct, so there is no restore action.
+- **Out of lives:** when the third life is lost, the board locks and the player can **restart** the puzzle. Restarting clears the board and resets the lives to three. Losing all lives doesn't finish the puzzle; only solving does.
+- Outcome: `{ solved, mistakes, restarts }`, where `mistakes` is counted in the current attempt (since the last restart). Stats can then show solves with no mistakes and how often players restart. Strikeout only finishes when solved, so its solve rate is out of started plays, not finished ones.
+- Share: `Strikeout #12 ✅ solved · ❤️❤️🤍` (lives left in the solving attempt), plus ` · N restart(s)` if any. No grid is shared.
 - Definition: `{ "grid": [[7 digits] x 7], "solution": [[keep: boolean] x 7] }`. Row and column targets are derived from the grid and the solution, so they can never disagree. Like the other games, the solution is sent to the browser so play works offline.
-- Progress: an append-only **move log**, `{ "moves": [{ "cell": [row, column], "action": "strike" | "restore" | "circle" | "uncircle" }] }`. The server replays it to check every move is legal and to derive the grid state. A move must change the cell: strike a kept, uncircled cell; restore a struck cell; circle a kept, uncircled cell; uncircle a circled cell. Nothing is added after a solve. A log over 1,000 moves is invalid (`422`). This keeps progress append-only like the other games, even though cells can be toggled back.
+- Progress: an append-only **move log**, `{ "moves": [{ "cell": [row, column], "action": "strike" | "circle" | "uncircle" } | { "action": "restart" }] }`. The server replays it to check every move is legal and to derive the grid state. The state is derived from the moves after the last `restart`. A move must be legal in that state: strike an unstruck, uncircled cell (applied if the cell is struck in the solution, otherwise a mistake that circles the cell); circle an unstruck, uncircled cell; uncircle a circled cell that wasn't marked by a mistake; `restart` only once all three lives are lost. Nothing else is accepted while out of lives, and nothing is added after a solve. A log over 1,000 moves is invalid (`422`); the browser refuses moves past the cap instead of saving a log that will be rejected. This keeps progress append-only like the other games, even though circles can be toggled and the board can be restarted.
 - Generation: build a grid and a hidden keep/strike pattern, then derive the targets. Keep only grids the solver proves have a unique solution, within a difficulty band (for v1, the number of struck cells). Like Target, this is too heavy for the 10 ms cron, so it uses a pre-built, CI-checked pool bundled as a data file and picked with the seeded HMAC. Repeat key: the grid and solution as a string.
 
 ### 1.3 Puzzle generation and validation
@@ -269,7 +270,7 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
   - [ ] Server adapter, stats and catalog entry; publishing picks Target puzzles
   - [ ] UI (`app/games/target`), routes `/target` and `/target/:date`, How to play
 - [ ] **Second number game: Strikeout** (rules in §1.2)
-  - [ ] Rules (`games/sum-strike`): move log, grid state, row and column completion, solved, outcome, share text
+  - [ ] Rules (`games/sum-strike`): move log, grid state, mistakes and three lives, restart, row and column completion, solved, outcome, share text
   - [ ] Uniqueness solver, puzzle pool, generator and validator (`generator/sum-strike`), CI check of the pool
   - [ ] Server adapter, stats, catalog entry; publishing picks Strikeout puzzles
   - [ ] UI (`app/games/sum-strike`): grid with tap to strike and long-press or a mode toggle to circle, row/column targets with completion state, routes, How to play
@@ -287,7 +288,7 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 2. **Accepting obscure words in Wordsmith.** At launch only curated common words count. Should valid-but-obscure words be accepted as "bonus words" that don't count toward milestones?
 3. **Answers in the client.** At launch the puzzle definition (including the Guesswork answer) is sent to the browser, so the game works offline and feels instant. A determined player could peek. Fine for now, or should Guesswork check guesses on the server?
 4. ~~**Which number game first?**~~ Target (decided 2026-12-29).
-5. **Strikeout mistakes.** Should striking out a cell that belongs to the solution count as a mistake (for example with three lives, or shown immediately), or should play be free-form, with checking only when every sum is met? The default is free-form with no penalty. Should time to solve be recorded? Time would come from the play's `started_at`/`finished_at`; lives would add `mistakes` and an unsolved finish.
+5. ~~**Strikeout mistakes.**~~ Decided 2026-12-29: three lives, and a wrong strike is a mistake; once out of lives, the player can restart the puzzle with lives reset. Still open: should time to solve be recorded? It would come from the play's `started_at`/`finished_at`.
 
 ---
 
@@ -330,3 +331,4 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-28 | Recent puzzles is a section at the bottom of the home page (not a route per game), served by the same `server/today/` read model as today's cards: per game, one read of the published puzzles in Access's `freeWindow(today)` (`listPublished`, with their stored numbers) and one read of the player's plays, matched by date. Today's puzzle is the newest entry. Rows link to `/<game>/<date>`, then "Older puzzles: archive coming soon". Days without a published puzzle are left out. |
 | 2026-12-29 | The first number game is **Target**: reach a target (101–999) by combining six numbers with + − × ÷, positive whole-number results only, each number used once. Unlimited tries with no time limit, a par milestone (fewest numbers needed), and a "reveal a solution" option that finishes the puzzle unsolved. Puzzles come from a pre-built, CI-checked pool so publishing fits the Workers Free CPU limit. |
 | 2026-12-29 | Second number game added to the roadmap: **Strikeout** (working name; the user called it "Number Sums", the name of an existing app, so it gets its own name and look). A 7×7 grid of digits 1–9 with row and column targets; strike out cells until every sum is met. There is exactly one solution, proven by a solver, and cells can be circled as notes. Progress is an append-only move log the server replays. Puzzles come from a pre-built, CI-checked pool. |
+| 2026-12-29 | Strikeout mistakes (decided by the user): three lives. A wrong strike is not applied, the cell is circled as one that stays, and a life is lost. With no lives left the board locks until the player restarts, which clears the board and resets the lives. Only solving finishes the puzzle and counts toward the streak. With wrong strikes never applied, there is no restore action. Progress is the move log; the state comes from the moves after the last `restart`. |
