@@ -350,6 +350,19 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
     expect(await second.json()).toMatchObject({ stats: { players: 1 } });
   });
 
+  it("always counts the asking player's own play, even when everyone's stats were worked out moments before", async () => {
+    await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne(today())));
+    await puzzleStats("word-guess", today());
+    const justFinished = await newPlayer();
+    await expectSaved(justFinished.saveProgress("word-guess", today(), solvedInTwo(today())));
+
+    const response = await justFinished.puzzleStats("word-guess", today());
+
+    expect(await response.json()).toMatchObject({
+      stats: { players: 2, guessDistribution: { 1: 1, 2: 1 } },
+    });
+  });
+
   it("follows the same access rules as the puzzle", async () => {
     await publishFixturePuzzle("word-guess", daysFromToday(-8));
 

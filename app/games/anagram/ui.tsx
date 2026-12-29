@@ -27,6 +27,33 @@ export const wordsmithUi: GameUi<"anagram"> = {
     return { state: foundEveryWord(play.outcome) ? "done" : "in-progress", detail };
   },
 
+  PuzzleStatsDetail({ stats, yourOutcome }) {
+    return (
+      <>
+        <StatTiles
+          tiles={[
+            ["Players", stats.players],
+            ["Average score", stats.averageScore],
+            ["Average words", stats.averageWords],
+          ]}
+        />
+        <h3 className="mt-4 mb-2 text-sm font-semibold text-stone-700">Players reaching each milestone (%)</h3>
+        <BarChart
+          label="Players reaching each milestone"
+          max={100}
+          bars={SCORING_MILESTONES.map((milestone) => {
+            const isYours = milestone.id === yourOutcome.milestone;
+            return {
+              label: isYours ? `${milestone.name} · you` : milestone.name,
+              value: stats.shareReachingMilestone[milestone.id],
+              colour: isYours ? theme.fill : theme.soft,
+            };
+          })}
+        />
+      </>
+    );
+  },
+
   PlayerStatsDetail({ stats }) {
     return (
       <>

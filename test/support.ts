@@ -198,6 +198,8 @@ export async function newPlayer({ timeZone = "UTC" } = {}) {
       }
     },
     stats: () => requestAsPlayer("/api/v1/me/stats", cookies),
+    puzzleStats: (game: GameSlug, date: string) =>
+      requestAsPlayer(`/api/v1/games/${game}/puzzles/${date}/stats`, cookies),
     /** Fetches a page as this player and returns its HTML. */
     page: async (path: string) => (await requestAsPlayer(path, cookies)).text(),
   };

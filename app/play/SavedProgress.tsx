@@ -16,8 +16,11 @@ interface SavedProgressProps<Puzzle, Progress> {
   puzzle: Puzzle;
   /** The player's progress as saved on the server (the game's start if they haven't played), from the loader. */
   serverProgress: Progress;
-  /** Renders the game with the player's `progress`, calling `onProgress` whenever they make a move. */
-  children: (progress: Progress, onProgress: (progress: Progress) => void) => ReactNode;
+  /**
+   * Renders the game with the player's `progress`, calling `onProgress` whenever they make a move. `savedProgress` is
+   * the progress the server has confirmed, which trails `progress` while a save is on its way.
+   */
+  children: (progress: Progress, onProgress: (progress: Progress) => void, savedProgress: Progress) => ReactNode;
 }
 
 /**
@@ -38,13 +41,16 @@ function SavedProgressOnPuzzle<Puzzle, Progress>({
   children,
 }: SavedProgressProps<Puzzle, Progress>) {
   const [progress, setProgress] = useState(serverProgress);
+  const [savedProgress, setSavedProgress] = useState(serverProgress);
   const [saver] = useState(() =>
     createProgressSaver(
       { game: rules.game, date },
       {
         onServerProgress(saved) {
           const parsed = rules.parseStoredProgress(puzzle, saved);
-          if (parsed !== undefined) setProgress(parsed);
+          if (parsed === undefined) return;
+          setProgress(parsed);
+          setSavedProgress(parsed);
         },
       },
     ),
@@ -65,7 +71,7 @@ function SavedProgressOnPuzzle<Puzzle, Progress>({
     [rules, puzzle, date, saver, progress],
   );
 
-  return children(progress, onProgress);
+  return children(progress, onProgress, savedProgress);
 }
 
 interface SavingStart<Puzzle, Progress> {
