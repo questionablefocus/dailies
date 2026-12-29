@@ -23,6 +23,8 @@ function TileRow({ letters, onLetter }: LetterTilesProps) {
         <button
           key={letter}
           type="button"
+          // Keep focus off the tiles so a physical Enter submits the word instead of pressing the last tile tapped.
+          onPointerDown={(event) => event.preventDefault()}
           onClick={() => onLetter(letter)}
           className="size-16 rounded-2xl border-2 border-teal-700 bg-teal-50 text-3xl font-bold text-teal-900 uppercase shadow-sm select-none active:translate-y-0.5 active:bg-teal-200 sm:size-18"
         >

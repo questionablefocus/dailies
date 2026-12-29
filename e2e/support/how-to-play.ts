@@ -1,3 +1,4 @@
+import { seenHowToPlayKey } from "../../app/play/seen-how-to-play";
 import { games } from "../../games/catalog";
 
 /**
@@ -10,7 +11,7 @@ export function howToPlaySeen(baseURL: string) {
     origins: [
       {
         origin: new URL(baseURL).origin,
-        localStorage: games.map((game) => ({ name: `dailies:seen-how-to-play:${game.slug}`, value: "1" })),
+        localStorage: games.map((game) => ({ name: seenHowToPlayKey(game.slug), value: "1" })),
       },
     ],
   };

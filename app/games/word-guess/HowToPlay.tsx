@@ -1,7 +1,7 @@
 import type { LetterFeedback } from "../../../games/word-guess/evaluation";
 import { MAX_GUESSES, WORD_LENGTH } from "../../../games/word-guess/puzzle";
 import { Tile } from "./Board";
-import { FEEDBACK_COLOURS, FEEDBACK_LABELS } from "./tileStyles";
+import { FEEDBACK_COLOURS, FEEDBACK_LABELS, TILE_POSITIONS, TYPED_TILE } from "./tileStyles";
 
 interface Example {
   word: string;
@@ -16,9 +16,6 @@ const EXAMPLES: readonly Example[] = [
   { word: "plant", position: 1, feedback: "present", explanation: "L is in the word, in a different place (yellow)." },
   { word: "mouse", position: 2, feedback: "absent", explanation: "U is not in the word (grey)." },
 ];
-
-const UNMARKED_TILE = "border-slate-300 bg-white text-slate-900";
-const TILE_POSITIONS = Array.from({ length: WORD_LENGTH }, (_, position) => position);
 
 /** Guesswork's rules in brief, with example rows drawn with the board's own tiles and colours. */
 export function GuessworkHowToPlay() {
@@ -52,7 +49,7 @@ function ExampleRow({ example: { word, position, feedback } }: { example: Exampl
             key={tilePosition}
             letter={letter}
             label={isMarked ? `${letter.toUpperCase()}, ${FEEDBACK_LABELS[feedback]}` : letter.toUpperCase()}
-            className={`text-2xl ${isMarked ? FEEDBACK_COLOURS[feedback] : UNMARKED_TILE}`}
+            className={isMarked ? FEEDBACK_COLOURS[feedback] : TYPED_TILE}
           />
         );
       })}

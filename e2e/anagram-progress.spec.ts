@@ -6,7 +6,6 @@ import { scoreWord } from "../games/anagram/scoring";
 import { earliestFirstPuzzleDate } from "../games/catalog";
 import { addDays, calendarDateIn, toCalendarDate } from "../server/shared/calendar-date";
 import { progressSaved, shortDate } from "./support/daily-puzzle";
-import { howToPlaySeen } from "./support/how-to-play";
 import {
   enterWord,
   expectFoundWords,
@@ -171,7 +170,7 @@ test("words found offline before midnight are saved with their own date, and sti
   // `day` stops being today anywhere at 12:00 UTC the next day, and the server checks with its real clock.
   const msUntilTheDayEndsEverywhere = Date.parse(`${nextDay}T12:00:00Z`) - Date.now();
   test.skip(msUntilTheDayEndsEverywhere < 2 * 60_000, "Too close to the end of the day everywhere");
-  const context = await browser.newContext({ baseURL, timezoneId: "UTC", storageState: howToPlaySeen(baseURL!) });
+  const context = await browser.newContext({ baseURL, timezoneId: "UTC" });
   const page = await context.newPage();
   await page.clock.install({ time: new Date(`${day}T23:58:00Z`) });
   const { definition } = await wordsmithPuzzle(page, day);
@@ -214,7 +213,7 @@ test("a tab left open overnight shows the new day's puzzle when the player comes
   const day = calendarDateIn(timeZone, new Date())!;
   const nextDay = addDays(day, 1);
   test.skip(day < earliestFirstPuzzleDate(), "There is no puzzle before the first day");
-  const context = await browser.newContext({ baseURL, timezoneId: timeZone, storageState: howToPlaySeen(baseURL!) });
+  const context = await browser.newContext({ baseURL, timezoneId: timeZone });
   const page = await context.newPage();
   await page.clock.install({ time: new Date(`${day}T23:58:00-12:00`) });
   await openWordsmith(page);
@@ -244,9 +243,7 @@ test.describe("a first visit, before the server knows the player's time zone", (
     baseURL,
   }) => {
     const { timeZone, localDate } = timeZoneOnAnotherDate();
-    const page = await (
-      await browser.newContext({ baseURL, timezoneId: timeZone, storageState: howToPlaySeen(baseURL!) })
-    ).newPage();
+    const page = await (await browser.newContext({ baseURL, timezoneId: timeZone })).newPage();
 
     await openWordsmith(page);
 
@@ -263,9 +260,7 @@ test.describe("a first visit, before the server knows the player's time zone", (
     baseURL,
   }) => {
     const { timeZone } = timeZoneOnAnotherDate();
-    const page = await (
-      await browser.newContext({ baseURL, timezoneId: timeZone, storageState: howToPlaySeen(baseURL!) })
-    ).newPage();
+    const page = await (await browser.newContext({ baseURL, timezoneId: timeZone })).newPage();
     await page.route("**/anagram.data*", (route) => route.fulfill({ status: 500, body: "Server error" }));
 
     await openWordsmith(page);
@@ -277,9 +272,7 @@ test.describe("a first visit, before the server knows the player's time zone", (
 
   test("if loading the player's own date fails, offers to try again", async ({ browser, baseURL }) => {
     const { timeZone, localDate } = timeZoneOnAnotherDate();
-    const page = await (
-      await browser.newContext({ baseURL, timezoneId: timeZone, storageState: howToPlaySeen(baseURL!) })
-    ).newPage();
+    const page = await (await browser.newContext({ baseURL, timezoneId: timeZone })).newPage();
     const PAGE_DATA = "**/anagram.data*";
     await page.route(PAGE_DATA, (route) => route.abort("internetdisconnected"));
 

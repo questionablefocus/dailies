@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
+import { keyBelongsToFocusedControl } from "~/components/physical-keyboard";
+
 import { evaluateGuess } from "../../../games/word-guess/evaluation";
 import { gameOutcome } from "../../../games/word-guess/game";
 import { shareText } from "../../../games/word-guess/share";
@@ -61,7 +63,7 @@ function describeLatestGuess(answer: string, guesses: readonly string[]): string
 function usePhysicalKeyboard(onKey: (key: GameKey) => void) {
   const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (isInteractiveElement(event.target)) return;
+    if (keyBelongsToFocusedControl(event)) return;
     if (event.key === "Enter" || event.key === "Backspace" || /^[a-z]$/i.test(event.key)) {
       event.preventDefault();
       onKey(event.key);
@@ -73,14 +75,6 @@ function usePhysicalKeyboard(onKey: (key: GameKey) => void) {
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
   }, []);
-}
-
-/**
- * Keys pressed on a focused button or link belong to it (e.g. Enter on "Share result"), not to the game, and so do
- * keys pressed while a dialog (such as How to play) is open.
- */
-function isInteractiveElement(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest("button, a, input, textarea, select, dialog") !== null;
 }
 
 const subscribeToNothing = () => () => {};
