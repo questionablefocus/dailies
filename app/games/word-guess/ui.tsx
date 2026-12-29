@@ -1,5 +1,3 @@
-import { lazy } from "react";
-
 import { MAX_GUESSES } from "../../../games/word-guess/puzzle";
 import { BarChart } from "../../components/BarChart";
 import { StatTiles } from "../../components/StatTiles";
@@ -12,7 +10,6 @@ const OTHER_PLAYERS_BAR = "bg-slate-200 text-slate-900";
 
 /** Guesswork's UI for pages outside the game: green, yellow and slate, like its board. */
 export const guessworkUi: GameUi<"word-guess"> = {
-  Game: lazy(() => import("./GuessworkGame").then((module) => ({ default: module.GuessworkGame }))),
   theme: {
     accent: "border-t-green-700",
     text: "text-green-800",

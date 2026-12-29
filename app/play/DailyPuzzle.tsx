@@ -1,6 +1,6 @@
 import { gameBySlug, type GameSlug } from "../../games/catalog";
 import { gameRules } from "../../games/rules";
-import { gameUis } from "../games";
+import { gameComponent } from "../games/game-components";
 import { useTodayInThisBrowser } from "../hooks/useTodayInThisBrowser";
 import type { DailyPuzzlePage } from "./daily-puzzle.server";
 import { HowEveryoneDid } from "./HowEveryoneDid";
@@ -10,14 +10,14 @@ import { SavedProgress } from "./SavedProgress";
 const PUZZLE_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /**
- * A daily puzzle page: its heading ("Wordsmith #3 · 30 Dec"), the game (its UI's `Game`) with the player's progress
+ * A daily puzzle page: its heading ("Wordsmith #3 · 30 Dec"), the game (from `game-components.ts`) with the player's progress
  * saved, and how everyone did once the player's play counts.
  */
 export function DailyPuzzle<G extends GameSlug>({ page }: { page: DailyPuzzlePage<G> }) {
   useTodayInThisBrowser({ followsToday: page.isTodayPage, date: page.date });
   const { name } = gameBySlug[page.game];
   const rules = gameRules[page.game];
-  const { Game } = gameUis[page.game];
+  const Game = gameComponent(page.game);
 
   return (
     <>

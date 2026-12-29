@@ -1,5 +1,3 @@
-import { lazy } from "react";
-
 import { isOnPar } from "../../../games/target/outcome";
 import { pluralise } from "../../components/numbers";
 import { StatTiles } from "../../components/StatTiles";
@@ -9,7 +7,6 @@ import { TargetRules } from "./Rules";
 
 /** Target's UI for pages outside the game: indigo. */
 export const targetUi: GameUi<"target"> = {
-  Game: lazy(() => import("./TargetGame").then((module) => ({ default: module.TargetGame }))),
   theme: {
     accent: "border-t-indigo-700",
     text: "text-indigo-800",

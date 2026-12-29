@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 
 import type { GameSlug } from "../../games/catalog";
-import type { OutcomeOf, ProgressOf, PuzzleOf } from "../../games/rules";
+import type { OutcomeOf } from "../../games/rules";
 import type { PlayerGameStatsOf, PuzzleStatsOf } from "../../server/stats/stats";
 import type { PlaySoFar } from "../../server/today/todays-games";
 import type { PlayStatus } from "./play-status";
@@ -18,24 +18,11 @@ export interface GameTheme {
   soft: string;
 }
 
-/** What a game's component gets on its daily puzzle page. */
-export interface GameProps<G extends GameSlug> {
-  puzzle: PuzzleOf<G>;
-  /** Shown in the share text, e.g. "Guesswork #12". */
-  puzzleNumber: number;
-  /** The player's progress, owned by the page (which saves it). */
-  progress: ProgressOf<G>;
-  /** Called with the new progress after every move. */
-  onProgress: (progress: ProgressOf<G>) => void;
-}
-
-/** What pages need from each game's UI, so they never branch on which game it is. */
+/**
+ * What pages need from each game's UI outside the game itself (the game is in `game-components.ts`), so they never
+ * branch on which game it is.
+ */
 export interface GameUi<G extends GameSlug> {
-  /**
-   * The game itself, on its daily puzzle page. Loaded lazily (`React.lazy`), so pages that only show a game's card,
-   * stats or rules don't carry every game's code.
-   */
-  Game: ComponentType<GameProps<G>>;
   theme: GameTheme;
   describePlay(play: PlaySoFar<G> | null): PlayStatus;
   /** How to play the game, shown in the game's help panel. */

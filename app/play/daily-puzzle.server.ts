@@ -24,7 +24,7 @@ export interface DailyPuzzlePage<G extends GameSlug> {
 const UNAVAILABLE_STATUS: Record<PuzzleRefusal, number> = { not_available: 404, locked: 403 };
 
 /** A daily puzzle page of one of the games in `G`, discriminated by `game`. */
-export type DailyPuzzlePageFor<G extends GameSlug> = { [K in G]: DailyPuzzlePage<K> }[G];
+type DailyPuzzlePageFor<G extends GameSlug> = { [K in G]: DailyPuzzlePage<K> }[G];
 
 /**
  * Loads a game's puzzle for a page, read with the game's rules: today's in the player's time zone, or the one for
