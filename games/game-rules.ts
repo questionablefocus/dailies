@@ -7,14 +7,21 @@ import type { GameSlug } from "./catalog";
  *
  * `MoveDeps` is what checking new moves needs from outside the rules, such as Guesswork's valid-guess list, which is
  * bundled into the Worker so `games/` stays free of IO. Games that need nothing leave it `void`.
+ *
+ * `PublicPuzzle` is the part of a puzzle players get (see `publicDefinition`). Everything the browser calls takes it.
  */
-export interface GameRules<Puzzle, Progress, Outcome, MoveDeps = void> {
+export interface GameRules<Puzzle, Progress, Outcome, MoveDeps = void, PublicPuzzle = Puzzle> {
   game: GameSlug;
 
   /** The puzzle, if a stored or submitted definition has the shape this game's puzzles need. */
   parsePuzzle(definition: unknown): Puzzle | undefined;
   /** What may never repeat across the game's puzzles, such as the Guesswork answer. */
   repeatKeyOf(puzzle: Puzzle): string;
+  /**
+   * What players get of a puzzle, in the API and on its page: a game leaves out what play doesn't need, such as a
+   * solution nothing shows. Sending the whole puzzle (such as the Guesswork answer, for offline play) is a choice.
+   */
+  publicDefinition(puzzle: Puzzle): PublicPuzzle;
 
   /** Progress before the player's first move. */
   startProgress(): Progress;
@@ -34,17 +41,17 @@ export interface GameRules<Puzzle, Progress, Outcome, MoveDeps = void> {
    * Progress saved earlier, on the server or in a browser: its shape and the puzzle's own rules, but not the word
    * lists, which can change between deploys without making saved plays unreadable.
    */
-  parseStoredProgress(puzzle: Puzzle, stored: unknown): Progress | undefined;
+  parseStoredProgress(puzzle: PublicPuzzle, stored: unknown): Progress | undefined;
   /** True when `next` only adds to `saved`, never rewriting what was already played. */
   extendsProgress(saved: Progress, next: Progress): boolean;
   /**
    * Combines progress made in two places (another tab or device, or offline), for games where that can't clash: the
    * server merges every save into the saved progress with it. Games without it keep one or the other.
    */
-  mergeProgress?(puzzle: Puzzle, saved: Progress, other: Progress): Progress;
+  mergeProgress?(puzzle: PublicPuzzle, saved: Progress, other: Progress): Progress;
 
   /** How a play stands, as stored with it and read by stats and pages. */
-  outcomeOf(puzzle: Puzzle, progress: Progress): Outcome;
+  outcomeOf(puzzle: PublicPuzzle, progress: Progress): Outcome;
   /** An outcome stored earlier, if it has the shape this game's outcomes have. */
   parseOutcome(stored: unknown): Outcome | undefined;
   /** True once nothing more can be played. */
@@ -55,12 +62,11 @@ export interface GameRules<Puzzle, Progress, Outcome, MoveDeps = void> {
 
 /**
  * The rules the browser's daily puzzle kit needs to read and keep a player's progress, and to tell when the play
- * counts (to show how everyone did).
+ * counts (to show how everyone did). They only see the public puzzle.
  */
-export type ProgressRules<Puzzle, Progress> = Pick<
-  GameRules<Puzzle, Progress, unknown, unknown>,
+export type ProgressRules<PublicPuzzle, Progress> = Pick<
+  GameRules<unknown, Progress, unknown, unknown, PublicPuzzle>,
   | "game"
-  | "parsePuzzle"
   | "startProgress"
   | "parseStoredProgress"
   | "extendsProgress"

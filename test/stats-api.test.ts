@@ -29,7 +29,6 @@ const oneShortWord: ProgressOn = () => ({ foundWords: ["acre"] }); // 1 point: W
 
 /** Fixture Target puzzles share the numbers 100 8 7 5 3 2 (par 3); today's target is 803. */
 const solvedOnPar: ProgressOn = (date) => ({ tries: [fixtureTargetPuzzleOn(date).solution], revealed: false });
-const revealedAfterBanking: ProgressOn = () => ({ tries: [[{ left: 0, operator: "+", right: 1 }]], revealed: true });
 const stillBanking: ProgressOn = () => ({ tries: [[{ left: 0, operator: "+", right: 1 }]], revealed: false });
 /** Today only: banks 100 + 8, then makes 803 as 100 × 8 + (5 − 2), with 4 numbers. */
 const solvedOverParInTwoToday: ProgressOn = () => ({
@@ -130,12 +129,10 @@ describe("GET /api/v1/me/stats", () => {
           puzzlesPlayed: 0,
           currentStreak: 0,
           bestStreak: 0,
-          finished: 0,
           solved: 0,
           solveRate: 0,
           averageTries: 0,
           onPar: 0,
-          revealed: 0,
         },
       ],
     });
@@ -238,23 +235,21 @@ describe("GET /api/v1/me/stats", () => {
     });
   });
 
-  it("reports Target solves, average tries, puzzles on par and reveals", async () => {
+  it("reports Target solves, solve % of puzzles played, average tries and puzzles on par", async () => {
     const player = await newPlayer();
-    await playOnTheDay(player, "target", [2], solvedOnPar);
-    await playOnTheDay(player, "target", [1], revealedAfterBanking);
+    await playOnTheDay(player, "target", [2], stillBanking);
+    await playOnTheDay(player, "target", [1], solvedOnPar);
     await playOnTheDay(player, "target", [0], solvedOverParInTwoToday);
 
     expect(await statsOf(player, "target")).toEqual({
       game: "target",
       puzzlesPlayed: 3,
-      currentStreak: 3,
-      bestStreak: 3,
-      finished: 3,
+      currentStreak: 2,
+      bestStreak: 2,
       solved: 2,
       solveRate: 67,
       averageTries: 1.5,
       onPar: 1,
-      revealed: 1,
     });
   });
 
@@ -317,27 +312,19 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
     });
   });
 
-  it("aggregates every player's Target play of the puzzle", async () => {
-    await playByNewPlayers("target", today(), [
-      solvedOnPar,
-      solvedOverParInTwoToday,
-      revealedAfterBanking,
-      stillBanking,
-    ]);
+  it("aggregates every player's Target play of the puzzle: solve % of every play, on par % of solves", async () => {
+    await playByNewPlayers("target", today(), [solvedOnPar, solvedOverParInTwoToday, stillBanking, stillBanking]);
 
     const response = await puzzleStats("target", today());
 
-    expect(await response.json()).toMatchObject({
-      stats: {
-        game: "target",
-        players: 4,
-        completions: 3,
-        solveRate: 67,
-        averageTries: 1.5,
-        shareOnPar: 33,
-        shareRevealed: 33,
-        bestClosestAway: 0,
-      },
+    expect((await response.json<{ stats: unknown }>()).stats).toEqual({
+      game: "target",
+      players: 4,
+      completions: 2,
+      solveRate: 50,
+      averageTries: 1.5,
+      shareOnPar: 50,
+      bestClosestAway: 0,
     });
   });
 

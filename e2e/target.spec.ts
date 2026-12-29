@@ -49,18 +49,19 @@ test("a try that misses can be undone, or banked as the closest so far, but only
   expect(await savedTargetProgress(page, today.date)).toEqual({ tries: [firstStep], revealed: false });
 });
 
-test("revealing a solution finishes the puzzle unsolved and shows a par solution", async ({ page, today }) => {
-  const saved = progressSaved(page, today.date);
+test("there's no way to give up and see a solution, before or after banking a try", async ({ page, today }) => {
+  const { definition: puzzle } = today;
+  const reveal = page.getByRole("button", { name: /reveal/i });
+  await expect(page.getByRole("button", { name: "Bank result" })).toBeVisible();
+  await expect(reveal).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Reveal a solution" }).click();
-  await page.getByRole("button", { name: "Reveal", exact: true }).click();
-  await saved;
+  await playSteps(page, puzzle, puzzle.solution.slice(0, 1));
+  await page.getByRole("button", { name: "Bank result" }).click();
+  await expect(feedback(page)).toContainText("Banked");
+  await expect(reveal).toHaveCount(0);
 
-  await expect(result(page)).toContainText("Revealed");
-  await expect(page.getByRole("list", { name: "A solution" }).getByRole("listitem")).toHaveCount(
-    today.definition.solution.length,
-  );
-  expect(await savedTargetProgress(page, today.date)).toEqual({ tries: [], revealed: true });
+  await page.getByRole("button", { name: "How to play" }).click();
+  await expect(page.getByRole("dialog", { name: "How to play Target" })).not.toContainText(/reveal/i);
 });
 
 test("a try banked while offline is saved once the browser is back online", async ({ page, context, today }) => {

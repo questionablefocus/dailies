@@ -1,14 +1,11 @@
-import { useState } from "react";
-
 import { ControlButton } from "~/components/ControlButton";
 import { FeedbackMessage } from "~/components/feedback";
-import { GameButton } from "~/components/GameButton";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import { ShareButton } from "~/components/ShareButton";
 
 import { isFinished, outcomeOf, type TargetOutcome } from "../../../games/target/outcome";
-import { revealSolution, type TargetProgress } from "../../../games/target/progress";
-import type { TargetPuzzle } from "../../../games/target/puzzle";
+import type { TargetProgress } from "../../../games/target/progress";
+import type { PublicTargetPuzzle } from "../../../games/target/puzzle";
 import { shareText } from "../../../games/target/share";
 import { OPERATORS, type TryRecord, workThrough } from "../../../games/target/steps";
 import { NumberTiles } from "./NumberTiles";
@@ -19,11 +16,11 @@ import { useTargetTry } from "./useTargetTry";
 import { WorkingLines } from "./WorkingLines";
 
 export interface TargetGameProps {
-  puzzle: TargetPuzzle;
+  puzzle: PublicTargetPuzzle;
   puzzleNumber: number;
   /** The player's recorded tries, owned by the page (which saves them). */
   progress: TargetProgress;
-  /** Called with the new progress whenever a try is recorded or a solution revealed. */
+  /** Called with the new progress whenever a try is recorded. */
   onProgress: (progress: TargetProgress) => void;
 }
 
@@ -44,16 +41,11 @@ export function TargetGame({ puzzle, puzzleNumber, progress, onProgress }: Targe
     { enabled: !isFinished(outcome) },
   );
 
-  function reveal() {
-    const revealed = revealSolution(puzzle, progress);
-    if (revealed.accepted) onProgress(revealed.progress);
-  }
-
   return (
     <div className="space-y-6">
       <TargetHeader puzzle={puzzle} outcome={outcome} lastTry={lastTry} />
-      {isFinished(outcome) ? (
-        <ResultPanel puzzle={puzzle} outcome={outcome} lastTry={lastTry} />
+      {outcome.solved ? (
+        <ResultPanel outcome={outcome} solution={lastTry} />
       ) : (
         <div className="flex flex-col items-center gap-4">
           <FeedbackMessage
@@ -87,7 +79,6 @@ export function TargetGame({ puzzle, puzzleNumber, progress, onProgress }: Targe
               Bank result
             </ControlButton>
           </div>
-          <RevealButton onReveal={reveal} />
         </div>
       )}
       {share && <ShareButton text={share} />}
@@ -101,7 +92,7 @@ function TargetHeader({
   outcome,
   lastTry,
 }: {
-  puzzle: TargetPuzzle;
+  puzzle: PublicTargetPuzzle;
   outcome: TargetOutcome;
   lastTry: TryRecord;
 }) {
@@ -114,29 +105,6 @@ function TargetHeader({
         {`Par ${puzzle.par}`}
         {!outcome.solved && closest !== undefined && ` · Closest so far ${closest} (${outcome.closestAway} away)`}
       </p>
-    </div>
-  );
-}
-
-/** Revealing finishes the puzzle unsolved, so it asks the player to confirm first. */
-function RevealButton({ onReveal }: { onReveal: () => void }) {
-  const [confirming, setConfirming] = useState(false);
-  if (!confirming) {
-    return (
-      <GameButton onClick={() => setConfirming(true)} className="min-h-11 px-3 text-sm text-stone-600 underline">
-        Reveal a solution
-      </GameButton>
-    );
-  }
-  return (
-    <div className="flex items-center gap-3 text-sm">
-      <span>Give up and see a solution?</span>
-      <ControlButton theme={targetUi.theme} onClick={onReveal}>
-        Reveal
-      </ControlButton>
-      <ControlButton theme={targetUi.theme} onClick={() => setConfirming(false)}>
-        Keep trying
-      </ControlButton>
     </div>
   );
 }

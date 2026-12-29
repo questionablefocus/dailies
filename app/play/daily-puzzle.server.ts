@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { data } from "react-router";
 
 import type { GameSlug } from "../../games/catalog";
-import { gameRules, type ProgressOf, type PuzzleOf } from "../../games/rules";
+import { gameRules, type ProgressOf, publicDefinitionFor, type PublicPuzzleOf } from "../../games/rules";
 import { recognisePlayer } from "../../server/api/player-request";
 import { openPuzzle, type PuzzleRefusal } from "../../server/open-puzzle";
 import { createServices } from "../../server/services";
@@ -12,7 +12,8 @@ import type { UnavailablePuzzle } from "./PuzzleUnavailable";
 /** What a daily puzzle page of game `G` renders. */
 export interface DailyPuzzlePage<G extends GameSlug> {
   game: G;
-  puzzle: PuzzleOf<G>;
+  /** The puzzle as the browser gets it, without anything play there doesn't need (such as Target's solution). */
+  puzzle: PublicPuzzleOf<G>;
   /** The player's saved progress, or the game's start if they haven't played. */
   progress: ProgressOf<G>;
   number: number;
@@ -50,7 +51,7 @@ export async function loadDailyPuzzle<G extends GameSlug>(
     throw data(unavailable, { status: UNAVAILABLE_STATUS[opened.reason], headers });
   }
 
-  const puzzle = rules.parsePuzzle(opened.puzzle.definition);
+  const puzzle = publicDefinitionFor(game, opened.puzzle.definition);
   if (puzzle === undefined) throw new Error(`The stored ${game} puzzle for ${date} has an invalid definition`);
   const play = await services.plays.find(player.playerId, opened.puzzle.id);
   const progress = play ? rules.parseStoredProgress(puzzle, play.progress) : rules.startProgress();

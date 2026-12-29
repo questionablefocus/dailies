@@ -5,7 +5,6 @@ import {
   extendsProgress,
   hasStarted,
   MAX_TRIES,
-  revealSolution,
   startProgress,
   submitTry,
   type TargetProgress,
@@ -27,12 +26,6 @@ function playTries(...tries: Step[][]): TargetProgress {
     if (!submission.accepted) throw new Error(`try refused: ${submission.reason}`);
     return submission.progress;
   }, startProgress());
-}
-
-function reveal(progress: TargetProgress): TargetProgress {
-  const revealed = revealSolution(puzzle803, progress);
-  if (!revealed.accepted) throw new Error("reveal refused");
-  return revealed.progress;
 }
 
 describe("Recording a try in Target", () => {
@@ -62,7 +55,7 @@ describe("Recording a try in Target", () => {
 
   it("only records a try that makes the target once every other try has been banked", () => {
     // Stands in for 49 tries banked closer each time: the next try only depends on the count and the last one.
-    const progress = { tries: Array.from({ length: MAX_TRIES - 1 }, () => try108), revealed: false };
+    const progress: TargetProgress = { tries: Array.from({ length: MAX_TRIES - 1 }, () => try108), revealed: false };
 
     expect(submitTry(puzzle803, progress, try807)).toEqual({ accepted: false, reason: "too_many_tries" });
     expect(submitTry(puzzle803, progress, puzzle803.solution)).toMatchObject({ accepted: true });
@@ -81,39 +74,18 @@ describe("Recording a try in Target", () => {
 
     expect(submitTry(puzzle803, progress, try807)).toEqual({ accepted: false, reason: "finished" });
   });
-
-  it("records nothing after a solution is revealed", () => {
-    expect(submitTry(puzzle803, reveal(startProgress()), puzzle803.solution)).toEqual({
-      accepted: false,
-      reason: "finished",
-    });
-  });
-});
-
-describe("Revealing a solution in Target", () => {
-  it("finishes the puzzle unsolved, keeping the closest banked try", () => {
-    const progress = reveal(playTries(try807));
-
-    expect(outcomeOf(puzzle803, progress)).toMatchObject({ solved: false, revealed: true, tries: 1, closestAway: 4 });
-  });
-
-  it("can't happen once the puzzle is solved or already revealed", () => {
-    expect(revealSolution(puzzle803, playTries(puzzle803.solution))).toEqual({ accepted: false, reason: "finished" });
-    expect(revealSolution(puzzle803, reveal(startProgress()))).toEqual({ accepted: false, reason: "finished" });
-  });
 });
 
 describe("Starting a Target play", () => {
-  it("has started once a try is recorded or a solution revealed", () => {
+  it("has started once a try is recorded", () => {
     expect(hasStarted(startProgress())).toBe(false);
     expect(hasStarted(playTries(try108))).toBe(true);
-    expect(hasStarted(reveal(startProgress()))).toBe(true);
   });
 });
 
 describe("Re-checking saved Target progress", () => {
   it("accepts progress made with the rules", () => {
-    const progress = reveal(playTries(try108, try807));
+    const progress = playTries(try108, try807);
 
     expect(replayProgress(puzzle803, JSON.parse(JSON.stringify(progress)))).toEqual({ valid: true, progress });
   });
@@ -165,20 +137,17 @@ describe("Re-checking saved Target progress", () => {
     });
   });
 
-  it("refuses a reveal after a solve", () => {
-    expect(replayProgress(puzzle803, { tries: [puzzle803.solution], revealed: true })).toEqual({
+  it("refuses a reveal, since players can't reveal a solution", () => {
+    expect(replayProgress(puzzle803, { tries: [try108], revealed: true })).toEqual({
       valid: false,
-      reason: "revealed_after_solve",
+      reason: "malformed",
     });
   });
 });
 
 describe("Moving saved Target progress forward", () => {
-  it("allows adding tries and a reveal", () => {
-    const saved = playTries(try108);
-
-    expect(extendsProgress(saved, playTries(try108, try807))).toBe(true);
-    expect(extendsProgress(saved, reveal(saved))).toBe(true);
+  it("allows adding tries", () => {
+    expect(extendsProgress(playTries(try108), playTries(try108, try807))).toBe(true);
   });
 
   it("refuses dropping or changing a saved try", () => {
@@ -186,19 +155,5 @@ describe("Moving saved Target progress forward", () => {
 
     expect(extendsProgress(saved, playTries(try108))).toBe(false);
     expect(extendsProgress(saved, playTries(try108, try807))).toBe(false);
-  });
-
-  it("refuses banking a try after a solution was revealed", () => {
-    const saved = reveal(playTries(try108));
-    const closerAfterTheReveal = { tries: [try108, try807], revealed: true };
-
-    expect(extendsProgress(saved, closerAfterTheReveal)).toBe(false);
-    expect(extendsProgress(saved, saved)).toBe(true);
-  });
-
-  it("refuses taking back a reveal", () => {
-    const saved = reveal(playTries(try108));
-
-    expect(extendsProgress(saved, playTries(try108))).toBe(false);
   });
 });

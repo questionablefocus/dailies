@@ -1,4 +1,4 @@
-import type { TargetPuzzle } from "./puzzle";
+import type { PublicTargetPuzzle } from "./puzzle";
 
 /** How two numbers combine: `+`, `-`, `*` and `/` in stored data, shown as + − × ÷. */
 export type Operator = "+" | "-" | "*" | "/";
@@ -90,7 +90,7 @@ export interface StepRecord {
 }
 
 /** A fresh try: every starting number available, with ids 0–5 in puzzle order. */
-export function startTry(puzzle: TargetPuzzle): TryInPlay {
+export function startTry(puzzle: PublicTargetPuzzle): TryInPlay {
   const available = puzzle.numbers.map((value, id) => ({ id, value, numbersUsed: 1 }));
   return { available, nextId: available.length };
 }
@@ -151,7 +151,7 @@ export interface TryRecord {
 export type SteppedTry = { accepted: true; record: TryRecord } | ({ accepted: false } & TryRefusal);
 
 /** Steps through a try from the starting numbers, refusing the first step the rules refuse. No steps is fine here. */
-export function stepThrough(puzzle: TargetPuzzle, steps: readonly Step[]): SteppedTry {
+export function stepThrough(puzzle: PublicTargetPuzzle, steps: readonly Step[]): SteppedTry {
   let tryInPlay = startTry(puzzle);
   const records: StepRecord[] = [];
   for (const [stepIndex, step] of steps.entries()) {
@@ -167,7 +167,7 @@ export function stepThrough(puzzle: TargetPuzzle, steps: readonly Step[]): Stepp
 export type PlayedTry = { accepted: true; result: TryResult } | ({ accepted: false } & TryRefusal);
 
 /** Plays a try's steps in order from the starting numbers. */
-export function playTry(puzzle: TargetPuzzle, steps: readonly Step[]): PlayedTry {
+export function playTry(puzzle: PublicTargetPuzzle, steps: readonly Step[]): PlayedTry {
   const stepped = stepThrough(puzzle, steps);
   if (!stepped.accepted) return stepped;
   const made = stepped.record.steps.at(-1)?.made;
@@ -176,7 +176,7 @@ export function playTry(puzzle: TargetPuzzle, steps: readonly Step[]): PlayedTry
 }
 
 /** What a try that ends with `made` came to. */
-export function resultOf(puzzle: TargetPuzzle, made: WorkingNumber): TryResult {
+export function resultOf(puzzle: PublicTargetPuzzle, made: WorkingNumber): TryResult {
   return { value: made.value, numbersUsed: made.numbersUsed, reachedTarget: made.value === puzzle.target };
 }
 
@@ -184,7 +184,7 @@ export function resultOf(puzzle: TargetPuzzle, made: WorkingNumber): TryResult {
  * Steps through a try the rules have already accepted, such as the try in progress, a recorded try or the puzzle's
  * solution. Throws if the rules refuse it, since then something has gone wrong.
  */
-export function workThrough(puzzle: TargetPuzzle, steps: readonly Step[]): TryRecord {
+export function workThrough(puzzle: PublicTargetPuzzle, steps: readonly Step[]): TryRecord {
   const stepped = stepThrough(puzzle, steps);
   if (!stepped.accepted) throw new Error(`A Target try the rules accepted is now refused (${stepped.reason})`);
   return stepped.record;

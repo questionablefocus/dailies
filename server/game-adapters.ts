@@ -37,11 +37,11 @@ const moveDeps: { [G in GameSlug]: MoveDepsOf<G> } = {
   target: undefined,
 };
 
-function adapt<Puzzle, Progress, Outcome, MoveDeps>(
-  rules: GameRules<Puzzle, Progress, Outcome, MoveDeps>,
+function adapt<Puzzle, Progress, Outcome, MoveDeps, PublicPuzzle>(
+  rules: GameRules<Puzzle, Progress, Outcome, MoveDeps, PublicPuzzle>,
   deps: MoveDeps,
 ): GameAdapter {
-  function parseSavedProgress(puzzle: Puzzle, storedProgress: unknown): Progress {
+  function parseSavedProgress(puzzle: PublicPuzzle, storedProgress: unknown): Progress {
     const stored = rules.parseStoredProgress(puzzle, storedProgress);
     if (stored === undefined) throw new CorruptStoredDataError("A saved play's progress no longer parses");
     return stored;
@@ -55,16 +55,18 @@ function adapt<Puzzle, Progress, Outcome, MoveDeps>(
     checkProgress(definition, snapshot, storedProgress) {
       const puzzle = rules.parsePuzzle(definition);
       if (puzzle === undefined) throw new CorruptStoredDataError("A published puzzle definition no longer parses");
-      const saved = storedProgress === undefined ? undefined : parseSavedProgress(puzzle, storedProgress);
+      // Reading progress and outcomes needs only what players get of the puzzle, as in the browser.
+      const publicPuzzle = rules.publicDefinition(puzzle);
+      const saved = storedProgress === undefined ? undefined : parseSavedProgress(publicPuzzle, storedProgress);
       const checked = rules.validateProgress(puzzle, snapshot, saved, deps);
       if (checked === undefined) return { accepted: false, reason: "invalid_progress" };
       const progress =
-        saved !== undefined && rules.mergeProgress ? rules.mergeProgress(puzzle, saved, checked) : checked;
+        saved !== undefined && rules.mergeProgress ? rules.mergeProgress(publicPuzzle, saved, checked) : checked;
       if (saved === undefined && !rules.hasStarted(progress)) return { accepted: false, reason: "no_moves" };
       if (saved !== undefined && !rules.extendsProgress(saved, progress)) {
         return { accepted: false, reason: "progress_rewound" };
       }
-      const outcome = rules.outcomeOf(puzzle, progress);
+      const outcome = rules.outcomeOf(publicPuzzle, progress);
       return {
         accepted: true,
         state: {

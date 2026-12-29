@@ -4,64 +4,57 @@ import type { GameStats } from "./game-stats";
 import { average, percentage } from "./numbers";
 
 export interface TargetPlayerStats {
-  /** Puzzles solved or revealed. */
-  finished: number;
   solved: number;
-  /** Whole percentage of finished puzzles that were solved. */
+  /** Whole percentage of puzzles played that were solved. */
   solveRate: number;
   /** Tries per solved puzzle, to one decimal place. */
   averageTries: number;
   /** Puzzles solved with par numbers. */
   onPar: number;
-  revealed: number;
 }
 
 export interface TargetPuzzleStats {
-  /** Whole percentage of finished plays that were solved. */
+  /** Whole percentage of plays that solved it. */
   solveRate: number;
   /** Tries per solved play, to one decimal place. */
   averageTries: number;
-  /** Whole percentage of finished plays solved with par numbers. */
+  /** Whole percentage of solved plays that were on par. */
   shareOnPar: number;
-  /** Whole percentage of finished plays given up with a reveal. */
-  shareRevealed: number;
   /** How close anyone got: 0 once someone solved it, null before anyone tried. */
   bestClosestAway: number | null;
 }
 
 type TargetPlay = PlaySummaryOf<"target">;
 
+/** Only a solve finishes a Target play, so rates are of every play, not of finished ones (which are all solved). */
 export const targetStats: GameStats<"target", TargetPlayerStats, TargetPuzzleStats> = {
   playerStats(plays) {
-    const { finished, solved, revealed } = splitPlays(plays);
+    const solved = solvedPlays(plays);
     return {
-      finished: finished.length,
       solved: solved.length,
-      solveRate: percentage(solved.length, finished.length),
+      solveRate: percentage(solved.length, plays.length),
       averageTries: averageTriesOf(solved),
-      onPar: solved.filter((play) => isOnPar(play.outcome)).length,
-      revealed: revealed.length,
+      onPar: onParCount(solved),
     };
   },
 
   puzzleStats(plays) {
-    const { finished, solved, revealed } = splitPlays(plays);
+    const solved = solvedPlays(plays);
     return {
-      solveRate: percentage(solved.length, finished.length),
+      solveRate: percentage(solved.length, plays.length),
       averageTries: averageTriesOf(solved),
-      shareOnPar: percentage(solved.filter((play) => isOnPar(play.outcome)).length, finished.length),
-      shareRevealed: percentage(revealed.length, finished.length),
+      shareOnPar: percentage(onParCount(solved), solved.length),
       bestClosestAway: bestClosestAwayOf(plays),
     };
   },
 };
 
-function splitPlays(plays: readonly TargetPlay[]) {
-  return {
-    finished: plays.filter((play) => play.status === "finished"),
-    solved: plays.filter((play) => play.outcome.solved),
-    revealed: plays.filter((play) => play.outcome.revealed),
-  };
+function solvedPlays(plays: readonly TargetPlay[]): TargetPlay[] {
+  return plays.filter((play) => play.outcome.solved);
+}
+
+function onParCount(solved: readonly TargetPlay[]): number {
+  return solved.filter((play) => isOnPar(play.outcome)).length;
 }
 
 /** The smallest `closestAway` of any play that has tried, or null if none has. */

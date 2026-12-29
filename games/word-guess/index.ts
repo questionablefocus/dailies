@@ -27,6 +27,8 @@ export const guessworkRules: GameRules<WordGuessPuzzle, WordGuessProgress, WordG
   game: "word-guess",
   parsePuzzle,
   repeatKeyOf,
+  /** The answer is sent to the browser, so guesses are checked there and play works offline. */
+  publicDefinition: (puzzle) => puzzle,
   startProgress,
   hasStarted,
   validateProgress: (puzzle, snapshot, saved, { isValidGuess }) =>

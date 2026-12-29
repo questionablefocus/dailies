@@ -172,6 +172,23 @@ describe("the Wordsmith page", () => {
   });
 });
 
+/** How a key of the page's data appears in its HTML: streamed inside a script as a JSON string, so quotes are escaped. */
+function dataKey(key: string): string {
+  return `\\"${key}\\"`;
+}
+
+describe("the Target page", () => {
+  it("gives the browser the numbers, target and par, but never the solution", async () => {
+    await publishFixturePuzzle("target", today());
+
+    const { html } = await pageFor("/target");
+
+    expect(html).toContain(dataKey("numbers"));
+    expect(html).toContain(dataKey("par"));
+    expect(html).not.toContain(dataKey("solution"));
+  });
+});
+
 describe("unknown pages", () => {
   it.each(["/no-such-page", `/no-such-game/${today()}`])(
     "%s responds with the site's 404 page, without giving the visitor an identity",
