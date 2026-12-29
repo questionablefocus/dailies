@@ -38,10 +38,9 @@ function preparePuzzle(request: PuzzleToPublish, now: Date): PreparedPuzzle {
   if (!isCalendarDate(request.date)) return { valid: false, reason: "invalid_date" };
   const number = puzzleNumber(request.game, request.date);
   if (number < 1) return { valid: false, reason: "before_first_puzzle" };
-  const adapter = adapterFor(request.game);
-  const definition = adapter.parseDefinition(request.definition);
-  const repeatKey = adapter.repeatKeyOf(request.definition);
-  if (definition === undefined || repeatKey === undefined) return { valid: false, reason: "invalid_definition" };
+  const parsed = adapterFor(request.game).parseDefinition(request.definition);
+  if (parsed === undefined) return { valid: false, reason: "invalid_definition" };
+  const { definition, repeatKey } = parsed;
   const puzzle = {
     id: newUlid(now.getTime()),
     game: request.game,

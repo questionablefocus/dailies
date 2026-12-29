@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -107,5 +108,16 @@ describe("looking up published puzzles", () => {
     expect((await catalog.listRepeatKeys("word-guess")).toSorted()).toEqual(
       ["2027-01-01", "2027-01-02", "2027-01-05"].map(fixtureAnswerOn).toSorted(),
     );
+  });
+});
+
+describe("the puzzles table", () => {
+  it("refuses a puzzle without a repeat key, as code from before repeat keys would insert", async () => {
+    const insertWithoutKey = env.DB.prepare(
+      `INSERT INTO puzzles (id, game, puzzle_date, number, definition, generator_version, created_at)
+       VALUES ('keyless', 'word-guess', '2027-01-10', 14, '{"answer":"crane"}', 'word-guess@1', '')`,
+    ).run();
+
+    await expect(insertWithoutKey).rejects.toThrow("NOT NULL constraint failed: puzzles.repeat_key");
   });
 });

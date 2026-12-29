@@ -24,17 +24,18 @@ export function isValidWordGuess(word: string): boolean {
   return false;
 }
 
-/** Where the Wordsmith pool's files are, as keys of `anagramPoolFiles` (`import.meta.glob` needs the literal path). */
-const ANAGRAM_POOL_DIR = "../data/words/anagram-pool";
-
-/** Each file of the Wordsmith pool is its own module, imported only when a publishing run needs it. */
-const anagramPoolFiles = import.meta.glob<string>("../data/words/anagram-pool/*.txt", {
+/**
+ * Each file of the Wordsmith pool is its own module, imported only when a publishing run needs it. Keys are relative
+ * to the pool's directory, such as "./letter-sets.txt".
+ */
+const anagramPoolFiles = import.meta.glob<string>("./*.txt", {
+  base: "../data/words/anagram-pool",
   query: "?raw",
   import: "default",
 });
 
 function loadAnagramPoolFile(fileName: string): Promise<string> {
-  const load = anagramPoolFiles[`${ANAGRAM_POOL_DIR}/${fileName}`];
+  const load = anagramPoolFiles[`./${fileName}`];
   if (!load) return Promise.reject(new Error(`The Wordsmith pool has no file ${fileName}`));
   return load();
 }

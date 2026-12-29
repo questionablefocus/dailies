@@ -1,5 +1,6 @@
 import { LETTER_COUNT, type AnagramPuzzle } from "../../games/anagram/puzzle";
-import { type AnagramPool, isSortedAndUnique } from "./pool";
+import { isSortedAndUnique } from "../sorted";
+import type { AnagramPool } from "./pool";
 
 export interface AnagramPoolValidationContext {
   pool: AnagramPool;

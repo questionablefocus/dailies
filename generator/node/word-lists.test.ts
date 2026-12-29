@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { parseWordList } from "../words/word-lists";
-import { loadWordLists } from "./load-word-lists";
+import { ANAGRAM_POOL_DIR, loadWordLists } from "./load-word-lists";
 
 const wordsDir = join(import.meta.dirname, "..", "..", "data", "words");
 const { wordGuessAnswers, wordGuessGuesses, anagramDictionary } = loadWordLists();
@@ -43,9 +43,9 @@ describe("word lists", () => {
   });
 
   it("is small enough to bundle into the Worker", () => {
-    const poolFiles = readdirSync(join(wordsDir, "anagram-pool")).map((file) => join("anagram-pool", file));
-    const listFiles = ["word-guess-answers.txt", "word-guess-guesses.txt", ...poolFiles];
-    const totalBytes = listFiles.reduce((sum, file) => sum + statSync(join(wordsDir, file)).size, 0);
+    const listFiles = ["word-guess-answers.txt", "word-guess-guesses.txt"].map((file) => join(wordsDir, file));
+    const poolFiles = readdirSync(ANAGRAM_POOL_DIR).map((file) => join(ANAGRAM_POOL_DIR, file));
+    const totalBytes = [...listFiles, ...poolFiles].reduce((sum, file) => sum + statSync(file).size, 0);
     expect(totalBytes).toBeLessThan(1_500_000);
   });
 });

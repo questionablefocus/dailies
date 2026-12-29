@@ -107,7 +107,7 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
 
   it("shows the site's error page, not a friendly puzzle page, when the stored puzzle is broken", async () => {
     await env.DB.prepare(
-      "INSERT INTO puzzles (id, game, puzzle_date, number, definition, generator_version, created_at) VALUES ('broken', ?, ?, 73, '{}', 'test', '')",
+      "INSERT INTO puzzles (id, game, puzzle_date, number, definition, generator_version, created_at, repeat_key) VALUES ('broken', ?, ?, 73, '{}', 'test', '', 'broken')",
     )
       .bind(game, today())
       .run();

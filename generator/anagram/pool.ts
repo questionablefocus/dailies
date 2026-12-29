@@ -1,5 +1,6 @@
 import { MIN_WORD_LENGTH, type AnagramPuzzle } from "../../games/anagram/puzzle";
 import { isPangram, totalScore } from "../../games/anagram/scoring";
+import { isSortedAndUnique } from "../sorted";
 import type { AnagramDictionary } from "./dictionary";
 
 /** How big a puzzle may be and still be fun: enough words to find, not an endless slog. */
@@ -60,8 +61,8 @@ export function findPlayablePuzzles(
 
 /**
  * Everything wrong with a pool puzzle, checked against the whole dictionary: its word list must be exactly the
- * dictionary words its letters make, with its pangrams, max score and a playable size. Too costly for the Worker, so it
- * runs over every pool puzzle in CI.
+ * dictionary words its letters make, with a pangram and a playable size. Too costly for the Worker, so it runs over
+ * every pool puzzle in CI. (Pangrams and max score aren't checked: reading the pool works them out from the words.)
  */
 export function findPoolPuzzleProblems(
   puzzle: AnagramPuzzle,
@@ -70,13 +71,12 @@ export function findPoolPuzzleProblems(
 ): string[] {
   return [
     ...findWordListProblems(puzzle, dictionary),
-    ...findPangramProblems(puzzle),
-    ...findScoreProblems(puzzle),
+    ...(puzzle.pangrams.length > 0 ? [] : ["has no pangram"]),
     ...findPlayabilityProblems(puzzle, bounds),
   ];
 }
 
-export function isPlayable(puzzle: AnagramPuzzle, bounds: PlayabilityBounds): boolean {
+function isPlayable(puzzle: AnagramPuzzle, bounds: PlayabilityBounds): boolean {
   return (
     puzzle.words.length >= bounds.minWords &&
     puzzle.words.length <= bounds.maxWords &&
@@ -102,19 +102,6 @@ function findWordListProblems(puzzle: AnagramPuzzle, dictionary: AnagramDictiona
   ];
 }
 
-function findPangramProblems(puzzle: AnagramPuzzle): string[] {
-  const expected = puzzle.words.filter(isPangram);
-  if (expected.length === 0) return ["has no pangram"];
-  const matches =
-    expected.length === puzzle.pangrams.length && expected.every((word, index) => puzzle.pangrams[index] === word);
-  return matches ? [] : [`pangrams must be exactly ${expected.join(", ")}`];
-}
-
-function findScoreProblems(puzzle: AnagramPuzzle): string[] {
-  const expected = totalScore(puzzle.words);
-  return puzzle.maxScore === expected ? [] : [`maxScore must be ${expected}, got ${puzzle.maxScore}`];
-}
-
 function findPlayabilityProblems(puzzle: AnagramPuzzle, bounds: PlayabilityBounds): string[] {
   const problems: string[] = [];
   const wordCount = puzzle.words.length;
@@ -131,10 +118,6 @@ function describeWords(words: string[], problem: string): string[] {
   if (words.length === 0) return [];
   const count = words.length === 1 ? "1 word" : `${words.length} words`;
   return [`${count} ${problem}: ${words.join(", ")}`];
-}
-
-export function isSortedAndUnique(values: readonly string[]): boolean {
-  return values.every((value, index) => index === 0 || (values[index - 1] as string) < value);
 }
 
 export function formatAnagramPool(puzzles: readonly AnagramPuzzle[]): AnagramPoolFiles {

@@ -45,10 +45,11 @@ export type ProgressRejection = "invalid_progress" | "no_moves" | "progress_rewo
 
 /** What every context needs from a game, without knowing which game it is. */
 export interface GameAdapter {
-  /** Returns the definition if it has the shape this game's puzzles need. */
-  parseDefinition(definition: unknown): unknown;
-  /** The definition's repeat key (what may never repeat across the game's puzzles), if the definition parses. */
-  repeatKeyOf(definition: unknown): string | undefined;
+  /**
+   * The definition, if it has the shape this game's puzzles need, with its repeat key: what may never repeat across
+   * the game's puzzles.
+   */
+  parseDefinition(definition: unknown): { definition: unknown; repeatKey: string } | undefined;
   /** Checks a progress snapshot for a puzzle, given the progress saved so far (if any). */
   checkProgress(definition: unknown, snapshot: unknown, storedProgress: unknown): ProgressCheck;
 }
@@ -66,10 +67,9 @@ function adapt<Puzzle, Progress>(rules: GameRules<Puzzle, Progress>): GameAdapte
   }
 
   return {
-    parseDefinition: rules.parsePuzzle,
-    repeatKeyOf(definition) {
+    parseDefinition(definition) {
       const puzzle = rules.parsePuzzle(definition);
-      return puzzle === undefined ? undefined : rules.repeatKeyOf(puzzle);
+      return puzzle === undefined ? undefined : { definition: puzzle, repeatKey: rules.repeatKeyOf(puzzle) };
     },
     checkProgress(definition, snapshot, storedProgress) {
       const puzzle = rules.parsePuzzle(definition);

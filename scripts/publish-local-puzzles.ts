@@ -15,7 +15,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 import { type CalendarDate, datesBetween, isCalendarDate, toCalendarDate } from "../server/shared/calendar-date";
-import { publishingWindow, runsToFillWindow } from "../server/shared/publishing-pace";
+import { RUNS_TO_FILL_WINDOW } from "../server/shared/publishing-pace";
 
 const LOCAL_WORKER_PORT = 8797;
 const STARTUP_TIMEOUT_MS = 30_000;
@@ -77,6 +77,5 @@ async function publishWithLocalWorker(days: CalendarDate[]) {
 
 const today = toCalendarDate(new Date());
 const { from, url } = readOptions(today);
-const extraRunsToday = runsToFillWindow(publishingWindow(today)) - 1;
-const runDays = [...datesBetween(from, today), ...Array<CalendarDate>(extraRunsToday).fill(today)];
+const runDays = [...datesBetween(from, today), ...Array<CalendarDate>(RUNS_TO_FILL_WINDOW - 1).fill(today)];
 await (url ? publishThrough(url, runDays) : publishWithLocalWorker(runDays));

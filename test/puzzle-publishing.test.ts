@@ -10,7 +10,7 @@ import { createPuzzleSeeder } from "../generator/seeded-random";
 import { createPuzzlePublishing } from "../server/publishing/puzzle-publishing";
 import { createServices } from "../server/services";
 import { addDays, daysBetween } from "../server/shared/calendar-date";
-import { publishingWindow, runsToFillWindow } from "../server/shared/publishing-pace";
+import { RUNS_TO_FILL_WINDOW } from "../server/shared/publishing-pace";
 import { bundledPuzzleSources } from "../server/word-lists";
 import worker from "../workers/app";
 import { puzzleCatalog } from "./support";
@@ -34,8 +34,7 @@ async function runHourlyCronAt(instant: string, workerEnv: Env = env) {
 
 /** Runs the Cron Trigger as many times as it takes to fill an empty publishing window, as a fresh deploy would. */
 async function runHourlyCronUntilWindowIsFull(instant: string) {
-  const runs = runsToFillWindow(publishingWindow(instant.slice(0, 10)));
-  for (let run = 0; run < runs; run++) {
+  for (let run = 0; run < RUNS_TO_FILL_WINDOW; run++) {
     // oxlint-disable-next-line no-await-in-loop -- runs happen one after another, an hour apart
     await runHourlyCronAt(instant);
   }
@@ -193,8 +192,8 @@ describe("the hourly puzzle publishing run", () => {
     await runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
     // Another puzzle already holds Guesswork #3, so the catalog refuses the next batch, which includes it.
     await env.DB.prepare(
-      `INSERT INTO puzzles (id, game, puzzle_date, number, definition, generator_version, created_at)
-       VALUES ('01JZZZZZZZZZZZZZZZZZZZZZZZ', 'word-guess', '2099-01-01', 3, '{"answer":"crane"}', 'test', '')`,
+      `INSERT INTO puzzles (id, game, puzzle_date, number, definition, generator_version, created_at, repeat_key)
+       VALUES ('01JZZZZZZZZZZZZZZZZZZZZZZZ', 'word-guess', '2099-01-01', 3, '{"answer":"zzzzz"}', 'test', '', 'zzzzz')`,
     ).run();
 
     await expect(runHourlyCronAt(`${FIRST_PUZZLE_DAY}T01:00:00Z`)).rejects.toThrow(

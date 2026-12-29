@@ -76,7 +76,7 @@ export function createPuzzleRepository(db: D1Database) {
     /** Read from the (game, repeat_key) index alone. */
     async listRepeatKeys(game: GameSlug): Promise<string[]> {
       const { results } = await db
-        .prepare("SELECT repeat_key FROM puzzles WHERE game = ? AND repeat_key IS NOT NULL")
+        .prepare("SELECT repeat_key FROM puzzles WHERE game = ?")
         .bind(game)
         .all<{ repeat_key: string }>();
       return results.map((row) => row.repeat_key);

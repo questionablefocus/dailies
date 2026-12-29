@@ -107,18 +107,6 @@ describe("checking a pool puzzle against the dictionary", () => {
     expect(validate({ ...puzzle, words, pangrams: [] })).toContain("has no pangram");
   });
 
-  it("catches a pangram list that doesn't match the words", () => {
-    expect(validate({ ...puzzle, pangrams: [] })).toContainEqual(
-      `pangrams must be exactly ${puzzle.pangrams.join(", ")}`,
-    );
-  });
-
-  it("catches a wrong max score", () => {
-    expect(validate({ ...puzzle, maxScore: puzzle.maxScore + 1 })).toEqual([
-      `maxScore must be ${puzzle.maxScore}, got ${puzzle.maxScore + 1}`,
-    ]);
-  });
-
   it("catches a puzzle with too few words to be playable", () => {
     expect(validate({ ...puzzle, words: puzzle.words.slice(0, 5) })).toContain("has 5 words, outside 20–80");
   });
