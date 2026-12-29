@@ -8,7 +8,7 @@ const puzzle: WordGuessPuzzle = { answer: "crane" };
 describe("Guesswork share text", () => {
   it("shows the puzzle number, guesses taken and a square per letter for a win", () => {
     expect(shareText(12, puzzle, { guesses: ["slate", "trace", "crane"] })).toBe(
-      ["Guesswork #12 3/6", "", "⬛⬛🟦⬛🟦", "⬛🟦🟦🟧🟦", "🟦🟦🟦🟦🟦"].join("\n"),
+      ["Guesswork #12 3/6", "", "⬛⬛🟩⬛🟩", "⬛🟩🟩🟨🟩", "🟩🟩🟩🟩🟩"].join("\n"),
     );
   });
 

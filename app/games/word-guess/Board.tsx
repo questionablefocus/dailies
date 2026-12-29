@@ -125,7 +125,8 @@ function TileRow({
   );
 }
 
-function Tile({
+/** One letter on the board, with its feedback as an accessible label. */
+export function Tile({
   label,
   letter,
   className,

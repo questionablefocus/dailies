@@ -75,9 +75,12 @@ function usePhysicalKeyboard(onKey: (key: GameKey) => void) {
   }, []);
 }
 
-/** Keys pressed on a focused button or link belong to it (e.g. Enter on "Share result"), not to the game. */
+/**
+ * Keys pressed on a focused button or link belong to it (e.g. Enter on "Share result"), not to the game, and so do
+ * keys pressed while a dialog (such as How to play) is open.
+ */
 function isInteractiveElement(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest("button, a, input, textarea, select") !== null;
+  return target instanceof Element && target.closest("button, a, input, textarea, select, dialog") !== null;
 }
 
 const subscribeToNothing = () => () => {};

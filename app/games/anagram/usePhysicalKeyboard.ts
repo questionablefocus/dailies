@@ -9,7 +9,15 @@ interface PhysicalKeyboardHandlers {
 /** Lets players build words on a physical keyboard: letters, Backspace/Delete and Enter. */
 export function usePhysicalKeyboard(handlers: PhysicalKeyboardHandlers) {
   const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.ctrlKey || event.metaKey || event.altKey || isTypingInFormField(event.target)) return;
+    if (
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      isTypingInFormField(event.target) ||
+      isInDialog(event.target)
+    ) {
+      return;
+    }
 
     if (/^[a-z]$/i.test(event.key)) {
       handlers.onLetter(event.key.toLowerCase());
@@ -32,4 +40,9 @@ export function usePhysicalKeyboard(handlers: PhysicalKeyboardHandlers) {
 
 function isTypingInFormField(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+}
+
+/** Keys pressed while a dialog (such as How to play) is open belong to it, not to the game. */
+function isInDialog(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest("dialog") !== null;
 }

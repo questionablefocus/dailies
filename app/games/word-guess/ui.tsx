@@ -3,16 +3,19 @@ import { BarChart } from "../../components/BarChart";
 import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
 import { NOT_STARTED } from "../play-status";
+import { GuessworkHowToPlay } from "./HowToPlay";
 import { FEEDBACK_COLOURS } from "./tileStyles";
 
-/** Guesswork's UI for pages outside the game: blue, orange and slate, like its board. */
+/** Guesswork's UI for pages outside the game: green, yellow and slate, like its board. */
 export const guessworkUi: GameUi<"word-guess"> = {
   theme: {
-    accent: "border-t-blue-600",
-    text: "text-blue-700",
-    fill: "bg-blue-600 text-white",
-    soft: "bg-orange-100 text-orange-800",
+    accent: "border-t-green-700",
+    text: "text-green-800",
+    fill: "bg-green-700 text-white",
+    soft: "bg-yellow-100 text-yellow-900",
   },
+
+  HowToPlay: GuessworkHowToPlay,
 
   describePlay(play) {
     if (!play) return NOT_STARTED;

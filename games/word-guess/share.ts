@@ -3,8 +3,8 @@ import { type WordGuessProgress, gameStatus } from "./game";
 import { MAX_GUESSES, type WordGuessPuzzle } from "./puzzle";
 
 export const SHARE_SQUARES: Record<LetterFeedback, string> = {
-  correct: "🟦",
-  present: "🟧",
+  correct: "🟩",
+  present: "🟨",
   absent: "⬛",
 };
 
