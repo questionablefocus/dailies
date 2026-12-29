@@ -12,16 +12,19 @@ export function keyBelongsToFocusedControl(event: KeyboardEvent): boolean {
 }
 
 export interface PhysicalKeyboardHandlers {
-  /** A letter key, as a lowercase letter a–z. */
-  onLetter: (letter: string) => void;
+  /** A letter key, as a lowercase letter a–z. Without it, letters are left to the browser. */
+  onLetter?: (letter: string) => void;
   onBackspace: () => void;
   onEnter: () => void;
   /** Delete, for games where it removes a letter too. Without it, Delete is left to the browser. */
   onDelete?: () => void;
+  /** Any other keys the game takes, by `KeyboardEvent.key`, such as "+" for Target's operators. */
+  otherKeys?: Readonly<Record<string, () => void>>;
 }
 
 /**
- * Lets players play on a physical keyboard: letters, Backspace (and Delete, if the game takes it) and Enter. Keys with
+ * Lets players play on a physical keyboard: letters, Backspace (and Delete, if the game takes it), Enter and any
+ * other keys the game names. Keys with
  * Ctrl, Cmd or Alt, and keys that belong to the focused control, are left alone. Keys the game takes don't also reach
  * the browser.
  */
@@ -42,9 +45,10 @@ export function usePhysicalKeyboard(handlers: PhysicalKeyboardHandlers) {
 }
 
 function gameKeyHandler(key: string, handlers: PhysicalKeyboardHandlers): (() => void) | undefined {
-  if (/^[a-z]$/i.test(key)) return () => handlers.onLetter(key.toLowerCase());
+  const { onLetter } = handlers;
+  if (/^[a-z]$/i.test(key)) return onLetter && (() => onLetter(key.toLowerCase()));
   if (key === "Backspace") return handlers.onBackspace;
   if (key === "Delete") return handlers.onDelete;
   if (key === "Enter") return handlers.onEnter;
-  return undefined;
+  return Object.hasOwn(handlers.otherKeys ?? {}, key) ? handlers.otherKeys?.[key] : undefined;
 }

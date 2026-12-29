@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { GameButton } from "~/components/GameButton";
+import { ControlButton } from "~/components/ControlButton";
+import { FeedbackMessage, useFeedback } from "~/components/feedback";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import { ShareButton } from "~/components/ShareButton";
 
@@ -13,6 +14,7 @@ import { feedbackFor, type SubmissionFeedback } from "./feedback";
 import { FoundWordsList } from "./FoundWordsList";
 import { LetterTiles } from "./LetterTiles";
 import { MilestoneTrack } from "./MilestoneTrack";
+import { wordsmithUi } from "./ui";
 
 const MAX_WORD_LENGTH = 20;
 
@@ -28,8 +30,7 @@ export interface WordsmithGameProps {
 export function WordsmithGame({ puzzle, puzzleNumber, progress, onProgress }: WordsmithGameProps) {
   const [letterOrder, setLetterOrder] = useState(puzzle.letters);
   const [word, setWord] = useState("");
-  const [feedback, setFeedback] = useState<SubmissionFeedback>();
-  const [submissionCount, setSubmissionCount] = useState(0);
+  const { feedback, show } = useFeedback<SubmissionFeedback["kind"]>();
   const outcome = outcomeOf(puzzle, progress);
 
   function addLetter(letter: string) {
@@ -47,8 +48,8 @@ export function WordsmithGame({ puzzle, puzzleNumber, progress, onProgress }: Wo
   function enterWord() {
     if (word === "") return;
     const submission = submitWord(puzzle, progress, word);
-    setFeedback(feedbackFor(submission.check));
-    setSubmissionCount((count) => count + 1);
+    const { message, kind } = feedbackFor(submission.check);
+    show(message, kind);
     setWord("");
     if (submission.check.accepted) onProgress(submission.progress);
   }
@@ -64,13 +65,22 @@ export function WordsmithGame({ puzzle, puzzleNumber, progress, onProgress }: Wo
         <p className="text-center text-sm text-stone-600">
           Make words of 4 or more letters. Letters can be used more than once.
         </p>
-        <FeedbackMessage key={submissionCount} feedback={feedback} />
+        <FeedbackMessage
+          feedback={feedback}
+          label="Word feedback"
+          className="flex h-9 items-center"
+          messageClassName={(kind) => `rounded-full px-4 py-1 font-medium ${kind ? FEEDBACK_STYLES[kind] : ""}`}
+        />
         <CurrentWord word={word} />
         <LetterTiles letters={letterOrder} onLetter={addLetter} />
         <div className="flex gap-3">
-          <ControlButton onClick={deleteLetter}>Delete</ControlButton>
-          <ControlButton onClick={shuffle}>Shuffle</ControlButton>
-          <ControlButton onClick={enterWord} primary>
+          <ControlButton theme={wordsmithUi.theme} onClick={deleteLetter}>
+            Delete
+          </ControlButton>
+          <ControlButton theme={wordsmithUi.theme} onClick={shuffle}>
+            Shuffle
+          </ControlButton>
+          <ControlButton theme={wordsmithUi.theme} onClick={enterWord} primary>
             Enter
           </ControlButton>
         </div>
@@ -99,42 +109,11 @@ const FEEDBACK_STYLES: Record<SubmissionFeedback["kind"], string> = {
   rejected: "bg-stone-200 text-stone-800",
 };
 
-function FeedbackMessage({ feedback }: { feedback: SubmissionFeedback | undefined }) {
-  return (
-    <output aria-label="Word feedback" aria-live="polite" className="flex h-9 items-center">
-      {feedback && (
-        <p className={`rounded-full px-4 py-1 font-medium ${FEEDBACK_STYLES[feedback.kind]}`}>{feedback.message}</p>
-      )}
-    </output>
-  );
-}
-
 function EveryWordCelebration({ wordCount }: { wordCount: number }) {
   return (
     <div className="rounded-lg bg-amber-100 p-4 text-center text-amber-950">
       <p className="text-xl font-bold">Every word!</p>
       <p>You found all {wordCount} words. Come back tomorrow for a new puzzle.</p>
     </div>
-  );
-}
-
-function ControlButton({
-  onClick,
-  primary = false,
-  children,
-}: {
-  onClick: () => void;
-  primary?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <GameButton
-      onClick={onClick}
-      className={`rounded-full border-2 px-5 py-2 font-medium ${
-        primary ? "border-teal-700 bg-teal-700 text-white" : "border-stone-300 bg-white text-stone-800"
-      }`}
-    >
-      {children}
-    </GameButton>
   );
 }

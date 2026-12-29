@@ -5,6 +5,15 @@ export type Operator = "+" | "-" | "*" | "/";
 
 export const OPERATORS: readonly Operator[] = ["+", "-", "*", "/"];
 
+/** How each operator is shown, and its name for screen readers. */
+export const OPERATOR_SYMBOLS: Readonly<Record<Operator, string>> = { "+": "+", "-": "−", "*": "×", "/": "÷" };
+export const OPERATOR_NAMES: Readonly<Record<Operator, string>> = {
+  "+": "plus",
+  "-": "minus",
+  "*": "times",
+  "/": "divided by",
+};
+
 /**
  * One step of a try: combine two numbers to make a new one. `left` and `right` are number ids: 0–5 are the puzzle's
  * starting numbers in order, and each step's result gets the next id (6 for the first step, 7 for the second, …).
@@ -67,8 +76,18 @@ export type StepRejection =
   | "not_whole";
 
 export type StepResult =
-  | { accepted: true; tryInPlay: TryInPlay; made: WorkingNumber }
+  | { accepted: true; tryInPlay: TryInPlay; record: StepRecord }
   | { accepted: false; reason: StepRejection };
+
+/** One step as played: the two numbers it combined, what it made, and the numbers there were to pick from. */
+export interface StepRecord {
+  step: Step;
+  left: WorkingNumber;
+  right: WorkingNumber;
+  made: WorkingNumber;
+  /** The numbers still to use just before the step, in the rules' order. */
+  availableBefore: readonly WorkingNumber[];
+}
 
 /** A fresh try: every starting number available, with ids 0–5 in puzzle order. */
 export function startTry(puzzle: TargetPuzzle): TryInPlay {
@@ -88,7 +107,11 @@ export function applyStep(tryInPlay: TryInPlay, step: Step): StepResult {
 
   const made = { id: tryInPlay.nextId, value: combined.value, numbersUsed: left.numbersUsed + right.numbersUsed };
   const unused = tryInPlay.available.filter((number) => number !== left && number !== right);
-  return { accepted: true, tryInPlay: { available: [...unused, made], nextId: made.id + 1 }, made };
+  return {
+    accepted: true,
+    tryInPlay: { available: [...unused, made], nextId: made.id + 1 },
+    record: { step, left, right, made, availableBefore: tryInPlay.available },
+  };
 }
 
 type Combination = { ok: true; value: number } | { ok: false; reason: "not_positive" | "not_whole" };
@@ -119,21 +142,40 @@ export type TryRefusal =
   /** A step was refused, or came after a step that made the target (a try ends there). */
   | { reason: StepRejection | "past_target"; stepIndex: number };
 
+/** A try stepped through: the numbers still to use after it, and each step as played. */
+export interface TryRecord {
+  tryInPlay: TryInPlay;
+  steps: StepRecord[];
+}
+
+export type SteppedTry = { accepted: true; record: TryRecord } | ({ accepted: false } & TryRefusal);
+
+/** Steps through a try from the starting numbers, refusing the first step the rules refuse. No steps is fine here. */
+export function stepThrough(puzzle: TargetPuzzle, steps: readonly Step[]): SteppedTry {
+  let tryInPlay = startTry(puzzle);
+  const records: StepRecord[] = [];
+  for (const [stepIndex, step] of steps.entries()) {
+    if (records.at(-1)?.made.value === puzzle.target) return { accepted: false, reason: "past_target", stepIndex };
+    const played = applyStep(tryInPlay, step);
+    if (!played.accepted) return { accepted: false, reason: played.reason, stepIndex };
+    tryInPlay = played.tryInPlay;
+    records.push(played.record);
+  }
+  return { accepted: true, record: { tryInPlay, steps: records } };
+}
+
 export type PlayedTry = { accepted: true; result: TryResult } | ({ accepted: false } & TryRefusal);
 
 /** Plays a try's steps in order from the starting numbers. */
 export function playTry(puzzle: TargetPuzzle, steps: readonly Step[]): PlayedTry {
-  let tryInPlay = startTry(puzzle);
-  let made: WorkingNumber | undefined;
-  for (const [stepIndex, step] of steps.entries()) {
-    if (made?.value === puzzle.target) return { accepted: false, reason: "past_target", stepIndex };
-    const played = applyStep(tryInPlay, step);
-    if (!played.accepted) return { accepted: false, reason: played.reason, stepIndex };
-    ({ tryInPlay, made } = played);
-  }
+  const stepped = stepThrough(puzzle, steps);
+  if (!stepped.accepted) return stepped;
+  const made = stepped.record.steps.at(-1)?.made;
   if (!made) return { accepted: false, reason: "no_steps" };
-  return {
-    accepted: true,
-    result: { value: made.value, numbersUsed: made.numbersUsed, reachedTarget: made.value === puzzle.target },
-  };
+  return { accepted: true, result: resultOf(puzzle, made) };
+}
+
+/** What a try that ends with `made` came to. */
+export function resultOf(puzzle: TargetPuzzle, made: WorkingNumber): TryResult {
+  return { value: made.value, numbersUsed: made.numbersUsed, reachedTarget: made.value === puzzle.target };
 }

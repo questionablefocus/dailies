@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyStep, playTry, type Step, startTry } from "./steps";
+import { applyStep, playTry, type Step, startTry, stepThrough } from "./steps";
 import { puzzle803, step } from "./test-puzzles";
 
 /** Plays one step from the starting numbers, failing the test if it is refused. */
@@ -12,10 +12,10 @@ function playFirstStep(firstStep: Step) {
 
 describe("Combining two numbers in Target", () => {
   it("adds, subtracts, multiplies and divides two starting numbers", () => {
-    expect(playFirstStep(step(0, "+", 1)).made.value).toBe(108);
-    expect(playFirstStep(step(0, "-", 1)).made.value).toBe(92);
-    expect(playFirstStep(step(0, "*", 1)).made.value).toBe(800);
-    expect(playFirstStep(step(1, "/", 5)).made.value).toBe(4);
+    expect(playFirstStep(step(0, "+", 1)).record.made.value).toBe(108);
+    expect(playFirstStep(step(0, "-", 1)).record.made.value).toBe(92);
+    expect(playFirstStep(step(0, "*", 1)).record.made.value).toBe(800);
+    expect(playFirstStep(step(1, "/", 5)).record.made.value).toBe(4);
   });
 
   it("uses up both numbers and makes the result available as the next number", () => {
@@ -102,5 +102,36 @@ describe("Playing a whole try", () => {
     const steps = [...puzzle803.solution, step(7, "-", 5)];
 
     expect(playTry(puzzle803, steps)).toEqual({ accepted: false, reason: "past_target", stepIndex: 2 });
+  });
+});
+
+describe("Stepping through a try", () => {
+  it("records each step with the numbers it combined, what it made and the numbers there were to pick from", () => {
+    const stepped = stepThrough(puzzle803, puzzle803.solution);
+
+    expect(stepped.accepted).toBe(true);
+    if (!stepped.accepted) return;
+    const [first, second] = stepped.record.steps;
+    expect([first?.left.value, first?.step.operator, first?.right.value, first?.made.value]).toEqual([
+      100,
+      "*",
+      8,
+      800,
+    ]);
+    expect(first?.availableBefore.map(({ value }) => value)).toEqual([100, 8, 7, 5, 3, 2]);
+    expect([second?.left.value, second?.right.value, second?.made.value]).toEqual([800, 3, 803]);
+    expect(stepped.record.tryInPlay.available.map(({ value }) => value)).toEqual([7, 5, 2, 803]);
+  });
+
+  it("accepts no steps, leaving every starting number to use", () => {
+    expect(stepThrough(puzzle803, [])).toMatchObject({ accepted: true, record: { steps: [] } });
+  });
+
+  it("refuses the first step the rules refuse", () => {
+    expect(stepThrough(puzzle803, [step(0, "*", 1), step(2, "/", 4)])).toEqual({
+      accepted: false,
+      reason: "not_whole",
+      stepIndex: 1,
+    });
   });
 });

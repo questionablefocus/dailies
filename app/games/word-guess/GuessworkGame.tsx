@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 
+import { FeedbackMessage } from "~/components/feedback";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 
 import { evaluateGuess } from "../../../games/word-guess/evaluation";
@@ -28,11 +29,9 @@ export function GuessworkGame({ puzzle, puzzleNumber, progress, onProgress }: Gu
         guesses={progress.guesses}
         currentGuess={game.currentGuess}
         revealingRowIndex={game.revealingRowIndex}
-        rejectionCount={game.rejectionCount}
+        rejectionCount={game.rejection?.count ?? 0}
       />
-      <output aria-live="polite" className="block h-6 text-center font-semibold text-slate-900">
-        {game.rejectionMessage}
-      </output>
+      <FeedbackMessage feedback={game.rejection} className="block h-6 text-center font-semibold text-slate-900" />
       <p aria-live="polite" className="sr-only">
         {describeLatestGuess(puzzle.answer, progress.guesses)}
       </p>
