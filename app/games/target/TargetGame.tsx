@@ -16,7 +16,6 @@ import { OperatorKeys } from "./OperatorKeys";
 import { ResultPanel } from "./ResultPanel";
 import { targetUi } from "./ui";
 import { useTargetTry } from "./useTargetTry";
-import { lineOf } from "./working";
 import { WorkingLines } from "./WorkingLines";
 
 export interface TargetGameProps {
@@ -33,7 +32,6 @@ export function TargetGame({ puzzle, puzzleNumber, progress, onProgress }: Targe
   const outcome = outcomeOf(puzzle, progress);
   const lastTry = workThrough(puzzle, progress.tries.at(-1) ?? []);
   const share = shareText(puzzleNumber, outcome);
-  const latestStep = game.record.steps.at(-1);
   const { picking } = game;
 
   // On a physical keyboard: Backspace cancels the pick or undoes, Enter banks, and + - * / pick the operator.
@@ -66,7 +64,7 @@ export function TargetGame({ puzzle, puzzleNumber, progress, onProgress }: Targe
           />
           <WorkingLines label="This try" record={game.record} />
           <p aria-live="polite" className="sr-only">
-            {latestStep ? lineOf(latestStep) : ""}
+            {game.announcement}
           </p>
           <NumberTiles
             record={game.record}
