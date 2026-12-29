@@ -55,6 +55,24 @@ Guesswork uses its own look (palette, layout, naming). It shares the guessing me
   | Lexicon | 75% |
   | Every word | 100% |
 
+#### Target rules (first number game, after launch)
+
+Slug `target`, working name **Target**. A number puzzle in the "reach the target" genre with its own rules and look.
+
+- A puzzle is **six numbers** and a **target** from 101 to 999. The numbers are drawn from small numbers (1–10, each at most twice) and large numbers (0–4 of 25, 50, 75, 100, each at most once).
+- The player combines two of their numbers with `+`, `−`, `×` or `÷` to make a new number, which replaces the two. Results must be positive whole numbers (no fractions, zero or negatives). Each number can be used once; not every number has to be used.
+- **Goal:** make the target exactly. Every puzzle is proven solvable exactly before it is published.
+- No time limit and unlimited tries. Within a try the player can undo steps freely; a try is recorded when it reaches the target, or when the player banks it as their closest so far. A try has at least one step; its value is its last step's result, and it ends as soon as a step makes the target. Solving finishes the puzzle.
+- Numbers used = the starting numbers that went into the result that made the target (dead-end steps don't count).
+- **Par** is the fewest numbers needed to reach the target (found by the solver). Solving with par numbers earns the "On par" milestone.
+- The player can give up and reveal a solution. That finishes the puzzle unsolved.
+- Streak: a play counts once it is finished, solved or revealed, on the day (like a Guesswork loss still counts).
+- Outcome: `{ solved, revealed, tries, numbersUsed, par, closest }`. `par` is copied from the puzzle so Stats can judge "On par" without reading the Puzzle Catalog. `closest` is the nearest value banked (the target when solved), or `null` when nothing was banked.
+- Share: `Target #12 🎯 solved in 2 tries · 4 numbers (par 3)`, `Target #12 · closest 3 away`, or `Target #12 · revealed`. No numbers or steps are shared.
+- Definition: `{ "numbers": [...6], "target": 812, "par": 3, "solution": [steps] }`, where `solution` is one par solution, so a validator can check it cheaply by replaying it. Like the Guesswork answer, it is sent to the browser so the game works offline.
+- Progress: `{ "tries": [ [steps], ... ], "revealed": false }`, append-only: tries only grow, `revealed` only goes from false to true, and nothing is added after a solve or a reveal. Each step is `{ "left", "operator", "right" }` and is re-checked by the server.
+- Generation: the solver is too heavy for a 10 ms cron run, so a pool of puzzles (numbers, target, par, one solution) is built ahead of time, checked in CI by re-solving every entry, and bundled into the Worker as a data file. Publishing makes a seeded pick of an unused pool entry. Repeat key: the sorted numbers plus the target. Difficulty bounds: par from 3 to 5.
+
 ### 1.3 Puzzle generation and validation
 
 - Puzzles are generated ahead of time by deterministic generators (seeded by game + date, keyed with a secret so future puzzles can't be computed from the source), validated, then published.
@@ -227,7 +245,12 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 
 ### Milestone 2: after launch
 
-- [ ] First number game
+- [ ] **First number game: Target** (rules in §1.2)
+  - [ ] Shared game-rules contract refactor first, so adding a game is a folder plus a catalog entry
+  - [ ] Rules (`games/target`): steps, tries, solved/revealed, outcome, par milestone, share text
+  - [ ] Solver, puzzle pool, generator and validator (`generator/target`), CI check of the pool
+  - [ ] Server adapter, stats and catalog entry; publishing picks Target puzzles
+  - [ ] UI (`app/games/target`), routes `/target` and `/target/:date`, How to play
 - [ ] Accounts (claim anonymous player, sync across devices)
 - [ ] Archive unlock via one-time payment (Entitlements context)
 - [ ] PR preview deployments
@@ -238,10 +261,10 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 
 ## Part 3: Open questions
 
-1. **Game names.** "Guesswork" and "Wordsmith" are working names. Happy with them?
+1. **Game names.** "Guesswork", "Wordsmith" and "Target" are working names. Happy with them? ("Target" is also the name of a long-running newspaper word puzzle, so it may be worth renaming.)
 2. **Accepting obscure words in Wordsmith.** At launch only curated common words count. Should valid-but-obscure words be accepted as "bonus words" that don't count toward milestones?
 3. **Answers in the client.** At launch the puzzle definition (including the Guesswork answer) is sent to the browser, so the game works offline and feels instant. A determined player could peek. Fine for now, or should Guesswork check guesses on the server?
-4. **Which number game first?**
+4. ~~**Which number game first?**~~ Target (decided 2026-12-29).
 
 ---
 
@@ -282,3 +305,4 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-28 | Publishing structure: one pure makers registry (`createPuzzleMakers(wordLists)`: generate from a seed, validate), one secret holder (`createPuzzleSeeder(secret)`, built at the edge by the Worker handler and the CLI), and `generateSchedule`, which generates and validates each date against every earlier puzzle and returns a result per date. Publishing generates each game's missing dates and publishes the valid ones with the Puzzle Catalog's `publishAll`, a single all-or-nothing D1 batch: if an overlapping run published any of them first, the batch fails and the next hourly run retries with an up-to-date list of earlier puzzles, so answers and letter sets can't repeat. One game failing never stops the other. The cron handler logs every outcome and throws if the secret is missing or any puzzle was skipped, so failed runs show as failed in Cloudflare's cron history. Saved progress is re-read with the puzzle's own rules but not the word lists, and moves already saved stay valid for later saves, so a word-list rebuild can't break plays in progress. |
 | 2026-12-28 | Guesswork pages use the daily puzzle kit like Wordsmith (`/word-guess` and `/word-guess/:date`, `GuessworkGame` controlled). Guesses can't be merged, so on `409 progress_rewound` the page shows the saved play. The browser checks guesses against the valid-guess list, loaded with a dynamic `import()` of `data/words/word-guess-guesses.txt?raw`: its own hashed chunk (68 kB, 29 kB gzipped), fetched once the page is up and never part of other pages' JavaScript. It loads only while the puzzle is unfinished. The board renders and takes typing straight away; pressing Enter before the list arrives says it's loading (or, if it failed, retries the load, as coming back online does). Offline, two tabs share the browser's unsent progress: for games whose moves can't merge, a move that doesn't carry on from the other tab's unsent progress gives way to it, so the progress made first wins offline as it does on the server. |
 | 2026-12-28 | Recent puzzles is a section at the bottom of the home page (not a route per game), served by the same `server/today/` read model as today's cards: per game, one read of the published puzzles in Access's `freeWindow(today)` (`listPublished`, with their stored numbers) and one read of the player's plays, matched by date. Today's puzzle is the newest entry. Rows link to `/<game>/<date>`, then "Older puzzles: archive coming soon". Days without a published puzzle are left out. |
+| 2026-12-29 | The first number game is **Target**: reach a target (101–999) by combining six numbers with + − × ÷, positive whole-number results only, each number used once. Unlimited tries with no time limit, a par milestone (fewest numbers needed), and a "reveal a solution" option that finishes the puzzle unsolved. Puzzles come from a pre-built, CI-checked pool so publishing fits the Workers Free CPU limit. |
