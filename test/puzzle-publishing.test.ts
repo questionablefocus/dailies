@@ -269,8 +269,8 @@ describe("publishing a date range", () => {
     const second = await publishing.publishMissing(range, seeder, 5);
 
     expect(first.errors).toEqual([]);
-    // Guesswork and Wordsmith on all 5 days, Target from its first day, the last of them.
-    expect(first.outcomes).toHaveLength(11);
+    // Guesswork and Wordsmith on all 5 days, Target on the 4 from its first day.
+    expect(first.outcomes).toHaveLength(14);
     expect(first.outcomes.every((outcome) => outcome.status === "published")).toBe(true);
     expect(second).toEqual({ outcomes: [], errors: [] });
   });

@@ -12,7 +12,7 @@ import {
   visibleText,
 } from "./support";
 
-/** Worker tests run on Wed 10 Mar 2027: puzzle #73 of Guesswork and Wordsmith, and #69 of Target. */
+/** Worker tests run on Wed 10 Mar 2027: puzzle #73 of Guesswork and Wordsmith, and #72 of Target. */
 const today = () => daysFromToday(0);
 
 /** Today's fixture Guesswork answer is "crane"; the fixture Wordsmith puzzle reaches "Wordy" with its pangram. */
@@ -55,7 +55,7 @@ describe("home page", () => {
       "Wordsmith Make as many words as you can from seven letters. #73 · Wed 10 Mar Play",
     );
     expect(cardText(html, "target")).toBe(
-      "Target Combine six numbers to hit a target from 101 to 999. #69 · Wed 10 Mar Play",
+      "Target Combine six numbers to hit a target from 101 to 999. #72 · Wed 10 Mar Play",
     );
   });
 

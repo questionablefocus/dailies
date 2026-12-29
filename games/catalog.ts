@@ -29,7 +29,7 @@ export const gameBySlug: { [G in GameSlug]: Game & { slug: G } } = {
     slug: "target",
     name: "Target",
     tagline: "Combine six numbers to hit a target from 101 to 999.",
-    firstPuzzleDate: "2027-01-01",
+    firstPuzzleDate: "2026-12-29",
   },
 };
 
