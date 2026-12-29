@@ -31,7 +31,7 @@ interface GameToTopUp {
  * puzzle is generated and validated against every earlier puzzle of its game, then a game's valid puzzles are
  * published together, all or nothing. Every date it tried ends up in the outcomes. Safe to run repeatedly.
  */
-export function createPuzzlePublishing(puzzles: PuzzleCatalog, loadMakers: () => Promise<PuzzleMakers>) {
+export function createPuzzlePublishing(puzzles: PuzzleCatalog, makers: PuzzleMakers) {
   async function findMissingDates(game: Game, range: DateRange): Promise<CalendarDate[]> {
     const from = range.from > game.firstPuzzleDate ? range.from : game.firstPuzzleDate;
     const published = new Set((await puzzles.listPublished(game.slug, from, range.to)).map((p) => p.date));
@@ -68,8 +68,7 @@ export function createPuzzlePublishing(puzzles: PuzzleCatalog, loadMakers: () =>
       const withMissingDates = gamesToTopUp.filter(({ missingDates }) => missingDates.length > 0);
       if (withMissingDates.length === 0) return { outcomes: [], errors: [] };
 
-      // Loading the answers and the Wordsmith pool is a run's costly part, so it only happens when something is due.
-      const makers = await loadMakers();
+      // The makers read the answers and the Wordsmith pool only when they generate, so a run with nothing due reads none.
       const results = await Promise.allSettled(
         withMissingDates.map((topUp) =>
           topUpGame(topUp, makers[topUp.game.slug], seeder).catch((cause: unknown) => {

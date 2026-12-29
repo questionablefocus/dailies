@@ -2,9 +2,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { type AnagramPuzzle, parsePuzzle as parseAnagramPuzzle } from "../games/anagram/puzzle";
 import type { GameSlug } from "../games/catalog";
+import { repeatKeyOf } from "../games/rules";
 import { parsePuzzle as parseWordGuessPuzzle } from "../games/word-guess/puzzle";
 import { addDays, datesBetween } from "../server/shared/calendar-date";
-import { loadPuzzleSources } from "./node/load-word-lists";
+import { diskDataFiles } from "./node/load-word-lists";
 import {
   createPuzzleMakers,
   findScheduleProblems,
@@ -19,7 +20,7 @@ let makers: PuzzleMakers;
 let testSeeder: PuzzleSeeder;
 
 beforeAll(async () => {
-  makers = createPuzzleMakers(loadPuzzleSources());
+  makers = createPuzzleMakers(diskDataFiles);
   testSeeder = await createPuzzleSeeder("test-seed-secret");
 });
 
@@ -41,7 +42,7 @@ function generateYear(game: GameSlug, fromDate = "2027-01-01") {
 }
 
 function repeatKeysOf(game: GameSlug, definitions: readonly unknown[]): Set<string> {
-  return new Set(definitions.flatMap((definition) => makers[game].repeatKeyOf(definition) ?? []));
+  return new Set(definitions.flatMap((definition) => repeatKeyOf(game, definition) ?? []));
 }
 
 function validate(game: GameSlug, definition: unknown, earlier: unknown[] = []): Promise<string[]> {

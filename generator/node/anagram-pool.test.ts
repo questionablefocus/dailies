@@ -12,15 +12,16 @@ import {
   formatAnagramPool,
   POOL_LETTER_SETS_FILE,
   poolShardFile,
+  readAnagramPool,
 } from "../anagram/pool";
-import { ANAGRAM_POOL_DIR, loadPuzzleSources, loadWordLists } from "./load-word-lists";
+import { ANAGRAM_POOL_DIR, diskDataFiles, loadWordLists } from "./load-word-lists";
 
 let dictionary: AnagramDictionary;
 let pool: AnagramPool;
 
-beforeAll(() => {
+beforeAll(async () => {
   dictionary = createAnagramDictionary(loadWordLists().anagramDictionary);
-  pool = loadPuzzleSources().anagramPool;
+  pool = await readAnagramPool(diskDataFiles);
 });
 
 async function poolPuzzles(): Promise<AnagramPuzzle[]> {

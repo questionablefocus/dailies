@@ -1,14 +1,21 @@
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { POOL_LETTER_SETS_FILE, poolShardFile, readAnagramPool } from "../anagram/pool";
-import type { PuzzleSources } from "../puzzles";
+import { ANAGRAM_POOL_PATH } from "../anagram/pool";
+import type { DataFiles } from "../data-files";
 import { parseWordList, type WordLists } from "../words/word-lists";
 
-const wordsDir = join(import.meta.dirname, "..", "..", "data", "words");
+const dataDir = join(import.meta.dirname, "..", "..", "data");
+const wordsDir = join(dataDir, "words");
 
 /** The Wordsmith puzzle pool's directory, built from the dictionary by `pnpm puzzles:build-pool`. */
-export const ANAGRAM_POOL_DIR = join(wordsDir, "anagram-pool");
+export const ANAGRAM_POOL_DIR = join(dataDir, ANAGRAM_POOL_PATH);
+
+/** The committed data files, read from disk by their path under `data/`. */
+export const diskDataFiles: DataFiles = {
+  read: (path) => readFile(join(dataDir, path), "utf8"),
+};
 
 /** Reads the committed word lists from `data/words/`. */
 export function loadWordLists(): WordLists {
@@ -17,20 +24,6 @@ export function loadWordLists(): WordLists {
     wordGuessGuesses: readWordList("word-guess-guesses.txt"),
     anagramDictionary: readWordList("anagram-dictionary.txt"),
   };
-}
-
-/** Reads what the generators pick puzzles from: the committed Guesswork answers and Wordsmith pool. */
-export function loadPuzzleSources(): PuzzleSources {
-  return {
-    wordGuessAnswers: readWordList("word-guess-answers.txt"),
-    anagramPool: readAnagramPool(readPoolFile(POOL_LETTER_SETS_FILE), async (shard) =>
-      readPoolFile(poolShardFile(shard)),
-    ),
-  };
-}
-
-function readPoolFile(fileName: string): string {
-  return readFileSync(join(ANAGRAM_POOL_DIR, fileName), "utf8");
 }
 
 function readWordList(fileName: string): string[] {

@@ -1,8 +1,6 @@
 import wordGuessGuessesText from "../data/words/word-guess-guesses.txt?raw";
 import { WORD_LENGTH } from "../games/word-guess/puzzle";
-import { type AnagramPool, POOL_LETTER_SETS_FILE, poolShardFile, readAnagramPool } from "../generator/anagram/pool";
-import type { PuzzleSources } from "../generator/puzzles";
-import { parseWordList } from "../generator/words/word-lists";
+import type { DataFiles } from "../generator/data-files";
 
 /** Each line of the guess list is one five-letter word and its newline. */
 const GUESS_LINE_LENGTH = WORD_LENGTH + 1;
@@ -25,35 +23,20 @@ export function isValidWordGuess(word: string): boolean {
 }
 
 /**
- * Each file of the Wordsmith pool is its own module, imported only when a publishing run needs it. Keys are relative
- * to the pool's directory, such as "./letter-sets.txt".
+ * Every data file a puzzle maker may read, each its own module imported the first time it's read. Keys are relative to
+ * `data/`, such as "./words/word-guess-answers.txt". The Wordsmith dictionary is only used to build the pool, and the
+ * guess list is imported above, so neither is in the glob.
  */
-const anagramPoolFiles = import.meta.glob<string>("./*.txt", {
-  base: "../data/words/anagram-pool",
-  query: "?raw",
-  import: "default",
-});
+const dataFiles = import.meta.glob<string>(
+  ["./**/*.txt", "!./words/anagram-dictionary.txt", "!./words/word-guess-guesses.txt"],
+  { base: "../data", query: "?raw", import: "default" },
+);
 
-function loadAnagramPoolFile(fileName: string): Promise<string> {
-  const load = anagramPoolFiles[`./${fileName}`];
-  if (!load) return Promise.reject(new Error(`The Wordsmith pool has no file ${fileName}`));
-  return load();
-}
-
-async function loadAnagramPool(): Promise<AnagramPool> {
-  const letterSets = await loadAnagramPoolFile(POOL_LETTER_SETS_FILE);
-  return readAnagramPool(letterSets, (shard) => loadAnagramPoolFile(poolShardFile(shard)));
-}
-
-let puzzleSources: Promise<PuzzleSources> | undefined;
-
-/**
- * What the generators pick puzzles from, bundled into the Worker from `data/words/`. Imported on first use, so only a
- * publishing run that has puzzles to make loads the Guesswork answers and the Wordsmith pool's index.
- */
-export function bundledPuzzleSources(): Promise<PuzzleSources> {
-  puzzleSources ??= Promise.all([import("../data/words/word-guess-answers.txt?raw"), loadAnagramPool()]).then(
-    ([answers, anagramPool]) => ({ wordGuessAnswers: parseWordList(answers.default), anagramPool }),
-  );
-  return puzzleSources;
-}
+/** The data files bundled into the Worker, read by their path under `data/`. */
+export const bundledDataFiles: DataFiles = {
+  read(path) {
+    const load = dataFiles[`./${path}`];
+    if (!load) return Promise.reject(new Error(`No data file ${path} is bundled into the Worker`));
+    return load();
+  },
+};
