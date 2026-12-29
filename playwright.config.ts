@@ -1,8 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { howToPlaySeen } from "./e2e/support/how-to-play";
+
 // Not Vite's default preview port, so it doesn't collide with sibling projects running locally. Set PLAYWRIGHT_PORT
 // to run each worktree's tests against its own server, since a server already on the port is reused.
 const PORT = Number(process.env.PLAYWRIGHT_PORT ?? 4180);
+const BASE_URL = `http://localhost:${PORT}`;
 const isCI = Boolean(process.env.CI);
 
 export default defineConfig({
@@ -13,7 +16,8 @@ export default defineConfig({
   retries: isCI ? 2 : 0,
   reporter: isCI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
-    baseURL: `http://localhost:${PORT}`,
+    baseURL: BASE_URL,
+    storageState: howToPlaySeen(BASE_URL),
     trace: "retain-on-failure",
   },
   projects: [

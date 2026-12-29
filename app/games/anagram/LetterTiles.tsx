@@ -1,3 +1,5 @@
+import { keepFocusOffOnPointerDown } from "~/components/physical-keyboard";
+
 interface LetterTilesProps {
   letters: readonly string[];
   onLetter: (letter: string) => void;
@@ -23,6 +25,7 @@ function TileRow({ letters, onLetter }: LetterTilesProps) {
         <button
           key={letter}
           type="button"
+          onPointerDown={keepFocusOffOnPointerDown}
           onClick={() => onLetter(letter)}
           className="size-16 rounded-2xl border-2 border-teal-700 bg-teal-50 text-3xl font-bold text-teal-900 uppercase shadow-sm select-none active:translate-y-0.5 active:bg-teal-200 sm:size-18"
         >

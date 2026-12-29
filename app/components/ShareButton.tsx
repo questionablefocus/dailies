@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { keepFocusOffOnPointerDown } from "./physical-keyboard";
+
 type ShareStatus = "idle" | "copied" | "failed";
 
 const COPIED_MESSAGE_MS = 2500;
@@ -30,6 +32,7 @@ export function ShareButton({ text }: { text: string }) {
     <div className="flex items-center gap-3">
       <button
         type="button"
+        onPointerDown={keepFocusOffOnPointerDown}
         onClick={share}
         className="rounded-full bg-stone-900 px-5 py-2 font-medium text-white hover:bg-stone-700"
       >

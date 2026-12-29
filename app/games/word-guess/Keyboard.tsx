@@ -1,3 +1,5 @@
+import { keepFocusOffOnPointerDown } from "~/components/physical-keyboard";
+
 import type { LetterFeedback } from "../../../games/word-guess/evaluation";
 import { FEEDBACK_COLOURS, FEEDBACK_LABELS } from "./tileStyles";
 
@@ -50,8 +52,7 @@ function KeyButton({
       type="button"
       disabled={!enabled}
       aria-label={keyLabel(gameKey, feedback)}
-      // Keep focus off the keys so a physical Enter submits the guess instead of pressing the last key tapped.
-      onPointerDown={(event) => event.preventDefault()}
+      onPointerDown={keepFocusOffOnPointerDown}
       onClick={() => onKey(gameKey)}
       className={`flex h-14 touch-manipulation items-center justify-center rounded-md border font-semibold uppercase active:brightness-90 disabled:opacity-60 ${
         isLetter ? "max-w-11 flex-1 text-lg" : "flex-[1.5] px-1 text-xs"

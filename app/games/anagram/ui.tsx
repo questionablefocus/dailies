@@ -5,6 +5,7 @@ import { pluralise } from "../../components/numbers";
 import { StatTiles } from "../../components/StatTiles";
 import type { GameTheme, GameUi } from "../game-ui";
 import { NOT_STARTED } from "../play-status";
+import { WordsmithHowToPlay } from "./HowToPlay";
 
 const theme: GameTheme = {
   accent: "border-t-teal-700",
@@ -16,6 +17,8 @@ const theme: GameTheme = {
 /** Wordsmith's UI for pages outside the game: teal, like its letter tiles. */
 export const wordsmithUi: GameUi<"anagram"> = {
   theme,
+
+  Rules: WordsmithHowToPlay,
 
   describePlay(play) {
     if (!play) return NOT_STARTED;
