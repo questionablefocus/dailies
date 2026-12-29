@@ -43,7 +43,7 @@ describe("GET /api/v1/games", () => {
     const player = await newPlayer();
     await player.playEachOnTheDay("word-guess", [{ date: today, progress: { guesses: ["slate", "crane"] } }]);
 
-    const response = await requestAsPlayer("/api/v1/games", playerCookies({ playerId: player.playerId }));
+    const response = await player.request("/api/v1/games");
     const { games } = await response.json<{ games: unknown[] }>();
 
     expect(games[0]).toMatchObject({

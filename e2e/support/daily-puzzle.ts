@@ -56,8 +56,9 @@ export function timeZoneOnAnotherDate(): { timeZone: string; localDate: string }
   return { timeZone, localDate };
 }
 
-/** The cookie holding the browser's time zone, spelled out so a rename that drops the __Host- prefix fails the tests. */
+/** The cookie names, spelled out so a rename that drops the __Host- prefix fails the tests. */
 export const TIME_ZONE_COOKIE = "__Host-dailies_tz";
+export const PLAYER_COOKIE = "__Host-dailies_player";
 
 /** The time zone cookie the page's inline script sets, for `context.addCookies`: host-only, Secure and on `/`. */
 export function timeZoneCookie(baseURL: string) {

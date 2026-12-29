@@ -1,32 +1,213 @@
-import { describe, expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { playerCookies, playerIdFrom, requestAsPlayer } from "./support";
+import { PLAYER_COOKIE_CUTOVER } from "../server/players/legacy-cookies";
+import { PLAYER_COOKIE } from "../server/players/player-cookie";
+import { newPlayer, playerCookies, playerIdFrom, publishFixturePuzzle, requestAsPlayer } from "./support";
 
-describe("anonymous players", () => {
-  it("a new visitor gets a long-lived, HttpOnly player cookie", async () => {
+/** Worker tests run on 10 Mar 2027. */
+const TODAY = "2027-03-10";
+const oneGuess = { guesses: ["slate"] };
+const oneWord = { foundWords: ["acre"] };
+
+async function storedPlayerIds(): Promise<string[]> {
+  const { results } = await env.DB.prepare("SELECT id FROM players ORDER BY id").all<{ id: string }>();
+  return results.map((row) => row.id);
+}
+
+async function storedPlayCount(): Promise<number> {
+  return (await env.DB.prepare("SELECT COUNT(*) AS count FROM plays").first<{ count: number }>())!.count;
+}
+
+/** A player who has saved a play of today's Guesswork, so they are stored. */
+async function savedPlayer() {
+  const player = await newPlayer();
+  const response = await player.saveProgress("word-guess", TODAY, oneGuess);
+  if (response.status !== 200) throw new Error(`Could not save: HTTP ${response.status}`);
+  return player;
+}
+
+/** The cookies of a browser that still has the old, unprefixed player cookie, and maybe a __Host- one too. */
+function withOldCookie(playerId: string, newCookiePlayerId?: string): Record<string, string> {
+  return { ...playerCookies({ playerId: newCookiePlayerId }), dailies_player: playerId };
+}
+
+/** A player stored before the cookie took the __Host- prefix, with a play of today's Guesswork. */
+async function playerFromBeforeTheCutover() {
+  const player = await newPlayer();
+  await env.DB.prepare("INSERT INTO players (id, created_at, last_seen_at) VALUES (?1, ?2, ?2)")
+    .bind(player.playerId, new Date(Date.parse(PLAYER_COOKIE_CUTOVER) - 86_400_000).toISOString())
+    .run();
+  await player.saveProgress("word-guess", TODAY, oneGuess);
+  return player;
+}
+
+const oldCookieExpiry = expect.stringMatching(/^dailies_player=;.*Max-Age=0/);
+
+async function playOfTodaysGuesswork(response: Response): Promise<unknown> {
+  return (await response.json<{ play: { progress: unknown } | null }>()).play?.progress;
+}
+
+beforeEach(async () => {
+  await Promise.all([publishFixturePuzzle("word-guess", TODAY), publishFixturePuzzle("anagram", TODAY)]);
+});
+
+describe("a new visitor", () => {
+  it.each([
+    "/",
+    "/word-guess",
+    `/anagram/${TODAY}`,
+    "/stats",
+    "/api/v1/games",
+    "/api/v1/me/stats",
+    `/api/v1/games/word-guess/puzzles/${TODAY}`,
+    `/api/v1/games/word-guess/puzzles/${TODAY}/stats`,
+  ])("is given an identity cookie at %s, but isn't stored until they save", async (path) => {
+    const response = await requestAsPlayer(path);
+
+    expect(response.status).toBe(200);
+    expect(playerIdFrom(response)).toMatch(/^[0-9A-Z]{26}$/);
+    expect(await storedPlayerIds()).toEqual([]);
+  });
+
+  it("gets a long-lived, HttpOnly, host-only identity cookie", async () => {
     const response = await requestAsPlayer("/api/v1/games");
 
-    const cookie = response.headers.get("set-cookie") ?? "";
-    expect(playerIdFrom(response)).toMatch(/^[0-9A-Z]{26}$/);
+    const [cookie] = response.headers.getSetCookie();
+    expect(cookie).toMatch(new RegExp(`^${PLAYER_COOKIE}=[0-9A-Z]{26};`));
+    expect(cookie).toContain("Path=/");
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("Secure");
     expect(cookie).toContain("SameSite=Lax");
     expect(cookie).toContain(`Max-Age=${400 * 24 * 60 * 60}`);
+    expect(cookie).not.toContain("Domain");
   });
 
-  it("a returning player keeps their identity and is not sent a new cookie the same day", async () => {
-    const playerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
+  it("is stored under the identity from their first visit when they first save, and finds their progress after", async () => {
+    const player = await newPlayer();
 
-    const response = await requestAsPlayer("/api/v1/games", playerCookies({ playerId }));
+    expect((await player.saveProgress("word-guess", TODAY, oneGuess)).status).toBe(200);
 
-    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(await storedPlayerIds()).toEqual([player.playerId]);
+    expect(await playOfTodaysGuesswork(await player.loadPuzzle("word-guess", TODAY))).toEqual(oneGuess);
   });
 
-  it("a visitor with an unknown or forged player cookie becomes a new player", async () => {
-    const forged = await requestAsPlayer("/api/v1/games", playerCookies({ playerId: "not-a-player" }));
-    const unknown = await requestAsPlayer("/api/v1/games", playerCookies({ playerId: "01JGZZZZZZZZZZZZZZZZZZZZZZ" }));
+  it("becomes one player with both plays when their first two saves arrive together", async () => {
+    const player = await newPlayer();
 
-    expect(playerIdFrom(forged)).toMatch(/^[0-9A-Z]{26}$/);
-    expect(playerIdFrom(unknown)).not.toBe("01JGZZZZZZZZZZZZZZZZZZZZZZ");
+    const saves = await Promise.all([
+      player.saveProgress("word-guess", TODAY, oneGuess),
+      player.saveProgress("anagram", TODAY, oneWord),
+    ]);
+
+    expect(saves.map((save) => save.status)).toEqual([200, 200]);
+    expect(await storedPlayerIds()).toEqual([player.playerId]);
+    const { games } = await (
+      await player.request("/api/v1/games")
+    ).json<{
+      games: { today: { puzzle: { play: unknown } | null } }[];
+    }>();
+    expect(games.map((game) => game.today.puzzle?.play)).toEqual([expect.anything(), expect.anything()]);
+  });
+
+  it("keeps no play when they can't be stored", async () => {
+    const player = await newPlayer();
+    await env.DB.exec("ALTER TABLE players RENAME TO players_unavailable");
+    try {
+      const response = await player.saveProgress("word-guess", TODAY, oneGuess);
+
+      expect(response.status).toBe(500);
+    } finally {
+      await env.DB.exec("ALTER TABLE players_unavailable RENAME TO players");
+    }
+    expect(await storedPlayCount()).toBe(0);
+  });
+
+  it("with a malformed identity cookie is given a new identity", async () => {
+    const response = await requestAsPlayer("/api/v1/games", playerCookies({ playerId: "not-a-player" }));
+
+    expect(playerIdFrom(response)).toMatch(/^[0-9A-Z]{26}$/);
+  });
+});
+
+describe("a returning player", () => {
+  it("isn't sent their cookie again while looking around", async () => {
+    const player = await savedPlayer();
+
+    const responses = await Promise.all(["/", "/api/v1/games"].map((path) => player.request(path)));
+
+    expect(responses.map((response) => response.headers.get("set-cookie"))).toEqual([null, null]);
+  });
+
+  it("has their cookie reissued on every save, so it never runs out while they play", async () => {
+    const player = await newPlayer();
+
+    const first = await player.saveProgress("word-guess", TODAY, oneGuess);
+    const second = await player.saveProgress("word-guess", TODAY, { guesses: ["slate", "pious"] });
+
+    expect([playerIdFrom(first), playerIdFrom(second)]).toEqual([player.playerId, player.playerId]);
+  });
+});
+
+describe("a player from before the identity cookie took the __Host- prefix", () => {
+  it.each(["/", `/api/v1/games/word-guess/puzzles/${TODAY}`])(
+    "keeps their identity at %s: it's reissued under the new name and the old cookie expires",
+    async (path) => {
+      const player = await playerFromBeforeTheCutover();
+
+      const response = await requestAsPlayer(path, withOldCookie(player.playerId));
+
+      expect(response.status).toBe(200);
+      const cookies = response.headers.getSetCookie();
+      expect(cookies).toContainEqual(expect.stringMatching(new RegExp(`^${PLAYER_COOKIE}=${player.playerId};`)));
+      expect(cookies).toContainEqual(oldCookieExpiry);
+    },
+  );
+
+  it("sees their saved play through the old cookie", async () => {
+    const player = await playerFromBeforeTheCutover();
+
+    const response = await requestAsPlayer(`/api/v1/games/word-guess/puzzles/${TODAY}`, withOldCookie(player.playerId));
+
+    expect(await playOfTodaysGuesswork(response)).toEqual(oneGuess);
+  });
+
+  it("is recognised by the old cookie when the new one names nobody stored", async () => {
+    const player = await playerFromBeforeTheCutover();
+    const lookedAroundAfterTheSwitch = await newPlayer();
+
+    const response = await requestAsPlayer(
+      `/api/v1/games/word-guess/puzzles/${TODAY}`,
+      withOldCookie(player.playerId, lookedAroundAfterTheSwitch.playerId),
+    );
+
+    expect(await playOfTodaysGuesswork(response)).toEqual(oneGuess);
+    expect(playerIdFrom(response)).toBe(player.playerId);
+    expect(response.headers.getSetCookie()).toContainEqual(oldCookieExpiry);
+  });
+
+  it("keeps a new cookie that names a stored player, and the old cookie still expires", async () => {
+    const oldIdentity = await playerFromBeforeTheCutover();
+    const newIdentity = await savedPlayer();
+
+    const response = await requestAsPlayer("/api/v1/games", withOldCookie(oldIdentity.playerId, newIdentity.playerId));
+
+    expect(response.headers.getSetCookie()).toEqual([oldCookieExpiry]);
+  });
+});
+
+describe("an old, unprefixed player cookie set since the switch", () => {
+  it.each([
+    ["a player stored after the switch", async () => (await savedPlayer()).playerId],
+    ["nobody stored", async () => "01JGZZZZZZZZZZZZZZZZZZZZZZ"],
+  ])("is ignored when it names %s: a fresh identity is issued and the old cookie expires", async (_, playerIdInIt) => {
+    const tossedPlayerId = await playerIdInIt();
+
+    const response = await requestAsPlayer(`/api/v1/games/word-guess/puzzles/${TODAY}`, withOldCookie(tossedPlayerId));
+
+    expect(playerIdFrom(response)).toMatch(/^[0-9A-Z]{26}$/);
+    expect(playerIdFrom(response)).not.toBe(tossedPlayerId);
+    expect(response.headers.getSetCookie()).toContainEqual(oldCookieExpiry);
+    expect(await playOfTodaysGuesswork(response)).toBeUndefined();
   });
 });

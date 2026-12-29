@@ -126,7 +126,7 @@ export function playerIdFrom(response: Response): string | undefined {
   return response.headers.get("set-cookie")?.match(new RegExp(`${PLAYER_COOKIE}=([0-9A-Z]{26})`))?.[1];
 }
 
-/** A player with their own identity cookie, who plays puzzles through the API. */
+/** A visitor with the identity cookie from their first visit, who plays puzzles through the API. */
 export async function newPlayer({ timeZone = "UTC" } = {}) {
   const playerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
   const cookies = playerCookies({ playerId, timeZone });
@@ -139,6 +139,7 @@ export async function newPlayer({ timeZone = "UTC" } = {}) {
     atNoonOn(date, () => saveProgress(game, date, progress, date));
   return {
     playerId,
+    request: (path: string) => requestAsPlayer(path, cookies),
     loadPuzzle: (game: GameSlug, date: string) => requestAsPlayer(`/api/v1/games/${game}/puzzles/${date}`, cookies),
     saveProgress,
     /** Saves progress at noon (UTC) on the puzzle's own date, so it counts as played on the day. */
