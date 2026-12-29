@@ -383,7 +383,7 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
     });
   });
 
-  it("counts players who ask at the same moment, after the recount interval, in one recount", async () => {
+  it("counts every player who asks at the same moment once the recount interval has passed", async () => {
     await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne(today())));
     await puzzleStats("word-guess", today());
     const [first, second] = [await newPlayer(), await newPlayer()];

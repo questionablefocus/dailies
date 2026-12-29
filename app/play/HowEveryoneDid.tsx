@@ -52,7 +52,11 @@ function usePuzzleStats<G extends GameSlug>(game: G, date: CalendarDate) {
     (attempt: number) => {
       fetchPuzzleStats(game, date).then(
         (answer) => setLoaded({ status: "loaded", answer, attempt }),
-        () => setLoaded({ status: "failed" }),
+        // A failed ask again keeps the stats already shown, as they are, and stops asking.
+        () =>
+          setLoaded((current) =>
+            attempt > 1 && current.status === "loaded" ? { ...current, attempt: MOST_ATTEMPTS } : { status: "failed" },
+          ),
       );
     },
     [game, date],

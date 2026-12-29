@@ -187,3 +187,26 @@ test("after three answers that don't count the play, the panel shows the stats a
   await page.clock.fastForward(30_000);
   expect(statsRequests).toHaveLength(3);
 });
+
+test("if asking again fails, the panel keeps the stats it has and stops updating", async ({ page }) => {
+  let asked = 0;
+  await page.route(PUZZLE_STATS, async (route) => {
+    asked += 1;
+    if (asked > 1) return route.fulfill({ status: 500 });
+    const response = await route.fetch();
+    return route.fulfill({ response, json: { ...(await response.json()), yourPlayCounted: false } });
+  });
+  await openGuesswork(page);
+  const { answer } = await todaysGuesswork(page);
+
+  await guess(page, answer);
+  await expect(updating(page)).toBeVisible();
+  await expect(async () => {
+    await page.clock.fastForward(10_000);
+    expect(asked).toBe(2);
+  }).toPass();
+
+  await expect(updating(page)).toBeHidden();
+  await expect(howEveryoneDid(page).getByText("Players", { exact: true })).toBeVisible();
+  await expect(howEveryoneDid(page).getByRole("alert")).toHaveCount(0);
+});

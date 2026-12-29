@@ -53,11 +53,12 @@ export function getPuzzleStats(
     if ("refusal" in opened) return opened.refusal;
 
     const { puzzle } = opened;
+    const cacheKey = statsCacheKey(puzzle.id, request);
     const [ownPlay, cached] = await Promise.all([
       services.plays.findSummary(player.playerId, puzzle),
-      cachedPuzzleStats(statsCacheKey(puzzle.id, request)),
+      cachedPuzzleStats(cacheKey),
     ]);
-    const counted = await statsCountingPlay(puzzle, ownPlay?.updatedAt, cached, request, services, now);
+    const counted = await statsCountingPlay(puzzle, ownPlay?.updatedAt, cached, cacheKey, services, now);
     const answer: PuzzleStatsAnswerOf<GameSlug> = {
       puzzle: { game: puzzle.game, date: puzzle.date, number: puzzle.number },
       stats: counted.stats,
@@ -92,17 +93,17 @@ async function cachedPuzzleStats(cacheKey: string): Promise<CachedPuzzleStats | 
  * the cached stats were worked out, they are recounted, but only once the cached copy is
  * `STATS_RECOUNT_INTERVAL_SECONDS` old: each recount reads every play of the puzzle, and players could otherwise force
  * one each. Until then the cached stats come back with `yourPlayCounted: false`. Requests that arrive together after
- * that can still each recount (as every cache miss can), except within one isolate, where they share one recount.
+ * that each recount, as any cache miss can.
  */
 async function statsCountingPlay(
   puzzle: PublishedPuzzle,
   ownPlayUpdatedAt: string | undefined,
   cached: CachedPuzzleStats | undefined,
-  request: Request,
+  cacheKey: string,
   services: Services,
   now: Date,
 ): Promise<{ stats: PuzzleStats; yourPlayCounted: boolean }> {
-  if (!cached) return { stats: (await recount(puzzle, request, services, now)).stats, yourPlayCounted: true };
+  if (!cached) return { stats: await recount(puzzle, cacheKey, services, now), yourPlayCounted: true };
 
   const computedAt = Date.parse(cached.computedAt);
   const ownPlayIsNewer =
@@ -111,25 +112,16 @@ async function statsCountingPlay(
   if (now.getTime() - computedAt < STATS_RECOUNT_INTERVAL_SECONDS * 1000) {
     return { stats: cached.stats, yourPlayCounted: false };
   }
-  return { stats: (await recount(puzzle, request, services, now)).stats, yourPlayCounted: true };
+  return { stats: await recount(puzzle, cacheKey, services, now), yourPlayCounted: true };
 }
 
-/** Recounts in progress in this isolate, by puzzle ID, so requests arriving together share one. */
-const recountsInProgress = new Map<string, Promise<CachedPuzzleStats>>();
-
-function recount(puzzle: PublishedPuzzle, request: Request, services: Services, now: Date): Promise<CachedPuzzleStats> {
-  const inProgress = recountsInProgress.get(puzzle.id);
-  if (inProgress) return inProgress;
-
-  const recounting = (async () => {
-    const fresh: CachedPuzzleStats = { computedAt: now.toISOString(), stats: await services.stats.forPuzzle(puzzle) };
-    const cache = await caches.open("puzzle-stats");
-    await cache.put(
-      statsCacheKey(puzzle.id, request),
-      Response.json(fresh, { headers: { "Cache-Control": `public, max-age=${PUZZLE_STATS_MAX_AGE_SECONDS}` } }),
-    );
-    return fresh;
-  })().finally(() => recountsInProgress.delete(puzzle.id));
-  recountsInProgress.set(puzzle.id, recounting);
-  return recounting;
+/** Works out the puzzle's stats from every play of it and caches them at the edge. */
+async function recount(puzzle: PublishedPuzzle, cacheKey: string, services: Services, now: Date): Promise<PuzzleStats> {
+  const fresh: CachedPuzzleStats = { computedAt: now.toISOString(), stats: await services.stats.forPuzzle(puzzle) };
+  const cache = await caches.open("puzzle-stats");
+  await cache.put(
+    cacheKey,
+    Response.json(fresh, { headers: { "Cache-Control": `public, max-age=${PUZZLE_STATS_MAX_AGE_SECONDS}` } }),
+  );
+  return fresh.stats;
 }
