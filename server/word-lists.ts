@@ -24,11 +24,17 @@ export function isValidWordGuess(word: string): boolean {
 
 /**
  * Every data file a puzzle maker may read, each its own module imported the first time it's read. Keys are relative to
- * `data/`, such as "./words/word-guess-answers.txt". The Wordsmith dictionary is only used to build the pool, and the
- * guess list is imported above, so neither is in the glob.
+ * `data/`, such as "./words/word-guess-answers.txt". Left out: the files only used to build the word lists and the
+ * Wordsmith pool, and the guess list, which is imported above.
  */
 const dataFiles = import.meta.glob<string>(
-  ["./**/*.txt", "!./words/anagram-dictionary.txt", "!./words/word-guess-guesses.txt"],
+  [
+    "./**/*.txt",
+    "!./words/anagram-dictionary.txt",
+    "!./words/allowed.txt",
+    "!./words/excluded.txt",
+    "!./words/word-guess-guesses.txt",
+  ],
   { base: "../data", query: "?raw", import: "default" },
 );
 

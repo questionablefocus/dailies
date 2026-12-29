@@ -1,4 +1,5 @@
-import { type GameSlug, repeatKeyOf } from "../games/rules";
+import type { GameSlug } from "../games/catalog";
+import { repeatKeyOf } from "../games/rules";
 import type { CalendarDate } from "../server/shared/calendar-date";
 import { createWordsmithMaker } from "./anagram/maker";
 import type { DataFiles } from "./data-files";
