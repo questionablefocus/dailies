@@ -14,8 +14,10 @@ export function keyBelongsToFocusedControl(event: KeyboardEvent): boolean {
 export interface PhysicalKeyboardHandlers {
   /** A letter key, as a lowercase letter a–z. Without it, letters are left to the browser. */
   onLetter?: (letter: string) => void;
-  onBackspace: () => void;
-  onEnter: () => void;
+  /** Backspace. Without it, Backspace is left to the browser. */
+  onBackspace?: () => void;
+  /** Enter. Without it, Enter is left to the browser. */
+  onEnter?: () => void;
   /** Delete, for games where it removes a letter too. Without it, Delete is left to the browser. */
   onDelete?: () => void;
   /** Any other keys the game takes, by `KeyboardEvent.key`, such as "+" for Target's operators. */
