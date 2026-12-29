@@ -1,6 +1,5 @@
 import { expect, type Page, test as base } from "@playwright/test";
 
-import { gameBySlug } from "../../games/catalog";
 import type { TargetProgress } from "../../games/target/progress";
 import type { TargetPuzzle } from "../../games/target/puzzle";
 import { applyStep, type Step, startTry } from "../../games/target/steps";
@@ -13,10 +12,8 @@ const OPERATOR_NAMES = { "+": "plus", "-": "minus", "*": "times", "/": "divided 
 /** Tests that start on today's Target page, knowing today's puzzle as the player's browser sees it. */
 export const test = base.extend<{ today: DailyTarget }>({
   today: async ({ page }, provide) => {
-    const date = await todaysDate(page, "target");
-    base.skip(date < gameBySlug.target.firstPuzzleDate, "Target's first puzzle isn't out yet");
     await openTarget(page);
-    await provide(await puzzleFor(page, "target", date));
+    await provide(await puzzleFor(page, "target", await todaysDate(page, "target")));
   },
 });
 
