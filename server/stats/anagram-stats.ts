@@ -1,6 +1,5 @@
 import { hasReachedMilestone, MILESTONES, type MilestoneId } from "../../games/anagram/milestones";
-import { type AnagramOutcome, countsForStreak } from "../../games/anagram/outcome";
-import type { PlaySummary } from "../plays/plays";
+import type { AnagramOutcome } from "../../games/anagram/outcome";
 import type { GameStats } from "./game-stats";
 import { average, percentage, sum } from "./numbers";
 
@@ -19,13 +18,9 @@ export interface AnagramPuzzleStats {
   shareReachingMilestone: Record<MilestoneId, number>;
 }
 
-const outcomeOf = (play: PlaySummary) => play.outcome as AnagramOutcome;
-
-export const anagramStats: GameStats<AnagramPlayerStats, AnagramPuzzleStats> = {
-  isCompleted: (play) => countsForStreak(outcomeOf(play)),
-
+export const anagramStats: GameStats<AnagramOutcome, AnagramPlayerStats, AnagramPuzzleStats> = {
   playerStats(plays) {
-    const outcomes = plays.map(outcomeOf);
+    const outcomes = plays.map((play) => play.outcome);
     return {
       totalWordsFound: sum(outcomes.map((outcome) => outcome.words)),
       pangramsFound: sum(outcomes.map((outcome) => outcome.pangramsFound)),
@@ -35,7 +30,7 @@ export const anagramStats: GameStats<AnagramPlayerStats, AnagramPuzzleStats> = {
   },
 
   puzzleStats(plays) {
-    const outcomes = plays.map(outcomeOf);
+    const outcomes = plays.map((play) => play.outcome);
     const reaching = countReachingEachMilestone(outcomes);
     return {
       averageScore: average(outcomes.map((outcome) => outcome.score)),

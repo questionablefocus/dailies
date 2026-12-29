@@ -9,7 +9,8 @@
 
 - Bounded contexts live in `server/<context>/` and own their tables. No foreign keys or joins across contexts; refer to other contexts' entities by ID and go through their application services.
 - Game rules live in `games/<game>/` and stay pure (no IO, no Worker APIs, no React). The UI, server and generator all use them.
-- A new game is a new `games/<game>/` folder, a generator + validator in `generator/<game>/`, a UI in `app/games/<game>/`, and an entry in `games/catalog.ts`.
+- Every game implements one contract, `GameRules<Puzzle, Progress, Outcome>` in `games/game-rules.ts` (parse puzzles and stored data, repeat key, progress, outcome, finished, streak, share text). The server, Plays, Stats and the browser's daily puzzle kit only use a game through it.
+- A new game is a new `games/<game>/` folder whose `index.ts` exports its rules, an entry in `games/catalog.ts` (name, tagline, first puzzle date, rules), a generator + validator in `generator/<game>/`, its stats in `server/stats/<game>-stats.ts` (registered in `server/stats/game-stats.ts`), and a UI in `app/games/<game>/` (registered in `app/games/index.ts`).
 
 ## Code style
 

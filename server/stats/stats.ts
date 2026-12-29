@@ -1,5 +1,5 @@
-import { type GameSlug, games } from "../../games/catalog";
-import type { Plays, PlaySummary } from "../plays/plays";
+import { gameRules, type GameSlug, games } from "../../games/catalog";
+import type { Plays, PlaySummaryOf } from "../plays/plays";
 import type { CalendarDate } from "../shared/calendar-date";
 import { type GamePlayerStats, type GamePuzzleStats, statsFor } from "./game-stats";
 import { streaksOver } from "./streaks";
@@ -34,46 +34,58 @@ export function createStats(plays: Plays) {
   return {
     /** The player's stats for every game, with streaks measured up to their local `today`. */
     forPlayer(playerId: string, today: CalendarDate): Promise<PlayerGameStats[]> {
-      return Promise.all(
-        games.map(async ({ slug }) => playerGameStats(slug, await plays.listByPlayer(playerId, slug), today)),
-      );
+      return Promise.all(games.map(({ slug }) => playerGameStats(slug, playerId, today)));
     },
 
     /** The player's current daily streak in one game, worked out from their plays of it. */
-    currentStreak(playsOfGame: readonly PlaySummary[], today: CalendarDate): number {
+    currentStreak(
+      playsOfGame: readonly { puzzleDate: CalendarDate; onTheDay: boolean }[],
+      today: CalendarDate,
+    ): number {
       return dailyStreaks(playsOfGame, today).current;
     },
 
     /** Everyone's stats for one puzzle. */
-    async forPuzzle(puzzle: { id: string; game: GameSlug }): Promise<PuzzleStats> {
-      const rules = statsFor(puzzle.game);
-      const puzzlePlays = await plays.listByPuzzle(puzzle.id);
-      // The game-specific stats come from `puzzle.game`'s own rules, so they match its slug.
-      return {
-        game: puzzle.game,
-        players: puzzlePlays.length,
-        completions: puzzlePlays.filter(rules.isCompleted).length,
-        ...rules.puzzleStats(puzzlePlays),
-      } as PuzzleStats;
+    forPuzzle<G extends GameSlug>(puzzle: { id: string; game: G }): Promise<{ [K in G]: PuzzleStatsOf<K> }[G]> {
+      return puzzleStats(puzzle, plays);
     },
   };
+
+  async function playerGameStats<G extends GameSlug>(
+    game: G,
+    playerId: string,
+    today: CalendarDate,
+  ): Promise<{ [K in G]: PlayerGameStatsOf<K> }[G]> {
+    const playsOfGame = await plays.listByPlayer(playerId, game);
+    const streak = dailyStreaks(playsOfGame, today);
+    const tagged: { game: G } = { game };
+    const everyGameHas: StatsEveryGameHas = {
+      puzzlesPlayed: playsOfGame.length,
+      currentStreak: streak.current,
+      bestStreak: streak.best,
+    };
+    const gameSpecific: GamePlayerStats<G> = statsFor(game).playerStats(playsOfGame, today);
+    return { ...tagged, ...everyGameHas, ...gameSpecific };
+  }
 }
 
-function playerGameStats(game: GameSlug, plays: readonly PlaySummary[], today: CalendarDate): PlayerGameStats {
-  const rules = statsFor(game);
-  const streak = dailyStreaks(plays, today);
-  // The game-specific stats come from `game`'s own rules, so they match its slug.
-  return {
-    game,
-    puzzlesPlayed: plays.length,
-    currentStreak: streak.current,
-    bestStreak: streak.best,
-    ...rules.playerStats(plays, today),
-  } as PlayerGameStats;
+async function puzzleStats<G extends GameSlug>(
+  puzzle: { id: string; game: G },
+  plays: Plays,
+): Promise<{ [K in G]: PuzzleStatsOf<K> }[G]> {
+  const puzzlePlays: PlaySummaryOf<G>[] = await plays.listByPuzzle(puzzle);
+  const rules = gameRules[puzzle.game];
+  const tagged: { game: G } = { game: puzzle.game };
+  const everyGameHas: PuzzleStatsEveryGameHas = {
+    players: puzzlePlays.length,
+    completions: puzzlePlays.filter((play) => rules.countsTowardStreak(play.outcome)).length,
+  };
+  const gameSpecific: GamePuzzleStats<G> = statsFor(puzzle.game).puzzleStats(puzzlePlays);
+  return { ...tagged, ...everyGameHas, ...gameSpecific };
 }
 
 /** Runs of consecutive puzzle dates whose play counted toward the streak on the day. */
-function dailyStreaks(plays: readonly PlaySummary[], today: CalendarDate) {
+function dailyStreaks(plays: readonly { puzzleDate: CalendarDate; onTheDay: boolean }[], today: CalendarDate) {
   return streaksOver(
     plays.filter((play) => play.onTheDay).map((play) => play.puzzleDate),
     today,

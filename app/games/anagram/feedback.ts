@@ -6,10 +6,10 @@ export type SubmissionFeedback =
   | { kind: "rejected"; message: string };
 
 const REJECTION_MESSAGES: Record<WordRejection, string> = {
-  "too-short": "Too short: words need at least 4 letters",
-  "letters-not-in-puzzle": "Uses a letter that isn't in the puzzle",
-  "not-in-word-list": "Not in the word list",
-  "already-found": "Already found",
+  too_short: "Too short: words need at least 4 letters",
+  letters_not_in_puzzle: "Uses a letter that isn't in the puzzle",
+  not_in_word_list: "Not in the word list",
+  already_found: "Already found",
 };
 
 export function feedbackFor(check: WordCheck): SubmissionFeedback {

@@ -1,4 +1,4 @@
-import { addDays, type CalendarDate } from "../shared/calendar-date";
+import { addDays, type CalendarDate, type DateRange } from "../shared/calendar-date";
 import { decideAccess, type Entitlements, FREE_WINDOW_DAYS, NO_ENTITLEMENTS, type PuzzleAccess } from "./access-policy";
 
 /** Looks up what a player has been granted. Nobody has entitlements until the Entitlements context exists. */
@@ -14,7 +14,7 @@ export function createAccess(entitlementsOf: EntitlementsLookup = nobodyHasEntit
     },
 
     /** The puzzle dates open to everyone on `today`: the last 7 days, today included. */
-    freeWindow(today: CalendarDate): { from: CalendarDate; to: CalendarDate } {
+    freeWindow(today: CalendarDate): DateRange {
       return { from: addDays(today, -(FREE_WINDOW_DAYS - 1)), to: today };
     },
   };

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { gameBySlug, type GameSlug } from "../../games/catalog";
-import type { ProgressRules } from "../../games/progress-rules";
+import type { ProgressRules } from "../../games/game-rules";
 import { useTodayInThisBrowser } from "../hooks/useTodayInThisBrowser";
 import type { DailyPuzzlePage } from "./daily-puzzle.server";
 import { HowToPlay } from "./HowToPlay";

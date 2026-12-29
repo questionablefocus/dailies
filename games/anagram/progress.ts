@@ -35,10 +35,10 @@ export type ProgressValidation =
   | { valid: false; reason: WordRejection; word: string };
 
 /**
- * Re-checks a progress snapshot sent by a client (for example before saving it on the server):
- * every word must be accepted for this puzzle, and no word may appear twice.
+ * Replays a progress snapshot word by word, saying why it was refused if it was: every word must be accepted for this
+ * puzzle, and no word may appear twice.
  */
-export function validateProgress(puzzle: AnagramPuzzle, snapshot: unknown): ProgressValidation {
+export function replayProgress(puzzle: AnagramPuzzle, snapshot: unknown): ProgressValidation {
   if (!isProgressShaped(snapshot)) {
     return { valid: false, reason: "malformed" };
   }

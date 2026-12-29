@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { extendsProgress, mergeProgress, startProgress, submitWord, validateProgress } from "./progress";
+import { extendsProgress, mergeProgress, startProgress, submitWord, replayProgress } from "./progress";
 import { centralPuzzle } from "./test-puzzles";
 
 function submitAll(words: string[]) {
@@ -47,12 +47,12 @@ describe("Submitting a word in Wordsmith", () => {
   });
 
   it.each([
-    ["car", "too-short"],
-    ["", "too-short"],
-    ["crate", "not-in-word-list"],
-    ["clean", "not-in-word-list"],
-    ["crank", "letters-not-in-puzzle"],
-    ["race!", "letters-not-in-puzzle"],
+    ["car", "too_short"],
+    ["", "too_short"],
+    ["crate", "not_in_word_list"],
+    ["clean", "not_in_word_list"],
+    ["crank", "letters_not_in_puzzle"],
+    ["race!", "letters_not_in_puzzle"],
   ])("rejects %j as %s without changing the found words", (word, reason) => {
     const { checks, progress } = submitAll([word]);
 
@@ -63,35 +63,35 @@ describe("Submitting a word in Wordsmith", () => {
   it("rejects a word the player has already found, however it is typed", () => {
     const { checks, progress } = submitAll(["lace", "LACE"]);
 
-    expect(checks[1]).toEqual({ accepted: false, word: "lace", reason: "already-found" });
+    expect(checks[1]).toEqual({ accepted: false, word: "lace", reason: "already_found" });
     expect(progress.foundWords).toEqual(["lace"]);
   });
 });
 
 describe("Checking saved Wordsmith progress", () => {
   it("accepts progress made of words found in this puzzle", () => {
-    expect(validateProgress(centralPuzzle, { foundWords: ["race", "central"] })).toEqual({
+    expect(replayProgress(centralPuzzle, { foundWords: ["race", "central"] })).toEqual({
       valid: true,
       progress: { foundWords: ["race", "central"] },
     });
   });
 
   it("accepts progress with no words yet", () => {
-    expect(validateProgress(centralPuzzle, { foundWords: [] })).toMatchObject({ valid: true });
+    expect(replayProgress(centralPuzzle, { foundWords: [] })).toMatchObject({ valid: true });
   });
 
   it("rejects progress containing a word that isn't in this puzzle", () => {
-    expect(validateProgress(centralPuzzle, { foundWords: ["race", "crate"] })).toEqual({
+    expect(replayProgress(centralPuzzle, { foundWords: ["race", "crate"] })).toEqual({
       valid: false,
-      reason: "not-in-word-list",
+      reason: "not_in_word_list",
       word: "crate",
     });
   });
 
   it("rejects progress that counts the same word twice", () => {
-    expect(validateProgress(centralPuzzle, { foundWords: ["central", "race", "central"] })).toEqual({
+    expect(replayProgress(centralPuzzle, { foundWords: ["central", "race", "central"] })).toEqual({
       valid: false,
-      reason: "already-found",
+      reason: "already_found",
       word: "central",
     });
   });
@@ -99,7 +99,7 @@ describe("Checking saved Wordsmith progress", () => {
   it.each([null, "race", {}, { foundWords: "race" }, { foundWords: ["race", 7] }])(
     "rejects a snapshot that isn't progress: %j",
     (snapshot) => {
-      expect(validateProgress(centralPuzzle, snapshot)).toEqual({ valid: false, reason: "malformed" });
+      expect(replayProgress(centralPuzzle, snapshot)).toEqual({ valid: false, reason: "malformed" });
     },
   );
 });

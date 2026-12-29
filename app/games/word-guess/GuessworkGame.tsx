@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import { keyBelongsToFocusedControl } from "~/components/physical-keyboard";
 
 import { evaluateGuess } from "../../../games/word-guess/evaluation";
-import { gameOutcome } from "../../../games/word-guess/game";
+import { outcomeOf } from "../../../games/word-guess/game";
 import { shareText } from "../../../games/word-guess/share";
 import { Board } from "./Board";
 import { type GameKey, Keyboard } from "./Keyboard";
@@ -38,7 +38,7 @@ export function GuessworkGame({ puzzle, puzzleNumber, progress, onProgress }: Gu
       </p>
       {game.isFinished ? (
         <ResultPanel
-          solved={gameOutcome(puzzle, progress).solved}
+          solved={outcomeOf(puzzle, progress).solved}
           guessCount={progress.guesses.length}
           answer={puzzle.answer}
           shareText={shareText(puzzleNumber, puzzle, progress) ?? ""}

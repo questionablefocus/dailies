@@ -1,0 +1,34 @@
+import { type GameRules, progressIfValid } from "../game-rules";
+import { type AnagramOutcome, countsTowardStreak, isFinished, outcomeOf, parseOutcome } from "./outcome";
+import {
+  type AnagramProgress,
+  extendsProgress,
+  hasStarted,
+  mergeProgress,
+  replayProgress,
+  startProgress,
+} from "./progress";
+import { type AnagramPuzzle, parsePuzzle, repeatKeyOf } from "./puzzle";
+import { shareText } from "./share";
+
+/**
+ * Wordsmith's rules. A puzzle carries its own word list, so new and saved progress are both checked against the puzzle
+ * alone. Found words are a set, so progress from two places is merged. A play is never finished, and counts toward the
+ * streak once it reaches "Getting going".
+ */
+export const wordsmithRules: GameRules<AnagramPuzzle, AnagramProgress, AnagramOutcome> = {
+  game: "anagram",
+  parsePuzzle,
+  repeatKeyOf,
+  startProgress,
+  hasStarted,
+  validateProgress: (puzzle, snapshot) => progressIfValid(replayProgress(puzzle, snapshot)),
+  parseStoredProgress: (puzzle, stored) => progressIfValid(replayProgress(puzzle, stored)),
+  extendsProgress,
+  mergeProgress,
+  outcomeOf,
+  parseOutcome,
+  isFinished,
+  countsTowardStreak,
+  shareText: (puzzleNumber, puzzle, progress) => shareText(puzzleNumber, outcomeOf(puzzle, progress)),
+};
