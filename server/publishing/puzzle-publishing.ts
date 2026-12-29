@@ -39,7 +39,7 @@ interface GameToTopUp {
 export function createPuzzlePublishing(puzzles: PuzzleCatalog, loadMakers: () => PuzzleMakers) {
   async function findMissingDates(game: Game, range: DateRange): Promise<CalendarDate[]> {
     const from = range.from > game.firstPuzzleDate ? range.from : game.firstPuzzleDate;
-    const published = new Set(await puzzles.listPublishedDates(game.slug, from, range.to));
+    const published = new Set((await puzzles.listPublished(game.slug, from, range.to)).map((p) => p.date));
     return datesBetween(from, range.to).filter((date) => !published.has(date));
   }
 
