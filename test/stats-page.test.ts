@@ -1,24 +1,37 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { GameSlug } from "../games/catalog";
-import { daysFromToday, newPlayer, publishFixturePuzzle, requestAsPlayer, visibleText } from "./support";
+import {
+  daysFromToday,
+  fixtureAnagramPuzzleOn,
+  fixtureAnswerOn,
+  newPlayer,
+  publishFixturePuzzle,
+  requestAsPlayer,
+  visibleText,
+} from "./support";
 
-/** The fixture Guesswork answer is "crane". */
-const solvedInTwo = { guesses: ["slate", "crane"] };
-const solvedInFour = { guesses: ["slate", "pious", "house", "crane"] };
-const lost = { guesses: ["slate", "pious", "house", "plant", "mouse", "light"] };
+/** A play of a puzzle, given the puzzle's date: each day has its own fixture answer and letters. */
+type ProgressOn = (date: string) => unknown;
 
-/** Fixture Wordsmith puzzle: the pangram alone reaches "Wordy" (14 points); two short words reach "Getting going". */
-const pangramOnly = { foundWords: ["central"] };
-const twoShortWords = { foundWords: ["acre", "care"] };
+const solvedInTwo: ProgressOn = (date) => ({ guesses: ["slate", fixtureAnswerOn(date)] });
+const solvedInFour: ProgressOn = (date) => ({ guesses: ["slate", "pious", "house", fixtureAnswerOn(date)] });
+const lost: ProgressOn = () => ({ guesses: ["slate", "pious", "house", "plant", "mouse", "light"] });
+
+/** Fixture Wordsmith puzzles: the pangram alone reaches "Wordy" (14 points); two short words reach "Getting going". */
+const pangramOnly: ProgressOn = (date) => ({ foundWords: fixtureAnagramPuzzleOn(date).pangrams });
+const twoShortWords: ProgressOn = () => ({ foundWords: ["acre", "care"] });
 
 type Player = Awaited<ReturnType<typeof newPlayer>>;
 
 /** Plays one puzzle per day on its day, `progresses[0]` the oldest, finishing with today's. */
-async function playDailyUpToToday(player: Player, game: GameSlug, progresses: readonly unknown[]) {
+async function playDailyUpToToday(player: Player, game: GameSlug, progresses: readonly ProgressOn[]) {
   await player.playEachOnTheDay(
     game,
-    progresses.map((progress, index) => ({ date: daysFromToday(index - progresses.length + 1), progress })),
+    progresses.map((progress, index) => {
+      const date = daysFromToday(index - progresses.length + 1);
+      return { date, progress: progress(date) };
+    }),
   );
 }
 

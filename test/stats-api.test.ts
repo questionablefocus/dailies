@@ -1,21 +1,30 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { GameSlug } from "../games/catalog";
-import { daysFromToday, newPlayer, publishFixturePuzzle, requestAsPlayer } from "./support";
+import {
+  daysFromToday,
+  fixtureAnagramPuzzleOn,
+  fixtureAnswerOn,
+  newPlayer,
+  publishFixturePuzzle,
+  requestAsPlayer,
+} from "./support";
 
 const today = () => daysFromToday(0);
 
-/** The fixture Guesswork answer is "crane". */
-const solvedInOne = { guesses: ["crane"] };
-const solvedInTwo = { guesses: ["slate", "crane"] };
-const solvedInFour = { guesses: ["slate", "pious", "house", "crane"] };
-const lost = { guesses: ["slate", "pious", "house", "plant", "mouse", "light"] };
-const stillGuessing = { guesses: ["slate"] };
+/** A play of a puzzle, given the puzzle's date: each day has its own fixture answer and letters. */
+type ProgressOn = (date: string) => unknown;
 
-/** Fixture Wordsmith puzzle: max score 39, so "Getting going" is 2 points and "Wordy" 12. */
-const pangramOnly = { foundWords: ["central"] }; // 14 points: Wordy
-const twoShortWords = { foundWords: ["acre", "care"] }; // 2 points: Getting going
-const oneShortWord = { foundWords: ["acre"] }; // 1 point: Warming up
+const solvedInOne: ProgressOn = (date) => ({ guesses: [fixtureAnswerOn(date)] });
+const solvedInTwo: ProgressOn = (date) => ({ guesses: ["slate", fixtureAnswerOn(date)] });
+const solvedInFour: ProgressOn = (date) => ({ guesses: ["slate", "pious", "house", fixtureAnswerOn(date)] });
+const lost: ProgressOn = () => ({ guesses: ["slate", "pious", "house", "plant", "mouse", "light"] });
+const stillGuessing: ProgressOn = () => ({ guesses: ["slate"] });
+
+/** Fixture Wordsmith puzzles: max score 39, so "Getting going" is 2 points and "Wordy" 12. */
+const pangramOnly: ProgressOn = (date) => ({ foundWords: fixtureAnagramPuzzleOn(date).pangrams }); // 14 points: Wordy
+const twoShortWords: ProgressOn = () => ({ foundWords: ["acre", "care"] }); // 2 points: Getting going
+const oneShortWord: ProgressOn = () => ({ foundWords: ["acre"] }); // 1 point: Warming up
 
 type Player = Awaited<ReturnType<typeof newPlayer>>;
 
@@ -24,16 +33,16 @@ async function expectSaved(response: Promise<Response>) {
 }
 
 /** Plays the puzzle from each of `daysAgo` on its own day, one after another. */
-async function playOnTheDay(player: Player, game: GameSlug, daysAgo: number[], progress: unknown) {
+async function playOnTheDay(player: Player, game: GameSlug, daysAgo: number[], progress: ProgressOn) {
   await player.playEachOnTheDay(
     game,
-    daysAgo.map((days) => ({ date: daysFromToday(-days), progress })),
+    daysAgo.map((days) => ({ date: daysFromToday(-days), progress: progress(daysFromToday(-days)) })),
   );
 }
 
-async function playByNewPlayers(game: GameSlug, date: string, progresses: unknown[]) {
+async function playByNewPlayers(game: GameSlug, date: string, progresses: ProgressOn[]) {
   await Promise.all(
-    progresses.map(async (progress) => expectSaved((await newPlayer()).saveProgress(game, date, progress))),
+    progresses.map(async (progress) => expectSaved((await newPlayer()).saveProgress(game, date, progress(date)))),
   );
 }
 
@@ -108,7 +117,7 @@ describe("GET /api/v1/me/stats", () => {
   it("keeps the streak alive while today's puzzle isn't done yet", async () => {
     const player = await newPlayer();
     await playOnTheDay(player, "word-guess", [2, 1], solvedInOne);
-    await expectSaved(player.saveProgress("word-guess", today(), stillGuessing));
+    await expectSaved(player.saveProgress("word-guess", today(), stillGuessing(today())));
 
     expect(await statsOf(player, "word-guess")).toMatchObject({ currentStreak: 2, bestStreak: 2 });
   });
@@ -130,7 +139,7 @@ describe("GET /api/v1/me/stats", () => {
   it("doesn't count an earlier puzzle played later toward the streak", async () => {
     const player = await newPlayer();
     await playOnTheDay(player, "word-guess", [2], solvedInOne);
-    await expectSaved(player.saveProgress("word-guess", daysFromToday(-1), solvedInOne));
+    await expectSaved(player.saveProgress("word-guess", daysFromToday(-1), solvedInOne(daysFromToday(-1))));
 
     expect(await statsOf(player, "word-guess")).toMatchObject({ puzzlesPlayed: 2, currentStreak: 0, bestStreak: 1 });
   });
@@ -256,9 +265,9 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
   });
 
   it("serves recently worked-out stats for a short while", async () => {
-    await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne));
+    await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne(today())));
     const first = await puzzleStats("word-guess", today());
-    await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne));
+    await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne(today())));
 
     const second = await puzzleStats("word-guess", today());
 

@@ -1,12 +1,22 @@
 import { describe, expect, it } from "vitest";
 
-import { daysFromToday, newPlayer, playerIdFrom, publishFixturePuzzle, requestAsPlayer, visibleText } from "./support";
+import {
+  daysFromToday,
+  fixtureAnagramPuzzleOn,
+  fixtureAnswerOn,
+  newPlayer,
+  playerIdFrom,
+  publishFixturePuzzle,
+  requestAsPlayer,
+  visibleText,
+} from "./support";
 
 /** Worker tests run on Wed 10 Mar 2027, puzzle #73 of both games. */
 const today = () => daysFromToday(0);
 
-/** The fixture Guesswork answer is "crane"; the fixture Wordsmith puzzle reaches "Wordy" with its pangram. */
+/** Today's fixture Guesswork answer is "crane"; the fixture Wordsmith puzzle reaches "Wordy" with its pangram. */
 const threeGuesses = { guesses: ["slate", "pious", "house"] };
+const solvedInFourOn = (date: string) => ({ guesses: ["slate", "pious", "house", fixtureAnswerOn(date)] });
 const solvedInFour = { guesses: ["slate", "pious", "house", "crane"] };
 const lost = { guesses: ["slate", "pious", "house", "plant", "mouse", "light"] };
 const pangramOnly = { foundWords: ["central"] };
@@ -66,7 +76,7 @@ describe("home page", () => {
     const player = await newPlayer();
     await player.playEachOnTheDay(
       "word-guess",
-      [2, 1, 0].map((days) => ({ date: daysFromToday(-days), progress: solvedInFour })),
+      [2, 1, 0].map((days) => ({ date: daysFromToday(-days), progress: solvedInFourOn(daysFromToday(-days)) })),
     );
 
     const html = await player.page("/");
@@ -108,9 +118,11 @@ describe("recent puzzles on the home page", () => {
       ]),
     );
     const player = await newPlayer();
-    await player.saveProgress("word-guess", daysFromToday(-1), solvedInFour);
+    await player.saveProgress("word-guess", daysFromToday(-1), solvedInFourOn(daysFromToday(-1)));
     await player.saveProgress("word-guess", daysFromToday(-2), threeGuesses);
-    await player.saveProgress("anagram", daysFromToday(-3), pangramOnly);
+    await player.saveProgress("anagram", daysFromToday(-3), {
+      foundWords: fixtureAnagramPuzzleOn(daysFromToday(-3)).pangrams,
+    });
 
     const html = await player.page("/");
 

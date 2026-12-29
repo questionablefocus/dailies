@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { createPlayRepository } from "../server/plays/play-repository";
-import { daysFromToday, newPlayer, publishFixturePuzzle } from "./support";
+import { daysFromToday, fixtureAnswerOn, newPlayer, publishFixturePuzzle } from "./support";
 
 const today = () => daysFromToday(0);
 
@@ -166,7 +166,10 @@ describe("the daily streak flag", () => {
   it("is not set for a play that qualifies on a later day", async () => {
     const player = await newPlayer();
 
-    const play = await playFrom(await player.saveProgress("word-guess", daysFromToday(-1), { guesses: ["crane"] }));
+    const yesterday = daysFromToday(-1);
+    const play = await playFrom(
+      await player.saveProgress("word-guess", yesterday, { guesses: [fixtureAnswerOn(yesterday)] }),
+    );
 
     expect(play.onTheDay).toBe(false);
   });

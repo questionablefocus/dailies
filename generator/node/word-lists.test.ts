@@ -1,10 +1,10 @@
-import { readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { parseWordList } from "../words/word-lists";
-import { loadWordLists } from "./load-word-lists";
+import { ANAGRAM_POOL_DIR, loadWordLists } from "./load-word-lists";
 
 const wordsDir = join(import.meta.dirname, "..", "..", "data", "words");
 const { wordGuessAnswers, wordGuessGuesses, anagramDictionary } = loadWordLists();
@@ -26,6 +26,13 @@ describe("word lists", () => {
     expect(wordGuessGuesses.every((word) => /^[a-z]{5}$/.test(word))).toBe(true);
   });
 
+  it("sorts the Guesswork guesses, one per line, so the Worker can binary-search the list without parsing it", () => {
+    const sorted = [...new Set(wordGuessGuesses)];
+    sorted.sort();
+    expect(wordGuessGuesses).toEqual(sorted);
+    expect(readFileSync(join(wordsDir, "word-guess-guesses.txt"), "utf8")).toBe(`${wordGuessGuesses.join("\n")}\n`);
+  });
+
   it("has a Wordsmith dictionary of lowercase words with four or more letters", () => {
     expect(anagramDictionary.every((word) => /^[a-z]{4,}$/.test(word))).toBe(true);
   });
@@ -36,8 +43,9 @@ describe("word lists", () => {
   });
 
   it("is small enough to bundle into the Worker", () => {
-    const listFiles = ["word-guess-answers.txt", "word-guess-guesses.txt", "anagram-dictionary.txt"];
-    const totalBytes = listFiles.reduce((sum, file) => sum + statSync(join(wordsDir, file)).size, 0);
+    const listFiles = ["word-guess-answers.txt", "word-guess-guesses.txt"].map((file) => join(wordsDir, file));
+    const poolFiles = readdirSync(ANAGRAM_POOL_DIR).map((file) => join(ANAGRAM_POOL_DIR, file));
+    const totalBytes = [...listFiles, ...poolFiles].reduce((sum, file) => sum + statSync(file).size, 0);
     expect(totalBytes).toBeLessThan(1_500_000);
   });
 });

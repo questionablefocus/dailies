@@ -1,6 +1,7 @@
 import { countsForStreak, outcomeOf } from "../games/anagram/outcome";
 import { hasStarted as anagramHasStarted } from "../games/anagram/progress";
 import { wordsmithProgressRules } from "../games/anagram/progress-rules";
+import { repeatKeyOf as anagramRepeatKeyOf } from "../games/anagram/puzzle";
 import type { GameSlug } from "../games/catalog";
 import { type ProgressRules, validProgress } from "../games/progress-rules";
 import {
@@ -11,10 +12,13 @@ import {
   validateProgress as validateWordGuessProgress,
 } from "../games/word-guess/game";
 import { guessworkProgressRules } from "../games/word-guess/progress-rules";
+import { repeatKeyOf as wordGuessRepeatKeyOf } from "../games/word-guess/puzzle";
 import { isValidWordGuess } from "./word-lists";
 
 /** One game's rules, as the server needs them: its shared progress rules, plus checking and scoring new progress. */
 interface GameRules<Puzzle, Progress> extends ProgressRules<Puzzle, Progress> {
+  /** What may never repeat across the game's puzzles, such as the Guesswork answer. */
+  repeatKeyOf(puzzle: Puzzle): string;
   /**
    * Replays a client's snapshot through the rules and returns the progress to save, or undefined if it was refused.
    * Moves already in the saved progress were checked when they were made, so they stay valid even if a word list
@@ -41,8 +45,11 @@ export type ProgressRejection = "invalid_progress" | "no_moves" | "progress_rewo
 
 /** What every context needs from a game, without knowing which game it is. */
 export interface GameAdapter {
-  /** Returns the definition if it has the shape this game's puzzles need. */
-  parseDefinition(definition: unknown): unknown;
+  /**
+   * The definition, if it has the shape this game's puzzles need, with its repeat key: what may never repeat across
+   * the game's puzzles.
+   */
+  parseDefinition(definition: unknown): { definition: unknown; repeatKey: string } | undefined;
   /** Checks a progress snapshot for a puzzle, given the progress saved so far (if any). */
   checkProgress(definition: unknown, snapshot: unknown, storedProgress: unknown): ProgressCheck;
 }
@@ -60,7 +67,10 @@ function adapt<Puzzle, Progress>(rules: GameRules<Puzzle, Progress>): GameAdapte
   }
 
   return {
-    parseDefinition: rules.parsePuzzle,
+    parseDefinition(definition) {
+      const puzzle = rules.parsePuzzle(definition);
+      return puzzle === undefined ? undefined : { definition: puzzle, repeatKey: rules.repeatKeyOf(puzzle) };
+    },
     checkProgress(definition, snapshot, storedProgress) {
       const puzzle = rules.parsePuzzle(definition);
       if (!puzzle) throw new CorruptStoredDataError("A published puzzle definition no longer parses");
@@ -86,6 +96,7 @@ function adapt<Puzzle, Progress>(rules: GameRules<Puzzle, Progress>): GameAdapte
 const gameAdapters: Record<GameSlug, GameAdapter> = {
   "word-guess": adapt({
     ...guessworkProgressRules,
+    repeatKeyOf: wordGuessRepeatKeyOf,
     validateProgress: (puzzle, snapshot, saved) =>
       validProgress(
         validateWordGuessProgress(
@@ -101,6 +112,7 @@ const gameAdapters: Record<GameSlug, GameAdapter> = {
   }),
   anagram: adapt({
     ...wordsmithProgressRules,
+    repeatKeyOf: anagramRepeatKeyOf,
     // A Wordsmith puzzle carries its own word list, so a snapshot is checked like stored progress.
     validateProgress: (puzzle, snapshot) => wordsmithProgressRules.parseStoredProgress(puzzle, snapshot),
     hasStarted: anagramHasStarted,

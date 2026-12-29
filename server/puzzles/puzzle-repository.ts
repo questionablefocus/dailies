@@ -11,6 +11,11 @@ export interface PuzzleRecord {
   createdAt: string;
 }
 
+/** A puzzle as stored: with its repeat key, which no other puzzle of its game may share. */
+export interface PuzzleToStore extends PuzzleRecord {
+  repeatKey: string;
+}
+
 interface PuzzleRow {
   id: string;
   game: GameSlug;
@@ -32,8 +37,8 @@ export interface PublishedPuzzleSummary {
 export function createPuzzleRepository(db: D1Database) {
   return {
     /** Inserts all the puzzles in one transaction: if any of them conflicts with a published puzzle, none are. */
-    async insertAll(puzzles: readonly PuzzleRecord[]): Promise<void> {
-      const insert = db.prepare(`INSERT INTO puzzles (${PUZZLE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+    async insertAll(puzzles: readonly PuzzleToStore[]): Promise<void> {
+      const insert = db.prepare(`INSERT INTO puzzles (${PUZZLE_COLUMNS}, repeat_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
       await db.batch(
         puzzles.map((puzzle) =>
           insert.bind(
@@ -44,6 +49,7 @@ export function createPuzzleRepository(db: D1Database) {
             JSON.stringify(puzzle.definition),
             puzzle.generatorVersion,
             puzzle.createdAt,
+            puzzle.repeatKey,
           ),
         ),
       );
@@ -67,12 +73,13 @@ export function createPuzzleRepository(db: D1Database) {
       return results.map((row) => ({ date: row.puzzle_date, number: row.number }));
     },
 
-    async listDefinitions(game: GameSlug): Promise<unknown[]> {
+    /** Read from the (game, repeat_key) index alone. */
+    async listRepeatKeys(game: GameSlug): Promise<string[]> {
       const { results } = await db
-        .prepare("SELECT definition FROM puzzles WHERE game = ? ORDER BY puzzle_date")
+        .prepare("SELECT repeat_key FROM puzzles WHERE game = ?")
         .bind(game)
-        .all<{ definition: string }>();
-      return results.map((row) => JSON.parse(row.definition));
+        .all<{ repeat_key: string }>();
+      return results.map((row) => row.repeat_key);
     },
   };
 }

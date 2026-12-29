@@ -1,5 +1,5 @@
 import type { WordGuessPuzzle } from "../../games/word-guess/puzzle";
-import { createSeededRandom } from "../seeded-random";
+import { pickUnused } from "../seeded-random";
 
 export const WORD_GUESS_GENERATOR_VERSION = "word-guess@1";
 
@@ -9,9 +9,7 @@ export function generateWordGuessPuzzle(
   answers: readonly string[],
   usedAnswers: ReadonlySet<string>,
 ): WordGuessPuzzle {
-  const unusedAnswers = answers.filter((answer) => !usedAnswers.has(answer));
-  if (unusedAnswers.length === 0) throw new Error("Every Guesswork answer has been used");
-  const random = createSeededRandom(seed);
-  const answer = unusedAnswers[Math.floor(random() * unusedAnswers.length)] as string;
+  const answer = pickUnused(seed, answers, usedAnswers);
+  if (answer === undefined) throw new Error("Every Guesswork answer has been used");
   return { answer };
 }

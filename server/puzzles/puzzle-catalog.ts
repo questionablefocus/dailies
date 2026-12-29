@@ -3,7 +3,12 @@ import { adapterFor } from "../game-adapters";
 import { type CalendarDate, isCalendarDate } from "../shared/calendar-date";
 import { newUlid } from "../shared/ulid";
 import { puzzleNumber } from "./puzzle-number";
-import { createPuzzleRepository, type PublishedPuzzleSummary, type PuzzleRecord } from "./puzzle-repository";
+import {
+  createPuzzleRepository,
+  type PublishedPuzzleSummary,
+  type PuzzleRecord,
+  type PuzzleToStore,
+} from "./puzzle-repository";
 
 export type PublishedPuzzle = PuzzleRecord;
 export type { PublishedPuzzleSummary };
@@ -15,21 +20,27 @@ export interface PuzzleToPublish {
   generatorVersion: string;
 }
 
-export type PublishRejection = "invalid_date" | "before_first_puzzle" | "invalid_definition" | "already_published";
+export type PublishRejection =
+  | "invalid_date"
+  | "before_first_puzzle"
+  | "invalid_definition"
+  | "already_published"
+  | "repeats_earlier_puzzle";
 
 export type PublishResult =
   | { published: true; puzzles: PublishedPuzzle[] }
   | { published: false; reason: PublishRejection };
 
-type PreparedPuzzle = { valid: true; puzzle: PublishedPuzzle } | { valid: false; reason: PublishRejection };
+type PreparedPuzzle = { valid: true; puzzle: PuzzleToStore } | { valid: false; reason: PublishRejection };
 
-/** Checks a puzzle against the catalog's rules and gives it its ID and number, ready to store. */
+/** Checks a puzzle against the catalog's rules and gives it its ID, number and repeat key, ready to store. */
 function preparePuzzle(request: PuzzleToPublish, now: Date): PreparedPuzzle {
   if (!isCalendarDate(request.date)) return { valid: false, reason: "invalid_date" };
   const number = puzzleNumber(request.game, request.date);
   if (number < 1) return { valid: false, reason: "before_first_puzzle" };
-  const definition = adapterFor(request.game).parseDefinition(request.definition);
-  if (definition === undefined) return { valid: false, reason: "invalid_definition" };
+  const parsed = adapterFor(request.game).parseDefinition(request.definition);
+  if (parsed === undefined) return { valid: false, reason: "invalid_definition" };
+  const { definition, repeatKey } = parsed;
   const puzzle = {
     id: newUlid(now.getTime()),
     game: request.game,
@@ -38,12 +49,15 @@ function preparePuzzle(request: PuzzleToPublish, now: Date): PreparedPuzzle {
     definition,
     generatorVersion: request.generatorVersion,
     createdAt: now.toISOString(),
+    repeatKey,
   };
   return { valid: true, puzzle };
 }
 
-function isUniqueConstraintError(error: unknown): boolean {
-  return error instanceof Error && error.message.includes("UNIQUE constraint failed");
+/** Which rule a failed insert broke: a date or number already published, or a repeat key already used. */
+function uniqueRuleBrokenBy(error: unknown): PublishRejection | undefined {
+  if (!(error instanceof Error) || !error.message.includes("UNIQUE constraint failed")) return undefined;
+  return error.message.includes("repeat_key") ? "repeats_earlier_puzzle" : "already_published";
 }
 
 /** Puzzle Catalog application service: publishes puzzles and looks them up. */
@@ -52,11 +66,11 @@ export function createPuzzleCatalog(db: D1Database) {
 
   return {
     /**
-     * Publishes puzzles all or nothing: if any is invalid, or any date or number is already published (for
-     * example by an overlapping run), none are.
+     * Publishes puzzles all or nothing: if any is invalid, any date or number is already published (for example by
+     * an overlapping run), or any repeats an earlier puzzle's answer or letter set, none are.
      */
     async publish(requests: readonly PuzzleToPublish[], now: Date = new Date()): Promise<PublishResult> {
-      const prepared: PublishedPuzzle[] = [];
+      const prepared: PuzzleToStore[] = [];
       for (const request of requests) {
         const result = preparePuzzle(request, now);
         if (!result.valid) return { published: false, reason: result.reason };
@@ -66,7 +80,8 @@ export function createPuzzleCatalog(db: D1Database) {
       try {
         await repository.insertAll(prepared);
       } catch (error) {
-        if (isUniqueConstraintError(error)) return { published: false, reason: "already_published" };
+        const brokenRule = uniqueRuleBrokenBy(error);
+        if (brokenRule) return { published: false, reason: brokenRule };
         throw error;
       }
       return { published: true, puzzles: prepared };
@@ -81,9 +96,9 @@ export function createPuzzleCatalog(db: D1Database) {
       return repository.listSummaries(game, from, to);
     },
 
-    /** Every definition published for this game so far, so generators can avoid repeating answers or letter sets. */
-    listUsedDefinitions(game: GameSlug): Promise<unknown[]> {
-      return repository.listDefinitions(game);
+    /** The repeat key of every puzzle published for this game so far, so generators can avoid reusing them. */
+    listRepeatKeys(game: GameSlug): Promise<string[]> {
+      return repository.listRepeatKeys(game);
     },
   };
 }

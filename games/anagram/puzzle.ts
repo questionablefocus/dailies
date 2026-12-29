@@ -25,6 +25,11 @@ export function parsePuzzle(definition: unknown): AnagramPuzzle | undefined {
   return { letters, words, pangrams, maxScore };
 }
 
+/** What may never repeat across Wordsmith puzzles: the letter set, such as "acelnrt". */
+export function repeatKeyOf(puzzle: AnagramPuzzle): string {
+  return puzzle.letters.join("");
+}
+
 function isListOf(value: unknown, isValidItem: (item: string) => boolean): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string" && isValidItem(item));
 }

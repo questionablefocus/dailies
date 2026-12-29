@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { daysFromToday, fixtureDefinitions, newPlayer, publishFixturePuzzle, requestAsPlayer } from "./support";
+import { daysFromToday, fixtureDefinitionOn, newPlayer, publishFixturePuzzle, requestAsPlayer } from "./support";
 
 describe("GET /api/v1/games", () => {
   it("lists each game with its puzzle for the player's today", async () => {
@@ -62,7 +62,12 @@ describe("GET /api/v1/games/:game/puzzles/:date", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      puzzle: { game: "anagram", date: today, number: published.number, definition: fixtureDefinitions.anagram },
+      puzzle: {
+        game: "anagram",
+        date: today,
+        number: published.number,
+        definition: fixtureDefinitionOn("anagram", today),
+      },
       play: null,
     });
   });

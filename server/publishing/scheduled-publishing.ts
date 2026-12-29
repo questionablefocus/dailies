@@ -1,15 +1,14 @@
 import { createPuzzleSeeder } from "../../generator/seeded-random";
 import { createServices } from "../services";
-import { addDays, toCalendarDate } from "../shared/calendar-date";
+import { toCalendarDate } from "../shared/calendar-date";
+import { MAX_PUZZLES_PER_GAME_PER_RUN, publishingWindow } from "../shared/publishing-pace";
 import type { PublishingRun } from "./puzzle-publishing";
 
-/** Puzzles are published this many days ahead of today (UTC), so every time zone always has its puzzle. */
-export const DAYS_AHEAD = 14;
-
 /**
- * The Worker's Cron Trigger handler: publishes every game's missing puzzles from yesterday (UTC) through
- * `DAYS_AHEAD` days ahead. Yesterday in UTC is still today west of UTC, and players there must get its puzzle
- * even if the first run after a deploy happens after midnight UTC.
+ * The Worker's Cron Trigger handler: publishes each game's earliest missing puzzles in the publishing window, at most
+ * `MAX_PUZZLES_PER_GAME_PER_RUN` per game, so a run fits the Workers Free plan's CPU limit. Day to day each game needs
+ * one new puzzle; an empty window fills up over a few hourly runs. A run with nothing missing only reads the
+ * published dates.
  *
  * It throws when the seed secret is missing, a game fails or any puzzle is skipped, so the run shows as failed
  * in Cloudflare's cron history; the next hourly run tries again.
@@ -18,8 +17,9 @@ export const publishPuzzlesOnSchedule: ExportedHandlerScheduledHandler<Env> = as
   const seeder = await createPuzzleSeeder(env.PUZZLE_SEED_SECRET);
   const today = toCalendarDate(new Date(controller.scheduledTime));
   const run = await createServices(env).publishing.publishMissing(
-    { from: addDays(today, -1), to: addDays(today, DAYS_AHEAD) },
+    publishingWindow(today),
     seeder,
+    MAX_PUZZLES_PER_GAME_PER_RUN,
   );
   const summary = logSummary(run);
   // The AggregateError's message is only the summary, so log each failed game's error, cause included.

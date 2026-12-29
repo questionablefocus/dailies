@@ -23,12 +23,12 @@ Built:
 - Wordsmith rules (`games/anagram/`): word checks with clear rejection reasons, scoring with pangram bonus, milestones scaled to each puzzle's max score, progress validation, daily-streak qualification, letter shuffling and share text.
 - Wordsmith game (`app/games/anagram/`, at `/anagram`): tap the seven letter tiles or type on a keyboard, Delete, Shuffle and Enter; feedback for every word (points, a "Pangram!" moment, or why it wasn't accepted, announced to screen readers); score, current milestone and a milestone track with the points to the next; found words listed alphabetically; share your result (Web Share, or copy to the clipboard); an "Every word" celebration at 100%. `/anagram` is today's puzzle in your time zone and `/anagram/YYYY-MM-DD` the puzzle for a date, headed with its number and date ("Wordsmith #3 · 30 Dec"); older puzzles say the archive is coming soon and future or unpublished ones say they aren't out yet.
 - Daily puzzle pages (`app/play/`, shared by the games): one loader (`loadDailyPuzzle`) and one page component (`DailyPuzzle`) per game route, a friendly page for locked and not-yet-out puzzles (and a Try again page when offline), and saved progress. Progress the server hasn't confirmed is kept in the browser with the date it was made, so play survives reloads and works offline and still counts on the day; it is sent with the v1 API, retried with backoff, and sent the next time the game is opened (any day). Wordsmith words found in another tab or device are merged on the server (and in the browser between offline tabs); Guesswork keeps the saved guesses. Each game's progress rules, shared by the server and the browser, live in `games/<game>/progress-rules.ts`. On a first visit, today's page switches to the player's own date once the browser has told the server its time zone.
-- Puzzle generators and validators for both games: deterministic per date, never repeating a Guesswork answer or a Wordsmith letter set, and every Wordsmith puzzle checked to list exactly the dictionary words its letters make (20–80 words). Run them with `pnpm puzzles:generate` and `pnpm puzzles:validate`.
+- Puzzle generators and validators for both games: a seeded pick per date from the unused Guesswork answers or from the Wordsmith puzzle pool (`data/words/anagram-pool/`, every playable letter set worked out ahead of time with its exact word list, 20–80 words), never repeating an answer or a letter set. CI checks that every pool puzzle lists exactly the dictionary words its letters make, and that the pool matches the dictionary. Run them with `pnpm puzzles:generate` and `pnpm puzzles:validate`.
 
 - Storage and API v1: D1 tables for puzzles, players and plays; publishing puzzles (numbered from each game's first day, duplicates and malformed definitions refused); an anonymous player cookie for every visitor; the 7-day free window (older puzzles are locked, future ones are not available yet), following the player's local date; saving progress, re-checked on the server with the game's rules, which can only move forward (Wordsmith words found elsewhere are merged in), plus the daily-streak flag. Endpoints: `GET /api/v1/games` (each game with today's puzzle, the last week's puzzles, your play of each and your streak), `GET /api/v1/games/:game/puzzles/:date` (puzzle and your play) and `PUT /api/v1/games/:game/puzzles/:date/play`.
 - Stats (`server/stats/`), worked out from plays when asked for: per game, your current and best daily streak (puzzles played on their own day, following your local date) and puzzles played; Guesswork wins, win %, guess distribution and win streaks; Wordsmith words and pangrams found, best score and how many puzzles reached each milestone. Per puzzle, for everyone: players, completions, Guesswork solve rate and guess distribution, Wordsmith average score and words and the share reaching each milestone (cached at the edge for 60 s). Endpoints: `GET /api/v1/me/stats` and `GET /api/v1/games/:game/puzzles/:date/stats`.
 - Stats page (`/stats`, linked from the header): per game, played and current and best streaks; Guesswork wins, win %, win streaks and a guess distribution chart; Wordsmith words, pangrams, best score and how many puzzles reached each milestone. A new player is invited to play instead.
-- Puzzle publishing: an hourly Cron Trigger generates, validates and publishes every game's puzzles from yesterday (UTC), which is still today west of UTC, to 14 days ahead. Only puzzles that pass validation are published (a failing one is logged and skipped), answers and letter sets never repeat, and each run only fills in missing days.
+- Puzzle publishing: an hourly Cron Trigger generates, validates and publishes every game's puzzles from yesterday (UTC), which is still today west of UTC, to 14 days ahead, at most 2 per game per run (earliest first), so each run stays far inside the Workers Free plan's 10 ms of CPU. Only puzzles that pass validation are published (a failing one is logged and skipped), answers and letter sets never repeat, and each run only fills in missing days.
 
 Planned:
 
@@ -41,6 +41,7 @@ Planned:
 - [React Router v8](https://reactrouter.com) app (server-rendered) on **Cloudflare Workers**, built with the Cloudflare Vite plugin
 - **Cloudflare D1** for puzzles, players and plays
 - An hourly **Cron Trigger** keeps the next 14 days of puzzles generated, validated and published
+- Runs on the **Workers Free** plan (see [Free plan limits](#free-plan-limits))
 - **Tailwind CSS v4**, **TypeScript**, **oxlint** + **oxfmt**, **Vitest** and **Playwright**
 - GitHub Actions runs checks on every PR and deploys `main` to production
 
@@ -51,7 +52,7 @@ The code is organised by domain (see [PLAN.md](PLAN.md) §1.4–1.5):
 | `games/` | Pure game rules, shared by the UI, the server and the puzzle generator |
 | `server/` | Bounded contexts: Puzzle Catalog, Access, Players, Plays, Stats, plus `today/` (the home page's read model, composed from their services) and the `/api/v1` adapters |
 | `generator/` | Puzzle generators and validators (pure, also bundled into the Worker); `generator/node/` holds the Node-only CLI and word-list tooling |
-| `data/words/` | Word lists (Guesswork answers and guesses, Wordsmith dictionary) with their sources and licences |
+| `data/words/` | Word lists (Guesswork answers and guesses, Wordsmith dictionary) with their sources and licences, and the Wordsmith puzzle pool built from the dictionary |
 | `app/` | React Router routes and components; each game's UI lives in `app/games/<game>/`, with a `ui.tsx` (theme, play descriptions, the game's stats) that pages outside the game use through `app/games/index.ts` |
 | `workers/app.ts` | Worker entry point |
 | `migrations/` | D1 migrations (database `dailies`, binding `DB`) |
@@ -67,6 +68,7 @@ pnpm install
 cp .dev.vars.example .dev.vars  # local secrets (PUZZLE_SEED_SECRET)
 pnpm db:migrate:local   # apply D1 migrations to the local database
 pnpm puzzles:publish:local  # publish today's puzzles and 14 days ahead locally, via the Worker's scheduled handler
+                            # (runs it a few times, as each run publishes at most 2 puzzles per game)
                             # add --from YYYY-MM-DD to backfill past puzzles (archive, streaks)
 pnpm dev                # http://localhost:5173, served by workerd with local bindings
 ```
@@ -80,11 +82,22 @@ pnpm typecheck     # generates Worker and route types, then tsc -b
 pnpm test          # builds the Worker, then Vitest: domain tests (node) and Worker tests (workerd)
 pnpm e2e           # Playwright on the local database (run `pnpm exec playwright install chromium` once first)
 pnpm words:build   # rebuild data/words/ from the pinned upstream sources
+pnpm puzzles:build-pool  # rebuild the Wordsmith puzzle pool from the dictionary (after words:build)
 pnpm puzzles:generate --game anagram --from 2027-01-01 --days 7 > puzzles.json
 pnpm puzzles:validate puzzles.json
 ```
 
 `pnpm e2e` serves the app on port 4180 and reuses a server already running there. When several worktrees run end-to-end tests at once, give each its own port, for example `PLAYWRIGHT_PORT=4181 pnpm e2e`.
+
+### Free plan limits
+
+The Questionable Focus account is on the Workers Free plan, so Dailies has to fit its limits:
+
+- **10 ms of CPU per request and per Cron Trigger run.** Nothing on the request path parses a word list: Guesswork guesses are binary-searched in the bundled list's text, and a Wordsmith puzzle carries its own words. The publishing run never searches the dictionary: it picks from the precomputed pool, loading only the pool's letter-set index and the shard holding the puzzle it picked, makes at most 2 puzzles per game, and reads earlier answers and letter sets from the `repeat_key` index rather than parsing definitions. A run with nothing missing makes two small D1 queries and loads nothing.
+- **D1: 5 million rows read and 100,000 rows written a day, shared by every Questionable Focus project on the account.** Every query goes through an index: a page reads the player, today's puzzle and that player's plays of each game (about one row per day they've played); saving a play reads 2–4 rows and writes 1 (5 for a new play); a publishing run reads about 16 rows per game, plus each earlier puzzle's repeat key (from the index alone) on the run that publishes a new day.
+- **100,000 requests a day**, and the Worker is about 1.6 MB (400 KB gzipped).
+
+To see a Cron Trigger run's CPU time and outcome in production, use the Worker's **Logs** (Workers Logs, `observability` is on) or `pnpm exec wrangler tail dailies --format json`, which shows each scheduled event's `outcome` (`ok`, `exception`, or `exceededCpu`), its logs ("Published N puzzles, skipped N, N games failed") and exceptions.
 
 TypeScript is split in two: `tsconfig.node.json` (tooling, scripts, generator, e2e) and `tsconfig.cloudflare.json` (app, Worker, `server/`, Worker tests). `games/` is in both, because the UI, the server and the generator all use it.
 

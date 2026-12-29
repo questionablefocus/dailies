@@ -33,14 +33,10 @@ export async function createPuzzleSeeder(secret: string): Promise<PuzzleSeeder> 
   };
 }
 
-/** Yields the items in a random order, shuffling only as far as the caller reads. */
-export function* inRandomOrder<T>(items: readonly T[], random: Random): Generator<T> {
-  const remaining = [...items];
-  for (let end = remaining.length - 1; end >= 0; end--) {
-    const picked = Math.floor(random() * (end + 1));
-    [remaining[picked], remaining[end]] = [remaining[end] as T, remaining[picked] as T];
-    yield remaining[end] as T;
-  }
+/** Picks one of the items not in `used`, at random from the seed; undefined if every item has been used. */
+export function pickUnused<T>(seed: string, items: readonly T[], used: ReadonlySet<T>): T | undefined {
+  const unused = items.filter((item) => !used.has(item));
+  return unused[Math.floor(createSeededRandom(seed)() * unused.length)];
 }
 
 /** FNV-1a, 32-bit. */
