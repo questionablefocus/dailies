@@ -197,7 +197,7 @@ Puzzle definitions (owned by each game in `games/<game>/puzzle.ts`):
 | `created_at` | TEXT | |
 | `last_seen_at` | TEXT | The day of the player's latest save (updated at most once a day) |
 
-Later: an `accounts` table and an `account_players` link, so an account can claim one or more anonymous players. Nothing else changes, because every other context refers to `player_id` only.
+Later: an `accounts` table and an `account_players` link, so an account can claim one or more anonymous players. Nothing else changes, because every other context refers to `player_id` only (Social, later, refers to accounts and asks Accounts for their players).
 
 #### Plays: `plays`
 
@@ -232,12 +232,13 @@ Computed from Plays when requested, cached at the edge for global aggregates. A 
 
 #### Friends (after Accounts; asked for by the user on 2026-12-29)
 
-A separate **Social** context. It refers to accounts by ID only, reads results through the Plays and Stats services, and owns its own tables.
+A separate **Social** context. It refers to accounts by ID only and owns its own tables. To show results it asks Accounts for each friend account's player IDs, then makes one Plays call for those players and the day's puzzles. If an account has several plays of a puzzle (several devices), it shows the one that counts toward the streak, otherwise the latest. The viewer's own spoiler gate uses all of their account's players. Friends are capped (e.g. 100), so a view reads about 3 × friends rows.
 
 - **Friend codes:** once user accounts exist, every account gets a unique **5-character code** of uppercase letters and digits, used to add friends. Suggested alphabet: 32 characters without the look-alikes `0 O 1 I` (about 33.5 million codes), so codes are easy to read out and type. A code is generated randomly, not from the account ID, and is unique (`friend_codes(account_id PK, code UNIQUE)`).
-- **Adding friends:** a player enters a friend's code. Default: a friend request that the other player accepts, so following is mutual and nobody is added without agreeing (open question 7). Table: `friendships(account_id, friend_account_id, status: pending | accepted, created_at)`, with one row per direction or a canonical pair.
-- **Seeing friends' results:** for the day's puzzle in each game, a player sees how each friend did, using each game's outcome summary (for example "Solved in 4", "Wordy · 23 words", "On par"). To avoid spoilers, friends' results for a puzzle show only once the player has finished it, or reached the streak milestone in Wordsmith. Nothing beyond the outcome is shown: no guesses, words or steps.
-- **Abuse:** 5-character codes can be guessed by brute force, so looking up a code is rate-limited per account and per IP, and a request needs the other player's acceptance. Codes can be regenerated.
+- **Adding friends:** a player enters a friend's code. Default: a friend request that the other player accepts, so following is mutual and nobody is added without agreeing (open question 7). Tables: `friend_requests(from_account_id, to_account_id, created_at)` with PK(from, to); on accept, one D1 batch deletes the request and inserts `friendships(account_id, friend_account_id, created_at)`, PK on both columns, one row per direction. Self-adds are rejected; crossed requests auto-accept. Either friend can remove the other, and the recipient can decline. Pending outgoing requests are capped (e.g. 20). Deleting an account deletes its friend code, requests and friendships through a Social service call.
+- **Names:** friends see a display name owned by Social (or Accounts). A code lookup returns nothing beyond whether a request was sent, so codes can't be used to find out who someone is.
+- **Seeing friends' results:** for the day's puzzle in each game, a player sees how each friend did, using each game's outcome summary (for example "Solved in 4", "Wordy · 23 words", "On par"). To avoid spoilers, friends' results for a puzzle show only once the viewer's own play counts toward the streak (`countsTowardStreak`), checked on the server; the API never returns friends' results before then. Nothing beyond the outcome is shown: no guesses, words or steps.
+- **Abuse:** 5-character codes can be guessed by brute force, so looking up a code is rate-limited per account and per IP (with Cloudflare's Rate Limiting binding, not a D1 write per lookup), and a request needs the other player's acceptance. Codes can be regenerated.
 - **Later (growth):** friend leaderboards (streaks, weekly solve counts), share links that pre-fill a friend code, and invite prompts after a solve, to encourage sharing and invites.
 
 #### Access
