@@ -12,6 +12,8 @@ export const sumStrikeRules: GameRules<SumStrikePuzzle, SumStrikeProgress, SumSt
   game: "sum-strike",
   parsePuzzle,
   repeatKeyOf,
+  /** The solution is sent to the browser, so strikes are checked there (a wrong one is a mistake) and play works offline. */
+  publicDefinition: (puzzle) => puzzle,
   startProgress,
   hasStarted,
   validateProgress: (puzzle, snapshot) => progressIfValid(replayProgress(puzzle, snapshot)),

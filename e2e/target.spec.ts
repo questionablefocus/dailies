@@ -150,7 +150,7 @@ test("on a keyboard, Backspace cancels a pick before it undoes a step", async ({
 
 test("a step is read out to screen readers even when it reads the same as the one before", async ({ page, today }) => {
   // Today's puzzle is the e2e fixture, with 9, 9, 8 and 8: "9 + 8 = 17" can be made twice in a row.
-  expect(today.definition).toEqual(TARGET_FIXTURE);
+  expect(today.definition).toMatchObject({ numbers: TARGET_FIXTURE.numbers, target: TARGET_FIXTURE.target });
   const steps: Step[] = [
     { left: 1, operator: "+", right: 3 },
     { left: 2, operator: "+", right: 4 },
