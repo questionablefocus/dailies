@@ -40,6 +40,11 @@ export function createPlays(db: D1Database) {
       return repository.find(playerId, puzzleId);
     },
 
+    /** True when the player has played any puzzle. */
+    hasPlays(playerId: string): Promise<boolean> {
+      return repository.hasAnyByPlayer(playerId);
+    },
+
     /** Every play of one game by a player, oldest puzzle first. */
     listByPlayer(playerId: string, game: GameSlug): Promise<PlaySummary[]> {
       return repository.listSummariesByPlayer(playerId, game);
