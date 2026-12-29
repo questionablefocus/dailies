@@ -4,6 +4,8 @@ import { vi } from "vitest";
 import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import { centralPuzzle, puzzleWith } from "../games/anagram/test-puzzles";
 import type { GameSlug } from "../games/catalog";
+import { TIME_ZONE_COOKIE } from "../server/players/local-date";
+import { PLAYER_COOKIE } from "../server/players/player-cookie";
 import { createPuzzleCatalog } from "../server/puzzles/puzzle-catalog";
 import { addDays, daysBetween, toCalendarDate } from "../server/shared/calendar-date";
 import { TEST_NOW } from "./test-clock";
@@ -101,9 +103,17 @@ export async function publishFixturePuzzle(game: GameSlug, date: string) {
   return puzzle;
 }
 
+/** The cookies a player's browser sends: their identity, if they have one, and their time zone. */
+export function playerCookies({ playerId, timeZone = "UTC" }: { playerId?: string; timeZone?: string } = {}): Record<
+  string,
+  string
+> {
+  return { ...(playerId === undefined ? {} : { [PLAYER_COOKIE]: playerId }), [TIME_ZONE_COOKIE]: timeZone };
+}
+
 export function requestAsPlayer(
   path: string,
-  cookies: Record<string, string> = { dailies_tz: "UTC" },
+  cookies: Record<string, string> = playerCookies(),
   init: RequestInit = {},
 ) {
   const cookie = Object.entries(cookies)
@@ -113,13 +123,13 @@ export function requestAsPlayer(
 }
 
 export function playerIdFrom(response: Response): string | undefined {
-  return response.headers.get("set-cookie")?.match(/dailies_player=([0-9A-Z]{26})/)?.[1];
+  return response.headers.get("set-cookie")?.match(new RegExp(`${PLAYER_COOKIE}=([0-9A-Z]{26})`))?.[1];
 }
 
 /** A player with their own identity cookie, who plays puzzles through the API. */
-export async function newPlayer() {
+export async function newPlayer({ timeZone = "UTC" } = {}) {
   const playerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
-  const cookies = { dailies_player: playerId, dailies_tz: "UTC" };
+  const cookies = playerCookies({ playerId, timeZone });
   const saveProgress = (game: GameSlug, date: string, progress: unknown, localDate = daysFromToday(0)) =>
     requestAsPlayer(`/api/v1/games/${game}/puzzles/${date}/play`, cookies, {
       method: "PUT",

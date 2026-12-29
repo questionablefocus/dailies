@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Actions are pinned to commit SHAs; Dependabot keeps the pins and their version comments up to date.
+  - package-ecosystem: github-actions
+    # The composite actions in .github/actions/ pin actions too, and `directory: /` doesn't scan them.
+    directories: ["/", "/.github/actions/*"]
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]

@@ -1,4 +1,4 @@
-import { TIME_ZONE_COOKIE, playerToday } from "../players/local-date";
+import { playerTimeZone, playerToday } from "../players/local-date";
 import { PLAYER_COOKIE, playerCookie, readCookie } from "../players/player-cookie";
 import type { Services } from "../services";
 import type { CalendarDate } from "../shared/calendar-date";
@@ -21,7 +21,7 @@ export async function recognisePlayer(
   const { playerId, renewIdentity } = await services.players.recognise(readCookie(request, PLAYER_COOKIE), now);
   const headers = new Headers();
   if (renewIdentity) headers.append("Set-Cookie", playerCookie(playerId));
-  return { player: { playerId, today: playerToday(readCookie(request, TIME_ZONE_COOKIE), now) }, headers };
+  return { player: { playerId, today: playerToday(playerTimeZone(request), now) }, headers };
 }
 
 /** Responds on behalf of the player behind a request, (re)issuing their identity cookie when needed. */

@@ -1,6 +1,7 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
-import type { GameSlug } from "../../games/catalog";
+import { earliestFirstPuzzleDate, type GameSlug } from "../../games/catalog";
+import { calendarDateIn, toCalendarDate } from "../../server/shared/calendar-date";
 
 export interface DailyPuzzle<Definition> {
   date: string;
@@ -44,4 +45,27 @@ export function shortDate(date: string): string {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(
     new Date(`${date}T00:00:00Z`),
   );
+}
+
+/** A time zone where the date isn't the date in UTC right now: UTC+14 from 10:00 UTC, otherwise UTC−12. */
+export function timeZoneOnAnotherDate(): { timeZone: string; localDate: string } {
+  const timeZone = new Date().getUTCHours() >= 10 ? "Pacific/Kiritimati" : "Etc/GMT+12";
+  const localDate = calendarDateIn(timeZone, new Date())!;
+  expect(localDate).not.toBe(toCalendarDate(new Date()));
+  test.skip(localDate < earliestFirstPuzzleDate(), "There is no puzzle before the first day");
+  return { timeZone, localDate };
+}
+
+/** The cookie holding the browser's time zone, spelled out so a rename that drops the __Host- prefix fails the tests. */
+export const TIME_ZONE_COOKIE = "__Host-dailies_tz";
+
+/** The time zone cookie the page's inline script sets, for `context.addCookies`: host-only, Secure and on `/`. */
+export function timeZoneCookie(baseURL: string) {
+  return {
+    name: TIME_ZONE_COOKIE,
+    domain: new URL(baseURL).hostname,
+    path: "/",
+    secure: true,
+    sameSite: "Lax" as const,
+  };
 }

@@ -205,14 +205,11 @@ describe("GET /api/v1/me/stats", () => {
   });
 
   it("measures streaks up to the player's local today", async () => {
-    const player = await newPlayer();
+    const player = await newPlayer({ timeZone: "Pacific/Kiritimati" });
     await playOnTheDay(player, "word-guess", [1], solvedInOne);
 
     // At noon UTC it is already tomorrow in Kiritimati (UTC+14), so yesterday's puzzle is two days back there.
-    const response = await requestAsPlayer("/api/v1/me/stats", {
-      dailies_player: player.playerId,
-      dailies_tz: "Pacific/Kiritimati",
-    });
+    const response = await player.stats();
     const { games } = await response.json<{ games: { currentStreak: number }[] }>();
 
     expect(games[0]?.currentStreak).toBe(0);

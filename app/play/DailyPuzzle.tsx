@@ -1,12 +1,11 @@
-import { type ReactNode, useEffect, useRef } from "react";
-import { useRevalidator } from "react-router";
+import type { ReactNode } from "react";
 
 import { gameBySlug, type GameSlug } from "../../games/catalog";
 import type { ProgressRules } from "../../games/progress-rules";
+import { useTodayInThisBrowser } from "../hooks/useTodayInThisBrowser";
 import type { DailyPuzzlePage } from "./daily-puzzle.server";
 import { HowToPlay } from "./HowToPlay";
 import { SavedProgress } from "./SavedProgress";
-import { todayInThisBrowser } from "./today-in-this-browser";
 
 interface DailyPuzzleProps<Puzzle, Progress> {
   rules: ProgressRules<Puzzle, Progress>;
@@ -19,7 +18,7 @@ const PUZZLE_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", { day: "numeric", mo
 
 /** A daily puzzle page: its heading ("Wordsmith #3 · 30 Dec") and the game, with the player's progress saved. */
 export function DailyPuzzle<Puzzle, Progress>({ rules, page, children }: DailyPuzzleProps<Puzzle, Progress>) {
-  useTodayInThisBrowser(page);
+  useTodayInThisBrowser({ followsToday: page.isTodayPage, date: page.date });
   const { name } = gameBySlug[rules.game];
 
   return (
@@ -46,37 +45,4 @@ export function dailyPuzzleTitle(game: GameSlug, page: { number: number } | unde
 
 function formatPuzzleDate(date: string): string {
   return PUZZLE_DATE_FORMAT.format(new Date(`${date}T00:00:00Z`));
-}
-
-/**
- * Today's page follows the player's local date, so reload its data whenever the date in this browser isn't the page's:
- * once hydrated (on a first visit the server doesn't know the player's time zone yet, so it showed today in UTC), and
- * whenever the player comes back to the tab or the browser comes back online (it may have been left open overnight).
- * Reloads at most once for each date, so events firing together, or a server that still disagrees, don't repeat it.
- */
-function useTodayInThisBrowser({ isTodayPage, date }: { isTodayPage: boolean; date: string }) {
-  const { revalidate } = useRevalidator();
-  const reloadedFor = useRef<string>(undefined);
-
-  useEffect(() => {
-    if (!isTodayPage) return undefined;
-    const reloadIfTheDateChanged = () => {
-      const today = todayInThisBrowser();
-      if (today === date || today === reloadedFor.current || !navigator.onLine) return;
-      reloadedFor.current = today;
-      void revalidate();
-    };
-    const reloadIfVisibleAgain = () => {
-      if (document.visibilityState === "visible") reloadIfTheDateChanged();
-    };
-    reloadIfTheDateChanged();
-    document.addEventListener("visibilitychange", reloadIfVisibleAgain);
-    window.addEventListener("focus", reloadIfTheDateChanged);
-    window.addEventListener("online", reloadIfTheDateChanged);
-    return () => {
-      document.removeEventListener("visibilitychange", reloadIfVisibleAgain);
-      window.removeEventListener("focus", reloadIfTheDateChanged);
-      window.removeEventListener("online", reloadIfTheDateChanged);
-    };
-  }, [isTodayPage, date, revalidate]);
 }
