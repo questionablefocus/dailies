@@ -1,4 +1,13 @@
-import { type Cell, columnTargets, GRID_SIZE, isOnGrid, rowTargets, type SumStrikePuzzle } from "./puzzle";
+import {
+  type ByLine,
+  type Cell,
+  GRID_SIZE,
+  isOnGrid,
+  measureLines,
+  sumKept,
+  type SumStrikePuzzle,
+  targetsOf,
+} from "./puzzle";
 
 export const LIVES = 3;
 
@@ -10,13 +19,9 @@ export type Move = { action: "strike" | "circle" | "uncircle"; cell: Cell } | { 
  */
 export type CellState = "open" | "struck" | "circled" | "kept";
 
-/** The board in the current attempt (since the last restart). */
+/** The board in the current attempt (since the last restart). Mistakes, lives and solving all follow from it. */
 export interface Board {
   cells: CellState[][];
-  /** Wrong strikes in this attempt. */
-  mistakes: number;
-  restarts: number;
-  solved: boolean;
 }
 
 export type MoveRefusal =
@@ -42,42 +47,48 @@ export type MoveResult =
   | { accepted: true; board: Board; effect: MoveEffect }
   | { accepted: false; reason: MoveRefusal };
 
-export function startBoard(restarts = 0): Board {
-  const cells = Array.from({ length: GRID_SIZE }, () => Array<CellState>(GRID_SIZE).fill("open"));
-  return { cells, mistakes: 0, restarts, solved: false };
+export function startBoard(): Board {
+  return { cells: Array.from({ length: GRID_SIZE }, () => Array<CellState>(GRID_SIZE).fill("open")) };
+}
+
+export function cellState(board: Board, [row, column]: Cell): CellState {
+  return board.cells[row]![column]!;
+}
+
+/** Wrong strikes in this attempt: each one left a cell kept. */
+export function mistakesOf(board: Board): number {
+  return board.cells.flat().filter((state) => state === "kept").length;
 }
 
 export function livesLeft(board: Board): number {
-  return LIVES - board.mistakes;
+  return LIVES - mistakesOf(board);
+}
+
+/** Every cell the solution strikes is struck. Struck cells are always right, so then every target is met. */
+export function isSolved(puzzle: SumStrikePuzzle, board: Board): boolean {
+  return puzzle.solution.every((row, rowIndex) =>
+    row.every((keep, column) => keep || board.cells[rowIndex]![column] === "struck"),
+  );
 }
 
 /** Applies one move to the board, or says why it isn't allowed. */
 export function applyMove(puzzle: SumStrikePuzzle, board: Board, move: Move): MoveResult {
-  if (board.solved) return { accepted: false, reason: "solved" };
+  if (isSolved(puzzle, board)) return { accepted: false, reason: "solved" };
   if (move.action === "restart") {
     if (livesLeft(board) > 0) return { accepted: false, reason: "lives_left" };
-    return { accepted: true, board: startBoard(board.restarts + 1), effect: "restarted" };
+    return { accepted: true, board: startBoard(), effect: "restarted" };
   }
   if (livesLeft(board) === 0) return { accepted: false, reason: "out_of_lives" };
 
-  const [row, column] = move.cell;
-  const state = board.cells[row]![column]!;
-  const withCell = (next: CellState, changes: Partial<Board> = {}): Board => {
-    const cells = board.cells.map((cellsInRow, rowIndex) =>
-      rowIndex === row ? cellsInRow.map((cell, columnIndex) => (columnIndex === column ? next : cell)) : cellsInRow,
-    );
-    return { ...board, cells, ...changes };
-  };
-
+  const state = cellState(board, move.cell);
+  const withCell = (next: CellState): Board => ({ cells: withCellState(board.cells, move.cell, next) });
   switch (move.action) {
     case "strike": {
       const refusal = refusalToMark(state);
       if (refusal) return { accepted: false, reason: refusal };
-      if (puzzle.solution[row]![column]) {
-        return { accepted: true, board: withCell("kept", { mistakes: board.mistakes + 1 }), effect: "mistake" };
-      }
-      const struck = withCell("struck");
-      return { accepted: true, board: { ...struck, solved: isSolved(puzzle, struck) }, effect: "struck" };
+      const [row, column] = move.cell;
+      if (puzzle.solution[row]![column]) return { accepted: true, board: withCell("kept"), effect: "mistake" };
+      return { accepted: true, board: withCell("struck"), effect: "struck" };
     }
     case "circle": {
       const refusal = refusalToMark(state);
@@ -92,17 +103,16 @@ export function applyMove(puzzle: SumStrikePuzzle, board: Board, move: Move): Mo
   }
 }
 
+function withCellState(cells: CellState[][], [row, column]: Cell, next: CellState): CellState[][] {
+  return cells.map((cellsInRow, rowIndex) =>
+    rowIndex === row ? cellsInRow.map((state, columnIndex) => (columnIndex === column ? next : state)) : cellsInRow,
+  );
+}
+
 function refusalToMark(state: CellState): MoveRefusal | undefined {
   if (state === "struck") return "cell_struck";
   if (state === "circled" || state === "kept") return "cell_circled";
   return undefined;
-}
-
-/** Every row and column meets its target; with one solution, that means every cell it strikes is struck. */
-function isSolved(puzzle: SumStrikePuzzle, board: Board): boolean {
-  return puzzle.solution.every((row, rowIndex) =>
-    row.every((keep, column) => keep || board.cells[rowIndex]![column] === "struck"),
-  );
 }
 
 /** A row or column's target, what its digits still left add up to, and whether they meet it. */
@@ -112,31 +122,16 @@ export interface LineSum {
   complete: boolean;
 }
 
-/** Each row's sum so far against its target. */
-export function rowSums(puzzle: SumStrikePuzzle, board: Board): LineSum[] {
-  const targets = rowTargets(puzzle);
-  return puzzle.grid.map((row, rowIndex) =>
-    lineSum(
-      targets[rowIndex]!,
-      row.filter((_, column) => board.cells[rowIndex]![column] !== "struck"),
-    ),
-  );
+/** Each row's and column's sum so far against its target. */
+export function lineSums(puzzle: SumStrikePuzzle, board: Board): ByLine<LineSum> {
+  const targets = targetsOf(puzzle);
+  const notStruck = board.cells.map((row) => row.map((state) => state !== "struck"));
+  const sums = measureLines(puzzle, notStruck, sumKept);
+  return { rows: withTargets(sums.rows, targets.rows), columns: withTargets(sums.columns, targets.columns) };
 }
 
-/** Each column's sum so far against its target. */
-export function columnSums(puzzle: SumStrikePuzzle, board: Board): LineSum[] {
-  const targets = columnTargets(puzzle);
-  return targets.map((target, column) =>
-    lineSum(
-      target,
-      puzzle.grid.flatMap((row, rowIndex) => (board.cells[rowIndex]![column] === "struck" ? [] : [row[column]!])),
-    ),
-  );
-}
-
-function lineSum(target: number, digitsLeft: readonly number[]): LineSum {
-  const sum = digitsLeft.reduce((total, digit) => total + digit, 0);
-  return { target, sum, complete: sum === target };
+function withTargets(sums: readonly number[], targets: readonly number[]): LineSum[] {
+  return sums.map((sum, index) => ({ target: targets[index]!, sum, complete: sum === targets[index] }));
 }
 
 export function isMoveShaped(value: unknown): value is Move {
@@ -144,7 +139,7 @@ export function isMoveShaped(value: unknown): value is Move {
   const { action, cell } = value as Record<string, unknown>;
   if (action === "restart") return cell === undefined;
   if (action !== "strike" && action !== "circle" && action !== "uncircle") return false;
-  return Array.isArray(cell) && cell.length === 2 && isOnGrid(cell as unknown as Cell);
+  return Array.isArray(cell) && isOnGrid(cell);
 }
 
 /** Only the move's own fields, so nothing else a client sent is kept. */

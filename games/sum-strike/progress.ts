@@ -81,6 +81,11 @@ function isProgressShaped(snapshot: unknown): snapshot is SumStrikeProgress {
   return Array.isArray(moves) && moves.length <= MAX_MOVES && moves.every(isMoveShaped);
 }
 
+/** How many times the player has restarted. */
+export function restartsIn(progress: SumStrikeProgress): number {
+  return progress.moves.filter((move) => move.action === "restart").length;
+}
+
 /** True when `next` keeps every saved move, in order, and only adds moves after them. */
 export function extendsProgress(saved: SumStrikeProgress, next: SumStrikeProgress): boolean {
   return saved.moves.every((move, index) => {

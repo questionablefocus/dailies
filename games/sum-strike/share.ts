@@ -11,8 +11,7 @@ const LIFE_LOST = "🤍";
  */
 export function shareText(puzzleNumber: number, outcome: SumStrikeOutcome): string | undefined {
   if (!outcome.solved) return undefined;
-  const livesLeft = LIVES - outcome.mistakes;
-  const lives = LIFE_LEFT.repeat(livesLeft) + LIFE_LOST.repeat(LIVES - livesLeft);
+  const lives = LIFE_LEFT.repeat(LIVES - outcome.mistakes) + LIFE_LOST.repeat(outcome.mistakes);
   const restarts =
     outcome.restarts === 0 ? "" : ` · ${outcome.restarts} ${outcome.restarts === 1 ? "restart" : "restarts"}`;
   return `${GAME_NAME} #${puzzleNumber} ✅ solved · ${lives}${restarts}`;

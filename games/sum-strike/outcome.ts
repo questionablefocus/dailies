@@ -1,6 +1,5 @@
-import { LIVES } from "./board";
-import type { SumStrikeProgress } from "./progress";
-import { boardOf } from "./progress";
+import { isSolved, LIVES, mistakesOf } from "./board";
+import { boardOf, restartsIn, type SumStrikeProgress } from "./progress";
 import type { SumStrikePuzzle } from "./puzzle";
 
 /** A summary of a play so far. Stored as JSON in `plays.outcome`. */
@@ -12,8 +11,8 @@ export interface SumStrikeOutcome {
 }
 
 export function outcomeOf(puzzle: SumStrikePuzzle, progress: SumStrikeProgress): SumStrikeOutcome {
-  const { solved, mistakes, restarts } = boardOf(puzzle, progress);
-  return { solved, mistakes, restarts };
+  const board = boardOf(puzzle, progress);
+  return { solved: isSolved(puzzle, board), mistakes: mistakesOf(board), restarts: restartsIn(progress) };
 }
 
 /** Strikeout only finishes when solved: running out of lives means a restart, not the end. */

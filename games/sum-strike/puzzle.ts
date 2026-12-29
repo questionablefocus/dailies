@@ -7,9 +7,16 @@ export interface SumStrikePuzzle {
 }
 
 export const GRID_SIZE = 7;
+const CELL_COUNT = GRID_SIZE * GRID_SIZE;
 
 /** A cell's position: [row, column], each 0–6. */
 export type Cell = readonly [row: number, column: number];
+
+/** Something for each row and each column, such as their targets. */
+export interface ByLine<T> {
+  rows: T[];
+  columns: T[];
+}
 
 /** Reads a stored or submitted definition, returning it only if it has the shape of a Strikeout puzzle. */
 export function parsePuzzle(definition: unknown): SumStrikePuzzle | undefined {
@@ -19,24 +26,40 @@ export function parsePuzzle(definition: unknown): SumStrikePuzzle | undefined {
   return { grid, solution };
 }
 
-/** Each row's target: the sum of the digits it keeps in the solution. */
-export function rowTargets(puzzle: SumStrikePuzzle): number[] {
-  return puzzle.grid.map((row, rowIndex) => sumKept(row, (column) => puzzle.solution[rowIndex]![column]!));
+/** A grid's lines: its 7 rows, then its 7 columns, each as its 7 cells in order. */
+export function linesOf<T>(grid: readonly (readonly T[])[]): ByLine<T[]> {
+  return {
+    rows: grid.map((row) => [...row]),
+    columns: Array.from({ length: GRID_SIZE }, (_, column) => grid.map((row) => row[column]!)),
+  };
 }
 
-/** Each column's target: the sum of the digits it keeps in the solution. */
-export function columnTargets(puzzle: SumStrikePuzzle): number[] {
-  return puzzle.grid[0]!.map((_, column) =>
-    sumKept(
-      puzzle.grid.map((row) => row[column]!),
-      (rowIndex) => puzzle.solution[rowIndex]![column]!,
-    ),
-  );
+/** Applies `measure` to each row and each column, given the line's digits and which of them stay. */
+export function measureLines<T>(
+  puzzle: SumStrikePuzzle,
+  keep: readonly (readonly boolean[])[],
+  measure: (digits: number[], kept: boolean[]) => T,
+): ByLine<T> {
+  const digits = linesOf(puzzle.grid);
+  const kept = linesOf(keep);
+  return {
+    rows: digits.rows.map((line, index) => measure(line, kept.rows[index]!)),
+    columns: digits.columns.map((line, index) => measure(line, kept.columns[index]!)),
+  };
+}
+
+/** Each row's and column's target: the sum of the digits it keeps in the solution. */
+export function targetsOf(puzzle: SumStrikePuzzle): ByLine<number> {
+  return measureLines(puzzle, puzzle.solution, sumKept);
+}
+
+export function sumKept(digits: readonly number[], kept: readonly boolean[]): number {
+  return digits.reduce((sum, digit, index) => (kept[index] ? sum + digit : sum), 0);
 }
 
 /**
  * What may never repeat across Strikeout puzzles: the grid's 49 digits, row by row, then the solution as 49 characters
- * (1 kept, 0 struck), such as "3817264… 1011010…". A line of the puzzle pool starts with it.
+ * (1 kept, 0 struck), such as "3817264… 1011010…". It holds the whole puzzle, so a line of the pool is just this.
  */
 export function repeatKeyOf(puzzle: SumStrikePuzzle): string {
   const digits = puzzle.grid.flat().join("");
@@ -47,12 +70,27 @@ export function repeatKeyOf(puzzle: SumStrikePuzzle): string {
   return `${digits} ${pattern}`;
 }
 
-export function isOnGrid([row, column]: Cell): boolean {
-  return [row, column].every((index) => Number.isInteger(index) && index >= 0 && index < GRID_SIZE);
+const REPEAT_KEY = new RegExp(`^([1-9]{${CELL_COUNT}}) ([01]{${CELL_COUNT}})$`);
+
+/** The puzzle a repeat key spells out. Throws if the key is malformed. */
+export function puzzleFromRepeatKey(repeatKey: string): SumStrikePuzzle {
+  const match = REPEAT_KEY.exec(repeatKey);
+  if (!match) throw new Error(`Not a Strikeout repeat key: "${repeatKey}"`);
+  const digits = [...match[1]!].map(Number);
+  const keeps = [...match[2]!].map((character) => character === "1");
+  return { grid: intoRows(digits), solution: intoRows(keeps) };
 }
 
-function sumKept(digits: readonly number[], isKept: (index: number) => boolean): number {
-  return digits.reduce((sum, digit, index) => (isKept(index) ? sum + digit : sum), 0);
+function intoRows<T>(cells: readonly T[]): T[][] {
+  return Array.from({ length: GRID_SIZE }, (_, row) => cells.slice(row * GRID_SIZE, (row + 1) * GRID_SIZE));
+}
+
+export function isOnGrid(cell: readonly unknown[]): cell is Cell {
+  return cell.length === 2 && cell.every(isGridIndex);
+}
+
+function isGridIndex(index: unknown): boolean {
+  return typeof index === "number" && Number.isInteger(index) && index >= 0 && index < GRID_SIZE;
 }
 
 function isDigit(value: unknown): value is number {

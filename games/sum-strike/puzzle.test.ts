@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { columnTargets, parsePuzzle, repeatKeyOf, rowTargets } from "./puzzle";
+import { linesOf, parsePuzzle, puzzleFromRepeatKey, repeatKeyOf, targetsOf } from "./puzzle";
 import { strikePuzzle } from "./test-puzzles";
 
 const withGridCell = (value: unknown) => ({
@@ -32,8 +32,10 @@ describe("Reading a Strikeout puzzle definition", () => {
 
 describe("A Strikeout puzzle's targets", () => {
   it("are the sums of the digits each row and column keeps in the solution", () => {
-    expect(rowTargets(strikePuzzle)).toEqual([17, 19, 21, 26, 30, 23, 28]);
-    expect(columnTargets(strikePuzzle)).toEqual([20, 24, 19, 20, 22, 27, 32]);
+    expect(targetsOf(strikePuzzle)).toEqual({
+      rows: [17, 19, 21, 26, 30, 23, 28],
+      columns: [20, 24, 19, 20, 22, 27, 32],
+    });
   });
 });
 
@@ -44,5 +46,24 @@ describe("A Strikeout puzzle's repeat key", () => {
     expect(digits).toBe(strikePuzzle.grid.flat().join(""));
     expect(pattern).toHaveLength(49);
     expect(pattern?.slice(0, 7)).toBe("1011101");
+  });
+});
+
+describe("A Strikeout grid's lines", () => {
+  it("are its rows, then its columns", () => {
+    const { rows, columns } = linesOf(strikePuzzle.grid);
+
+    expect(rows[1]).toEqual(strikePuzzle.grid[1]);
+    expect(columns[2]).toEqual(strikePuzzle.grid.map((row) => row[2]));
+  });
+});
+
+describe("Reading a puzzle back from its repeat key", () => {
+  it("gives back the puzzle the key was made from", () => {
+    expect(puzzleFromRepeatKey(repeatKeyOf(strikePuzzle))).toEqual(strikePuzzle);
+  });
+
+  it("refuses a malformed key", () => {
+    expect(() => puzzleFromRepeatKey(`${"0".repeat(49)} ${"1".repeat(49)}`)).toThrow("Not a Strikeout repeat key");
   });
 });
