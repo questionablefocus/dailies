@@ -1,13 +1,10 @@
-import { parsePuzzle as parseAnagramPuzzle, repeatKeyOf as anagramRepeatKeyOf } from "../games/anagram/puzzle";
 import type { GameSlug } from "../games/catalog";
-import { parsePuzzle as parseWordGuessPuzzle, repeatKeyOf as wordGuessRepeatKeyOf } from "../games/word-guess/puzzle";
+import { repeatKeyOf } from "../games/rules";
 import type { CalendarDate } from "../server/shared/calendar-date";
-import { ANAGRAM_GENERATOR_VERSION, generateAnagramPuzzle } from "./anagram/generate";
-import type { AnagramPool } from "./anagram/pool";
-import { validateAnagramPuzzleFromPool } from "./anagram/validate";
+import { createWordsmithMaker } from "./anagram/maker";
+import type { DataFiles } from "./data-files";
 import type { PuzzleSeeder } from "./seeded-random";
-import { WORD_GUESS_GENERATOR_VERSION, generateWordGuessPuzzle } from "./word-guess/generate";
-import { validateWordGuessPuzzle } from "./word-guess/validate";
+import { createGuessworkMaker } from "./word-guess/maker";
 
 /** A generated puzzle for one game on one date, ready to publish. */
 export interface ScheduledPuzzle {
@@ -18,14 +15,12 @@ export interface ScheduledPuzzle {
 }
 
 /**
- * One game's generator and validator. A puzzle may not repeat an earlier one: each game names the part of a
- * definition that must be new (its repeat key, defined with the game's puzzle), and callers pass the keys already
- * used. Generating and validating are async because a Wordsmith pool shard is imported the first time it's needed.
+ * One game's generator and validator. A puzzle may not repeat an earlier one: callers pass the repeat keys already
+ * used (the game's rules say what a puzzle's key is). Async, because a maker reads its data files the first time it
+ * needs them.
  */
 export interface PuzzleMaker {
   generatorVersion: string;
-  /** The Guesswork answer or the Wordsmith letter set; undefined if the definition doesn't parse. */
-  repeatKeyOf(definition: unknown): string | undefined;
   generate(seed: string, usedKeys: ReadonlySet<string>): Promise<unknown>;
   /** Everything wrong with a definition. No problems means it can be published. */
   validate(definition: unknown, usedKeys: ReadonlySet<string>): Promise<string[]>;
@@ -33,44 +28,19 @@ export interface PuzzleMaker {
 
 export type PuzzleMakers = Record<GameSlug, PuzzleMaker>;
 
-/** What the generators pick puzzles from: the Guesswork answers and the Wordsmith puzzle pool. */
-export interface PuzzleSources {
-  wordGuessAnswers: readonly string[];
-  anagramPool: AnagramPool;
-}
-
 /**
- * Every game's maker. Cheap: generating is a seeded pick from unused answers or pool entries, and Wordsmith loads only
- * the pool shards holding the puzzles it picks or checks.
+ * Every game's maker, each from its own `generator/<game>/maker.ts`, reading what it picks puzzles from out of the data
+ * files. Creating them reads nothing: each reads its files the first time it generates or validates a puzzle.
  */
-export function createPuzzleMakers({ wordGuessAnswers, anagramPool }: PuzzleSources): PuzzleMakers {
-  const answers = new Set(wordGuessAnswers);
-
+export function createPuzzleMakers(files: DataFiles): PuzzleMakers {
   return {
-    "word-guess": {
-      generatorVersion: WORD_GUESS_GENERATOR_VERSION,
-      repeatKeyOf: (definition) => {
-        const puzzle = parseWordGuessPuzzle(definition);
-        return puzzle && wordGuessRepeatKeyOf(puzzle);
-      },
-      generate: async (seed, usedAnswers) => generateWordGuessPuzzle(seed, wordGuessAnswers, usedAnswers),
-      validate: async (definition, usedAnswers) => validateWordGuessPuzzle(definition, { answers, usedAnswers }),
-    },
-    anagram: {
-      generatorVersion: ANAGRAM_GENERATOR_VERSION,
-      repeatKeyOf: (definition) => {
-        const puzzle = parseAnagramPuzzle(definition);
-        return puzzle && anagramRepeatKeyOf(puzzle);
-      },
-      generate: (seed, usedLetterSets) => generateAnagramPuzzle(seed, anagramPool, usedLetterSets),
-      validate: (definition, usedLetterSets) =>
-        validateAnagramPuzzleFromPool(definition, { pool: anagramPool, usedLetterSets }),
-    },
+    "word-guess": createGuessworkMaker(files),
+    anagram: createWordsmithMaker(files),
   };
 }
 
-function rememberRepeatKey(maker: PuzzleMaker, definition: unknown, usedKeys: Set<string>) {
-  const key = maker.repeatKeyOf(definition);
+function rememberRepeatKey(game: GameSlug, definition: unknown, usedKeys: Set<string>) {
+  const key = repeatKeyOf(game, definition);
   if (key !== undefined) usedKeys.add(key);
 }
 
@@ -101,7 +71,7 @@ export async function generateSchedule(
       schedule.push({ status: "invalid", game, date, problems });
       continue;
     }
-    rememberRepeatKey(maker, definition, usedKeys);
+    rememberRepeatKey(game, definition, usedKeys);
     schedule.push({ status: "valid", puzzle: { game, date, generatorVersion: maker.generatorVersion, definition } });
   }
   return schedule;
@@ -134,7 +104,7 @@ export async function findScheduleProblems(
     usedKeysByGame.set(puzzle.game, usedKeys);
     // oxlint-disable-next-line no-await-in-loop -- each puzzle is checked against the ones before it
     const puzzleProblems = await maker.validate(puzzle.definition, usedKeys);
-    rememberRepeatKey(maker, puzzle.definition, usedKeys);
+    rememberRepeatKey(puzzle.game, puzzle.definition, usedKeys);
     problems.push(...puzzleProblems.map((problem) => `${puzzle.date} ${puzzle.game}: ${problem}`));
   }
   return problems;

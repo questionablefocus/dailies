@@ -5,13 +5,17 @@ import { describe, expect, it, vi } from "vitest";
 import { parsePuzzle as parseAnagramPuzzle } from "../games/anagram/puzzle";
 import { earliestFirstPuzzleDate, type GameSlug, games } from "../games/catalog";
 import { parsePuzzle as parseWordGuessPuzzle } from "../games/word-guess/puzzle";
-import { createPuzzleMakers, findScheduleProblems, type PuzzleMakers } from "../generator/puzzles";
+import { readAnagramPool } from "../generator/anagram/pool";
+import type { DataFiles } from "../generator/data-files";
+import { createPuzzleMakers, findScheduleProblems } from "../generator/puzzles";
 import { createPuzzleSeeder } from "../generator/seeded-random";
+import { WORD_GUESS_ANSWERS_FILE } from "../generator/word-guess/maker";
+import { parseWordList } from "../generator/words/word-lists";
 import { createPuzzlePublishing } from "../server/publishing/puzzle-publishing";
 import { createServices } from "../server/services";
 import { addDays, daysBetween } from "../server/shared/calendar-date";
 import { RUNS_TO_FILL_WINDOW } from "../server/shared/publishing-pace";
-import { bundledPuzzleSources } from "../server/word-lists";
+import { bundledDataFiles } from "../server/word-lists";
 import worker from "../workers/app";
 import { puzzleCatalog } from "./support";
 
@@ -55,9 +59,15 @@ async function publishedPuzzles(game: GameSlug): Promise<PublishedRow[]> {
   }));
 }
 
-/** Stands in for loading the puzzle sources, failing the run if it's ever called. */
-function failIfLoaded(): Promise<PuzzleMakers> {
-  return Promise.reject(new Error("loaded the puzzle sources"));
+/** Data files that fail the run if any is read. */
+const unreadableDataFiles: DataFiles = {
+  read: (path) => Promise.reject(new Error(`read ${path}`)),
+};
+
+/** The bundled Guesswork answers and Wordsmith pool, as the makers read them. */
+async function bundledSources() {
+  const answers = parseWordList(await bundledDataFiles.read(WORD_GUESS_ANSWERS_FILE));
+  return { answers, pool: await readAnagramPool(bundledDataFiles) };
 }
 
 function datesOf(puzzles: PublishedRow[]) {
@@ -119,7 +129,7 @@ describe("the hourly puzzle publishing run", () => {
     const wordGuess = await publishedPuzzles("word-guess");
     const anagram = await publishedPuzzles("anagram");
 
-    const makers = createPuzzleMakers(await bundledPuzzleSources());
+    const makers = createPuzzleMakers(bundledDataFiles);
     expect(await findScheduleProblems(makers, [...wordGuess, ...anagram])).toEqual([]);
     const answers = wordGuess.map((puzzle) => parseWordGuessPuzzle(puzzle.definition)?.answer);
     const letterSets = anagram.map((puzzle) => parseAnagramPuzzle(puzzle.definition)?.letters.join(""));
@@ -128,7 +138,7 @@ describe("the hourly puzzle publishing run", () => {
   });
 
   it("picks only answers and letter sets that no earlier puzzle has used", async () => {
-    const { wordGuessAnswers, anagramPool } = await bundledPuzzleSources();
+    const { answers: wordGuessAnswers, pool: anagramPool } = await bundledSources();
     const [unusedAnswers, usedAnswers] = [wordGuessAnswers.slice(0, 2), wordGuessAnswers.slice(2)];
     const [unusedLetterSets, usedLetterSets] = [anagramPool.letterSets.slice(0, 2), anagramPool.letterSets.slice(2)];
     await storeEarlierPuzzles("word-guess", usedAnswers);
@@ -206,7 +216,7 @@ describe("the hourly puzzle publishing run", () => {
 
   it("fails when a game's generation throws, still publishing the other game", async () => {
     // Every Guesswork answer is already used, so the Guesswork generator has nothing left to pick.
-    const { wordGuessAnswers } = await bundledPuzzleSources();
+    const { answers: wordGuessAnswers } = await bundledSources();
     await storeEarlierPuzzles("word-guess", wordGuessAnswers);
 
     const logError = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -251,7 +261,11 @@ describe("publishing a date range", () => {
     const seeder = await createPuzzleSeeder("test-seed-secret");
     await createServices(env).publishing.publishMissing(range, seeder, 5);
 
-    const run = createPuzzlePublishing(puzzleCatalog(), failIfLoaded).publishMissing(range, seeder, 5);
+    const run = createPuzzlePublishing(puzzleCatalog(), createPuzzleMakers(unreadableDataFiles)).publishMissing(
+      range,
+      seeder,
+      5,
+    );
 
     await expect(run).resolves.toEqual({ outcomes: [], errors: [] });
   });

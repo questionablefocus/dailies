@@ -1,5 +1,6 @@
 import { MIN_WORD_LENGTH, type AnagramPuzzle } from "../../games/anagram/puzzle";
 import { isPangram, totalScore } from "../../games/anagram/scoring";
+import type { DataFiles } from "../data-files";
 import { isSortedAndUnique } from "../sorted";
 import type { AnagramDictionary } from "./dictionary";
 
@@ -40,6 +41,9 @@ export interface AnagramPoolFiles {
 }
 
 export const POOL_SHARD_SIZE = 128;
+
+/** The pool's directory under `data/`. */
+export const ANAGRAM_POOL_PATH = "words/anagram-pool";
 
 /** The index file's name in the pool's directory. */
 export const POOL_LETTER_SETS_FILE = "letter-sets.txt";
@@ -131,7 +135,9 @@ export function formatAnagramPool(puzzles: readonly AnagramPuzzle[]): AnagramPoo
 }
 
 /** Reads the pool from its letter-set index, loading each shard the first time one of its puzzles is asked for. */
-export function readAnagramPool(letterSetsFile: string, loadShard: (shard: number) => Promise<string>): AnagramPool {
+export async function readAnagramPool(files: DataFiles): Promise<AnagramPool> {
+  const letterSetsFile = await files.read(`${ANAGRAM_POOL_PATH}/${POOL_LETTER_SETS_FILE}`);
+  const loadShard = (shard: number) => files.read(`${ANAGRAM_POOL_PATH}/${poolShardFile(shard)}`);
   const letterSets = letterSetsFile.split("\n").filter((line) => line.length > 0);
   const positionOf = new Map(letterSets.map((letterSet, position) => [letterSet, position]));
   const shards = new Map<number, Promise<string>>();

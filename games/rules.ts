@@ -27,3 +27,10 @@ export type RulesOf<G extends GameSlug> = GameRules<PuzzleOf<G>, ProgressOf<G>, 
 
 /** Every game's rules by slug. Indexed with a generic slug, it gives rules typed for that slug's game. */
 export const gameRules: { [G in GameSlug]: RulesOf<G> } = rulesBySlug;
+
+/** A definition's repeat key, by its game's rules; undefined if the definition doesn't parse. */
+export function repeatKeyOf<G extends GameSlug>(game: G, definition: unknown): string | undefined {
+  const rules = gameRules[game];
+  const puzzle = rules.parsePuzzle(definition);
+  return puzzle === undefined ? undefined : rules.repeatKeyOf(puzzle);
+}
