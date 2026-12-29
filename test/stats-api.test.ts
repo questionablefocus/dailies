@@ -383,6 +383,31 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
     });
   });
 
+  it("counts players who ask at the same moment, after the recount interval, in one recount", async () => {
+    await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne(today())));
+    await puzzleStats("word-guess", today());
+    const [first, second] = [await newPlayer(), await newPlayer()];
+    await expectSaved(first.saveProgress("word-guess", today(), solvedInTwo(today())));
+    await expectSaved(second.saveProgress("word-guess", today(), lost(today())));
+    vi.setSystemTime(Date.now() + 10_000);
+
+    const answers = await Promise.all([first, second].map((player) => player.puzzleStats("word-guess", today())));
+
+    const bodies = await Promise.all(answers.map((answer) => answer.json()));
+    for (const body of bodies) expect(body).toMatchObject({ stats: { players: 3 }, yourPlayCounted: true });
+  });
+
+  it("asks the browser not to keep an answer that doesn't count the player's play yet", async () => {
+    await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne(today())));
+    await puzzleStats("word-guess", today());
+    const justFinished = await newPlayer();
+    await expectSaved(justFinished.saveProgress("word-guess", today(), solvedInTwo(today())));
+
+    const response = await justFinished.puzzleStats("word-guess", today());
+
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
   it("answers a player who hasn't played with no outcome of their own", async () => {
     await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne(today())));
 

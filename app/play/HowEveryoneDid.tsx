@@ -35,28 +35,50 @@ export function HowEveryoneDid<Puzzle, Progress>({
 
 type LoadedStats<G extends GameSlug> =
   | { status: "loading" }
-  | { status: "loaded"; answer: PuzzleStatsAnswerOf<G> }
+  | { status: "loaded"; answer: PuzzleStatsAnswerOf<G>; attempt: number }
   | { status: "failed" };
 
-function PuzzleStatsPanel<G extends GameSlug>({ game, date }: { game: G; date: CalendarDate }) {
+/** How many times to ask for stats that count the player's play before showing them as they are. */
+const MOST_ATTEMPTS = 3;
+
+/**
+ * Everyone's stats for a puzzle. While the server hasn't counted the player's play yet, each answer schedules the
+ * next ask, once it will recount, up to `MOST_ATTEMPTS` asks in all.
+ */
+function usePuzzleStats<G extends GameSlug>(game: G, date: CalendarDate) {
   const [loaded, setLoaded] = useState<LoadedStats<G>>({ status: "loading" });
 
-  const load = useCallback(() => {
-    fetchPuzzleStats(game, date).then(
-      (answer) => setLoaded({ status: "loaded", answer }),
-      () => setLoaded({ status: "failed" }),
-    );
-  }, [game, date]);
+  const load = useCallback(
+    (attempt: number) => {
+      fetchPuzzleStats(game, date).then(
+        (answer) => setLoaded({ status: "loaded", answer, attempt }),
+        () => setLoaded({ status: "failed" }),
+      );
+    },
+    [game, date],
+  );
 
-  useEffect(load, [load]);
+  useEffect(() => load(1), [load]);
 
-  // Until the server has counted the player's play, ask again once it will recount.
-  const waitingToBeCounted = loaded.status === "loaded" && !loaded.answer.yourPlayCounted;
   useEffect(() => {
-    if (!waitingToBeCounted) return undefined;
-    const timer = setTimeout(load, ASK_AGAIN_AFTER_MS);
+    if (loaded.status !== "loaded" || loaded.answer.yourPlayCounted || loaded.attempt >= MOST_ATTEMPTS) {
+      return undefined;
+    }
+    const timer = setTimeout(() => load(loaded.attempt + 1), ASK_AGAIN_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [waitingToBeCounted, load]);
+  }, [loaded, load]);
+
+  const tryAgain = useCallback(() => {
+    setLoaded({ status: "loading" });
+    load(1);
+  }, [load]);
+
+  const updating = loaded.status === "loaded" && !loaded.answer.yourPlayCounted && loaded.attempt < MOST_ATTEMPTS;
+  return { loaded, updating, tryAgain };
+}
+
+function PuzzleStatsPanel<G extends GameSlug>({ game, date }: { game: G; date: CalendarDate }) {
+  const { loaded, updating, tryAgain } = usePuzzleStats(game, date);
 
   return (
     <section
@@ -67,7 +89,7 @@ function PuzzleStatsPanel<G extends GameSlug>({ game, date }: { game: G; date: C
         <h2 id="how-everyone-did" className="text-lg font-semibold">
           How everyone did
         </h2>
-        {waitingToBeCounted && <p className="text-sm text-stone-500">Updating…</p>}
+        {updating && <p className="text-sm text-stone-500">Updating…</p>}
       </div>
       {loaded.status === "loading" && <p className="mt-2 text-stone-600">Loading…</p>}
       {loaded.status === "failed" && (
@@ -75,10 +97,7 @@ function PuzzleStatsPanel<G extends GameSlug>({ game, date }: { game: G; date: C
           <p>Couldn't load how everyone did.</p>
           <button
             type="button"
-            onClick={() => {
-              setLoaded({ status: "loading" });
-              load();
-            }}
+            onClick={tryAgain}
             className="rounded-full border-2 border-stone-300 px-4 py-1 font-medium"
           >
             Try again
@@ -93,6 +112,5 @@ function PuzzleStatsPanel<G extends GameSlug>({ game, date }: { game: G; date: C
 /** The game's own rendering of the stats, picking out the player's outcome only once the stats count it. */
 function PuzzleStatsDetailFor<G extends GameSlug>({ answer }: { answer: PuzzleStatsAnswerOf<G> }) {
   const { PuzzleStatsDetail } = gameUis[answer.stats.game];
-  const yourOutcome = answer.yourPlayCounted ? (answer.yourOutcome ?? undefined) : undefined;
-  return <PuzzleStatsDetail stats={answer.stats} yourOutcome={yourOutcome} />;
+  return <PuzzleStatsDetail stats={answer.stats} yourOutcome={answer.yourPlayCounted ? answer.yourOutcome : null} />;
 }

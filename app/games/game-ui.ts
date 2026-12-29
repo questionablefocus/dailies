@@ -26,9 +26,9 @@ export interface GameUi<G extends GameSlug> {
   Rules: ComponentType;
   /**
    * How everyone did on one puzzle, shown on the game page once the player's own play counts. `yourOutcome` is the
-   * player's outcome as counted in `stats`, to pick out; undefined while their play isn't counted yet.
+   * player's outcome as counted in `stats`, to pick out; null while their play isn't counted.
    */
-  PuzzleStatsDetail: ComponentType<{ stats: PuzzleStatsOf<G>; yourOutcome: OutcomeOf<G> | undefined }>;
+  PuzzleStatsDetail: ComponentType<{ stats: PuzzleStatsOf<G>; yourOutcome: OutcomeOf<G> | null }>;
   /** The game's own stats for a player who has played it, below the streaks every game has. */
   PlayerStatsDetail: ComponentType<{ stats: PlayerGameStatsOf<G> }>;
 }

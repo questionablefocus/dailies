@@ -9,21 +9,37 @@ import { guess, openGuesswork, todaysGuesswork } from "./support/guesswork";
 import { enterWord, openWordsmith, wordsmithPuzzle, wordsThatCountForTheStreak } from "./support/wordsmith";
 
 const howEveryoneDid = (page: Page) => page.getByRole("region", { name: "How everyone did" });
+const updating = (page: Page) => howEveryoneDid(page).getByText("Updating…");
 /** The bar the panel marks as the player's own, by its label. */
 const yourBar = (page: Page, label: string) => howEveryoneDid(page).getByText(`${label} · you`, { exact: true });
 
-/** The server may not count a play it saw moments ago until it recounts (every 10 s), so allow for one recount. */
-const COUNTED_WITHIN = { timeout: 15_000 };
+const PUZZLE_STATS = "**/puzzles/*/stats";
+const isPuzzleStats = (url: string) => /\/puzzles\/[^/]+\/stats$/.test(url);
 
-/** Resolves with the stats answer once the server says it counts the player's play. */
-function statsCountingYourPlay(page: Page) {
-  return page
-    .waitForResponse(
-      async (response) => response.url().endsWith("/stats") && (await response.json()).yourPlayCounted === true,
-      COUNTED_WITHIN,
-    )
-    .then((response) => response.json());
+/**
+ * Answers stats requests with the server's own stats and the player's own outcome, but says whether the player's play
+ * is counted as `counted(attempt)` decides. Other tests play the same puzzles at the same time, so whether the server
+ * has counted this player's play yet depends on them (its counting rule and 10-second recount limit are covered by
+ * the Worker tests); this keeps the page's behaviour deterministic. Resolves each real answer through `answers`.
+ */
+async function answerStats(page: Page, counted: (attempt: number) => boolean) {
+  const answers: { yourOutcome: unknown }[] = [];
+  let attempt = 0;
+  await page.route(PUZZLE_STATS, async (route) => {
+    attempt += 1;
+    const response = await route.fetch();
+    const answer = await response.json();
+    answers.push(answer);
+    return route.fulfill({ response, json: { ...answer, yourPlayCounted: counted(attempt) } });
+  });
+  return answers;
 }
+
+const alwaysCounted = () => true;
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.install();
+});
 
 /** A promise that resolves once `open` is called. */
 function gate() {
@@ -34,25 +50,26 @@ function gate() {
   return { opened, open: () => open?.() };
 }
 
-test("after finishing Guesswork, the player's result is picked out as the server counted it", async ({ page }) => {
+test("after finishing Guesswork, the player's result is picked out as the server returned it", async ({ page }) => {
+  const answers = await answerStats(page, alwaysCounted);
   await openGuesswork(page);
   const { answer, wrongGuesses } = await todaysGuesswork(page);
   await guess(page, wrongGuesses[0]!);
   await expect(howEveryoneDid(page)).toHaveCount(0);
 
-  const counted = statsCountingYourPlay(page);
   await guess(page, answer);
 
-  expect((await counted).yourOutcome).toEqual({ solved: true, guesses: 2 });
   await expect(yourBar(page, "2")).toBeVisible();
+  expect(answers.at(-1)?.yourOutcome).toEqual({ solved: true, guesses: 2 });
 });
 
-test("the panel waits for the final save, so the player's play is in the stats", async ({ page }) => {
+test("the panel waits for the final save before asking for the stats", async ({ page }) => {
+  await answerStats(page, alwaysCounted);
   await openGuesswork(page);
   const { answer } = await todaysGuesswork(page);
   const statsRequests: string[] = [];
   page.on("request", (request) => {
-    if (request.url().endsWith("/stats")) statsRequests.push(request.url());
+    if (isPuzzleStats(request.url())) statsRequests.push(request.url());
   });
   const heldSave = gate();
   const saveHeld = new Promise<void>((resolve) => {
@@ -70,12 +87,13 @@ test("the panel waits for the final save, so the player's play is in the stats",
   await expect(howEveryoneDid(page)).toHaveCount(0);
 
   heldSave.open();
-  await expect(yourBar(page, "1")).toBeVisible(COUNTED_WITHIN);
+  await expect(yourBar(page, "1")).toBeVisible();
 });
 
-test("once Wordsmith reaches Getting going, the player's milestone is picked out as the server counted it", async ({
+test("once Wordsmith reaches Getting going, the player's milestone is picked out as the server returned it", async ({
   page,
 }) => {
+  const answers = await answerStats(page, alwaysCounted);
   await openWordsmith(page);
   const { definition } = await wordsmithPuzzle(page, await todaysDate(page, "anagram"));
   const words = wordsThatCountForTheStreak(definition);
@@ -85,12 +103,11 @@ test("once Wordsmith reaches Getting going, the player's milestone is picked out
   }
   await expect(howEveryoneDid(page)).toHaveCount(0);
 
-  const counted = statsCountingYourPlay(page);
   await enterWord(page, words.at(-1)!);
 
   const yourMilestone = outcomeOf(definition, { foundWords: words }).milestone;
-  expect((await counted).yourOutcome).toMatchObject({ milestone: yourMilestone, words: words.length });
   await expect(yourBar(page, findMilestone(yourMilestone).name)).toBeVisible();
+  expect(answers.at(-1)?.yourOutcome).toMatchObject({ milestone: yourMilestone, words: words.length });
 });
 
 test("when the page moves on to a new day's puzzle, the panel goes with the old one", async ({ browser, baseURL }) => {
@@ -116,15 +133,57 @@ test("when the page moves on to a new day's puzzle, the panel goes with the old 
 });
 
 test("if how everyone did can't be loaded, the panel says so and can try again", async ({ page }) => {
-  const STATS = "**/stats";
-  await page.route(STATS, (route) => route.fulfill({ status: 500 }));
+  let failing = true;
+  await page.route(PUZZLE_STATS, async (route) => {
+    if (failing) return route.fulfill({ status: 500 });
+    const response = await route.fetch();
+    return route.fulfill({ response, json: { ...(await response.json()), yourPlayCounted: true } });
+  });
   await openGuesswork(page);
   const { answer } = await todaysGuesswork(page);
 
   await guess(page, answer);
   await expect(howEveryoneDid(page).getByRole("alert")).toContainText("Couldn't load how everyone did");
 
-  await page.unroute(STATS);
+  failing = false;
   await howEveryoneDid(page).getByRole("button", { name: "Try again" }).click();
-  await expect(yourBar(page, "1")).toBeVisible(COUNTED_WITHIN);
+  await expect(yourBar(page, "1")).toBeVisible();
+});
+
+test("until the server counts the player's play, the panel says it's updating and asks again", async ({ page }) => {
+  await answerStats(page, (attempt) => attempt > 1);
+  await openGuesswork(page);
+  const { answer } = await todaysGuesswork(page);
+
+  await guess(page, answer);
+  await expect(updating(page)).toBeVisible();
+  await expect(yourBar(page, "1")).toHaveCount(0);
+
+  await page.clock.fastForward(10_000);
+  await expect(yourBar(page, "1")).toBeVisible();
+  await expect(updating(page)).toBeHidden();
+});
+
+test("after three answers that don't count the play, the panel shows the stats as they are", async ({ page }) => {
+  await answerStats(page, () => false);
+  await openGuesswork(page);
+  const { answer } = await todaysGuesswork(page);
+  const statsRequests: string[] = [];
+  page.on("request", (request) => {
+    if (isPuzzleStats(request.url())) statsRequests.push(request.url());
+  });
+
+  await guess(page, answer);
+  await expect(updating(page)).toBeVisible();
+  // Each answer schedules the next ask once it has landed, so keep moving the clock on until the third goes out.
+  await expect(async () => {
+    await page.clock.fastForward(10_000);
+    expect(statsRequests.length).toBe(3);
+  }).toPass();
+
+  await expect(updating(page)).toBeHidden();
+  await expect(howEveryoneDid(page).getByText("Players", { exact: true })).toBeVisible();
+  await expect(yourBar(page, "1")).toHaveCount(0);
+  await page.clock.fastForward(30_000);
+  expect(statsRequests).toHaveLength(3);
 });
