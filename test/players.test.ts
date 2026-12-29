@@ -32,19 +32,30 @@ function withOldCookie(playerId: string, newCookiePlayerId?: string): Record<str
   return { ...playerCookies({ playerId: newCookiePlayerId }), dailies_player: playerId };
 }
 
+const BEFORE_THE_CUTOVER = new Date(Date.parse(PLAYER_COOKIE_CUTOVER) - 86_400_000).toISOString();
+
 /** A player stored before the cookie took the __Host- prefix, as every cookieless visit (crawlers too) was. */
 async function storedBeforeTheCutover() {
   const player = await newPlayer();
   await env.DB.prepare("INSERT INTO players (id, created_at, last_seen_at) VALUES (?1, ?2, ?2)")
-    .bind(player.playerId, new Date(Date.parse(PLAYER_COOKIE_CUTOVER) - 86_400_000).toISOString())
+    .bind(player.playerId, BEFORE_THE_CUTOVER)
     .run();
   return player;
 }
 
-/** A player stored before the cookie took the __Host- prefix, with a play of today's Guesswork. */
-async function playerFromBeforeTheCutover() {
+/** A player stored before the cutover whose first play, of today's Guesswork, came after it. */
+async function firstPlayedAfterTheCutover() {
   const player = await storedBeforeTheCutover();
   await player.saveProgress("word-guess", TODAY, oneGuess);
+  return player;
+}
+
+/** A player who started playing today's Guesswork before the cookie took the __Host- prefix. */
+async function playerFromBeforeTheCutover() {
+  const player = await firstPlayedAfterTheCutover();
+  await env.DB.prepare("UPDATE plays SET started_at = ? WHERE player_id = ?")
+    .bind(BEFORE_THE_CUTOVER, player.playerId)
+    .run();
   return player;
 }
 
@@ -205,6 +216,10 @@ describe("a player from before the identity cookie took the __Host- prefix", () 
 describe("an old, unprefixed player cookie that may have been planted", () => {
   it.each([
     ["a player stored before the switch who never played", async () => (await storedBeforeTheCutover()).playerId],
+    [
+      "a player stored before the switch whose first play came after it",
+      async () => (await firstPlayedAfterTheCutover()).playerId,
+    ],
     ["a player stored after the switch", async () => (await savedPlayer()).playerId],
     ["nobody stored", async () => "01JGZZZZZZZZZZZZZZZZZZZZZZ"],
   ])("is ignored when it names %s: a fresh identity is issued and the old cookie expires", async (_, playerIdInIt) => {

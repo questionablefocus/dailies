@@ -4,11 +4,6 @@ export function createPlayerRepository(db: D1Database) {
       return (await db.prepare("SELECT 1 FROM players WHERE id = ?").bind(id).first()) !== null;
     },
 
-    async isStoredBefore(id: string, instant: string): Promise<boolean> {
-      const row = await db.prepare("SELECT 1 FROM players WHERE id = ? AND created_at < ?").bind(id, instant).first();
-      return row !== null;
-    },
-
     /** Inserts the player, or moves a stored player's `last_seen_at` to `seenAt` when that's a later day. */
     async store(id: string, seenAt: string): Promise<void> {
       await db

@@ -33,8 +33,12 @@ test("a first-time visitor keeps the identity from their first visit, and finds 
   await saved;
   expect((await playerCookie(context))?.value).toBe(firstVisitCookie?.value);
 
-  // Nothing left in the browser: the progress shown after the reload comes from the server, for this player.
-  await page.evaluate(() => localStorage.clear());
+  // No unsent progress left in the browser: the progress shown after the reload comes from the server, for this player.
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage).filter((each) => each.startsWith("dailies:unsent-progress"))) {
+      localStorage.removeItem(key);
+    }
+  });
   await page.reload();
   await page.waitForLoadState("networkidle");
 

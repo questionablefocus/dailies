@@ -6,15 +6,14 @@ export async function recognisePlayer(
   request: Request,
   services: Services,
   now: Date,
-  { renew = false } = {},
 ): Promise<{ player: PlayerContext; headers: Headers }> {
-  const { player, setCookies } = await services.players.identify(request, now, { renew });
+  const { player, setCookies } = await services.players.identify(request, now);
   const headers = new Headers();
   for (const cookie of setCookies) headers.append("Set-Cookie", cookie);
   return { player, headers };
 }
 
-/** Responds on behalf of the player behind a request, with their identity cookies. */
+/** Responds on behalf of the player behind a request, with their identity cookies (reissued when `renew`). */
 export async function respondToPlayer(
   request: Request,
   services: Services,
@@ -22,9 +21,9 @@ export async function respondToPlayer(
   respond: (player: PlayerContext) => Promise<Response>,
   { renew = false } = {},
 ): Promise<Response> {
-  const { player, headers } = await recognisePlayer(request, services, now, { renew });
+  const { player, setCookies } = await services.players.identify(request, now, { renew });
   const response = await respond(player);
-  for (const cookie of headers.getSetCookie()) response.headers.append("Set-Cookie", cookie);
+  for (const cookie of setCookies) response.headers.append("Set-Cookie", cookie);
   return response;
 }
 

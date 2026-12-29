@@ -9,24 +9,23 @@ const LEGACY_TIME_ZONE_COOKIE = "dailies_tz";
 
 /**
  * Remove after 2028-02-03 (400 days after the switch on 2026-12-30; move it on if the deploy slips), with what only it
- * needs: `legacyPlayerId`, `legacyCookieMigration`, `PLAYER_COOKIE_CUTOVER`, the repository's `isStored` and
- * `isStoredBefore`, the Plays service's `hasPlays` (and Players' dependency on it), and the `createPlayerIdentity`
- * factory, leaving `identify` a plain function that is no longer async.
+ * needs: `legacyPlayerId`, `legacyCookieMigration`, `PLAYER_COOKIE_CUTOVER`, the repository's `isStored`, the
+ * Plays service's `hasPlayedBefore` (and Players' dependency on it), and the `createPlayerIdentity` factory, leaving
+ * `identify` a plain function that is no longer async.
  */
 const LEGACY_PLAYER_COOKIE = "dailies_player";
 
 /**
- * When the player cookie took the __Host- prefix. Only players stored before then who have played can be named by
- * the old cookie: since then anyone can store a player under an ID of their choosing, the old, unprefixed cookie can
- * be set from another subdomain, and before then every cookieless visit stored a player, so any other ID in it could
- * be someone else's (or a crawler's, known to whoever planted it).
+ * When the player cookie took the __Host- prefix. Only players who played before then can be named by the old cookie:
+ * the old, unprefixed cookie can be set from another subdomain, before then every cookieless visit stored a player
+ * (crawlers too), and since then anyone can store a player and play under an ID of their choosing. A play started
+ * before the cutover can't be made now, so the set of IDs the old cookie can bring back only shrinks.
  */
 export const PLAYER_COOKIE_CUTOVER = "2026-12-29T19:30:00Z";
 
 export interface PlayerLookups {
   isStored(playerId: string): Promise<boolean>;
-  isStoredBefore(playerId: string, instant: string): Promise<boolean>;
-  hasPlays(playerId: string): Promise<boolean>;
+  hasPlayedBefore(playerId: string, instant: string): Promise<boolean>;
 }
 
 /** The time zone in the old cookie, for a browser that hasn't set the __Host- one yet. */
@@ -38,8 +37,8 @@ export function legacyTimeZone(request: Request): string | undefined {
 export const legacyTimeZoneCookieExpiryScript = `document.cookie="${LEGACY_TIME_ZONE_COOKIE}=;path=/;max-age=0"`;
 
 /**
- * The player named by the old cookie, when they're the one to recognise: they were stored before the cutover and
- * have played, and there's no __Host- cookie or it names nobody stored.
+ * The player named by the old cookie, when they're the one to recognise: they played before the cutover, and there's
+ * no __Host- cookie or it names nobody stored.
  */
 export async function legacyPlayerId(
   request: Request,
@@ -48,8 +47,7 @@ export async function legacyPlayerId(
 ): Promise<string | undefined> {
   const legacyId = readPlayerId(request, LEGACY_PLAYER_COOKIE);
   if (legacyId === undefined || legacyId === cookiePlayerId) return undefined;
-  if (!(await lookups.isStoredBefore(legacyId, PLAYER_COOKIE_CUTOVER))) return undefined;
-  if (!(await lookups.hasPlays(legacyId))) return undefined;
+  if (!(await lookups.hasPlayedBefore(legacyId, PLAYER_COOKIE_CUTOVER))) return undefined;
   if (cookiePlayerId !== undefined && (await lookups.isStored(cookiePlayerId))) return undefined;
   return legacyId;
 }

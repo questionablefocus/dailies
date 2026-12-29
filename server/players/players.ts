@@ -6,13 +6,9 @@ import { createPlayerRepository } from "./player-repository";
  * Players application service: anonymous player identities. Asks the Plays service whether a player has played,
  * to recognise players from before the __Host- cookie.
  */
-export function createPlayers(db: D1Database, { hasPlays }: Pick<PlayerLookups, "hasPlays">) {
+export function createPlayers(db: D1Database, { hasPlayedBefore }: Pick<PlayerLookups, "hasPlayedBefore">) {
   const repository = createPlayerRepository(db);
-  const { identify } = createPlayerIdentity({
-    isStored: repository.isStored,
-    isStoredBefore: repository.isStoredBefore,
-    hasPlays,
-  });
+  const { identify } = createPlayerIdentity({ isStored: repository.isStored, hasPlayedBefore });
 
   return {
     identify,
