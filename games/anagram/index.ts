@@ -19,6 +19,8 @@ export const wordsmithRules: GameRules<AnagramPuzzle, AnagramProgress, AnagramOu
   game: "anagram",
   parsePuzzle,
   repeatKeyOf,
+  /** The word list is sent to the browser, so found words are checked there and play works offline. */
+  publicDefinition: (puzzle) => puzzle,
   startProgress,
   hasStarted,
   validateProgress: (puzzle, snapshot) => progressIfValid(replayProgress(puzzle, snapshot)),

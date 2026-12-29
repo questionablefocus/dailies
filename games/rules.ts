@@ -1,5 +1,5 @@
 import { wordsmithRules } from "./anagram";
-import { type GameRules, publicDefinitionOf } from "./game-rules";
+import type { GameRules } from "./game-rules";
 import { targetRules } from "./target";
 import { guessworkRules } from "./word-guess";
 
@@ -17,8 +17,8 @@ export type GameSlug = keyof RulesBySlug;
 
 /** A game's puzzle definition, as its rules parse it. */
 export type PuzzleOf<G extends GameSlug> = NonNullable<ReturnType<RulesBySlug[G]["parsePuzzle"]>>;
-/** The part of a game's puzzle the browser gets, which everything the browser calls takes. */
-export type PublicPuzzleOf<G extends GameSlug> = Parameters<RulesBySlug[G]["outcomeOf"]>[0];
+/** The part of a game's puzzle players get (its `publicDefinition`), which everything the browser calls takes. */
+export type PublicPuzzleOf<G extends GameSlug> = ReturnType<RulesBySlug[G]["publicDefinition"]>;
 /** A player's progress on one of a game's puzzles. */
 export type ProgressOf<G extends GameSlug> = ReturnType<RulesBySlug[G]["startProgress"]>;
 /** How a play of one of a game's puzzles stands, as stored with the play. */
@@ -42,7 +42,7 @@ export const gameRules: { [G in GameSlug]: RulesOf<G> } = rulesBySlug;
 export function publicDefinitionFor<G extends GameSlug>(game: G, definition: unknown): PublicPuzzleOf<G> | undefined {
   const rules = gameRules[game];
   const puzzle = rules.parsePuzzle(definition);
-  return puzzle === undefined ? undefined : publicDefinitionOf(rules, puzzle);
+  return puzzle === undefined ? undefined : rules.publicDefinition(puzzle);
 }
 
 /** A definition's repeat key, by its game's rules; undefined if the definition doesn't parse. */

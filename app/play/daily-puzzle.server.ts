@@ -2,8 +2,7 @@ import { env } from "cloudflare:workers";
 import { data } from "react-router";
 
 import type { GameSlug } from "../../games/catalog";
-import { publicDefinitionOf } from "../../games/game-rules";
-import { gameRules, type ProgressOf, type PublicPuzzleOf } from "../../games/rules";
+import { gameRules, type ProgressOf, publicDefinitionFor, type PublicPuzzleOf } from "../../games/rules";
 import { recognisePlayer } from "../../server/api/player-request";
 import { openPuzzle, type PuzzleRefusal } from "../../server/open-puzzle";
 import { createServices } from "../../server/services";
@@ -52,7 +51,7 @@ export async function loadDailyPuzzle<G extends GameSlug>(
     throw data(unavailable, { status: UNAVAILABLE_STATUS[opened.reason], headers });
   }
 
-  const puzzle = rules.parsePuzzle(opened.puzzle.definition);
+  const puzzle = publicDefinitionFor(game, opened.puzzle.definition);
   if (puzzle === undefined) throw new Error(`The stored ${game} puzzle for ${date} has an invalid definition`);
   const play = await services.plays.find(player.playerId, opened.puzzle.id);
   const progress = play ? rules.parseStoredProgress(puzzle, play.progress) : rules.startProgress();
@@ -60,7 +59,7 @@ export async function loadDailyPuzzle<G extends GameSlug>(
 
   const page: DailyPuzzlePageFor<G> = {
     game,
-    puzzle: publicDefinitionOf(rules, puzzle),
+    puzzle,
     progress,
     number: opened.puzzle.number,
     date,

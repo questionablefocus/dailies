@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { type GameSlug, games } from "./catalog";
-import { gameRules } from "./rules";
+import { gameRules, publicDefinitionFor } from "./rules";
 
 /**
  * Rows as the code before the shared rules contract stored them (puzzles from `word-guess@1` and `anagram@1`, plays
@@ -75,7 +75,7 @@ function readStoredPuzzle<G extends GameSlug>(game: G, definition: string) {
 /** Reads a stored play with its game's rules, and the outcome the rules work out from its progress. */
 function readStoredPlay<G extends GameSlug>(game: G, definition: string, play: StoredRows["plays"][number]) {
   const rules = gameRules[game];
-  const { puzzle } = readStoredPuzzle(game, definition);
+  const puzzle = publicDefinitionFor(game, JSON.parse(definition));
   if (puzzle === undefined) throw new Error(`The stored ${game} definition doesn't parse`);
   const progress = rules.parseStoredProgress(puzzle, JSON.parse(play.progress));
   return {

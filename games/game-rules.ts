@@ -8,8 +8,7 @@ import type { GameSlug } from "./catalog";
  * `MoveDeps` is what checking new moves needs from outside the rules, such as Guesswork's valid-guess list, which is
  * bundled into the Worker so `games/` stays free of IO. Games that need nothing leave it `void`.
  *
- * `PublicPuzzle` is the part of a puzzle the browser gets (see `publicDefinition`): the whole puzzle unless the game
- * leaves something out. Everything the browser calls takes it.
+ * `PublicPuzzle` is the part of a puzzle players get (see `publicDefinition`). Everything the browser calls takes it.
  */
 export interface GameRules<Puzzle, Progress, Outcome, MoveDeps = void, PublicPuzzle = Puzzle> {
   game: GameSlug;
@@ -19,10 +18,10 @@ export interface GameRules<Puzzle, Progress, Outcome, MoveDeps = void, PublicPuz
   /** What may never repeat across the game's puzzles, such as the Guesswork answer. */
   repeatKeyOf(puzzle: Puzzle): string;
   /**
-   * What the browser gets of a puzzle, leaving out what play there doesn't need, such as a solution nothing shows.
-   * Without it, the browser gets the whole puzzle (see `publicDefinitionOf`).
+   * What players get of a puzzle, in the API and on its page: a game leaves out what play doesn't need, such as a
+   * solution nothing shows. Sending the whole puzzle (such as the Guesswork answer, for offline play) is a choice.
    */
-  publicDefinition?(puzzle: Puzzle): PublicPuzzle;
+  publicDefinition(puzzle: Puzzle): PublicPuzzle;
 
   /** Progress before the player's first move. */
   startProgress(): Progress;
@@ -75,14 +74,6 @@ export type ProgressRules<PublicPuzzle, Progress> = Pick<
   | "outcomeOf"
   | "countsTowardStreak"
 >;
-
-/** The part of a puzzle the browser gets: the game's `publicDefinition`, or the whole puzzle if it has none. */
-export function publicDefinitionOf<Puzzle, PublicPuzzle>(
-  rules: Pick<GameRules<Puzzle, unknown, unknown, unknown, PublicPuzzle>, "publicDefinition">,
-  puzzle: Puzzle & PublicPuzzle,
-): PublicPuzzle {
-  return rules.publicDefinition ? rules.publicDefinition(puzzle) : puzzle;
-}
 
 /** The progress from a replay that says why it refused, or undefined if it was refused. */
 export function progressIfValid<Progress>(
