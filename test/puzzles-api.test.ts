@@ -33,6 +33,13 @@ describe("GET /api/v1/games", () => {
           recent: [],
           currentStreak: 0,
         }),
+        expect.objectContaining({
+          slug: "target",
+          name: "Target",
+          today: { date: today, puzzle: null },
+          recent: [],
+          currentStreak: 0,
+        }),
       ],
     });
   });

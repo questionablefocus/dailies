@@ -1,5 +1,5 @@
-import type { TargetProgress } from "./progress";
-import type { TargetPuzzle } from "./puzzle";
+import { MAX_TRIES, type TargetProgress } from "./progress";
+import { NUMBER_COUNT, type TargetPuzzle } from "./puzzle";
 import { playTry, type TryResult } from "./steps";
 
 interface OutcomeOfAnyPlay {
@@ -27,7 +27,7 @@ export type TargetOutcome =
 
 /**
  * Works out the outcome from the last try alone: every banked try is closer than the one before, and a solve ends the
- * tries, so the last try is the closest. Progress must follow the rules (see `validateProgress`).
+ * tries, so the last try is the closest. Progress must follow the rules (see `replayProgress`).
  */
 export function outcomeOf(puzzle: TargetPuzzle, progress: TargetProgress): TargetOutcome {
   const lastTry = progress.tries.at(-1);
@@ -56,4 +56,24 @@ export function countsTowardStreak(outcome: TargetOutcome): boolean {
 /** Solving with par numbers (the fewest possible) earns "On par". */
 export function isOnPar(outcome: TargetOutcome): boolean {
   return outcome.solved && outcome.numbersUsed <= outcome.par;
+}
+
+/** An outcome stored earlier, if it has the shape of a Target outcome. */
+export function parseOutcome(stored: unknown): TargetOutcome | undefined {
+  if (typeof stored !== "object" || stored === null) return undefined;
+  const { solved, revealed, tries, numbersUsed, par, closestAway } = stored as Record<string, unknown>;
+  if (typeof revealed !== "boolean" || !isWholeNumberFrom(tries, 0, MAX_TRIES)) return undefined;
+  if (!isWholeNumberFrom(par, 1, NUMBER_COUNT)) return undefined;
+  const play = { revealed, tries, par };
+  if (solved === true) {
+    if (revealed || !isWholeNumberFrom(numbersUsed, 1, NUMBER_COUNT) || closestAway !== 0) return undefined;
+    return { ...play, solved, numbersUsed, closestAway };
+  }
+  if (solved !== false || numbersUsed !== null) return undefined;
+  if (closestAway !== null && !isWholeNumberFrom(closestAway, 1, Number.MAX_SAFE_INTEGER)) return undefined;
+  return { ...play, solved, numbersUsed, closestAway };
+}
+
+function isWholeNumberFrom(value: unknown, min: number, max: number): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 }

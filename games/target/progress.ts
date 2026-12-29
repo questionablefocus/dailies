@@ -65,7 +65,7 @@ export function revealSolution(puzzle: TargetPuzzle, progress: TargetProgress): 
   return { accepted: true, progress: { ...progress, revealed: true } };
 }
 
-export type ProgressValidation =
+export type ProgressReplay =
   | { valid: true; progress: TargetProgress }
   | { valid: false; reason: "malformed" }
   | ({ valid: false; tryIndex: number } & SubmitTryRefusal)
@@ -76,7 +76,7 @@ export type ProgressValidation =
  * try, then the reveal, through the rules. One pass: each try is checked against the one before it. A snapshot can't
  * show whether a try came after the reveal; `extendsProgress` refuses tries added to revealed progress.
  */
-export function validateProgress(puzzle: TargetPuzzle, snapshot: unknown): ProgressValidation {
+export function replayProgress(puzzle: TargetPuzzle, snapshot: unknown): ProgressReplay {
   if (!isProgressShaped(snapshot)) return { valid: false, reason: "malformed" };
 
   let progress = startProgress();

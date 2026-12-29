@@ -34,6 +34,7 @@ export class CorruptStoredDataError extends Error {
 const moveDeps: { [G in GameSlug]: MoveDepsOf<G> } = {
   "word-guess": { isValidGuess: isValidWordGuess },
   anagram: undefined,
+  target: undefined,
 };
 
 function adapt<Puzzle, Progress, Outcome, MoveDeps>(

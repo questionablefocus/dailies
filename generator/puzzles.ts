@@ -4,6 +4,7 @@ import type { CalendarDate } from "../server/shared/calendar-date";
 import { createWordsmithMaker } from "./anagram/maker";
 import type { DataFiles } from "./data-files";
 import type { PuzzleSeeder } from "./seeded-random";
+import { createTargetMaker } from "./target/maker";
 import { createGuessworkMaker } from "./word-guess/maker";
 
 /** A generated puzzle for one game on one date, ready to publish. */
@@ -36,6 +37,7 @@ export function createPuzzleMakers(files: DataFiles): PuzzleMakers {
   return {
     "word-guess": createGuessworkMaker(files),
     anagram: createWordsmithMaker(files),
+    target: createTargetMaker(files),
   };
 }
 

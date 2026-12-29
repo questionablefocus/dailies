@@ -4,11 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 
 import { parsePuzzle as parseAnagramPuzzle } from "../games/anagram/puzzle";
 import { earliestFirstPuzzleDate, type GameSlug, games } from "../games/catalog";
+import { repeatKeyOf as targetRepeatKeyOf, parsePuzzle as parseTargetPuzzle } from "../games/target/puzzle";
 import { parsePuzzle as parseWordGuessPuzzle } from "../games/word-guess/puzzle";
 import { readAnagramPool } from "../generator/anagram/pool";
 import type { DataFiles } from "../generator/data-files";
 import { createPuzzleMakers, findScheduleProblems } from "../generator/puzzles";
 import { createPuzzleSeeder } from "../generator/seeded-random";
+import { readTargetPool, TARGET_POOL_PATH } from "../generator/target/pool";
 import { WORD_GUESS_ANSWERS_FILE } from "../generator/word-guess/maker";
 import { parseWordList } from "../generator/words/word-lists";
 import { createPuzzlePublishing } from "../server/publishing/puzzle-publishing";
@@ -64,10 +66,18 @@ const unreadableDataFiles: DataFiles = {
   read: (path) => Promise.reject(new Error(`read ${path}`)),
 };
 
-/** The bundled Guesswork answers and Wordsmith pool, as the makers read them. */
+/** The bundled Guesswork answers, Wordsmith pool and Target pool, as the makers read them. */
 async function bundledSources() {
   const answers = parseWordList(await bundledDataFiles.read(WORD_GUESS_ANSWERS_FILE));
-  return { answers, pool: await readAnagramPool(bundledDataFiles) };
+  const targetPool = readTargetPool(await bundledDataFiles.read(TARGET_POOL_PATH));
+  return { answers, pool: await readAnagramPool(bundledDataFiles), targetPool };
+}
+
+function targetRepeatKeysOf(puzzles: readonly PublishedRow[]): (string | undefined)[] {
+  return puzzles.map((puzzle) => {
+    const parsed = parseTargetPuzzle(puzzle.definition);
+    return parsed && targetRepeatKeyOf(parsed);
+  });
 }
 
 function datesOf(puzzles: PublishedRow[]) {
@@ -94,8 +104,8 @@ describe("the hourly puzzle publishing run", () => {
     for (const game of games) {
       // oxlint-disable-next-line no-await-in-loop -- one game at a time keeps the assertion readable
       expect(datesOf(await publishedPuzzles(game.slug))).toEqual({
-        first: FIRST_PUZZLE_DAY,
-        last: addDays(FIRST_PUZZLE_DAY, 1),
+        first: game.firstPuzzleDate,
+        last: addDays(game.firstPuzzleDate, 1),
         count: 2,
       });
     }
@@ -122,27 +132,33 @@ describe("the hourly puzzle publishing run", () => {
     expect(datesOf(puzzles)).toMatchObject({ first: FIRST_PUZZLE_DAY, count: 2 });
   });
 
-  it("publishes only puzzles that pass validation, never repeating an answer or a letter set", async () => {
+  it("publishes only puzzles that pass validation, never repeating an answer, a letter set or a Target deal", async () => {
     await runHourlyCronUntilWindowIsFull(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
     await runHourlyCronUntilWindowIsFull(`${addDays(FIRST_PUZZLE_DAY, 7)}T13:00:00Z`);
 
     const wordGuess = await publishedPuzzles("word-guess");
     const anagram = await publishedPuzzles("anagram");
+    const target = await publishedPuzzles("target");
 
     const makers = createPuzzleMakers(bundledDataFiles);
-    expect(await findScheduleProblems(makers, [...wordGuess, ...anagram])).toEqual([]);
+    expect(await findScheduleProblems(makers, [...wordGuess, ...anagram, ...target])).toEqual([]);
     const answers = wordGuess.map((puzzle) => parseWordGuessPuzzle(puzzle.definition)?.answer);
     const letterSets = anagram.map((puzzle) => parseAnagramPuzzle(puzzle.definition)?.letters.join(""));
+    const targetKeys = targetRepeatKeysOf(target);
     expect(new Set(answers).size).toBe(answers.length);
     expect(new Set(letterSets).size).toBe(letterSets.length);
+    expect(target.length).toBeGreaterThan(0);
+    expect(new Set(targetKeys).size).toBe(targetKeys.length);
   });
 
-  it("picks only answers and letter sets that no earlier puzzle has used", async () => {
-    const { answers: wordGuessAnswers, pool: anagramPool } = await bundledSources();
+  it("picks only answers, letter sets and Target deals that no earlier puzzle has used", async () => {
+    const { answers: wordGuessAnswers, pool: anagramPool, targetPool } = await bundledSources();
     const [unusedAnswers, usedAnswers] = [wordGuessAnswers.slice(0, 2), wordGuessAnswers.slice(2)];
     const [unusedLetterSets, usedLetterSets] = [anagramPool.letterSets.slice(0, 2), anagramPool.letterSets.slice(2)];
+    const [unusedTargetKeys, usedTargetKeys] = [targetPool.repeatKeys.slice(0, 2), targetPool.repeatKeys.slice(2)];
     await storeEarlierPuzzles("word-guess", usedAnswers);
     await storeEarlierPuzzles("anagram", usedLetterSets);
+    await storeEarlierPuzzles("target", usedTargetKeys);
 
     await runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
 
@@ -154,6 +170,8 @@ describe("the hourly puzzle publishing run", () => {
     );
     expect(newAnswers.toSorted()).toEqual(unusedAnswers.toSorted());
     expect(newLetterSets.toSorted()).toEqual(unusedLetterSets.toSorted());
+    const newTargetKeys = targetRepeatKeysOf((await publishedPuzzles("target")).filter((puzzle) => puzzle.number > 0));
+    expect(newTargetKeys.toSorted()).toEqual(unusedTargetKeys.toSorted());
   });
 
   it("tops up only the missing days on later runs, one new day per game once the window is full", async () => {
@@ -198,7 +216,7 @@ describe("the hourly puzzle publishing run", () => {
     expect(await publishedPuzzles("anagram")).toEqual([]);
   });
 
-  it("fails when a game's puzzles can't be published, publishing none of that game's and all of the other's", async () => {
+  it("fails when a game's puzzles can't be published, publishing none of that game's and all of the others'", async () => {
     await runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
     // Another puzzle already holds Guesswork #3, so the catalog refuses the next batch, which includes it.
     await env.DB.prepare(
@@ -207,14 +225,14 @@ describe("the hourly puzzle publishing run", () => {
     ).run();
 
     await expect(runHourlyCronAt(`${FIRST_PUZZLE_DAY}T01:00:00Z`)).rejects.toThrow(
-      "Published 2 puzzles, skipped 2, 0 games failed",
+      "Published 4 puzzles, skipped 2, 0 games failed",
     );
 
     expect(datesOf(await publishedPuzzles("word-guess"))).toMatchObject({ count: 3, last: "2099-01-01" });
     expect(datesOf(await publishedPuzzles("anagram"))).toMatchObject({ count: 4 });
   });
 
-  it("fails when a game's generation throws, still publishing the other game", async () => {
+  it("fails when a game's generation throws, still publishing the other games", async () => {
     // Every Guesswork answer is already used, so the Guesswork generator has nothing left to pick.
     const { answers: wordGuessAnswers } = await bundledSources();
     await storeEarlierPuzzles("word-guess", wordGuessAnswers);
@@ -228,7 +246,7 @@ describe("the hourly puzzle publishing run", () => {
     );
     expect(failure).toBeInstanceOf(AggregateError);
     expect(failure).toMatchObject({
-      message: "Published 2 puzzles, skipped 0, 1 games failed",
+      message: "Published 4 puzzles, skipped 0, 1 games failed",
       errors: [{ message: "Publishing word-guess failed", cause: { message: "Every Guesswork answer has been used" } }],
     });
     expect(logError).toHaveBeenCalledWith(
@@ -236,6 +254,7 @@ describe("the hourly puzzle publishing run", () => {
     );
     logError.mockRestore();
     expect(datesOf(await publishedPuzzles("anagram"))).toMatchObject({ count: 2 });
+    expect(datesOf(await publishedPuzzles("target"))).toMatchObject({ count: 2 });
   });
 });
 
@@ -250,14 +269,15 @@ describe("publishing a date range", () => {
     const second = await publishing.publishMissing(range, seeder, 5);
 
     expect(first.errors).toEqual([]);
-    expect(first.outcomes).toHaveLength(10);
+    // Guesswork and Wordsmith on all 5 days, Target from its first day, the last of them.
+    expect(first.outcomes).toHaveLength(11);
     expect(first.outcomes.every((outcome) => outcome.status === "published")).toBe(true);
     expect(second).toEqual({ outcomes: [], errors: [] });
   });
 
   // A performance guard: on the Workers Free plan a cron run has 10 ms of CPU, and every hourly run but one a day
-  // finds nothing missing, so those runs must never load the Guesswork answers or the Wordsmith pool.
-  it("doesn't load the answers or the Wordsmith pool when nothing is missing", async () => {
+  // finds nothing missing, so those runs must never load the Guesswork answers or the Wordsmith or Target pools.
+  it("doesn't load the answers or either pool when nothing is missing", async () => {
     const seeder = await createPuzzleSeeder("test-seed-secret");
     await createServices(env).publishing.publishMissing(range, seeder, 5);
 

@@ -2,6 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { type GameSlug, games } from "../games/catalog";
+import { puzzleNumber } from "../server/puzzles/puzzle-number";
 import { daysFromToday, playerCookies, playerIdFrom, publishFixturePuzzle, requestAsPlayer } from "./support";
 
 async function fetchPage(path: string) {
@@ -45,8 +46,9 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
     const { response, html } = await pageFor(`/${game}`);
 
     expect(response.status).toBe(200);
-    expect(html).toContain(`<title>${name} #73 | Dailies</title>`);
-    expect(html).toMatch(new RegExp(`<h1[^>]*>${name} <span[^>]*>#73 · 10 Mar</span></h1>`));
+    const number = puzzleNumber(game, today());
+    expect(html).toContain(`<title>${name} #${number} | Dailies</title>`);
+    expect(html).toMatch(new RegExp(`<h1[^>]*>${name} <span[^>]*>#${number} · 10 Mar</span></h1>`));
     expect(playerIdFrom(response), "a new player is given an identity").toBeDefined();
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
@@ -57,7 +59,7 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
     const { response, html } = await pageFor(`/${game}/${daysFromToday(-6)}`);
 
     expect(response.status).toBe(200);
-    expect(html).toContain("#67 · 4 Mar");
+    expect(html).toContain(`#${puzzleNumber(game, daysFromToday(-6))} · 4 Mar`);
   });
 
   it("says the archive is coming soon for a puzzle older than the free week", async () => {

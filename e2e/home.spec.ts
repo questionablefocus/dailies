@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { games } from "../games/catalog";
+import { toCalendarDate } from "../server/shared/calendar-date";
 import { shortDate, timeZoneOnAnotherDate } from "./support/daily-puzzle";
 
 test("the home page shows a card for each game, and a card opens its game", async ({ page }) => {
@@ -30,7 +31,10 @@ test("the home page lists the last week of each game's puzzles", async ({ page }
   await expect(page.getByText("Older puzzles: archive coming soon")).toBeVisible();
 });
 
-for (const game of games) {
+/** A game launched with a first puzzle date still to come has no recent puzzles until that day. */
+const gamesWithPuzzlesOut = games.filter((game) => game.firstPuzzleDate <= toCalendarDate(new Date()));
+
+for (const game of gamesWithPuzzlesOut) {
   test(`a recent ${game.name} puzzle opens on its own page`, async ({ page }) => {
     await page.goto("/");
     const oldestRecent = page

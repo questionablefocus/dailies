@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { countsTowardStreak, isFinished, isOnPar, outcomeOf, type TargetOutcome } from "./outcome";
+import { countsTowardStreak, isFinished, isOnPar, outcomeOf, parseOutcome, type TargetOutcome } from "./outcome";
 import { puzzle803, step } from "./test-puzzles";
 
 const notStarted: TargetOutcome = {
@@ -58,5 +58,26 @@ describe("A Target play's outcome", () => {
     expect(isOnPar(solvedWith(3))).toBe(true);
     expect(isOnPar(solvedWith(4))).toBe(false);
     expect(isOnPar(revealed)).toBe(false);
+  });
+});
+
+describe("Reading a stored Target outcome", () => {
+  it("reads back every kind of outcome as it was stored", () => {
+    for (const outcome of [notStarted, banked, revealed, solvedWith(4)]) {
+      expect(parseOutcome(JSON.parse(JSON.stringify(outcome)))).toEqual(outcome);
+    }
+  });
+
+  it.each([
+    ["a solve with no numbers used", { ...solvedWith(3), numbersUsed: null }],
+    ["a solve that was also revealed", { ...solvedWith(3), revealed: true }],
+    ["a solve still some way off", { ...solvedWith(3), closestAway: 2 }],
+    ["an unsolved play with numbers used", { ...banked, numbersUsed: 3 }],
+    ["an unsolved play that hit the target", { ...banked, closestAway: 0 }],
+    ["more tries than the cap", { ...banked, tries: 51 }],
+    ["no par", { ...banked, par: undefined }],
+    ["not an object", "solved"],
+  ])("refuses %s", (_, stored) => {
+    expect(parseOutcome(stored)).toBeUndefined();
   });
 });

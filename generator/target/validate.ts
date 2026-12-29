@@ -1,6 +1,7 @@
 import { isDealable } from "../../games/target/deal";
 import { parsePuzzle, repeatKeyOf, type TargetPuzzle } from "../../games/target/puzzle";
-import { playTry } from "../../games/target/steps";
+import { playTry, sameStep } from "../../games/target/steps";
+import type { TargetPool } from "./pool";
 
 /** How hard a published puzzle may be: its par, the fewest numbers that make the target. */
 export const MIN_PAR = 3;
@@ -43,4 +44,32 @@ export function findPublishingProblems(puzzle: TargetPuzzle): string[] {
     problems.push(`solution uses ${played.result.numbersUsed} numbers, not par ${puzzle.par}`);
   }
   return problems;
+}
+
+/**
+ * Lists everything wrong with a Target puzzle definition for publishing: `validateTargetPuzzle`, and that it is exactly
+ * the pool's puzzle for its numbers and target, whose par CI has proven by re-solving.
+ */
+export function validateTargetPuzzleFromPool(
+  definition: unknown,
+  { pool, usedRepeatKeys }: TargetValidationContext & { pool: TargetPool },
+): string[] {
+  const problems = validateTargetPuzzle(definition, { usedRepeatKeys });
+  const puzzle = parsePuzzle(definition);
+  if (problems.length > 0 || !puzzle) return problems;
+  const poolPuzzle = pool.puzzleFor(repeatKeyOf(puzzle));
+  if (!poolPuzzle) return [`numbers and target "${repeatKeyOf(puzzle)}" aren't in the puzzle pool`];
+  return isSamePuzzle(puzzle, poolPuzzle) ? [] : [`must be the pool's puzzle for "${repeatKeyOf(puzzle)}"`];
+}
+
+function isSamePuzzle(puzzle: TargetPuzzle, other: TargetPuzzle): boolean {
+  return (
+    puzzle.numbers.every((number, index) => other.numbers[index] === number) &&
+    puzzle.par === other.par &&
+    puzzle.solution.length === other.solution.length &&
+    puzzle.solution.every((step, index) => {
+      const otherStep = other.solution[index];
+      return otherStep !== undefined && sameStep(step, otherStep);
+    })
+  );
 }

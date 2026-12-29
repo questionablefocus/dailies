@@ -124,7 +124,7 @@ describe("a new visitor", () => {
     ).json<{
       games: { today: { puzzle: { play: unknown } | null } }[];
     }>();
-    expect(games.map((game) => game.today.puzzle?.play)).toEqual([expect.anything(), expect.anything()]);
+    expect(games.map((game) => game.today.puzzle?.play)).toEqual([expect.anything(), expect.anything(), undefined]);
   });
 
   it("keeps no play when they can't be stored", async () => {

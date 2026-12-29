@@ -2,6 +2,7 @@ import type { GameSlug } from "../../games/catalog";
 import type { PlaySummaryOf } from "../plays/plays";
 import type { CalendarDate } from "../shared/calendar-date";
 import { anagramStats } from "./anagram-stats";
+import { targetStats } from "./target-stats";
 import { wordGuessStats } from "./word-guess-stats";
 
 /** One game's stats, worked out from its plays' outcomes. */
@@ -15,6 +16,7 @@ export interface GameStats<G extends GameSlug, PlayerStats, PuzzleStats> {
 const statsByGame = {
   "word-guess": wordGuessStats,
   anagram: anagramStats,
+  target: targetStats,
 } satisfies { [G in GameSlug]: GameStats<G, unknown, unknown> };
 
 export type GamePlayerStats<G extends GameSlug> = ReturnType<(typeof statsByGame)[G]["playerStats"]>;

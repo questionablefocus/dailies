@@ -9,7 +9,7 @@ import {
   startProgress,
   submitTry,
   type TargetProgress,
-  validateProgress,
+  replayProgress,
 } from "./progress";
 import type { Step } from "./steps";
 import { puzzle803, step } from "./test-puzzles";
@@ -115,13 +115,13 @@ describe("Re-checking saved Target progress", () => {
   it("accepts progress made with the rules", () => {
     const progress = reveal(playTries(try108, try807));
 
-    expect(validateProgress(puzzle803, JSON.parse(JSON.stringify(progress)))).toEqual({ valid: true, progress });
+    expect(replayProgress(puzzle803, JSON.parse(JSON.stringify(progress)))).toEqual({ valid: true, progress });
   });
 
   it("keeps only the step fields a client sent", () => {
     const snapshot = { tries: [[{ ...step(0, "+", 1), note: "hi" }]], revealed: false };
 
-    expect(validateProgress(puzzle803, snapshot)).toEqual({ valid: true, progress: playTries(try108) });
+    expect(replayProgress(puzzle803, snapshot)).toEqual({ valid: true, progress: playTries(try108) });
   });
 
   it.each([
@@ -135,13 +135,13 @@ describe("Re-checking saved Target progress", () => {
     ],
     ["more than 50 tries", { tries: Array.from({ length: MAX_TRIES + 1 }, () => try108), revealed: false }],
   ])("refuses progress with %s", (_, snapshot) => {
-    expect(validateProgress(puzzle803, snapshot)).toEqual({ valid: false, reason: "malformed" });
+    expect(replayProgress(puzzle803, snapshot)).toEqual({ valid: false, reason: "malformed" });
   });
 
   it("refuses a tampered step, saying which try and step", () => {
     const snapshot = { tries: [try108, [step(0, "*", 1), step(6, "+", 6)]], revealed: false };
 
-    expect(validateProgress(puzzle803, snapshot)).toEqual({
+    expect(replayProgress(puzzle803, snapshot)).toEqual({
       valid: false,
       reason: "same_number",
       tryIndex: 1,
@@ -150,7 +150,7 @@ describe("Re-checking saved Target progress", () => {
   });
 
   it("refuses a banked try that isn't closer than the one before", () => {
-    expect(validateProgress(puzzle803, { tries: [try700, try108], revealed: false })).toEqual({
+    expect(replayProgress(puzzle803, { tries: [try700, try108], revealed: false })).toEqual({
       valid: false,
       reason: "not_closer",
       tryIndex: 1,
@@ -158,7 +158,7 @@ describe("Re-checking saved Target progress", () => {
   });
 
   it("refuses tries after a solve", () => {
-    expect(validateProgress(puzzle803, { tries: [puzzle803.solution, try807], revealed: false })).toEqual({
+    expect(replayProgress(puzzle803, { tries: [puzzle803.solution, try807], revealed: false })).toEqual({
       valid: false,
       reason: "finished",
       tryIndex: 1,
@@ -166,7 +166,7 @@ describe("Re-checking saved Target progress", () => {
   });
 
   it("refuses a reveal after a solve", () => {
-    expect(validateProgress(puzzle803, { tries: [puzzle803.solution], revealed: true })).toEqual({
+    expect(replayProgress(puzzle803, { tries: [puzzle803.solution], revealed: true })).toEqual({
       valid: false,
       reason: "revealed_after_solve",
     });

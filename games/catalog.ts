@@ -25,6 +25,12 @@ export const gameBySlug: { [G in GameSlug]: Game & { slug: G } } = {
     tagline: "Make as many words as you can from seven letters.",
     firstPuzzleDate: "2026-12-28",
   },
+  target: {
+    slug: "target",
+    name: "Target",
+    tagline: "Combine six numbers to hit a target from 101 to 999.",
+    firstPuzzleDate: "2027-01-01",
+  },
 };
 
 /** Every game, in the order they're shown. */
