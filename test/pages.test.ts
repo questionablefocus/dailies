@@ -164,10 +164,14 @@ describe("the Wordsmith page", () => {
 });
 
 describe("unknown pages", () => {
-  it("respond with a 404 page", async () => {
-    const { response, html } = await fetchPage("/no-such-page");
+  it.each(["/no-such-page", `/no-such-game/${today()}`])(
+    "%s responds with the site's 404 page, without giving the visitor an identity",
+    async (path) => {
+      const { response, html } = await fetchPage(path);
 
-    expect(response.status).toBe(404);
-    expect(html).toContain("Page not found");
-  });
+      expect(response.status).toBe(404);
+      expect(html).toContain("Page not found");
+      expect(playerIdFrom(response)).toBeUndefined();
+    },
+  );
 });

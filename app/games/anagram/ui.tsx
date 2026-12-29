@@ -1,3 +1,5 @@
+import { lazy } from "react";
+
 import { findMilestone, SCORING_MILESTONES } from "../../../games/anagram/milestones";
 import { foundEveryWord } from "../../../games/anagram/outcome";
 import { BarChart } from "../../components/BarChart";
@@ -16,6 +18,7 @@ const theme: GameTheme = {
 
 /** Wordsmith's UI for pages outside the game: teal, like its letter tiles. */
 export const wordsmithUi: GameUi<"anagram"> = {
+  Game: lazy(() => import("./WordsmithGame").then((module) => ({ default: module.WordsmithGame }))),
   theme,
 
   Rules: WordsmithRules,
