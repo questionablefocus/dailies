@@ -1,3 +1,2 @@
 # Word lists and puzzle pools are parsed line by line on "\n": keep them LF on every checkout, whatever core.autocrlf says.
-data/words/**/*.txt text eol=lf
-data/target/*.txt text eol=lf
+data/**/*.txt text eol=lf

@@ -1,4 +1,4 @@
-import { GRID_SIZE } from "../../games/sum-strike/puzzle";
+import { GRID_SIZE, linesOf, type SumStrikePuzzle, targetsOf } from "../../games/sum-strike/puzzle";
 
 /** How many keep/strike patterns meet every target (stopping at `limit`), and the first one found. */
 export interface SolveResult {
@@ -6,16 +6,23 @@ export interface SolveResult {
   first: boolean[][] | undefined;
 }
 
+/** Two solutions are enough to tell a puzzle with one solution from one with several. */
+export const ENOUGH_TO_TELL_UNIQUE = 2;
+
 /**
- * Counts the keep/strike patterns of a grid whose rows and columns meet their targets, up to `limit` (2 is enough to
- * tell a unique puzzle from one with several solutions). Exhaustive: each row tries every pattern of its 7 cells that
- * meets its target, and a partial grid is dropped as soon as a column can no longer meet its target.
+ * Counts the keep/strike patterns of a puzzle's grid whose rows and columns meet its targets, up to `limit`.
+ * Exhaustive: each row tries every pattern of its 7 cells that meets its target, and a partial grid is dropped as soon
+ * as a column can no longer meet its target.
  */
-export function countSolutions(
+export function countSolutions(puzzle: SumStrikePuzzle, limit = ENOUGH_TO_TELL_UNIQUE): SolveResult {
+  return countSolutionsFor(puzzle.grid, targetsOf(puzzle).rows, targetsOf(puzzle).columns, limit);
+}
+
+export function countSolutionsFor(
   grid: readonly (readonly number[])[],
   rowTargets: readonly number[],
   columnTargets: readonly number[],
-  limit = 2,
+  limit = ENOUGH_TO_TELL_UNIQUE,
 ): SolveResult {
   const patternsByRow = grid.map((row, rowIndex) => patternsMeeting(row, rowTargets[rowIndex]!));
   const digitsLeftBelow = columnDigitsLeftBelow(grid);
@@ -26,11 +33,10 @@ export function countSolutions(
 
   function search(rowIndex: number) {
     if (count >= limit) return;
+    // After the last row no digits are left below, so every column already meets its target exactly.
     if (rowIndex === GRID_SIZE) {
-      if (columnSums.every((sum, column) => sum === columnTargets[column])) {
-        count += 1;
-        first ??= chosen.map(patternToRow);
-      }
+      count += 1;
+      first ??= chosen.map(patternToLine);
       return;
     }
     for (const pattern of patternsByRow[rowIndex]!) {
@@ -62,12 +68,12 @@ export function countSolutions(
   return { count, first };
 }
 
-/** Every keep pattern of a row's 7 cells (bit set = kept) whose kept digits add up to the target. */
-function patternsMeeting(row: readonly number[], target: number): number[] {
+/** Every keep pattern of a line's 7 cells (bit set = kept) whose kept digits add up to the target. */
+export function patternsMeeting(line: readonly number[], target: number): number[] {
   const patterns: number[] = [];
   for (let pattern = 0; pattern < 1 << GRID_SIZE; pattern++) {
     let sum = 0;
-    for (let column = 0; column < GRID_SIZE; column++) if (pattern & (1 << column)) sum += row[column]!;
+    for (let cell = 0; cell < GRID_SIZE; cell++) if (pattern & (1 << cell)) sum += line[cell]!;
     if (sum === target) patterns.push(pattern);
   }
   return patterns;
@@ -75,15 +81,12 @@ function patternsMeeting(row: readonly number[], target: number): number[] {
 
 /** For each row, the sum of each column's digits in the rows below it. */
 function columnDigitsLeftBelow(grid: readonly (readonly number[])[]): number[][] {
-  const below: number[][] = [];
-  let running = Array<number>(GRID_SIZE).fill(0);
-  for (let rowIndex = GRID_SIZE - 1; rowIndex >= 0; rowIndex--) {
-    below[rowIndex] = running;
-    running = running.map((sum, column) => sum + grid[rowIndex]![column]!);
-  }
-  return below;
+  const columns = linesOf(grid).columns;
+  return grid.map((_, rowIndex) =>
+    columns.map((digits) => digits.slice(rowIndex + 1).reduce((sum, digit) => sum + digit, 0)),
+  );
 }
 
-function patternToRow(pattern: number): boolean[] {
-  return Array.from({ length: GRID_SIZE }, (_, column) => (pattern & (1 << column)) !== 0);
+export function patternToLine(pattern: number): boolean[] {
+  return Array.from({ length: GRID_SIZE }, (_, cell) => (pattern & (1 << cell)) !== 0);
 }

@@ -1,4 +1,4 @@
-import { GRID_SIZE, parsePuzzle, repeatKeyOf, type SumStrikePuzzle } from "../../games/sum-strike/puzzle";
+import { linesOf, parsePuzzle, repeatKeyOf, type SumStrikePuzzle } from "../../games/sum-strike/puzzle";
 import type { SumStrikePool } from "./pool";
 
 /** How hard a published puzzle may be, for v1: how many of its 49 cells are struck out. */
@@ -37,13 +37,9 @@ export function findPublishingProblems(puzzle: SumStrikePuzzle): string[] {
   if (struck < MIN_STRUCK_CELLS || struck > MAX_STRUCK_CELLS) {
     problems.push(`${struck} struck cells, outside ${MIN_STRUCK_CELLS}–${MAX_STRUCK_CELLS}`);
   }
-  if (!linesOf(puzzle.solution).every((line) => line.includes(true) && line.includes(false))) {
+  const { rows, columns } = linesOf(puzzle.solution);
+  if (![...rows, ...columns].every((line) => line.includes(true) && line.includes(false))) {
     problems.push("every row and column must strike at least one cell and keep at least one");
   }
   return problems;
-}
-
-function linesOf(solution: readonly (readonly boolean[])[]): boolean[][] {
-  const columns = Array.from({ length: GRID_SIZE }, (_, column) => solution.map((row) => row[column]!));
-  return [...solution.map((row) => [...row]), ...columns];
 }

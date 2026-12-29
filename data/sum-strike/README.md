@@ -10,4 +10,4 @@ worked out from the two.
 
 Each puzzle is a grid of random digits 1–9 with a random keep/strike pattern of 15–21 struck cells, in which every row
 and column strikes at least one cell and keeps at least one, kept only when the solver proves that pattern is the only
-one meeting its targets. The build prints the pool's size and how many cells its puzzles strike.
+one meeting its targets and it can be found line by line, without guessing. The build prints the pool's size and how many cells its puzzles strike.

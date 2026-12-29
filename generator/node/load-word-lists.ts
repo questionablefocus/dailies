@@ -7,14 +7,19 @@ import type { DataFiles } from "../data-files";
 import { parseWordList, type WordLists } from "../words/word-lists";
 
 const dataDir = join(import.meta.dirname, "..", "..", "data");
+
+/** Where a committed data file is on disk, from its path under `data/`, such as "target/pool.txt". */
+export function dataFilePath(path: string): string {
+  return join(dataDir, path);
+}
 const wordsDir = join(dataDir, "words");
 
 /** The Wordsmith puzzle pool's directory, built from the dictionary by `pnpm puzzles:build-pool`. */
-export const ANAGRAM_POOL_DIR = join(dataDir, ANAGRAM_POOL_PATH);
+export const ANAGRAM_POOL_DIR = dataFilePath(ANAGRAM_POOL_PATH);
 
 /** The committed data files, read from disk by their path under `data/`. */
 export const diskDataFiles: DataFiles = {
-  read: (path) => readFile(join(dataDir, path), "utf8"),
+  read: (path) => readFile(dataFilePath(path), "utf8"),
 };
 
 /** Reads the committed word lists from `data/words/`. */

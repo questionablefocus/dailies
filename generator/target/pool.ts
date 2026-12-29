@@ -1,17 +1,14 @@
 import { NUMBER_COUNT, repeatKeyOf, type TargetPuzzle } from "../../games/target/puzzle";
 import { OPERATORS, type Step } from "../../games/target/steps";
+import { type PuzzlePool, readLinePool } from "../puzzle-pool";
 
 /**
  * Playable Target puzzles, worked out ahead of time (`pnpm puzzles:build-target-pool`, see `build-pool.ts`) because
  * solving a deal takes longer than a publishing run may: publishing picks an unused entry, and checks it by replaying
- * its solution. This module is what the Worker needs: reading the pool, never building it.
+ * its solution. This module is what the Worker needs: reading the pool, never building it. Repeat keys are the numbers
+ * largest first, then the target.
  */
-export interface TargetPool {
-  /** Every puzzle's repeat key (numbers largest first, then the target), in pool order. */
-  repeatKeys: readonly string[];
-  /** The pool's puzzle with this repeat key, or undefined if it isn't in the pool. Throws if its line is malformed. */
-  puzzleFor(repeatKey: string): TargetPuzzle | undefined;
-}
+export type TargetPool = PuzzlePool<TargetPuzzle>;
 
 /** The pool file's path under `data/`. */
 export const TARGET_POOL_PATH = "target/pool.txt";
@@ -37,16 +34,7 @@ const REPEAT_KEY_FIELDS = NUMBER_COUNT + 1;
  * is only parsed, strictly, when its puzzle is asked for. CI parses every line and checks keys don't repeat.
  */
 export function readTargetPool(poolFile: string): TargetPool {
-  const lines = poolFile.split("\n").filter((line) => line.length > 0);
-  const repeatKeys = lines.map(repeatKeyOfLine);
-  return {
-    repeatKeys,
-    // A publishing run looks up a puzzle or two, so a scan is cheaper than indexing every key up front.
-    puzzleFor(repeatKey) {
-      const line = lines[repeatKeys.indexOf(repeatKey)];
-      return line === undefined ? undefined : parsePoolLine(line, repeatKey);
-    },
-  };
+  return readLinePool(poolFile, { keyOfLine: repeatKeyOfLine, parseLine: parsePoolLine });
 }
 
 function repeatKeyOfLine(line: string): string {

@@ -1,12 +1,6 @@
-import {
-  columnTargets,
-  GRID_SIZE,
-  parsePuzzle,
-  repeatKeyOf,
-  rowTargets,
-  type SumStrikePuzzle,
-} from "../../games/sum-strike/puzzle";
+import { GRID_SIZE, parsePuzzle, repeatKeyOf, type SumStrikePuzzle } from "../../games/sum-strike/puzzle";
 import { createSeededRandom, type Random } from "../seeded-random";
+import { solvesByLineDeduction } from "./deduce";
 import { countSolutions } from "./solver";
 import { findPublishingProblems, MAX_STRUCK_CELLS, MIN_STRUCK_CELLS, SHAPE_PROBLEM } from "./validate";
 
@@ -18,8 +12,8 @@ const POOL_SEED = "sum-strike-pool:v1";
 
 /**
  * Builds the pool, offline only (it runs the solver): a grid of random digits 1–9 and a random keep/strike pattern
- * with 15–21 struck cells, kept only if every row and column strikes and keeps a cell and the solver proves the
- * pattern is the grid's only solution for the targets it makes.
+ * with 15–21 struck cells, kept only if every row and column strikes and keeps a cell, the solver proves the pattern is
+ * the grid's only solution, and it can be found by line-by-line deduction, without guessing.
  */
 export function buildSumStrikePool(size = POOL_SIZE, seed = POOL_SEED): SumStrikePuzzle[] {
   const random = createSeededRandom(seed);
@@ -27,9 +21,10 @@ export function buildSumStrikePool(size = POOL_SIZE, seed = POOL_SEED): SumStrik
   const repeatKeys = new Set<string>();
   while (puzzles.length < size) {
     const puzzle = randomPuzzle(random);
-    if (findPublishingProblems(puzzle).length > 0 || !hasOneSolution(puzzle)) continue;
-    if (repeatKeys.has(repeatKeyOf(puzzle))) continue;
-    repeatKeys.add(repeatKeyOf(puzzle));
+    const repeatKey = repeatKeyOf(puzzle);
+    if (repeatKeys.has(repeatKey) || findPublishingProblems(puzzle).length > 0) continue;
+    if (countSolutions(puzzle).count !== 1 || !solvesByLineDeduction(puzzle)) continue;
+    repeatKeys.add(repeatKey);
     puzzles.push(puzzle);
   }
   return puzzles;
@@ -50,19 +45,16 @@ function drawCells(count: number, random: Random): number[] {
   return Array.from({ length: count }, () => cells.splice(Math.floor(random() * cells.length), 1)[0]!);
 }
 
-function hasOneSolution(puzzle: SumStrikePuzzle): boolean {
-  return countSolutions(puzzle.grid, rowTargets(puzzle), columnTargets(puzzle)).count === 1;
-}
-
 /**
- * Everything wrong with a pool puzzle: its shape, its difficulty, and whether the solver finds its solution to be the
- * only one. CI runs it over every pool puzzle.
+ * Everything wrong with a pool puzzle: its shape, its difficulty, whether the solver finds its solution to be the only
+ * one, and whether it can be solved without guessing. CI runs it over every pool puzzle.
  */
 export function findPoolPuzzleProblems(definition: unknown): string[] {
   const puzzle = parsePuzzle(definition);
   if (!puzzle) return [SHAPE_PROBLEM];
   const problems = findPublishingProblems(puzzle);
-  const solved = countSolutions(puzzle.grid, rowTargets(puzzle), columnTargets(puzzle));
-  if (solved.count !== 1) problems.push(`has ${solved.count === 0 ? "no" : "more than one"} solution`);
+  const { count } = countSolutions(puzzle);
+  if (count !== 1) problems.push(`has ${count === 0 ? "no" : "more than one"} solution`);
+  else if (!solvesByLineDeduction(puzzle)) problems.push("can't be solved by line-by-line deduction, without guessing");
   return problems;
 }

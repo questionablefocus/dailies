@@ -20,7 +20,7 @@ describe("the Strikeout puzzle pool", () => {
     expect(formatSumStrikePool(buildSumStrikePool()) === poolFile).toBe(true);
   });
 
-  it("holds only puzzles in the difficulty band whose solution, re-solved, is the only one", () => {
+  it("holds only puzzles in the difficulty band whose solution, re-solved, is the only one and needs no guessing", () => {
     const problems = puzzles.flatMap((puzzle) =>
       findPoolPuzzleProblems(puzzle).map((problem) => `${repeatKeyOf(puzzle)}: ${problem}`),
     );
@@ -46,6 +46,6 @@ describe("reading the pool file", () => {
   it("refuses a malformed line once its puzzle is asked for", () => {
     const pool = readSumStrikePool(`${"1".repeat(48)}0 ${"1".repeat(49)}\n`);
 
-    expect(() => pool.puzzleFor(pool.repeatKeys[0]!)).toThrow("malformed line");
+    expect(() => pool.puzzleFor(pool.repeatKeys[0]!)).toThrow("Not a Strikeout repeat key");
   });
 });
