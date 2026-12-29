@@ -1,4 +1,5 @@
-import { isMistakeFree, livesLeftIn } from "../../../games/sum-strike/outcome";
+import { livesLeft } from "../../../games/sum-strike/board";
+import { isMistakeFree } from "../../../games/sum-strike/outcome";
 import { pluralise } from "../../components/numbers";
 import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
@@ -19,13 +20,15 @@ export const sumStrikeUi: GameUi<"sum-strike"> = {
   describePlay(play) {
     if (!play) return NOT_STARTED;
     const { outcome } = play;
-    const livesLeft = livesLeftIn(outcome);
-    const lives = `${pluralise(livesLeft, "life", "lives")} left`;
+    const lives = `${pluralise(livesLeft(outcome.mistakes), "life", "lives")} left`;
     const restarted = outcome.restarts > 0 ? ` · ${pluralise(outcome.restarts, "restart")}` : "";
     if (outcome.solved) {
       return { state: "done", detail: `Solved · ${isMistakeFree(outcome) ? "No mistakes" : lives}${restarted}` };
     }
-    return { state: "in-progress", detail: `${livesLeft === 0 ? "Out of lives" : lives}${restarted}` };
+    return {
+      state: "in-progress",
+      detail: `${livesLeft(outcome.mistakes) === 0 ? "Out of lives" : lives}${restarted}`,
+    };
   },
 
   PuzzleStatsDetail({ stats }) {

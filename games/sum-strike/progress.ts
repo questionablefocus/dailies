@@ -1,6 +1,8 @@
 import {
   applyMove,
   type Board,
+  isSolved,
+  livesLeft,
   isMoveShaped,
   type Move,
   type MoveEffect,
@@ -101,6 +103,16 @@ function isProgressShaped(snapshot: unknown): snapshot is SumStrikeProgress {
 /** How many times the player has restarted. */
 export function restartsIn(progress: SumStrikeProgress): number {
   return progress.moves.filter((move) => move.action === "restart").length;
+}
+
+/** Where a play stands: still playing, locked until a restart, out of moves for good, or solved. */
+export type SumStrikePhase = "playing" | "out-of-lives" | "out-of-moves" | "solved";
+
+export function phaseOf(puzzle: SumStrikePuzzle, progress: SumStrikeProgress): SumStrikePhase {
+  const board = boardOf(puzzle, progress);
+  if (isSolved(board)) return "solved";
+  if (progress.moves.length >= MAX_MOVES) return "out-of-moves";
+  return livesLeft(board.mistakes) === 0 ? "out-of-lives" : "playing";
 }
 
 /** True when `next` keeps every saved move, in order, and only adds moves after them. */

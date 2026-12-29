@@ -1,4 +1,5 @@
-import { heartsFor, livesLeftIn, type SumStrikeOutcome } from "./outcome";
+import { livesLeft } from "./board";
+import { heartsFor, type SumStrikeOutcome } from "./outcome";
 
 const GAME_NAME = "Strikeout";
 
@@ -10,5 +11,5 @@ export function shareText(puzzleNumber: number, outcome: SumStrikeOutcome): stri
   if (!outcome.solved) return undefined;
   const restarts =
     outcome.restarts === 0 ? "" : ` · ${outcome.restarts} ${outcome.restarts === 1 ? "restart" : "restarts"}`;
-  return `${GAME_NAME} #${puzzleNumber} ✅ solved · ${heartsFor(livesLeftIn(outcome))}${restarts}`;
+  return `${GAME_NAME} #${puzzleNumber} ✅ solved · ${heartsFor(livesLeft(outcome.mistakes))}${restarts}`;
 }

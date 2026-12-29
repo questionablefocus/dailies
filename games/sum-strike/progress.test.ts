@@ -6,6 +6,7 @@ import {
   extendsProgress,
   hasStarted,
   MAX_MOVES,
+  phaseOf,
   replayProgress,
   startProgress,
   submitMove,
@@ -49,7 +50,7 @@ describe("Striking out a cell in Strikeout", () => {
     expect(submission).toMatchObject({ accepted: true, effect: "mistake" });
     expect(cellState(afterMistake, keptCell)).toBe("kept");
     expect(afterMistake.mistakes).toBe(1);
-    expect(livesLeft(afterMistake)).toBe(2);
+    expect(livesLeft(afterMistake.mistakes)).toBe(2);
   });
 
   it("refuses to strike a cell that is already struck or circled", () => {
@@ -118,7 +119,7 @@ describe("Running out of lives in Strikeout", () => {
   it("locks the board after the third mistake: only a restart is allowed", () => {
     const outOfLives = play(...threeMistakes);
 
-    expect(livesLeft(boardOf(strikePuzzle, outOfLives))).toBe(0);
+    expect(livesLeft(boardOf(strikePuzzle, outOfLives).mistakes)).toBe(0);
     expect(submitMove(strikePuzzle, outOfLives, strike(struckCell))).toEqual({
       accepted: false,
       reason: "out_of_lives",
@@ -142,7 +143,7 @@ describe("Running out of lives in Strikeout", () => {
     expect(cellState(restarted, struckCell)).toBe("open");
     expect(cellState(restarted, keptCell)).toBe("kept");
     expect(restarted.mistakes).toBe(1);
-    expect(livesLeft(restarted)).toBe(2);
+    expect(livesLeft(restarted.mistakes)).toBe(2);
   });
 });
 
@@ -155,6 +156,19 @@ describe("Row and column sums in Strikeout", () => {
 
     expect(rows[row]).toEqual({ target: expect.any(Number), sum: rowDigits - digit, complete: false });
     expect(columns[column]?.complete).toBe(false);
+  });
+});
+
+describe("Where a Strikeout play stands", () => {
+  it("is playing, out of lives, solved, or out of moves once the log is full", () => {
+    const fullLog = {
+      moves: Array.from({ length: MAX_MOVES }, (_, index) => (index % 2 === 0 ? circle(keptCell) : uncircle(keptCell))),
+    };
+
+    expect(phaseOf(strikePuzzle, play(strike(keptCell)))).toBe("playing");
+    expect(phaseOf(strikePuzzle, play(...threeMistakes))).toBe("out-of-lives");
+    expect(phaseOf(strikePuzzle, play(...STRUCK_CELLS.map(strike)))).toBe("solved");
+    expect(phaseOf(strikePuzzle, fullLog)).toBe("out-of-moves");
   });
 });
 

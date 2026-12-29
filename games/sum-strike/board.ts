@@ -75,13 +75,9 @@ export function cellState(board: Board, [row, column]: Cell): CellState {
   return board.cells[row]![column]!;
 }
 
-/** Lives left after some mistakes in one attempt. */
-export function livesLeftAfter(mistakes: number): number {
+/** Lives left after some mistakes in one attempt, such as a board's or an outcome's. */
+export function livesLeft(mistakes: number): number {
   return LIVES - mistakes;
-}
-
-export function livesLeft(board: Board): number {
-  return livesLeftAfter(board.mistakes);
 }
 
 /** Every cell the solution strikes is struck. Struck cells are always right, so then every target is met. */
@@ -131,11 +127,11 @@ function copyToPlay(board: Board): BoardInPlay {
 function playMove(puzzle: SumStrikePuzzle, board: BoardInPlay, move: Move): MovePlayed {
   if (isSolved(board)) return { accepted: false, reason: "solved" };
   if (move.action === "restart") {
-    if (livesLeft(board) > 0) return { accepted: false, reason: "lives_left" };
+    if (livesLeft(board.mistakes) > 0) return { accepted: false, reason: "lives_left" };
     clearBoard(puzzle, board);
     return { accepted: true, effect: "restarted" };
   }
-  if (livesLeft(board) === 0) return { accepted: false, reason: "out_of_lives" };
+  if (livesLeft(board.mistakes) === 0) return { accepted: false, reason: "out_of_lives" };
 
   const [row, column] = move.cell;
   const state = board.cells[row]![column]!;

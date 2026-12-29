@@ -1,4 +1,4 @@
-import { isSolved, LIVES, livesLeftAfter } from "./board";
+import { isSolved, LIVES } from "./board";
 import { boardOf, restartsIn, type SumStrikeProgress } from "./progress";
 import type { SumStrikePuzzle } from "./puzzle";
 
@@ -13,11 +13,6 @@ export interface SumStrikeOutcome {
 export function outcomeOf(puzzle: SumStrikePuzzle, progress: SumStrikeProgress): SumStrikeOutcome {
   const board = boardOf(puzzle, progress);
   return { solved: isSolved(board), mistakes: board.mistakes, restarts: restartsIn(progress) };
-}
-
-/** Lives left in the current attempt, or in the solving attempt once solved. */
-export function livesLeftIn(outcome: Pick<SumStrikeOutcome, "mistakes">): number {
-  return livesLeftAfter(outcome.mistakes);
 }
 
 /** No mistake at all: none in the current attempt, and no restart after losing every life in an earlier one. */

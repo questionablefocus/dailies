@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { livesLeft } from "./board";
 import {
   countsTowardStreak,
   heartsFor,
   isFinished,
   isMistakeFree,
-  livesLeftIn,
   outcomeOf,
   parseOutcome,
   type SumStrikeOutcome,
@@ -46,7 +46,7 @@ describe("How a Strikeout play went", () => {
   });
 
   it("counts the lives left and shows them as hearts", () => {
-    expect(livesLeftIn({ mistakes: 1 })).toBe(2);
+    expect(livesLeft(1)).toBe(2);
     expect(heartsFor(2)).toBe("❤️❤️🤍");
     expect(heartsFor(0)).toBe("🤍🤍🤍");
   });

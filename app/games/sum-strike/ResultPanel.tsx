@@ -1,27 +1,26 @@
-import { useEffect, useRef } from "react";
+import type { Ref } from "react";
 
 import { pluralise } from "~/components/numbers";
 
-import { isMistakeFree, livesLeftIn, type SumStrikeOutcome } from "../../../games/sum-strike/outcome";
+import { livesLeft } from "../../../games/sum-strike/board";
+import { isMistakeFree, type SumStrikeOutcome } from "../../../games/sum-strike/outcome";
 import { Lives } from "./Lives";
 
-/**
- * A solved puzzle: whether it went without a mistake, the lives left in the solving attempt, and any restarts. Its
- * heading takes focus, so the solve is announced and focus doesn't drop to the page as the grid locks.
- */
-export function ResultPanel({ outcome }: { outcome: SumStrikeOutcome }) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, []);
-
+/** A solved puzzle: whether it went without a mistake, the lives left in the solving attempt, and any restarts. */
+export function ResultPanel({
+  outcome,
+  headingRef,
+}: {
+  outcome: SumStrikeOutcome;
+  /** The heading, which the game focuses on a solve so it is announced. */
+  headingRef?: Ref<HTMLHeadingElement>;
+}) {
   return (
     <section aria-label="Result" className="space-y-2 rounded-lg bg-rose-50 p-4 text-center text-rose-950">
       <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">
         {isMistakeFree(outcome) ? "Solved without a mistake!" : "Solved!"}
       </h2>
-      <Lives left={livesLeftIn(outcome)} />
+      <Lives left={livesLeft(outcome.mistakes)} />
       {outcome.restarts > 0 && <p>{`After ${pluralise(outcome.restarts, "restart")}.`}</p>}
     </section>
   );

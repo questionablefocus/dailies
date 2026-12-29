@@ -1,10 +1,9 @@
-import { type Ref, useImperativeHandle, useRef, useState } from "react";
+import { type Ref, type RefObject, useImperativeHandle, useRef, useState } from "react";
 
 import { GameButton } from "~/components/GameButton";
 
 import { type Board, cellState, type CellState, type LineSum } from "../../../games/sum-strike/board";
 import { type ByLine, type Cell, GRID_SIZE, type SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
-import { CELL_STATE_LABELS } from "./feedback";
 
 /** What the game can ask of the grid: to take focus, on the cell that takes Tab focus. */
 export interface GridHandle {
@@ -79,7 +78,7 @@ const ARROW_STEPS: Record<string, Cell> = {
 };
 
 /** One cell takes Tab focus (the last one focused); arrow keys move focus between cells, stopping at the edges. */
-function useRovingFocus(table: { current: HTMLTableElement | null }) {
+function useRovingFocus(table: RefObject<HTMLTableElement | null>) {
   const [tabStop, setTabStop] = useState<Cell>([0, 0]);
 
   function focusCell([row, column]: Cell) {
@@ -97,6 +96,14 @@ function useRovingFocus(table: { current: HTMLTableElement | null }) {
 
   return { tabStop, setTabStop, moveFocus, focusTabStop: () => focusCell(tabStop) };
 }
+
+/** How a cell is read out to screen readers. */
+const CELL_STATE_LABELS: Record<CellState, string> = {
+  open: "",
+  struck: "struck out",
+  circled: "circled",
+  kept: "kept",
+};
 
 const CELL_STYLES: Record<CellState, string> = {
   open: "rounded-md bg-white text-stone-900 shadow-sm",

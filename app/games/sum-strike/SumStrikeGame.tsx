@@ -1,13 +1,12 @@
-import { useRef } from "react";
-import { flushSync } from "react-dom";
+import { useEffect, useRef } from "react";
 
 import { ControlButton } from "~/components/ControlButton";
 import { FeedbackMessage } from "~/components/feedback";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import { ShareButton } from "~/components/ShareButton";
 
-import type { SumStrikeProgress } from "../../../games/sum-strike/progress";
-import type { Cell, SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
+import type { SumStrikePhase, SumStrikeProgress } from "../../../games/sum-strike/progress";
+import type { SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
 import { shareText } from "../../../games/sum-strike/share";
 import { MOVE_LIMIT_MESSAGE } from "./feedback";
 import { Grid, type GridHandle } from "./Grid";
@@ -30,8 +29,7 @@ export function SumStrikeGame({ puzzle, puzzleNumber, progress, onProgress }: Su
   const game = useSumStrikeGame({ puzzle, progress, onProgress });
   const { phase, outcome } = game;
   const share = shareText(puzzleNumber, outcome);
-  const gridRef = useRef<GridHandle>(null);
-  const restartRef = useRef<HTMLButtonElement>(null);
+  const focusTargets = useFocusOnPhaseChange(phase);
 
   // On a physical keyboard: X switches to striking out and O to circling; arrow keys move between cells, and Enter or
   // Space taps the focused one.
@@ -42,22 +40,10 @@ export function SumStrikeGame({ puzzle, puzzleNumber, progress, onProgress }: Su
     { enabled: phase === "playing" },
   );
 
-  /** A tap that loses the last life disables the grid, so focus moves to Restart, which has just appeared. */
-  function tap(cell: Cell) {
-    flushSync(() => game.tapCell(cell));
-    restartRef.current?.focus();
-  }
-
-  /** Restart goes away once pressed, so focus moves back to the grid. */
-  function restart() {
-    flushSync(() => game.restart());
-    gridRef.current?.focus();
-  }
-
   return (
     <div className="flex flex-col items-center gap-4">
       {phase === "solved" ? (
-        <ResultPanel outcome={outcome} />
+        <ResultPanel outcome={outcome} headingRef={focusTargets.resultHeading} />
       ) : (
         <>
           <Lives left={game.livesLeft} />
@@ -70,21 +56,47 @@ export function SumStrikeGame({ puzzle, puzzleNumber, progress, onProgress }: Su
         </>
       )}
       <Grid
-        ref={gridRef}
+        ref={focusTargets.grid}
         puzzle={puzzle}
         board={game.board}
         lineSums={game.lineSums}
         locked={phase !== "playing"}
-        onTap={tap}
+        onTap={game.tapCell}
       />
       {phase === "playing" && <ModeToggle mode={game.mode} onChange={game.setMode} />}
       {phase === "out-of-lives" && (
-        <ControlButton ref={restartRef} theme={sumStrikeUi.theme} onClick={restart} primary>
+        <ControlButton ref={focusTargets.restart} theme={sumStrikeUi.theme} onClick={game.restart} primary>
           Restart
         </ControlButton>
       )}
-      {phase === "out-of-moves" && <p className="text-center text-stone-700">{MOVE_LIMIT_MESSAGE}.</p>}
+      {phase === "out-of-moves" && (
+        <p ref={focusTargets.moveLimit} tabIndex={-1} className="text-center text-stone-700 outline-none">
+          {MOVE_LIMIT_MESSAGE}.
+        </p>
+      )}
       {share && <ShareButton text={share} />}
     </div>
   );
+}
+
+/**
+ * Moves focus as the play changes phase, since what had it may be disabled or gone: to the result heading on a solve
+ * (so it is announced), to Restart when lives run out, back to the grid after a restart, and to the move-limit message
+ * at the cap. Nothing moves on the first render, so a reloaded puzzle keeps focus where the browser put it.
+ */
+function useFocusOnPhaseChange(phase: SumStrikePhase) {
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  const restart = useRef<HTMLButtonElement>(null);
+  const grid = useRef<GridHandle>(null);
+  const moveLimit = useRef<HTMLParagraphElement>(null);
+  const shownPhase = useRef(phase);
+
+  useEffect(() => {
+    if (shownPhase.current === phase) return;
+    shownPhase.current = phase;
+    const target = { solved: resultHeading, "out-of-lives": restart, playing: grid, "out-of-moves": moveLimit }[phase];
+    target.current?.focus();
+  }, [phase]);
+
+  return { resultHeading, restart, grid, moveLimit };
 }

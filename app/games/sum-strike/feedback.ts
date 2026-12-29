@@ -1,4 +1,4 @@
-import { type CellState, LIVES, type MoveEffect } from "../../../games/sum-strike/board";
+import { LIVES, type MoveEffect } from "../../../games/sum-strike/board";
 import type { SubmitMoveRefusal } from "../../../games/sum-strike/progress";
 
 /** Why a move wasn't made, for the player. */
@@ -34,11 +34,3 @@ export function effectMessage(effect: MoveEffect, livesLeft: number): string | u
   if (effect === "restarted") return `A fresh start: ${LIVES} lives`;
   return undefined;
 }
-
-/** How a cell is read out to screen readers. */
-export const CELL_STATE_LABELS: Record<CellState, string> = {
-  open: "",
-  struck: "struck out",
-  circled: "circled",
-  kept: "kept",
-};
