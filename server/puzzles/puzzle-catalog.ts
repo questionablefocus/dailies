@@ -3,9 +3,10 @@ import { adapterFor } from "../game-adapters";
 import { type CalendarDate, isCalendarDate } from "../shared/calendar-date";
 import { newUlid } from "../shared/ulid";
 import { puzzleNumber } from "./puzzle-number";
-import { createPuzzleRepository, type PuzzleRecord } from "./puzzle-repository";
+import { createPuzzleRepository, type PublishedPuzzleSummary, type PuzzleRecord } from "./puzzle-repository";
 
 export type PublishedPuzzle = PuzzleRecord;
+export type { PublishedPuzzleSummary };
 
 export interface PuzzleToPublish {
   game: GameSlug;
@@ -75,9 +76,9 @@ export function createPuzzleCatalog(db: D1Database) {
       return repository.findByDate(game, date);
     },
 
-    /** Dates with a published puzzle for this game, from `from` to `to` inclusive, oldest first. */
-    listPublishedDates(game: GameSlug, from: CalendarDate, to: CalendarDate): Promise<CalendarDate[]> {
-      return repository.listDates(game, from, to);
+    /** The date and number of each puzzle published for this game from `from` to `to` inclusive, oldest first. */
+    listPublished(game: GameSlug, from: CalendarDate, to: CalendarDate): Promise<PublishedPuzzleSummary[]> {
+      return repository.listSummaries(game, from, to);
     },
 
     /** Every definition published for this game so far, so generators can avoid repeating answers or letter sets. */

@@ -189,7 +189,7 @@ The daily puzzle follows the player's **local** date, like most daily games. The
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/health` | status + deployed commit |
-| GET | `/api/v1/games` | game catalog + today's puzzle summary per game, with this player's play and streak |
+| GET | `/api/v1/games` | game catalog + today's puzzle and the last 7 days' puzzles per game, with this player's plays and streak |
 | GET | `/api/v1/games/:game/puzzles/:date` | puzzle definition (if open) + this player's play |
 | PUT | `/api/v1/games/:game/puzzles/:date/play` | save progress (server re-validates with the game rules) |
 | GET | `/api/v1/me/stats` | this player's stats, all games |
@@ -223,7 +223,7 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
   - [x] Read models and API: `GET /api/v1/me/stats`, `GET /api/v1/games/:game/puzzles/:date/stats`, stats service for loaders
   - [x] Stats page
   - [ ] Post-game stats on the game pages (how everyone did)
-- [ ] **Recent puzzles**: list of the last 7 days per game, locked archive teaser
+- [x] **Recent puzzles**: list of the last 7 days per game, locked archive teaser
 
 ### Milestone 2: after launch
 
@@ -281,3 +281,4 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-28 | Puzzle seeds are HMAC-SHA256(`PUZZLE_SEED_SECRET`, `<game>:<date>`), replacing the plain `<game>:<date>` seed before any puzzle was published. Mixing the secret into the FNV-1a input would not be enough: FNV collapses any prefix into a 32-bit state that can be brute-forced from one published answer. The HMAC output is hashed into mulberry32 as before. Generation is async (WebCrypto) and needs the secret; validation needs no secret. Publishing fails without the secret rather than fall back to an unsalted seed. |
 | 2026-12-28 | Publishing structure: one pure makers registry (`createPuzzleMakers(wordLists)`: generate from a seed, validate), one secret holder (`createPuzzleSeeder(secret)`, built at the edge by the Worker handler and the CLI), and `generateSchedule`, which generates and validates each date against every earlier puzzle and returns a result per date. Publishing generates each game's missing dates and publishes the valid ones with the Puzzle Catalog's `publishAll`, a single all-or-nothing D1 batch: if an overlapping run published any of them first, the batch fails and the next hourly run retries with an up-to-date list of earlier puzzles, so answers and letter sets can't repeat. One game failing never stops the other. The cron handler logs every outcome and throws if the secret is missing or any puzzle was skipped, so failed runs show as failed in Cloudflare's cron history. Saved progress is re-read with the puzzle's own rules but not the word lists, and moves already saved stay valid for later saves, so a word-list rebuild can't break plays in progress. |
 | 2026-12-28 | Guesswork pages use the daily puzzle kit like Wordsmith (`/word-guess` and `/word-guess/:date`, `GuessworkGame` controlled). Guesses can't be merged, so on `409 progress_rewound` the page shows the saved play. The browser checks guesses against the valid-guess list, loaded with a dynamic `import()` of `data/words/word-guess-guesses.txt?raw`: its own hashed chunk (68 kB, 29 kB gzipped), fetched once the page is up and never part of other pages' JavaScript. It loads only while the puzzle is unfinished. The board renders and takes typing straight away; pressing Enter before the list arrives says it's loading (or, if it failed, retries the load, as coming back online does). Offline, two tabs share the browser's unsent progress: for games whose moves can't merge, a move that doesn't carry on from the other tab's unsent progress gives way to it, so the progress made first wins offline as it does on the server. |
+| 2026-12-28 | Recent puzzles is a section at the bottom of the home page (not a route per game), served by the same `server/today/` read model as today's cards: per game, one read of the published puzzles in Access's `freeWindow(today)` (`listPublished`, with their stored numbers) and one read of the player's plays, matched by date. Today's puzzle is the newest entry. Rows link to `/<game>/<date>`, then "Older puzzles: archive coming soon". Days without a published puzzle are left out. |
