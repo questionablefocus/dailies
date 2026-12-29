@@ -46,13 +46,12 @@ export const targetStats: GameStats<"target", TargetPlayerStats, TargetPuzzleSta
 
   puzzleStats(plays) {
     const { finished, solved, revealed } = splitPlays(plays);
-    const closestAways = plays.flatMap(({ outcome }) => (outcome.closestAway === null ? [] : [outcome.closestAway]));
     return {
       solveRate: percentage(solved.length, finished.length),
       averageTries: averageTriesOf(solved),
       shareOnPar: percentage(solved.filter((play) => isOnPar(play.outcome)).length, finished.length),
       shareRevealed: percentage(revealed.length, finished.length),
-      bestClosestAway: closestAways.length === 0 ? null : Math.min(...closestAways),
+      bestClosestAway: bestClosestAwayOf(plays),
     };
   },
 };
@@ -63,6 +62,14 @@ function splitPlays(plays: readonly TargetPlay[]) {
     solved: plays.filter((play) => play.outcome.solved),
     revealed: plays.filter((play) => play.outcome.revealed),
   };
+}
+
+/** The smallest `closestAway` of any play that has tried, or null if none has. */
+function bestClosestAwayOf(plays: readonly TargetPlay[]): number | null {
+  return plays.reduce<number | null>((best, { outcome }) => {
+    if (outcome.closestAway === null) return best;
+    return best === null ? outcome.closestAway : Math.min(best, outcome.closestAway);
+  }, null);
 }
 
 function averageTriesOf(solved: readonly TargetPlay[]): number {

@@ -118,10 +118,15 @@ export function fixtureTargetPuzzleOn(date: string): TargetPuzzle {
   return FIXTURE_TARGET_PUZZLES[fixtureIndexOn(date, FIXTURE_TARGET_PUZZLES.length)]!;
 }
 
+/** Each game's fixture puzzle definition on a date. */
+const fixtureDefinitions: { [G in GameSlug]: (date: string) => unknown } = {
+  "word-guess": (date) => ({ answer: fixtureAnswerOn(date) }),
+  anagram: fixtureAnagramPuzzleOn,
+  target: fixtureTargetPuzzleOn,
+};
+
 export function fixtureDefinitionOn(game: GameSlug, date: string): unknown {
-  if (game === "word-guess") return { answer: fixtureAnswerOn(date) };
-  if (game === "anagram") return fixtureAnagramPuzzleOn(date);
-  return fixtureTargetPuzzleOn(date);
+  return fixtureDefinitions[game](date);
 }
 
 /** A date relative to the tests' today in UTC, which is "today" for players whose time zone cookie is UTC. */

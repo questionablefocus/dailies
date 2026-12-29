@@ -2,10 +2,7 @@ import { createExecutionContext, createScheduledController } from "cloudflare:te
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 
-import { parsePuzzle as parseAnagramPuzzle } from "../games/anagram/puzzle";
 import { earliestFirstPuzzleDate, type GameSlug, games } from "../games/catalog";
-import { repeatKeyOf as targetRepeatKeyOf, parsePuzzle as parseTargetPuzzle } from "../games/target/puzzle";
-import { parsePuzzle as parseWordGuessPuzzle } from "../games/word-guess/puzzle";
 import { readAnagramPool } from "../generator/anagram/pool";
 import type { DataFiles } from "../generator/data-files";
 import { createPuzzleMakers, findScheduleProblems } from "../generator/puzzles";
@@ -27,6 +24,7 @@ interface PublishedRow {
   number: number;
   definition: unknown;
   generatorVersion: string;
+  repeatKey: string;
 }
 
 /** The day the first hourly run in production could publish. */
@@ -48,16 +46,25 @@ async function runHourlyCronUntilWindowIsFull(instant: string) {
 
 async function publishedPuzzles(game: GameSlug): Promise<PublishedRow[]> {
   const { results } = await env.DB.prepare(
-    "SELECT game, puzzle_date, number, definition, generator_version FROM puzzles WHERE game = ? ORDER BY puzzle_date",
+    `SELECT game, puzzle_date, number, definition, generator_version, repeat_key
+     FROM puzzles WHERE game = ? ORDER BY puzzle_date`,
   )
     .bind(game)
-    .all<{ game: GameSlug; puzzle_date: string; number: number; definition: string; generator_version: string }>();
+    .all<{
+      game: GameSlug;
+      puzzle_date: string;
+      number: number;
+      definition: string;
+      generator_version: string;
+      repeat_key: string;
+    }>();
   return results.map((row) => ({
     game: row.game,
     date: row.puzzle_date,
     number: row.number,
     definition: JSON.parse(row.definition),
     generatorVersion: row.generator_version,
+    repeatKey: row.repeat_key,
   }));
 }
 
@@ -66,18 +73,13 @@ const unreadableDataFiles: DataFiles = {
   read: (path) => Promise.reject(new Error(`read ${path}`)),
 };
 
-/** The bundled Guesswork answers, Wordsmith pool and Target pool, as the makers read them. */
-async function bundledSources() {
-  const answers = parseWordList(await bundledDataFiles.read(WORD_GUESS_ANSWERS_FILE));
-  const targetPool = readTargetPool(await bundledDataFiles.read(TARGET_POOL_PATH));
-  return { answers, pool: await readAnagramPool(bundledDataFiles), targetPool };
-}
-
-function targetRepeatKeysOf(puzzles: readonly PublishedRow[]): (string | undefined)[] {
-  return puzzles.map((puzzle) => {
-    const parsed = parseTargetPuzzle(puzzle.definition);
-    return parsed && targetRepeatKeyOf(parsed);
-  });
+/** Every repeat key each game's maker can pick from: the bundled Guesswork answers and each pool's keys. */
+async function bundledRepeatKeys(): Promise<{ [G in GameSlug]: readonly string[] }> {
+  return {
+    "word-guess": parseWordList(await bundledDataFiles.read(WORD_GUESS_ANSWERS_FILE)),
+    anagram: (await readAnagramPool(bundledDataFiles)).letterSets,
+    target: readTargetPool(await bundledDataFiles.read(TARGET_POOL_PATH)).repeatKeys,
+  };
 }
 
 function datesOf(puzzles: PublishedRow[]) {
@@ -132,46 +134,38 @@ describe("the hourly puzzle publishing run", () => {
     expect(datesOf(puzzles)).toMatchObject({ first: FIRST_PUZZLE_DAY, count: 2 });
   });
 
-  it("publishes only puzzles that pass validation, never repeating an answer, a letter set or a Target deal", async () => {
+  it("publishes only puzzles that pass validation, never repeating a puzzle of any game", async () => {
     await runHourlyCronUntilWindowIsFull(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
     await runHourlyCronUntilWindowIsFull(`${addDays(FIRST_PUZZLE_DAY, 7)}T13:00:00Z`);
 
-    const wordGuess = await publishedPuzzles("word-guess");
-    const anagram = await publishedPuzzles("anagram");
-    const target = await publishedPuzzles("target");
+    const published = await Promise.all(games.map((game) => publishedPuzzles(game.slug)));
 
-    const makers = createPuzzleMakers(bundledDataFiles);
-    expect(await findScheduleProblems(makers, [...wordGuess, ...anagram, ...target])).toEqual([]);
-    const answers = wordGuess.map((puzzle) => parseWordGuessPuzzle(puzzle.definition)?.answer);
-    const letterSets = anagram.map((puzzle) => parseAnagramPuzzle(puzzle.definition)?.letters.join(""));
-    const targetKeys = targetRepeatKeysOf(target);
-    expect(new Set(answers).size).toBe(answers.length);
-    expect(new Set(letterSets).size).toBe(letterSets.length);
-    expect(target.length).toBeGreaterThan(0);
-    expect(new Set(targetKeys).size).toBe(targetKeys.length);
+    expect(await findScheduleProblems(createPuzzleMakers(bundledDataFiles), published.flat())).toEqual([]);
+    for (const puzzles of published) {
+      const repeatKeys = puzzles.map((puzzle) => puzzle.repeatKey);
+      expect(repeatKeys.length).toBeGreaterThan(0);
+      expect(new Set(repeatKeys).size).toBe(repeatKeys.length);
+    }
   });
 
-  it("picks only answers, letter sets and Target deals that no earlier puzzle has used", async () => {
-    const { answers: wordGuessAnswers, pool: anagramPool, targetPool } = await bundledSources();
-    const [unusedAnswers, usedAnswers] = [wordGuessAnswers.slice(0, 2), wordGuessAnswers.slice(2)];
-    const [unusedLetterSets, usedLetterSets] = [anagramPool.letterSets.slice(0, 2), anagramPool.letterSets.slice(2)];
-    const [unusedTargetKeys, usedTargetKeys] = [targetPool.repeatKeys.slice(0, 2), targetPool.repeatKeys.slice(2)];
-    await storeEarlierPuzzles("word-guess", usedAnswers);
-    await storeEarlierPuzzles("anagram", usedLetterSets);
-    await storeEarlierPuzzles("target", usedTargetKeys);
+  it("picks only puzzles of each game that no earlier puzzle has used", async () => {
+    const repeatKeysByGame = await bundledRepeatKeys();
+    for (const game of games) {
+      // oxlint-disable-next-line no-await-in-loop -- one game at a time keeps the stored rows apart
+      await storeEarlierPuzzles(game.slug, repeatKeysByGame[game.slug].slice(2));
+    }
 
     await runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
 
-    const newAnswers = (await publishedPuzzles("word-guess")).flatMap((puzzle) =>
-      puzzle.number > 0 ? [parseWordGuessPuzzle(puzzle.definition)?.answer] : [],
-    );
-    const newLetterSets = (await publishedPuzzles("anagram")).flatMap((puzzle) =>
-      puzzle.number > 0 ? [parseAnagramPuzzle(puzzle.definition)?.letters.join("")] : [],
-    );
-    expect(newAnswers.toSorted()).toEqual(unusedAnswers.toSorted());
-    expect(newLetterSets.toSorted()).toEqual(unusedLetterSets.toSorted());
-    const newTargetKeys = targetRepeatKeysOf((await publishedPuzzles("target")).filter((puzzle) => puzzle.number > 0));
-    expect(newTargetKeys.toSorted()).toEqual(unusedTargetKeys.toSorted());
+    for (const game of games) {
+      // oxlint-disable-next-line no-await-in-loop -- one game at a time keeps the assertion readable
+      const newPuzzles = (await publishedPuzzles(game.slug)).filter((puzzle) => puzzle.number > 0);
+      const newKeys = newPuzzles.map((puzzle) => puzzle.repeatKey);
+      expect({ game: game.slug, newKeys: newKeys.toSorted() }).toEqual({
+        game: game.slug,
+        newKeys: repeatKeysByGame[game.slug].slice(0, 2).toSorted(),
+      });
+    }
   });
 
   it("tops up only the missing days on later runs, one new day per game once the window is full", async () => {
@@ -234,8 +228,7 @@ describe("the hourly puzzle publishing run", () => {
 
   it("fails when a game's generation throws, still publishing the other games", async () => {
     // Every Guesswork answer is already used, so the Guesswork generator has nothing left to pick.
-    const { answers: wordGuessAnswers } = await bundledSources();
-    await storeEarlierPuzzles("word-guess", wordGuessAnswers);
+    await storeEarlierPuzzles("word-guess", (await bundledRepeatKeys())["word-guess"]);
 
     const logError = vi.spyOn(console, "error").mockImplementation(() => {});
     const run = runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`);

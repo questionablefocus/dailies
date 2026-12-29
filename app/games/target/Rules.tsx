@@ -1,7 +1,7 @@
 import { MAX_TARGET, MIN_TARGET, NUMBER_COUNT } from "../../../games/target/puzzle";
 
 /** Target's rules in brief: combining numbers, tries, par and revealing a solution. */
-export function TargetHowToPlay() {
+export function TargetRules() {
   return (
     <>
       <p>

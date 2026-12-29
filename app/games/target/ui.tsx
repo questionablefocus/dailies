@@ -3,7 +3,7 @@ import { pluralise } from "../../components/numbers";
 import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
 import { NOT_STARTED } from "../play-status";
-import { TargetHowToPlay } from "./HowToPlay";
+import { TargetRules } from "./Rules";
 
 /** Target's UI for pages outside the game: indigo. */
 export const targetUi: GameUi<"target"> = {
@@ -14,7 +14,7 @@ export const targetUi: GameUi<"target"> = {
     soft: "bg-indigo-100 text-indigo-900",
   },
 
-  Rules: TargetHowToPlay,
+  Rules: TargetRules,
 
   describePlay(play) {
     if (!play) return NOT_STARTED;
@@ -24,7 +24,7 @@ export const targetUi: GameUi<"target"> = {
       return { state: "done", detail: `Solved in ${pluralise(outcome.tries, "try", "tries")} · ${par}` };
     }
     if (outcome.revealed) return { state: "done", detail: "Revealed" };
-    return { state: "in-progress", detail: `Closest ${outcome.closestAway ?? "–"} away` };
+    return { state: "in-progress", detail: `Closest ${outcome.closestAway} away` };
   },
 
   PlayerStatsDetail({ stats }) {
