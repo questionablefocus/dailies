@@ -46,7 +46,7 @@ function repeatKeysOf(game: GameSlug, definitions: readonly unknown[]): Set<stri
 }
 
 function validate(game: GameSlug, definition: unknown, earlier: unknown[] = []): Promise<string[]> {
-  return makers[game].validate(definition, repeatKeysOf(game, earlier));
+  return makers[game].validate(definition, repeatKeysOf(game, earlier), "2027-01-01");
 }
 
 function answersOf(schedule: ScheduledPuzzle[]): string[] {

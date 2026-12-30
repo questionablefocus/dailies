@@ -23,8 +23,22 @@ import {
  */
 export type Grade = "easy" | Difficulty;
 
+export type TechniqueName =
+  | "naked single"
+  | "hidden single"
+  | "naked pair"
+  | "hidden pair"
+  | "pointing"
+  | "naked triple"
+  | "hidden triple"
+  | "box/line reduction"
+  | "X-wing"
+  | "swordfish"
+  | "XY-wing"
+  | "simple colouring";
+
 export interface Technique {
-  name: string;
+  name: TechniqueName;
   /** The grade of a puzzle that needs it and nothing harder. */
   grade: Grade;
   find: FindStep;
@@ -55,9 +69,16 @@ export interface HumanSolve {
   /** The hardest technique used (by its place in `TECHNIQUES`), or undefined if nothing needed solving. */
   hardest: Technique | undefined;
   /** How many steps each technique made, by name; techniques that made none are left out. */
-  stepsByTechnique: Readonly<Record<string, number>>;
-  /** How many steps techniques of each grade made, so the pool can ask for several steps at a puzzle's grade. */
+  stepsByTechnique: Readonly<Partial<Record<TechniqueName, number>>>;
+  /** How many steps techniques of each grade made. */
   stepsByGrade: Readonly<Record<Grade, number>>;
+  /**
+   * How many times the solver got stuck on singles, by the grade of the hardest technique it needed before it could
+   * place another digit. Each is a point where every simpler technique was stuck, so unlike `stepsByGrade` it doesn't
+   * count a step whose eliminations unlocked nothing, followed by another step of the same grade that did. The pool
+   * asks for several stuck points at a puzzle's grade, so a tier's puzzles need its techniques more than once.
+   */
+  stuckPointsByGrade: Readonly<Record<Grade, number>>;
 }
 
 /**
@@ -66,19 +87,29 @@ export interface HumanSolve {
  */
 export function solveLikeAPlayer(givens: string, techniques: readonly Technique[] = TECHNIQUES): HumanSolve {
   const grid = candidateGridOf(givens);
-  const stepsByTechnique: Record<string, number> = {};
+  const stepsByTechnique: Partial<Record<TechniqueName, number>> = {};
   const stepsByGrade: Record<Grade, number> = { easy: 0, medium: 0, hard: 0, expert: 0 };
-  if (!grid) return { solution: undefined, hardest: undefined, stepsByTechnique, stepsByGrade };
+  const stuckPointsByGrade: Record<Grade, number> = { easy: 0, medium: 0, hard: 0, expert: 0 };
+  if (!grid) return { solution: undefined, hardest: undefined, stepsByTechnique, stepsByGrade, stuckPointsByGrade };
   let hardestIndex = -1;
+  /** The hardest technique since the last digit placed, while stuck on singles. */
+  let hardestSincePlacing: Technique | undefined;
   let stuck = false;
   while (!stuck && !isFull(grid) && !isBroken(grid)) {
     const found = firstStep(grid, techniques);
     if (found) {
       applyStep(grid, found.step);
       hardestIndex = Math.max(hardestIndex, found.index);
-      const { name, grade } = techniques[found.index]!;
-      stepsByTechnique[name] = (stepsByTechnique[name] ?? 0) + 1;
-      stepsByGrade[grade] += 1;
+      const technique = techniques[found.index]!;
+      stepsByTechnique[technique.name] = (stepsByTechnique[technique.name] ?? 0) + 1;
+      stepsByGrade[technique.grade] += 1;
+      if (technique.grade !== "easy") {
+        if (!hardestSincePlacing || isHarder(technique, hardestSincePlacing, techniques))
+          hardestSincePlacing = technique;
+      } else if (hardestSincePlacing) {
+        stuckPointsByGrade[hardestSincePlacing.grade] += 1;
+        hardestSincePlacing = undefined;
+      }
     } else {
       stuck = true;
     }
@@ -88,7 +119,12 @@ export function solveLikeAPlayer(givens: string, techniques: readonly Technique[
     hardest: techniques[hardestIndex],
     stepsByTechnique,
     stepsByGrade,
+    stuckPointsByGrade,
   };
+}
+
+function isHarder(technique: Technique, than: Technique, techniques: readonly Technique[]): boolean {
+  return techniques.indexOf(technique) > techniques.indexOf(than);
 }
 
 /** The simplest technique's step, and that technique's place in the list. */

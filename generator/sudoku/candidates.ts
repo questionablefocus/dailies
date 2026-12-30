@@ -50,6 +50,12 @@ export interface CandidateGrid {
   candidates: DigitSet[];
 }
 
+/** A grid that can only be read, such as the one a technique looks at to find a step. */
+export interface ReadonlyCandidateGrid {
+  readonly digits: readonly number[];
+  readonly candidates: readonly DigitSet[];
+}
+
 const GIVENS = new RegExp(`^[0-9]{${CELL_COUNT}}$`);
 
 /** The grid for 81 givens (0 = empty), or undefined if they aren't 81 digits or two of them clash. */
@@ -68,7 +74,7 @@ export function candidateGridOf(givens: string): CandidateGrid | undefined {
   return grid;
 }
 
-export function copyOf(grid: Readonly<CandidateGrid>): CandidateGrid {
+export function copyOf(grid: ReadonlyCandidateGrid): CandidateGrid {
   return { digits: [...grid.digits], candidates: [...grid.candidates] };
 }
 
@@ -86,15 +92,15 @@ export function eliminate(grid: CandidateGrid, cell: Cell, digits: DigitSet): bo
   return grid.candidates[cell] !== before;
 }
 
-export function isFull(grid: CandidateGrid): boolean {
+export function isFull(grid: ReadonlyCandidateGrid): boolean {
   return grid.digits.every((digit) => digit !== 0);
 }
 
 /** An empty cell nothing can go in: the givens and the steps so far can't lead to a solution. */
-export function isBroken(grid: CandidateGrid): boolean {
+export function isBroken(grid: ReadonlyCandidateGrid): boolean {
   return grid.digits.some((digit, cell) => digit === 0 && grid.candidates[cell] === 0);
 }
 
-export function digitsString(grid: CandidateGrid): string {
+export function digitsString(grid: ReadonlyCandidateGrid): string {
   return grid.digits.join("");
 }

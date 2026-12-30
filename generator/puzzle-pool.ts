@@ -1,3 +1,4 @@
+import type { CalendarDate } from "../server/shared/calendar-date";
 import { type DataFiles, loadOnce } from "./data-files";
 import type { PuzzleMaker } from "./puzzles";
 import { pickUnused } from "./seeded-random";
@@ -39,44 +40,58 @@ export function readLinePool<Puzzle>(
   };
 }
 
-/** Picks a puzzle the game hasn't used yet, at random from the puzzle's seed. Throws once the pool is used up. */
+/**
+ * Picks a puzzle the game hasn't used yet, at random from the puzzle's seed, among `repeatKeys` (by default the whole
+ * pool). Throws once those are used up.
+ */
 export function pickFromPool<Puzzle>(
   seed: string,
   pool: PuzzlePool<Puzzle>,
   usedRepeatKeys: ReadonlySet<string>,
   gameName: string,
+  repeatKeys: readonly string[] = pool.repeatKeys,
 ): Puzzle {
-  const repeatKey = pickUnused(seed, pool.repeatKeys, usedRepeatKeys);
+  const repeatKey = pickUnused(seed, repeatKeys, usedRepeatKeys);
   const puzzle = repeatKey === undefined ? undefined : pool.puzzleFor(repeatKey);
   if (!puzzle) throw new Error(`Every ${gameName} puzzle in the pool has been used`);
   return puzzle;
 }
 
-export interface PoolMakerOptions<Puzzle> {
+export interface PoolMakerOptions<Puzzle, Pool extends PuzzlePool<Puzzle>> {
   generatorVersion: string;
   /** Shown in the error once every puzzle has been used, such as "Target". */
   gameName: string;
   /** The pool file's path under `data/`. */
   poolPath: string;
-  readPool(poolFile: string): PuzzlePool<Puzzle>;
-  /** Everything wrong with a definition for publishing, checked against the pool. */
-  validate(definition: unknown, context: { pool: PuzzlePool<Puzzle>; usedRepeatKeys: ReadonlySet<string> }): string[];
+  readPool(poolFile: string): Pool;
+  /** The repeat keys of the pool's puzzles that may be picked for a date; by default all of them. */
+  repeatKeysOn?(pool: Pool, date: CalendarDate): readonly string[];
+  /** Everything wrong with a definition for publishing on a date, checked against the pool. */
+  validate(
+    definition: unknown,
+    context: { pool: Pool; usedRepeatKeys: ReadonlySet<string>; date: CalendarDate },
+  ): string[];
 }
 
 /** A maker for a game whose puzzles come from a one-file pool: read the first time it's needed, then picked from. */
-export function createPoolMaker<Puzzle>({
+export function createPoolMaker<Puzzle, Pool extends PuzzlePool<Puzzle>>({
   generatorVersion,
   gameName,
   poolPath,
   readPool,
+  repeatKeysOn,
   validate,
-}: PoolMakerOptions<Puzzle>): (files: DataFiles) => PuzzleMaker {
+}: PoolMakerOptions<Puzzle, Pool>): (files: DataFiles) => PuzzleMaker {
   return (files) => {
     const pool = loadOnce(async () => readPool(await files.read(poolPath)));
     return {
       generatorVersion,
-      generate: async (seed, usedRepeatKeys) => pickFromPool(seed, await pool(), usedRepeatKeys, gameName),
-      validate: async (definition, usedRepeatKeys) => validate(definition, { pool: await pool(), usedRepeatKeys }),
+      generate: async (seed, usedRepeatKeys, date) => {
+        const loaded = await pool();
+        return pickFromPool(seed, loaded, usedRepeatKeys, gameName, repeatKeysOn?.(loaded, date));
+      },
+      validate: async (definition, usedRepeatKeys, date) =>
+        validate(definition, { pool: await pool(), usedRepeatKeys, date }),
     };
   };
 }

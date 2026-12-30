@@ -65,12 +65,29 @@ describe("A maker for a pool-backed game", () => {
 
   it("reads the pool once, the first time it's needed, then picks from it and validates against it", async () => {
     expect(reads).toEqual([]);
-    const picked = await maker.generate("seed", new Set(["apple"]));
+    const picked = await maker.generate("seed", new Set(["apple"]), "2027-01-01");
 
     expect(picked).toEqual({ repeatKey: "banana", payload: 5 });
-    expect(await maker.validate(picked, new Set())).toEqual([]);
-    expect(await maker.validate({ repeatKey: "durian" }, new Set())).toEqual(["not in the pool"]);
+    expect(await maker.validate(picked, new Set(), "2027-01-01")).toEqual([]);
+    expect(await maker.validate({ repeatKey: "durian" }, new Set(), "2027-01-01")).toEqual(["not in the pool"]);
     expect(reads).toEqual(["fruit/pool.txt"]);
     expect(maker.generatorVersion).toBe("fruit@1");
+  });
+});
+
+describe("A pool-backed maker whose puzzles depend on the date", () => {
+  const maker = createPoolMaker({
+    generatorVersion: "fruit@1",
+    gameName: "Fruit",
+    poolPath: "fruit/pool.txt",
+    readPool: (file) => readLinePool(file, lineFormat),
+    repeatKeysOn: (fruitPool, date) =>
+      fruitPool.repeatKeys.filter((key) => (date.endsWith("1") ? key === "apple" : true)),
+    validate: (_definition, { date }) => [`checked for ${date}`],
+  })({ read: async () => "apple 3\nbanana 5\n" });
+
+  it("picks only among the date's puzzles, and validates for the date", async () => {
+    expect(await maker.generate("seed", new Set(), "2027-01-01")).toEqual({ repeatKey: "apple", payload: 3 });
+    expect(await maker.validate({}, new Set(), "2027-01-02")).toEqual(["checked for 2027-01-02"]);
   });
 });
