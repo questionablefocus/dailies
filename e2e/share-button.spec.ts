@@ -1,12 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 
 import { goalWordsOf } from "../games/anagram/goal-words";
-import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import { games, type GameSlug } from "../games/catalog";
-import type { PublicSudokuPuzzle } from "../games/sudoku/puzzle";
-import type { SumStrikePuzzle } from "../games/sum-strike/puzzle";
-import type { PublicTargetPuzzle } from "../games/target/puzzle";
-import type { WordGuessPuzzle } from "../games/word-guess/puzzle";
+import type { ProgressOf, PublicPuzzleOf } from "../games/rules";
 import { countSolutions } from "../generator/sudoku/count-solutions";
 import { solveTarget } from "../generator/target/solver";
 import { expectShareButtonCentred, puzzleFor, todaysDate } from "./support/daily-puzzle";
@@ -15,28 +11,28 @@ import { cellsOf } from "./support/sum-strike";
 import { test } from "./support/test";
 
 /** Progress that finishes each game's puzzle, worked out from the puzzle as players get it. */
-const finishingProgress = {
-  "word-guess": (puzzle: WordGuessPuzzle) => ({ guesses: [puzzle.answer] }),
-  anagram: (puzzle: AnagramPuzzle) => ({ foundWords: goalWordsOf(puzzle) }),
-  target: (puzzle: PublicTargetPuzzle) => {
+const finishingProgress: { [G in GameSlug]: (puzzle: PublicPuzzleOf<G>) => ProgressOf<G> } = {
+  "word-guess": (puzzle) => ({ guesses: [puzzle.answer] }),
+  anagram: (puzzle) => ({ foundWords: [...goalWordsOf(puzzle)] }),
+  target: (puzzle) => {
     const solved = solveTarget(puzzle.numbers, puzzle.target);
     if (!solved) throw new Error(`Today's Target puzzle can't make ${puzzle.target}`);
     return { started: true, steps: solved.solution };
   },
-  "sum-strike": (puzzle: SumStrikePuzzle) => ({
+  "sum-strike": (puzzle) => ({
     moves: cellsOf(puzzle).struck.map((cell) => ({ action: "strike", cell })),
   }),
-  sudoku: (puzzle: PublicSudokuPuzzle) => {
+  sudoku: (puzzle) => {
     const { first: solution } = countSolutions(puzzle.givens);
     if (!solution) throw new Error("Today's Sudoku has no solution");
     return { moves: emptyCells(puzzle).map((cell) => ({ action: "place", cell, digit: Number(solution[cell]) })) };
   },
-} satisfies Record<GameSlug, (puzzle: never) => unknown>;
+};
 
 /** Finishes the game's puzzle for a date through the API, as another tab or device would. */
-async function finishThroughTheApi(page: Page, game: GameSlug, date: string) {
-  const { definition } = await puzzleFor(page, game, date);
-  const progress = (finishingProgress[game] as (puzzle: unknown) => unknown)(definition);
+async function finishThroughTheApi<G extends GameSlug>(page: Page, game: G, date: string) {
+  const { definition } = await puzzleFor<PublicPuzzleOf<G>>(page, game, date);
+  const progress = finishingProgress[game](definition);
   const saved = await page.request.put(`/api/v1/games/${game}/puzzles/${date}/play`, {
     data: { progress, localDate: date },
   });
@@ -73,5 +69,6 @@ for (const game of games) {
       await expect(page.getByText("Copied", { exact: true })).toBeVisible({ timeout: 1_000 });
     }).toPass();
     await expectShareButtonCentred(page);
+    await expect(page.getByText("Copied", { exact: true }), "still showing after the check").toBeVisible();
   });
 }
