@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+
+import { bankOf, equationsThrough, parsePuzzle, repeatKeyOf, sizeOn } from "./puzzle";
+import { largePuzzle, puzzleFrom, repeatedNumberPuzzle, smallPuzzle, threeCell } from "./test-puzzles";
+
+describe("Reading a Number Cross puzzle", () => {
+  it("reads a size, a grid of equations and the blanks, keeping only those fields", () => {
+    expect(parsePuzzle({ ...smallPuzzle, extra: "ignored" })).toEqual(smallPuzzle);
+    expect(parsePuzzle(JSON.parse(JSON.stringify(largePuzzle)))).toEqual(largePuzzle);
+  });
+
+  it.each([
+    ["not an object", "puzzle"],
+    ["an unknown size", { ...smallPuzzle, size: "huge" }],
+    ["a grid that isn't the size's width", { ...largePuzzle, size: "medium" }],
+    ["no blanks", { ...smallPuzzle, blanks: [] }],
+    ["the same blank twice", { ...smallPuzzle, blanks: [threeCell, threeCell] }],
+    ["a blank on an operator", { ...smallPuzzle, blanks: [[0, 1]] }],
+    ["a blank on an empty square", { ...smallPuzzle, blanks: [[1, 0]] }],
+    ["a blank off the grid", { ...smallPuzzle, blanks: [[0, 5]] }],
+  ])("refuses %s", (_, definition) => {
+    expect(parsePuzzle(definition)).toBeUndefined();
+  });
+
+  it.each([
+    ["a number over 99", ["?50 + 50 = 100", "* . . . -", "2 . . . 5", "= . . . =", "100 . . . 95"]],
+    ["a number that isn't whole", ["?1.5 * 2 = 3", "* . . . -", "2 . . . 1", "= . . . =", "3 . . . 2"]],
+    ["an equation that isn't true", ["?12 * 2 = 25", ". . + . *", ". . 46 . 3", ". . = . =", ". . 48 . 75"]],
+    ["division that isn't exact", ["?7 / 2 = 3", "* . . . -", "3 . . . 1", "= . . . =", "21 . . . 2"]],
+    [
+      "a run of filled squares that isn't an equation",
+      ["?12 * 2 = 24", ". . + . *", ". . 46 1 3", ". . = . =", ". . 48 . 72"],
+    ],
+    ["a number in no equation", ["?12 * 2 = 24", ". . + . *", "9 . 46 . 3", ". . = . =", ". . 48 . 72"]],
+    ["an operator in no equation", ["?12 * 2 = 24", ". . + . *", "+ . 46 . 3", ". . = . =", ". . 48 . 72"]],
+    ["two equations that don't connect", ["?6 + 6 = 12", ". . . . .", ". . . . .", ". . . . .", "2 + 3 = 5"]],
+    ["an operator shared by two equations", [". 4 . . .", "2 + 3 = 5", ". 3 . . .", ". = . . .", ". 7 . . ."]],
+  ])("refuses %s", (_, rows) => {
+    expect(parsePuzzle(puzzleFrom("small", rows))).toBeUndefined();
+  });
+
+  it("finds the one or two equations through a number cell", () => {
+    expect(equationsThrough(smallPuzzle, [0, 2]).map((equation) => equation.direction)).toEqual(["across", "down"]);
+    expect(equationsThrough(smallPuzzle, threeCell)).toEqual([
+      { direction: "down", numbers: [[0, 4], threeCell, [4, 4]], operator: "*" },
+    ]);
+    expect(equationsThrough(smallPuzzle, [0, 1])).toEqual([]);
+  });
+
+  it("makes a bank of the blanks' numbers, smallest first, with repeats", () => {
+    expect(bankOf(largePuzzle)).toEqual([2, 18, 23, 32, 42, 53, 54, 85, 86, 91]);
+    expect(bankOf(repeatedNumberPuzzle)).toEqual([6, 6]);
+  });
+
+  it("never repeats the same grid and blanks", () => {
+    expect(repeatKeyOf(smallPuzzle)).toBe("small ?12*?2=24 ..+.* ..46.?3 ..=.= ..48.72");
+    expect(repeatKeyOf({ ...smallPuzzle, blanks: [threeCell] })).toBe("small 12*2=24 ..+.* ..46.?3 ..=.= ..48.72");
+  });
+});
+
+describe("The size of a day's Number Cross", () => {
+  it("is small on Monday and Tuesday, medium from Wednesday to Friday, and large at the weekend", () => {
+    const week = ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"];
+
+    expect(week.map(sizeOn)).toEqual(["small", "small", "medium", "medium", "medium", "large", "large"]);
+  });
+
+  it("refuses what isn't a date", () => {
+    expect(() => sizeOn("2026-02-30")).toThrow("Not a date");
+    expect(() => sizeOn("tomorrow")).toThrow("Not a date");
+  });
+});

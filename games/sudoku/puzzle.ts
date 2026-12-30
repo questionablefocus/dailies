@@ -1,3 +1,5 @@
+import { weekdayOf } from "../weekday";
+
 export const DIFFICULTIES = ["medium", "hard", "expert"] as const;
 
 export type Difficulty = (typeof DIFFICULTIES)[number];
@@ -95,15 +97,8 @@ export function repeatKeyOf(puzzle: SudokuPuzzle): string {
  * Monday and Tuesday medium, Wednesday to Friday hard, Saturday and Sunday expert.
  */
 export function difficultyOn(date: string): Difficulty {
-  const midnight = new Date(`${date}T00:00:00Z`);
-  if (!CALENDAR_DATE.test(date) || Number.isNaN(midnight.getTime()) || !midnight.toISOString().startsWith(date)) {
-    throw new Error(`Not a date: "${date}"`);
-  }
-  return DIFFICULTY_BY_WEEKDAY[midnight.getUTCDay()]!;
+  return DIFFICULTY_BY_WEEKDAY[weekdayOf(date)]!;
 }
-
-/** `YYYY-MM-DD`; a day that doesn't exist, such as 30 February, is caught by reading it back. */
-const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Indexed by `getUTCDay()`: Sunday first. */
 const DIFFICULTY_BY_WEEKDAY: readonly Difficulty[] = ["expert", "medium", "medium", "hard", "hard", "hard", "expert"];
