@@ -49,24 +49,22 @@ export const headers = dailyPuzzleHeaders;
 
 export function meta({ loaderData, params }: Route.MetaArgs): Route.MetaDescriptors {
   const game = gameNamedBy(params.game);
-  return game ? dailyPuzzleMeta(game.slug, pageSummary(game.slug, loaderData, params.date)) : [];
+  return game ? dailyPuzzleMeta(game.slug, pageSummary(loaderData, params.date)) : [];
 }
 
 /**
  * What the page's tags may say: `page` is undefined when the puzzle can't be shown (locked or not out yet), which still
- * has the date in its path. Today's page links to itself, `/<game>`, rather than to the day's dated permalink.
+ * has the date in its path.
  */
 function pageSummary(
-  game: GameSlug,
-  page: Pick<DailyPuzzlePage<GameSlug>, "number" | "date" | "puzzleUrl"> | undefined,
+  page: Pick<DailyPuzzlePage<GameSlug>, "number" | "date" | "pageUrl"> | undefined,
   dateInPath: string | undefined,
 ): DailyPuzzlePageSummary {
-  const isTodayPage = dateInPath === undefined;
   return {
-    isTodayPage,
+    isTodayPage: dateInPath === undefined,
     number: page?.number,
     date: page?.date ?? (isCalendarDate(dateInPath) ? dateInPath : undefined),
-    permalink: page && (isTodayPage ? new URL(`/${game}`, page.puzzleUrl).href : page.puzzleUrl),
+    permalink: page?.pageUrl,
   };
 }
 

@@ -75,7 +75,7 @@ The code is organised by domain (see [PLAN.md](PLAN.md) §1.4–1.5):
 | `workers/app.ts` | Worker entry point |
 | `migrations/` | D1 migrations (database `dailies`, binding `DB`) |
 | `test/` | Worker tests: the built Worker, exercised through HTTP in `workerd` |
-| `e2e/` | Playwright tests against `vite preview`, on the local D1 database (migrated, and every game's puzzles published by the scheduled handler, first) |
+| `e2e/` | Playwright tests against `vite preview`, on the local D1 database (migrated, and every game's puzzles published by the scheduled handler, first), with the server's `request.cf` time zone pinned to UTC so a first visit's date doesn't depend on where the tests run |
 
 ## Development
 

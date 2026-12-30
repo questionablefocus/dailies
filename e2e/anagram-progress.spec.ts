@@ -253,8 +253,9 @@ test("a tab left open overnight shows the new day's puzzle when the player comes
   await context.close();
 });
 
-test.describe("a first visit, before the server knows the player's time zone", () => {
-  test("shows and saves today's puzzle for the player's own date, not the date in UTC", async ({
+test.describe("a first visit, before the browser has reported its time zone", () => {
+  // The tests' server places every visitor in UTC (playwright.config.ts), so these time zones are on another day.
+  test("shows and saves today's puzzle for the browser's own date, not the server's guess from the visitor's location", async ({
     browser,
     baseURL,
     extraHTTPHeaders,
