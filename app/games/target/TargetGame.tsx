@@ -18,14 +18,14 @@ import { WorkingLines } from "./WorkingLines";
 export interface TargetGameProps {
   puzzle: PublicTargetPuzzle;
   puzzleNumber: number;
-  /** The player's progress (their solve, once solved), owned by the page (which saves it). */
+  /** The player's progress, owned by the page (which saves it). */
   progress: TargetProgress;
-  /** Called with the solved progress when a step makes the target. */
+  /** Called with the new progress when the player makes their first step, and when a step makes the target. */
   onProgress: (progress: TargetProgress) => void;
 }
 
 export function TargetGame({ puzzle, puzzleNumber, progress, onProgress }: TargetGameProps) {
-  const game = useTargetTry({ puzzle, onSolved: onProgress });
+  const game = useTargetTry({ puzzle, progress, onProgress });
   const outcome = outcomeOf(puzzle, progress);
   const share = shareText(puzzleNumber, outcome);
   const { picking } = game;

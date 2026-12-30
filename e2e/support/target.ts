@@ -53,3 +53,14 @@ export async function playSteps(page: Page, puzzle: TargetPuzzle, steps: readonl
 export async function savedTargetProgress(page: Page, date: string): Promise<TargetProgress | undefined> {
   return savedProgress<TargetProgress>(page, "target", date);
 }
+
+/** Resolves once the page has saved a solve for this puzzle date (the first step's save of a started play comes first). */
+export function solveSaved(page: Page, date: string) {
+  return page.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" &&
+      response.url().includes(`/${date}/play`) &&
+      response.ok() &&
+      response.request().postDataJSON().progress.steps.length > 0,
+  );
+}

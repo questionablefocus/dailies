@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 
 import { OPERATOR_NAMES, OPERATORS, type Step, workThrough } from "../games/target/steps";
 import { progressSaved } from "./support/daily-puzzle";
-import { numberTiles, openTarget, playSteps, result, savedTargetProgress, test } from "./support/target";
+import { numberTiles, openTarget, playSteps, result, savedTargetProgress, solveSaved, test } from "./support/target";
 import { TARGET_FIXTURE } from "./support/target-fixture";
 
 test("making the target with the fewest numbers solves the puzzle on par, and stays solved after a reload", async ({
@@ -10,7 +10,7 @@ test("making the target with the fewest numbers solves the puzzle on par, and st
   today,
 }) => {
   const { definition: puzzle } = today;
-  const saved = progressSaved(page, today.date);
+  const saved = solveSaved(page, today.date);
 
   await playSteps(page, puzzle, puzzle.solution);
   await saved;
@@ -19,10 +19,10 @@ test("making the target with the fewest numbers solves the puzzle on par, and st
   await expect(page.getByRole("button", { name: "Share" })).toBeVisible();
   await page.reload();
   await expect(result(page)).toContainText(`With ${puzzle.par} numbers.`);
-  expect(await savedTargetProgress(page, today.date)).toEqual({ steps: puzzle.solution });
+  expect(await savedTargetProgress(page, today.date)).toEqual({ started: true, steps: puzzle.solution });
 });
 
-test("a try that misses can be undone or reset, with no way to bank it or give up, and nothing is saved", async ({
+test("the first step saves the play as started; a try that misses can be undone or reset, but not banked", async ({
   page,
   today,
 }) => {
@@ -30,13 +30,15 @@ test("a try that misses can be undone or reset, with no way to bank it or give u
   const firstStep = puzzle.solution.slice(0, 1);
   const value = workThrough(puzzle, firstStep).steps[0]!.made.value;
   const thisTry = page.getByRole("list", { name: "This try" });
-  const saves: string[] = [];
+  const savedProgresses: unknown[] = [];
   page.on("request", (request) => {
-    if (request.method() === "PUT") saves.push(request.url());
+    if (request.method() === "PUT") savedProgresses.push(request.postDataJSON().progress);
   });
 
   const announcement = page.getByRole("status", { name: "Latest step" });
+  const started = progressSaved(page, today.date);
   await playSteps(page, puzzle, firstStep);
+  await started;
   await expect(announcement).toHaveText(new RegExp(`= ${value}$`));
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(thisTry).toHaveCount(0);
@@ -50,8 +52,8 @@ test("a try that misses can be undone or reset, with no way to bank it or give u
   await page.getByRole("button", { name: "How to play" }).click();
   await expect(page.getByRole("dialog", { name: "How to play Target" })).not.toContainText(/bank|reveal/i);
   await page.reload();
-  expect(saves).toEqual([]);
-  expect(await savedTargetProgress(page, today.date)).toBeUndefined();
+  expect(savedProgresses, "only the first step saves").toEqual([{ started: true, steps: [] }]);
+  expect(await savedTargetProgress(page, today.date)).toEqual({ started: true, steps: [] });
 });
 
 test("a solve made while offline is saved once the browser is back online", async ({ page, context, today }) => {
@@ -61,10 +63,10 @@ test("a solve made while offline is saved once the browser is back online", asyn
   await playSteps(page, puzzle, puzzle.solution);
   await expect(result(page)).toContainText("Solved");
 
-  const saved = progressSaved(page, today.date);
+  const saved = solveSaved(page, today.date);
   await context.setOffline(false);
   await saved;
-  expect(await savedTargetProgress(page, today.date)).toEqual({ steps: puzzle.solution });
+  expect(await savedTargetProgress(page, today.date)).toEqual({ started: true, steps: puzzle.solution });
 });
 
 test("on a keyboard, the + - * / keys pick each operator once a number is picked", async ({ page, isMobile }) => {

@@ -51,7 +51,7 @@ const storedRows: Record<GameSlug, { definition: string; repeatKey: string; play
       {
         progress: '{"tries":[[{"left":0,"operator":"+","right":1}]],"revealed":false}',
         outcome: '{"revealed":false,"tries":1,"par":3,"solved":false,"numbersUsed":null,"closestAway":695}',
-        readsAs: { progress: { steps: [] }, outcome: { solved: false, numbersUsed: null, par: 3 } },
+        readsAs: { progress: { started: true, steps: [] }, outcome: { solved: false, numbersUsed: null, par: 3 } },
       },
       {
         progress:
@@ -60,6 +60,7 @@ const storedRows: Record<GameSlug, { definition: string; repeatKey: string; play
         outcome: '{"revealed":false,"tries":2,"par":3,"solved":true,"numbersUsed":3,"closestAway":0}',
         readsAs: {
           progress: {
+            started: true,
             steps: [
               { left: 2, operator: "+", right: 3 },
               { left: 0, operator: "*", right: 1 },
@@ -70,7 +71,11 @@ const storedRows: Record<GameSlug, { definition: string; repeatKey: string; play
         },
       },
       {
-        progress: '{"steps":[{"left":0,"operator":"*","right":1},{"left":6,"operator":"+","right":4}]}',
+        progress: '{"started":true,"steps":[]}',
+        outcome: '{"solved":false,"numbersUsed":null,"par":3}',
+      },
+      {
+        progress: '{"started":true,"steps":[{"left":0,"operator":"*","right":1},{"left":6,"operator":"+","right":4}]}',
         outcome: '{"solved":true,"numbersUsed":3,"par":3}',
       },
     ],

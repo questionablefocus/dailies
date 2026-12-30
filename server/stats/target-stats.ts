@@ -5,14 +5,14 @@ import { percentage } from "./numbers";
 
 export interface TargetPlayerStats {
   solved: number;
-  /** Whole percentage of puzzles played that were solved. */
+  /** Whole percentage of started puzzles that were solved: Target only finishes when solved. */
   solveRate: number;
   /** Puzzles solved with par numbers. */
   onPar: number;
 }
 
 export interface TargetPuzzleStats {
-  /** Whole percentage of plays that solved it. */
+  /** Whole percentage of players who started the puzzle and solved it. */
   solveRate: number;
   /** Whole percentage of solved plays that were on par. */
   shareOnPar: number;
@@ -20,10 +20,7 @@ export interface TargetPuzzleStats {
 
 type TargetPlay = PlaySummaryOf<"target">;
 
-/**
- * Only a solve is saved now, so unsolved plays are those saved before banking was removed. Rates are of every play,
- * not of finished ones (which are all solved).
- */
+/** Every stored play has started (a play is saved from the player's first step), so rates are of every play. */
 export const targetStats: GameStats<"target", TargetPlayerStats, TargetPuzzleStats> = {
   playerStats(plays) {
     const solved = solvedPlays(plays);

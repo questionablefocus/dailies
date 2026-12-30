@@ -82,7 +82,7 @@ describe("saving progress", () => {
   it.each([
     ["word-guess", { guesses: [] }],
     ["anagram", { foundWords: [] }],
-    ["target", { steps: [] }],
+    ["target", { started: false, steps: [] }],
     ["sum-strike", { moves: [] }],
   ] as const)("refuses to start a %s play with no moves", async (game, progress) => {
     const player = await newPlayer();
@@ -172,40 +172,58 @@ describe("saving progress", () => {
 
 /** Today's Target fixture is `puzzle803`: 100 8 7 5 3 2, target 803, par 3 (100 × 8 + 3). */
 describe("saving Target progress", () => {
+  const solve = { started: true, steps: puzzle803.solution };
   /** 100 × 8 + (5 − 2) = 803, with 4 numbers. */
   const solvedWithFour = [step(0, "*", 1), step(3, "-", 5), step(6, "+", 7)];
 
-  it("saves a solve, finishing the play", async () => {
+  it("saves a started play, then finishes it with a solve", async () => {
     const player = await newPlayer();
 
-    const solved = await playFrom(await player.saveProgress("target", today(), { steps: puzzle803.solution }));
+    const started = await playFrom(await player.saveProgress("target", today(), { started: true, steps: [] }));
+    const solved = await playFrom(await player.saveProgress("target", today(), solve));
 
+    expect(started).toMatchObject({
+      status: "in_progress",
+      onTheDay: false,
+      progress: { started: true, steps: [] },
+      outcome: { solved: false, numbersUsed: null, par: 3 },
+    });
     expect(solved).toMatchObject({
       status: "finished",
       onTheDay: true,
-      progress: { steps: puzzle803.solution },
+      progress: solve,
       outcome: { solved: true, numbersUsed: 3, par: 3 },
     });
   });
 
+  it("never unstarts a started play", async () => {
+    const player = await newPlayer();
+    await playFrom(await player.saveProgress("target", today(), { started: true, steps: [] }));
+
+    const response = await player.saveProgress("target", today(), { started: false, steps: [] });
+
+    expect(response.status).toBe(409);
+  });
+
   it("never changes a solve", async () => {
     const player = await newPlayer();
-    const saved = await playFrom(await player.saveProgress("target", today(), { steps: puzzle803.solution }));
+    const saved = await playFrom(await player.saveProgress("target", today(), solve));
 
-    const response = await player.saveProgress("target", today(), { steps: solvedWithFour });
+    const response = await player.saveProgress("target", today(), { started: true, steps: solvedWithFour });
 
     expect(response.status).toBe(409);
     expect(await (await player.loadPuzzle("target", today())).json()).toMatchObject({ play: saved });
   });
 
   it.each([
-    ["a try that misses the target", { steps: [step(0, "+", 1)] }],
-    ["a division with a remainder", { steps: [step(2, "/", 4)] }],
-    ["a number used twice", { steps: [step(0, "*", 1), step(0, "+", 2)] }],
-    ["a subtraction below zero", { steps: [step(4, "-", 3)] }],
-    ["a step after the target was made", { steps: [...puzzle803.solution, step(2, "+", 3)] }],
-    ["more steps than six numbers allow", { steps: Array.from({ length: 6 }, () => step(0, "+", 1)) }],
-    ["a malformed snapshot", { steps: step(0, "+", 1) }],
+    ["a try that misses the target", { started: true, steps: [step(0, "+", 1)] }],
+    ["a division with a remainder", { started: true, steps: [step(2, "/", 4)] }],
+    ["a number used twice", { started: true, steps: [step(0, "*", 1), step(0, "+", 2)] }],
+    ["a subtraction below zero", { started: true, steps: [step(4, "-", 3)] }],
+    ["a step after the target was made", { started: true, steps: [...puzzle803.solution, step(2, "+", 3)] }],
+    ["more steps than six numbers allow", { started: true, steps: Array.from({ length: 6 }, () => step(0, "+", 1)) }],
+    ["a solve that isn't started", { started: false, steps: puzzle803.solution }],
+    ["a malformed snapshot", { started: true, steps: step(0, "+", 1) }],
   ])("rejects tampered Target progress: %s", async (_, progress) => {
     const player = await newPlayer();
 
@@ -220,21 +238,23 @@ describe("saving Target progress", () => {
 describe("Target plays saved with banked tries", () => {
   it("lets a play that wasn't solved be solved, saving the solve alone", async () => {
     const player = await newPlayer();
-    await storePlaySavedWithBankedTries(player.playerId, today(), "bankedTwoTries");
+    await storePlaySavedWithBankedTries(player.playerId, "bankedTwoTries");
 
-    const solved = await playFrom(await player.saveProgress("target", today(), { steps: puzzle803.solution }));
+    const solved = await playFrom(
+      await player.saveProgress("target", today(), { started: true, steps: puzzle803.solution }),
+    );
 
     expect(solved).toMatchObject({
       status: "finished",
-      progress: { steps: puzzle803.solution },
+      progress: { started: true, steps: puzzle803.solution },
       outcome: { solved: true, numbersUsed: 3, par: 3 },
     });
   });
 
   it("keeps a solved play's solve: another one is refused", async () => {
     const player = await newPlayer();
-    await storePlaySavedWithBankedTries(player.playerId, today(), "solvedInTwoTries");
-    const solveOnPar = { steps: puzzle803.solution };
+    await storePlaySavedWithBankedTries(player.playerId, "solvedInTwoTries");
+    const solveOnPar = { started: true, steps: puzzle803.solution };
 
     const response = await player.saveProgress("target", today(), solveOnPar);
 

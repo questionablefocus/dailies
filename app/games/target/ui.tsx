@@ -19,7 +19,6 @@ export const targetUi: GameUi<"target"> = {
   describePlay(play) {
     if (!play) return NOT_STARTED;
     const { outcome } = play;
-    // Only a solve is saved now: an unsolved play was saved before banking was removed.
     if (!outcome.solved) return { state: "in-progress", detail: "Not solved yet" };
     return {
       state: "done",

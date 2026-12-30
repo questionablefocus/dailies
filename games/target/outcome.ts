@@ -1,6 +1,6 @@
 import type { TargetProgress } from "./progress";
 import { NUMBER_COUNT, type PublicTargetPuzzle } from "./puzzle";
-import { workThrough } from "./steps";
+import { resultOf, workThrough } from "./steps";
 
 /** A summary of a play. Stored as JSON in `plays.outcome`. */
 export type TargetOutcome = {
@@ -15,10 +15,14 @@ export type TargetOutcome = {
   | { solved: false; numbersUsed: null }
 );
 
-/** Solved once the progress has the try that made the target. Progress must follow the rules (see `readProgress`). */
+/**
+ * Solved once the progress has the try that made the target. Progress must follow the rules (see `readProgress`):
+ * steps that don't make the target throw, since then something has gone wrong.
+ */
 export function outcomeOf(puzzle: PublicTargetPuzzle, progress: TargetProgress): TargetOutcome {
   const made = workThrough(puzzle, progress.steps).steps.at(-1)?.made;
   if (made === undefined) return { solved: false, numbersUsed: null, par: puzzle.par };
+  if (!resultOf(puzzle, made).reachedTarget) throw new Error("Target progress has steps that don't make the target");
   return { solved: true, numbersUsed: made.numbersUsed, par: puzzle.par };
 }
 

@@ -200,8 +200,8 @@ describe("the Target page", () => {
     await publishFixturePuzzle("target", today());
     const solverId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
     const bankerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
-    await storePlaySavedWithBankedTries(solverId, today(), "solvedInTwoTries");
-    await storePlaySavedWithBankedTries(bankerId, today(), "bankedTwoTries");
+    await storePlaySavedWithBankedTries(solverId, "solvedInTwoTries");
+    await storePlaySavedWithBankedTries(bankerId, "bankedTwoTries");
 
     const solver = await pageFor("/target", playerCookies({ playerId: solverId }));
     const banker = await pageFor("/target", playerCookies({ playerId: bankerId }));

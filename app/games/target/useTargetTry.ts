@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { useFeedback } from "~/components/feedback";
 
-import { progressSolvedBy, type TargetProgress } from "../../../games/target/progress";
+import { hasStarted, progressSolvedBy, startedProgress, type TargetProgress } from "../../../games/target/progress";
 import type { PublicTargetPuzzle } from "../../../games/target/puzzle";
 import { applyStep, type Operator, type Step, workThrough } from "../../../games/target/steps";
 import { refusalMessage } from "./feedback";
@@ -18,16 +18,18 @@ const PICK_FIRST: Picking = { stage: "first" };
 
 export interface TargetTryOptions {
   puzzle: PublicTargetPuzzle;
-  /** Called with the solved progress when a step makes the target. */
-  onSolved: (progress: TargetProgress) => void;
+  /** The player's progress, owned by the page (which saves it). */
+  progress: TargetProgress;
+  /** Called with the new progress when the player makes their first step, and when a step makes the target. */
+  onProgress: (progress: TargetProgress) => void;
 }
 
 /**
  * The try in progress on a Target puzzle: its steps, the step being picked and feedback. Undo and Reset change only
- * this try, which isn't saved; a step that makes the target solves the puzzle. Every rule decision is delegated to
- * `games/target`.
+ * this try, which isn't saved. The first step starts the play, and a step that makes the target solves it. Every rule
+ * decision is delegated to `games/target`.
  */
-export function useTargetTry({ puzzle, onSolved }: TargetTryOptions) {
+export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions) {
   const [steps, setSteps] = useState<Step[]>([]);
   const [picking, setPicking] = useState<Picking>(PICK_FIRST);
   /**
@@ -48,17 +50,11 @@ export function useTargetTry({ puzzle, onSolved }: TargetTryOptions) {
     changeTry(next);
     const added = workThrough(puzzle, next).steps.at(-1);
     if (added) announcer.show(lineOf(added));
+    if (!hasStarted(progress)) onProgress(startedProgress());
   }
 
   function undo() {
     changeTry(steps.slice(0, -1));
-  }
-
-  function solveWith(solvingSteps: Step[]) {
-    const solved = progressSolvedBy(puzzle, solvingSteps);
-    if (!solved) throw new Error("A Target try that made the target wasn't accepted as a solve");
-    changeTry([]);
-    onSolved(solved);
   }
 
   function pickNumber(id: number) {
@@ -77,8 +73,14 @@ export function useTargetTry({ puzzle, onSolved }: TargetTryOptions) {
       show(refusalMessage(played.reason));
       return;
     }
-    if (played.record.made.value === puzzle.target) solveWith([...steps, step]);
-    else addStep([...steps, step]);
+    const next = [...steps, step];
+    const solved = progressSolvedBy(puzzle, next);
+    if (!solved) {
+      addStep(next);
+      return;
+    }
+    changeTry([]);
+    onProgress(solved);
   }
 
   /** Backspace: cancels the step being picked, if any, otherwise undoes the last step. */
