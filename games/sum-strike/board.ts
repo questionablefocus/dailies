@@ -1,3 +1,4 @@
+import { livesLeft } from "../lives";
 import type { BoardMoves, MovePlayed } from "../move-log";
 import {
   type ByLine,
@@ -10,7 +11,7 @@ import {
   targetsOf,
 } from "./puzzle";
 
-export const LIVES = 3;
+export { LIVES, livesLeft } from "../lives";
 
 export type Move = { action: "strike" | "circle" | "uncircle"; cell: Cell } | { action: "restart" };
 
@@ -67,11 +68,6 @@ function startBoard(puzzle: SumStrikePuzzle): BoardInPlay {
 
 export function cellState(board: Board, [row, column]: Cell): CellState {
   return board.cells[row]![column]!;
-}
-
-/** Lives left after some mistakes in one attempt, such as a board's or an outcome's. */
-export function livesLeft(mistakes: number): number {
-  return LIVES - mistakes;
 }
 
 /** Every cell the solution strikes is struck. Struck cells are always right, so then every target is met. */

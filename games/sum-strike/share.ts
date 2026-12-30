@@ -1,5 +1,5 @@
 import { gameBySlug } from "../catalog";
-import { LIVES, livesLeft } from "./board";
+import { livesAsHearts, restartsSuffix } from "../lives";
 import type { SumStrikeOutcome } from "./outcome";
 
 const GAME_NAME = gameBySlug["sum-strike"].name;
@@ -10,12 +10,5 @@ const GAME_NAME = gameBySlug["sum-strike"].name;
  */
 export function shareText(puzzleNumber: number, outcome: SumStrikeOutcome): string | undefined {
   if (!outcome.solved) return undefined;
-  const restarts =
-    outcome.restarts === 0 ? "" : ` · ${outcome.restarts} ${outcome.restarts === 1 ? "restart" : "restarts"}`;
-  return `${GAME_NAME} #${puzzleNumber} ✅ solved · ${heartsFor(livesLeft(outcome.mistakes))}${restarts}`;
-}
-
-/** The lives as hearts, left then lost, such as "💜💜🤍". */
-function heartsFor(left: number): string {
-  return "💜".repeat(left) + "🤍".repeat(LIVES - left);
+  return `${GAME_NAME} #${puzzleNumber} ✅ solved · ${livesAsHearts(outcome.mistakes, "💜")}${restartsSuffix(outcome.restarts)}`;
 }

@@ -1,4 +1,4 @@
-import { LIVES, livesLeft } from "./board";
+import { livesAsHearts, restartsSuffix } from "../lives";
 import type { NumberCrossOutcome } from "./outcome";
 import { GAME_NAME, type Size } from "./puzzle";
 
@@ -14,12 +14,6 @@ export function sizeName(size: Size): string {
  */
 export function shareText(puzzleNumber: number, outcome: NumberCrossOutcome): string | undefined {
   if (!outcome.solved) return undefined;
-  const restarts =
-    outcome.restarts === 0 ? "" : ` · ${outcome.restarts} ${outcome.restarts === 1 ? "restart" : "restarts"}`;
-  return `${GAME_NAME} #${puzzleNumber} · ${sizeName(outcome.size)} ✅ · ${heartsFor(livesLeft(outcome.mistakes))}${restarts}`;
-}
-
-/** The lives as hearts, left then lost, such as "🧡🧡🤍". */
-function heartsFor(left: number): string {
-  return "🧡".repeat(left) + "🤍".repeat(LIVES - left);
+  const hearts = livesAsHearts(outcome.mistakes, "🧡");
+  return `${GAME_NAME} #${puzzleNumber} · ${sizeName(outcome.size)} ✅ · ${hearts}${restartsSuffix(outcome.restarts)}`;
 }
