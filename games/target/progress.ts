@@ -1,105 +1,90 @@
-import { isFinished, outcomeOf } from "./outcome";
 import type { PublicTargetPuzzle } from "./puzzle";
-import { isStepList, normaliseStep, playTry, sameStep, type Step, type TryRefusal, type TryResult } from "./steps";
+import { isStepList, normaliseStep, playTry, sameStep, type Step } from "./steps";
 
 /**
- * A player's progress on one puzzle. Stored as JSON in `plays.progress`. Append-only: tries only grow, and nothing is
- * added after a solve.
+ * A player's progress on one puzzle. Stored as JSON in `plays.progress`. The try in progress isn't saved: a play is
+ * saved once the player makes their first step (`{ started: true, steps: [] }`) and again when they solve it
+ * (`{ started: true, steps }`, the try that made the target). A solve never changes once saved.
  */
-export interface TargetProgress {
-  /** Every recorded try, in order: banked tries closer each time, then possibly one that made the target. */
-  tries: Step[][];
-  /** Always false: players can't reveal a solution. Kept so stored progress keeps its shape. */
-  revealed: false;
-}
-
-/** At most 50 tries: once 49 are banked, only a try that makes the target is recorded. */
-export const MAX_TRIES = 50;
+export type TargetProgress =
+  /** Before the player's first step: never saved. */
+  | { started: false; steps: [] }
+  /** Once the player has made a step, so the play counts as tried: `steps` is the try that made the target, if any. */
+  | { started: true; steps: Step[] };
 
 export function startProgress(): TargetProgress {
-  return { tries: [], revealed: false };
+  return { started: false, steps: [] };
 }
 
-/** A play has started once a try is recorded; until then there is nothing to save. */
+/** A play the player has tried but not yet solved. */
+export const STARTED_PROGRESS: TargetProgress = { started: true, steps: [] };
+
+/** A play has started once the player makes their first step; until then there is nothing to save. */
 export function hasStarted(progress: TargetProgress): boolean {
-  return progress.tries.length > 0;
+  return progress.started;
 }
 
-export type SubmitTryRefusal =
-  | TryRefusal
-  /** The puzzle was already solved. */
-  | { reason: "finished" }
-  /** A banked try must be strictly closer to the target than the closest so far. */
-  | { reason: "not_closer" }
-  /** Every try but the last has been banked; only a try that makes the target is left. */
-  | { reason: "too_many_tries" };
+/** The progress of a play solved by `steps`, or undefined if the rules refuse them or they don't make the target. */
+export function progressSolvedBy(puzzle: PublicTargetPuzzle, steps: readonly Step[]): TargetProgress | undefined {
+  const played = playTry(puzzle, steps);
+  if (!played.accepted || !played.result.reachedTarget) return undefined;
+  return { started: true, steps: steps.map(normaliseStep) };
+}
 
-export type SubmitTryResult =
-  | { accepted: true; progress: TargetProgress; result: TryResult }
-  | ({ accepted: false } & SubmitTryRefusal);
-
-/**
- * Records a try: one that makes the target solves the puzzle, and any other is banked as the closest so far, which
- * it must be.
- */
-export function submitTry(
+/** The progress once the player has made `steps` in their try: solved if they make the target, else started. */
+export function progressAfterStep(
   puzzle: PublicTargetPuzzle,
   progress: TargetProgress,
   steps: readonly Step[],
-): SubmitTryResult {
-  const outcome = outcomeOf(puzzle, progress);
-  if (isFinished(outcome)) return { accepted: false, reason: "finished" };
-
-  const played = playTry(puzzle, steps);
-  if (!played.accepted) return played;
-  if (!played.result.reachedTarget) {
-    if (progress.tries.length >= MAX_TRIES - 1) return { accepted: false, reason: "too_many_tries" };
-    const away = Math.abs(played.result.value - puzzle.target);
-    if (outcome.closestAway !== null && away >= outcome.closestAway) return { accepted: false, reason: "not_closer" };
-  }
-  const tries = [...progress.tries, steps.map(normaliseStep)];
-  return { accepted: true, progress: { ...progress, tries }, result: played.result };
+): TargetProgress {
+  return progressSolvedBy(puzzle, steps) ?? (hasStarted(progress) ? progress : STARTED_PROGRESS);
 }
-
-export type ProgressReplay =
-  | { valid: true; progress: TargetProgress }
-  | { valid: false; reason: "malformed" }
-  | ({ valid: false; tryIndex: number } & SubmitTryRefusal);
 
 /**
- * Re-checks a progress snapshot (sent by a client, or stored earlier) by replaying every try through the rules. One
- * pass: each try is checked against the one before it. Progress with `revealed` anything but false is malformed.
+ * Reads progress sent by a client or stored earlier (on the server or in a browser), re-checking a solve with the
+ * rules. Progress saved before banking was removed is read too (see `progressFromBankedTries`).
  */
-export function replayProgress(puzzle: PublicTargetPuzzle, snapshot: unknown): ProgressReplay {
-  if (!isProgressShaped(snapshot)) return { valid: false, reason: "malformed" };
-
-  let progress = startProgress();
-  for (const [tryIndex, steps] of snapshot.tries.entries()) {
-    const submission = submitTry(puzzle, progress, steps);
-    if (!submission.accepted) {
-      const { accepted: _, ...refusal } = submission;
-      return { valid: false, tryIndex, ...refusal };
-    }
-    progress = submission.progress;
-  }
-  return { valid: true, progress };
+export function readProgress(puzzle: PublicTargetPuzzle, value: unknown): TargetProgress | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { started, steps, tries, revealed } = value as Record<string, unknown>;
+  if (tries !== undefined || revealed !== undefined) return progressFromBankedTries(puzzle, tries, revealed);
+  if (!Array.isArray(steps)) return undefined;
+  if (steps.length === 0 && typeof started === "boolean") return started ? STARTED_PROGRESS : startProgress();
+  return started === true && isStepList(steps) ? progressSolvedBy(puzzle, steps) : undefined;
 }
 
-function isProgressShaped(snapshot: unknown): snapshot is TargetProgress {
-  if (typeof snapshot !== "object" || snapshot === null) return false;
-  const { tries, revealed } = snapshot as Record<string, unknown>;
-  return Array.isArray(tries) && tries.length <= MAX_TRIES && tries.every(isStepList) && revealed === false;
+/**
+ * Progress saved before banking was removed: `{ tries, revealed: false }`, every recorded try in order. A solve was
+ * always the last try, so a play whose last try made the target stays solved with that try, and one whose last try
+ * missed is started but not yet solved (its banked tries are dropped). Only well-formed progress is read: a last try
+ * the rules refuse, or anything else malformed, is unreadable, so a corrupt solved play can't quietly become an
+ * unsolved one and be overwritten.
+ */
+function progressFromBankedTries(
+  puzzle: PublicTargetPuzzle,
+  tries: unknown,
+  revealed: unknown,
+): TargetProgress | undefined {
+  if (revealed !== false || !Array.isArray(tries) || !tries.every(isStepList)) return undefined;
+  const lastTry = tries.at(-1);
+  if (lastTry === undefined) return startProgress();
+  const played = playTry(puzzle, lastTry);
+  if (!played.accepted) return undefined;
+  return played.result.reachedTarget ? progressSolvedBy(puzzle, lastTry) : STARTED_PROGRESS;
 }
 
-/** True when `next` keeps every saved try, step for step. */
+/** True when `next` carries on from `saved`: a started play stays started, and a solve never changes. */
 export function extendsProgress(saved: TargetProgress, next: TargetProgress): boolean {
-  return saved.tries.every((steps, tryIndex) => {
-    const nextSteps = next.tries[tryIndex];
-    return nextSteps?.length === steps.length && steps.every((step, index) => sameStepAt(nextSteps, index, step));
-  });
+  if (saved.steps.length > 0) return sameSteps(saved.steps, next.steps);
+  return !saved.started || next.started;
 }
 
-function sameStepAt(steps: readonly Step[], index: number, step: Step): boolean {
-  const stepThere = steps[index];
-  return stepThere !== undefined && sameStep(stepThere, step);
+function sameSteps(first: readonly Step[], second: readonly Step[]): boolean {
+  return (
+    first.length === second.length &&
+    first.every((step, index) => {
+      const other = second[index];
+      return other !== undefined && sameStep(step, other);
+    })
+  );
 }

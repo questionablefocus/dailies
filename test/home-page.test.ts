@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { strike, STRUCK_CELLS, threeMistakes } from "../games/sum-strike/test-puzzles";
-import { puzzle803, step } from "../games/target/test-puzzles";
+import { puzzle803 } from "../games/target/test-puzzles";
+import { storePlaySavedWithBankedTries } from "./stored-target-plays";
 import {
   daysFromToday,
   fixtureAnagramPuzzleOn,
@@ -23,8 +24,8 @@ const solvedInFour = { guesses: ["slate", "pious", "house", "crane"] };
 const lost = { guesses: ["slate", "pious", "house", "plant", "mouse", "light"] };
 const pangramOnly = { foundWords: ["central"] };
 /** Today's fixture Target puzzle is `puzzle803`: 100 8 7 5 3 2, target 803, par 3. */
-const bankedOneTry = { tries: [[step(0, "+", 1)]], revealed: false };
-const solvedOnPar = { tries: [puzzle803.solution], revealed: false };
+const startedNotSolved = { started: true, steps: [] };
+const solvedOnPar = { started: true, steps: puzzle803.solution };
 
 /** The visible text of the home page card that links to a game, with tags and whitespace collapsed. */
 function cardText(html: string, slug: string): string {
@@ -68,13 +69,13 @@ describe("home page", () => {
     const player = await newPlayer();
     await player.saveProgress("word-guess", today(), threeGuesses);
     await player.saveProgress("anagram", today(), pangramOnly);
-    await player.saveProgress("target", today(), bankedOneTry);
+    await player.saveProgress("target", today(), startedNotSolved);
 
     const html = await player.page("/");
 
     expect(cardText(html, "word-guess")).toContain("In progress 3 of 6 guesses");
     expect(cardText(html, "anagram")).toContain("In progress Wordy · 1 word");
-    expect(cardText(html, "target")).toContain("In progress Closest 695 away");
+    expect(cardText(html, "target")).toContain("In progress Not solved yet");
   });
 
   it("shows how a Strikeout play stands: lives left while playing, and solved", async () => {
@@ -93,7 +94,18 @@ describe("home page", () => {
     const solver = await newPlayer();
     await solver.saveProgress("target", today(), solvedOnPar);
 
-    expect(cardText(await solver.page("/"), "target")).toContain("Done Solved in 1 try · On par");
+    expect(cardText(await solver.page("/"), "target")).toContain("Done Solved · On par");
+  });
+
+  it("shows Target plays saved with banked tries: solved with the numbers used, or not solved yet", async () => {
+    await publishTodaysPuzzles();
+    const solver = await newPlayer();
+    const banker = await newPlayer();
+    await storePlaySavedWithBankedTries(solver.playerId, "solvedInTwoTries");
+    await storePlaySavedWithBankedTries(banker.playerId, "bankedTwoTries");
+
+    expect(cardText(await solver.page("/"), "target")).toContain("Done Solved · 4 numbers");
+    expect(cardText(await banker.page("/"), "target")).toContain("In progress Not solved yet");
   });
 
   it("shows a finished Guesswork puzzle as done, solved or missed", async () => {

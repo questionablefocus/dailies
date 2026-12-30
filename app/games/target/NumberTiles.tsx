@@ -45,7 +45,7 @@ export function NumberTiles({
 /**
  * A keyboard user presses tiles that then disappear, as two numbers become one. When focus was on a tile and is lost
  * that way, it moves to the newest result's tile, or the first tile when there is none. Focus moving anywhere else
- * leaves it alone. Tiles only disappear when the newest result changes (a step, Undo, Reset or a bank).
+ * leaves it alone. Tiles only disappear when the newest result changes (a step, Undo or Reset).
  */
 function useFocusKeptInTiles(newest: number | undefined) {
   const ref = useRef<HTMLUListElement>(null);

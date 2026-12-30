@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameSlug } from "../games/catalog";
 import { restart, strike, STRUCK_CELLS, threeMistakes } from "../games/sum-strike/test-puzzles";
+import { storePlaySavedWithBankedTries } from "./stored-target-plays";
 import {
   daysFromToday,
   fixtureAnagramPuzzleOn,
@@ -29,19 +30,16 @@ const twoShortWords: ProgressOn = () => ({ foundWords: ["acre", "care"] }); // 2
 const oneShortWord: ProgressOn = () => ({ foundWords: ["acre"] }); // 1 point: Warming up
 
 /** Fixture Target puzzles share the numbers 100 8 7 5 3 2 (par 3); today's target is 803. */
-const solvedOnPar: ProgressOn = (date) => ({ tries: [fixtureTargetPuzzleOn(date).solution], revealed: false });
-const stillBanking: ProgressOn = () => ({ tries: [[{ left: 0, operator: "+", right: 1 }]], revealed: false });
-/** Today only: banks 100 + 8, then makes 803 as 100 × 8 + (5 − 2), with 4 numbers. */
-const solvedOverParInTwoToday: ProgressOn = () => ({
-  tries: [
-    [{ left: 0, operator: "+", right: 1 }],
-    [
-      { left: 0, operator: "*", right: 1 },
-      { left: 3, operator: "-", right: 5 },
-      { left: 6, operator: "+", right: 7 },
-    ],
+const startedNotSolved: ProgressOn = () => ({ started: true, steps: [] });
+const solvedOnPar: ProgressOn = (date) => ({ started: true, steps: fixtureTargetPuzzleOn(date).solution });
+/** Today only: makes 803 as 100 × 8 + (5 − 2), with 4 numbers. */
+const solvedOverParToday: ProgressOn = () => ({
+  started: true,
+  steps: [
+    { left: 0, operator: "*", right: 1 },
+    { left: 3, operator: "-", right: 5 },
+    { left: 6, operator: "+", right: 7 },
   ],
-  revealed: false,
 });
 
 /** Fixture Strikeout puzzles strike out `strikePuzzle`'s cells every day, whatever their digits. */
@@ -139,7 +137,6 @@ describe("GET /api/v1/me/stats", () => {
           bestStreak: 0,
           solved: 0,
           solveRate: 0,
-          averageTries: 0,
           onPar: 0,
         },
         {
@@ -253,11 +250,11 @@ describe("GET /api/v1/me/stats", () => {
     });
   });
 
-  it("reports Target solves, solve % of puzzles played, average tries and puzzles on par", async () => {
+  it("reports Target solves, solve % of started puzzles and puzzles on par", async () => {
     const player = await newPlayer();
-    await playOnTheDay(player, "target", [2], stillBanking);
+    await playOnTheDay(player, "target", [2], startedNotSolved);
     await playOnTheDay(player, "target", [1], solvedOnPar);
-    await playOnTheDay(player, "target", [0], solvedOverParInTwoToday);
+    await playOnTheDay(player, "target", [0], solvedOverParToday);
 
     expect(await statsOf(player, "target")).toEqual({
       game: "target",
@@ -266,9 +263,16 @@ describe("GET /api/v1/me/stats", () => {
       bestStreak: 2,
       solved: 2,
       solveRate: 67,
-      averageTries: 1.5,
       onPar: 1,
     });
+  });
+
+  it("counts a Target play saved with banked tries and solved as a solve with its numbers used", async () => {
+    const player = await newPlayer();
+    await playOnTheDay(player, "target", [1], solvedOnPar);
+    await storePlaySavedWithBankedTries(player.playerId, "solvedInTwoTries");
+
+    expect(await statsOf(player, "target")).toMatchObject({ puzzlesPlayed: 2, solved: 2, solveRate: 100, onPar: 1 });
   });
 
   it("reports Strikeout solves out of started puzzles, solves with no mistake or restart, and average restarts", async () => {
@@ -349,18 +353,19 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
   });
 
   it("aggregates every player's Target play of the puzzle: solve % of every play, on par % of solves", async () => {
-    await playByNewPlayers("target", today(), [solvedOnPar, solvedOverParInTwoToday, stillBanking, stillBanking]);
+    await playByNewPlayers("target", today(), [solvedOnPar, solvedOverParToday, startedNotSolved]);
+    // Plays saved before banking was removed: solved with 4 numbers, and started but not solved.
+    await storePlaySavedWithBankedTries((await newPlayer()).playerId, "solvedInTwoTries");
+    await storePlaySavedWithBankedTries((await newPlayer()).playerId, "bankedTwoTries");
 
     const response = await puzzleStats("target", today());
 
     expect((await response.json<{ stats: unknown }>()).stats).toEqual({
       game: "target",
-      players: 4,
-      completions: 2,
-      solveRate: 50,
-      averageTries: 1.5,
-      shareOnPar: 50,
-      bestClosestAway: 0,
+      players: 5,
+      completions: 3,
+      solveRate: 60,
+      shareOnPar: 33,
     });
   });
 

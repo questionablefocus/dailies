@@ -11,9 +11,9 @@ import {
   threeMistakes,
   uncircle,
 } from "../games/sum-strike/test-puzzles";
-import { MAX_TRIES } from "../games/target/progress";
 import { puzzle803, step } from "../games/target/test-puzzles";
 import { createPlayRepository } from "../server/plays/play-repository";
+import { storePlaySavedWithBankedTries } from "./stored-target-plays";
 import { daysFromToday, fixtureAnswerOn, newPlayer, publishFixturePuzzle } from "./support";
 
 const today = () => daysFromToday(0);
@@ -82,7 +82,7 @@ describe("saving progress", () => {
   it.each([
     ["word-guess", { guesses: [] }],
     ["anagram", { foundWords: [] }],
-    ["target", { tries: [], revealed: false }],
+    ["target", { started: false, steps: [] }],
     ["sum-strike", { moves: [] }],
   ] as const)("refuses to start a %s play with no moves", async (game, progress) => {
     const player = await newPlayer();
@@ -172,50 +172,58 @@ describe("saving progress", () => {
 
 /** Today's Target fixture is `puzzle803`: 100 8 7 5 3 2, target 803, par 3 (100 × 8 + 3). */
 describe("saving Target progress", () => {
-  const banked108 = [step(0, "+", 1)];
-  const banked807 = [step(0, "*", 1), step(6, "+", 2)];
+  const solve = { started: true, steps: puzzle803.solution };
+  /** 100 × 8 + (5 − 2) = 803, with 4 numbers. */
+  const solvedWithFour = [step(0, "*", 1), step(3, "-", 5), step(6, "+", 7)];
 
-  it("banks a try as the closest so far, then finishes the play when a try makes the target", async () => {
+  it("saves a started play, then finishes it with a solve", async () => {
     const player = await newPlayer();
 
-    const banked = await playFrom(
-      await player.saveProgress("target", today(), { tries: [banked108], revealed: false }),
-    );
-    const solved = await playFrom(
-      await player.saveProgress("target", today(), { tries: [banked108, puzzle803.solution], revealed: false }),
-    );
+    const started = await playFrom(await player.saveProgress("target", today(), { started: true, steps: [] }));
+    const solved = await playFrom(await player.saveProgress("target", today(), solve));
 
-    expect(banked).toMatchObject({ status: "in_progress", outcome: { solved: false, tries: 1, closestAway: 695 } });
+    expect(started).toMatchObject({
+      status: "in_progress",
+      onTheDay: false,
+      progress: { started: true, steps: [] },
+      outcome: { solved: false, numbersUsed: null, par: 3 },
+    });
     expect(solved).toMatchObject({
       status: "finished",
       onTheDay: true,
-      outcome: { solved: true, revealed: false, tries: 2, numbersUsed: 3, par: 3, closestAway: 0 },
+      progress: solve,
+      outcome: { solved: true, numbersUsed: 3, par: 3 },
     });
   });
 
-  it("rejects a reveal, since players can't reveal a solution", async () => {
+  it("never unstarts a started play", async () => {
     const player = await newPlayer();
-    const saved = await playFrom(await player.saveProgress("target", today(), { tries: [banked807], revealed: false }));
+    await playFrom(await player.saveProgress("target", today(), { started: true, steps: [] }));
 
-    const response = await player.saveProgress("target", today(), { tries: [banked807], revealed: true });
+    const response = await player.saveProgress("target", today(), { started: false, steps: [] });
 
-    expect(response.status).toBe(422);
-    expect(await response.json()).toEqual({ error: "invalid_progress" });
+    expect(response.status).toBe(409);
+  });
+
+  it("never changes a solve", async () => {
+    const player = await newPlayer();
+    const saved = await playFrom(await player.saveProgress("target", today(), solve));
+
+    const response = await player.saveProgress("target", today(), { started: true, steps: solvedWithFour });
+
+    expect(response.status).toBe(409);
     expect(await (await player.loadPuzzle("target", today())).json()).toMatchObject({ play: saved });
   });
 
   it.each([
-    ["a division with a remainder", { tries: [[step(2, "/", 4)]], revealed: false }],
-    ["a number used twice", { tries: [[step(0, "*", 1), step(0, "+", 2)]], revealed: false }],
-    ["a subtraction below zero", { tries: [[step(4, "-", 3)]], revealed: false }],
-    ["a banked try that isn't closer", { tries: [banked807, banked108], revealed: false }],
-    ["a try after the target was made", { tries: [puzzle803.solution, banked807], revealed: false }],
-    ["more tries than the cap", { tries: Array.from({ length: MAX_TRIES + 1 }, () => banked108), revealed: false }],
-    [
-      "more steps than six numbers allow",
-      { tries: [Array.from({ length: 6 }, () => step(0, "+", 1))], revealed: false },
-    ],
-    ["a malformed snapshot", { tries: banked108, revealed: false }],
+    ["a try that misses the target", { started: true, steps: [step(0, "+", 1)] }],
+    ["a division with a remainder", { started: true, steps: [step(2, "/", 4)] }],
+    ["a number used twice", { started: true, steps: [step(0, "*", 1), step(0, "+", 2)] }],
+    ["a subtraction below zero", { started: true, steps: [step(4, "-", 3)] }],
+    ["a step after the target was made", { started: true, steps: [...puzzle803.solution, step(2, "+", 3)] }],
+    ["more steps than six numbers allow", { started: true, steps: Array.from({ length: 6 }, () => step(0, "+", 1)) }],
+    ["a solve that isn't started", { started: false, steps: puzzle803.solution }],
+    ["a malformed snapshot", { started: true, steps: step(0, "+", 1) }],
   ])("rejects tampered Target progress: %s", async (_, progress) => {
     const player = await newPlayer();
 
@@ -223,6 +231,34 @@ describe("saving Target progress", () => {
 
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({ error: "invalid_progress" });
+  });
+});
+
+/** Rows stored by production before banking was removed: see `PLAYS_SAVED_WITH_BANKED_TRIES`. */
+describe("Target plays saved with banked tries", () => {
+  it("lets a play that wasn't solved be solved, saving the solve alone", async () => {
+    const player = await newPlayer();
+    await storePlaySavedWithBankedTries(player.playerId, "bankedTwoTries");
+
+    const solved = await playFrom(
+      await player.saveProgress("target", today(), { started: true, steps: puzzle803.solution }),
+    );
+
+    expect(solved).toMatchObject({
+      status: "finished",
+      progress: { started: true, steps: puzzle803.solution },
+      outcome: { solved: true, numbersUsed: 3, par: 3 },
+    });
+  });
+
+  it("keeps a solved play's solve: another one is refused", async () => {
+    const player = await newPlayer();
+    await storePlaySavedWithBankedTries(player.playerId, "solvedInTwoTries");
+    const solveOnPar = { started: true, steps: puzzle803.solution };
+
+    const response = await player.saveProgress("target", today(), solveOnPar);
+
+    expect(response.status).toBe(409);
   });
 });
 

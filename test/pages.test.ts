@@ -3,7 +3,15 @@ import { describe, expect, it } from "vitest";
 
 import { type GameSlug, games } from "../games/catalog";
 import { puzzleNumber } from "../server/puzzles/puzzle-number";
-import { daysFromToday, playerCookies, playerIdFrom, publishFixturePuzzle, requestAsPlayer } from "./support";
+import { storePlaySavedWithBankedTries } from "./stored-target-plays";
+import {
+  daysFromToday,
+  playerCookies,
+  playerIdFrom,
+  publishFixturePuzzle,
+  requestAsPlayer,
+  visibleText,
+} from "./support";
 
 async function fetchPage(path: string) {
   const response = await exports.default.fetch(`https://dailies.test${path}`);
@@ -186,6 +194,25 @@ describe("the Target page", () => {
     expect(html).toContain(dataKey("numbers"));
     expect(html).toContain(dataKey("par"));
     expect(html).not.toContain(dataKey("solution"));
+  });
+
+  it("opens plays saved with banked tries: solved with the try that made the target, or not solved yet", async () => {
+    await publishFixturePuzzle("target", today());
+    const solverId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
+    const bankerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
+    await storePlaySavedWithBankedTries(solverId, "solvedInTwoTries");
+    await storePlaySavedWithBankedTries(bankerId, "bankedTwoTries");
+
+    const solver = await pageFor("/target", playerCookies({ playerId: solverId }));
+    const banker = await pageFor("/target", playerCookies({ playerId: bankerId }));
+
+    expect(solver.response.status).toBe(200);
+    expect(visibleText(solver.html)).toContain(
+      "Solved! With 4 numbers: par is 3. 100 × 8 = 800 5 − 2 = 3 800 + 3 = 803",
+    );
+    expect(banker.response.status).toBe(200);
+    expect(banker.html).not.toContain('aria-label="Result"');
+    expect(banker.html).toContain('aria-label="Numbers"');
   });
 });
 

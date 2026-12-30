@@ -2,7 +2,8 @@ import { useState } from "react";
 
 import { useFeedback } from "~/components/feedback";
 
-import { submitTry, type TargetProgress } from "../../../games/target/progress";
+import { outcomeOf } from "../../../games/target/outcome";
+import { progressAfterStep, type TargetProgress } from "../../../games/target/progress";
 import type { PublicTargetPuzzle } from "../../../games/target/puzzle";
 import { applyStep, type Operator, type Step, workThrough } from "../../../games/target/steps";
 import { refusalMessage } from "./feedback";
@@ -18,16 +19,16 @@ const PICK_FIRST: Picking = { stage: "first" };
 
 export interface TargetTryOptions {
   puzzle: PublicTargetPuzzle;
-  /** The player's recorded tries, owned by the page (which saves them). */
+  /** The player's progress, owned by the page (which saves it). */
   progress: TargetProgress;
-  /** Called with the new progress whenever a try is recorded. */
+  /** Called with the new progress when the player makes their first step, and when a step makes the target. */
   onProgress: (progress: TargetProgress) => void;
 }
 
 /**
  * The try in progress on a Target puzzle: its steps, the step being picked and feedback. Undo and Reset change only
- * this try, which isn't saved; a step that makes the target, or Bank result, records it. Every rule decision is
- * delegated to `games/target`.
+ * this try, which isn't saved. The first step starts the play, and a step that makes the target solves it. Every rule
+ * decision is delegated to `games/target`.
  */
 export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions) {
   const [steps, setSteps] = useState<Step[]>([]);
@@ -56,18 +57,6 @@ export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions)
     changeTry(steps.slice(0, -1));
   }
 
-  function recordTry(tryToRecord: Step[]) {
-    const submission = submitTry(puzzle, progress, tryToRecord);
-    if (!submission.accepted) {
-      show(refusalMessage(submission));
-      return;
-    }
-    changeTry([]);
-    const { value, reachedTarget } = submission.result;
-    if (!reachedTarget) show(`Banked ${value}: ${Math.abs(value - puzzle.target)} away`);
-    onProgress(submission.progress);
-  }
-
   function pickNumber(id: number) {
     if (picking.stage !== "first" && picking.left === id) {
       setPicking(PICK_FIRST);
@@ -81,11 +70,14 @@ export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions)
     const played = applyStep(record.tryInPlay, step);
     if (!played.accepted) {
       setPicking(PICK_FIRST);
-      show(refusalMessage(played));
+      show(refusalMessage(played.reason));
       return;
     }
-    if (played.record.made.value === puzzle.target) recordTry([...steps, step]);
-    else addStep([...steps, step]);
+    const next = [...steps, step];
+    const nextProgress = progressAfterStep(puzzle, progress, next);
+    if (outcomeOf(puzzle, nextProgress).solved) changeTry([]);
+    else addStep(next);
+    if (nextProgress !== progress) onProgress(nextProgress);
   }
 
   /** Backspace: cancels the step being picked, if any, otherwise undoes the last step. */
@@ -110,6 +102,5 @@ export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions)
     undo,
     cancelPickOrUndo,
     reset: () => changeTry([]),
-    bank: () => recordTry(steps),
   };
 }
