@@ -36,6 +36,7 @@ const moveDeps: { [G in GameSlug]: MoveDepsOf<G> } = {
   anagram: undefined,
   target: undefined,
   "sum-strike": undefined,
+  sudoku: undefined,
 };
 
 function adapt<Puzzle, Progress, Outcome, MoveDeps, PublicPuzzle>(

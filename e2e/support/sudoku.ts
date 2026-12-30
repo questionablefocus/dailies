@@ -1,0 +1,96 @@
+import { expect, type Page } from "@playwright/test";
+
+import type { Move } from "../../games/sudoku/board";
+import type { SudokuProgress } from "../../games/sudoku/progress";
+import { type Cell, columnOf, type PublicSudokuPuzzle, rowOf } from "../../games/sudoku/puzzle";
+import { countSolutions } from "../../generator/sudoku/count-solutions";
+import { type DailyPuzzle, puzzleFor, savedProgress, todaysDate } from "./daily-puzzle";
+import { test as base } from "./test";
+
+/** Today's Sudoku as the player's browser sees it, without a solution, and its solution worked out by the test. */
+export type DailySudoku = DailyPuzzle<PublicSudokuPuzzle> & { solution: string };
+
+/** Tests that start on today's Sudoku page, knowing today's puzzle and its solution. */
+export const test = base.extend<{ today: DailySudoku }>({
+  today: async ({ page }, provide) => {
+    await page.goto("/sudoku");
+    await page.waitForLoadState("networkidle");
+    const puzzle = await puzzleFor<PublicSudokuPuzzle>(page, "sudoku", await todaysDate(page, "sudoku"));
+    const { first: solution } = countSolutions(puzzle.definition.givens);
+    if (!solution) throw new Error("Today's Sudoku has no solution");
+    await provide({ ...puzzle, solution });
+  },
+});
+
+export const feedback = (page: Page) => page.getByRole("status", { name: "Feedback" });
+export const result = (page: Page) => page.getByRole("region", { name: "Result" });
+export const grid = (page: Page) => page.getByRole("table", { name: "Grid" });
+
+/** A cell's button, found by its position: its label is its content, then "row R, column C", then "clashes" if it does. */
+export function cell(page: Page, cellIndex: Cell) {
+  return grid(page).getByRole("button", {
+    name: new RegExp(`(^|, )row ${rowOf(cellIndex) + 1}, column ${columnOf(cellIndex) + 1}(,|$)`),
+  });
+}
+
+/** A digit on the number pad. */
+export function digitButton(page: Page, digit: number) {
+  return page.getByRole("group", { name: /a digit$/ }).getByRole("button", { name: String(digit), exact: true });
+}
+
+/** Taps a cell until it's selected (the grid's tab stop), tapping again if the page wasn't hydrated yet. */
+export async function select(page: Page, cellIndex: Cell) {
+  await expect(async () => {
+    await cell(page, cellIndex).click();
+    await expect(cell(page, cellIndex)).toHaveAttribute("tabindex", "0", { timeout: 1_000 });
+  }).toPass();
+}
+
+/** Selects a cell and taps a digit for it. */
+export async function enter(page: Page, cellIndex: Cell, digit: number) {
+  await select(page, cellIndex);
+  await digitButton(page, digit).click();
+}
+
+/** The cells the player fills in. */
+export function emptyCells(puzzle: PublicSudokuPuzzle): Cell[] {
+  return [...puzzle.givens].flatMap((given, cellIndex) => (given === "0" ? [cellIndex] : []));
+}
+
+/** A given cell. */
+export function givenCell(puzzle: PublicSudokuPuzzle): Cell {
+  return [...puzzle.givens].findIndex((given) => given !== "0");
+}
+
+type PlaceMove = Extract<Move, { action: "place" | "note" }>;
+
+/** Moves that fill every empty cell with its solution digit, in order. */
+export function solvingMoves(today: DailySudoku): PlaceMove[] {
+  return emptyCells(today.definition).map((cellIndex) => ({
+    action: "place" as const,
+    cell: cellIndex,
+    digit: Number(today.solution[cellIndex]),
+  }));
+}
+
+/** A digit already in the cell's row: placing it there clashes. */
+export function clashingDigit(today: DailySudoku, cellIndex: Cell): number {
+  const row = rowOf(cellIndex);
+  const given = [...today.definition.givens].find((digit, other) => digit !== "0" && rowOf(other) === row);
+  if (!given) throw new Error(`Row ${row + 1} has no given`);
+  return Number(given);
+}
+
+/** Saves progress for today's puzzle through the API, as another tab or device would, then reloads the page. */
+export async function playElsewhereAndReload(page: Page, today: DailySudoku, moves: readonly Move[]) {
+  const saved = await page.request.put(`/api/v1/games/sudoku/puzzles/${today.date}/play`, {
+    data: { progress: { moves }, localDate: today.date },
+  });
+  if (!saved.ok()) throw new Error(`Saving progress failed: ${saved.status()}`);
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+}
+
+export async function savedMoves(page: Page, date: string): Promise<SudokuProgress["moves"] | undefined> {
+  return (await savedProgress<SudokuProgress>(page, "sudoku", date))?.moves;
+}

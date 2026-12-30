@@ -4,6 +4,7 @@ import type { CalendarDate } from "../server/shared/calendar-date";
 import { createWordsmithMaker } from "./anagram/maker";
 import type { DataFiles } from "./data-files";
 import type { PuzzleSeeder } from "./seeded-random";
+import { createSudokuMaker } from "./sudoku/maker";
 import { createSumStrikeMaker } from "./sum-strike/maker";
 import { createTargetMaker } from "./target/maker";
 import { createGuessworkMaker } from "./word-guess/maker";
@@ -41,6 +42,7 @@ export function createPuzzleMakers(files: DataFiles): PuzzleMakers {
     anagram: createWordsmithMaker(files),
     target: createTargetMaker(files),
     "sum-strike": createSumStrikeMaker(files),
+    sudoku: createSudokuMaker(files),
   };
 }
 

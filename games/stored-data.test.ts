@@ -6,7 +6,8 @@ import { gameRules, publicDefinitionFor } from "./rules";
 /**
  * Rows as the code before the shared rules contract stored them (puzzles from `word-guess@1` and `anagram@1`, plays
  * saved through the API), copied verbatim from a database it wrote. Production holds rows of exactly these shapes, so
- * every one must still read back the same. Target's and Strikeout's rows are the shapes they launched with, so they stay readable too.
+ * every one must still read back the same. Target's, Strikeout's and Sudoku's rows are the shapes they launched with, so
+ * they stay readable too.
  * Target's plays from before banking was removed read as the rules read them now (`readsAs`): solved by their last try,
  * or not yet solved. Wordsmith's plays from before goal words read with their goal progress (none of these found a goal
  * word), worked out the same from their progress.
@@ -116,6 +117,25 @@ const storedRows: Record<GameSlug, { definition: string; repeatKey: string; play
           'on":"strike","cell":[4,6]},{"action":"strike","cell":[5,2]},{"action":"strike","cell":[5,5]},{"actio' +
           'n":"strike","cell":[6,0]},{"action":"strike","cell":[6,3]}]}',
         outcome: '{"solved":true,"mistakes":0,"restarts":1}',
+      },
+    ],
+  },
+  sudoku: {
+    definition:
+      '{"givens":"530070000600195000098000060800060003400803001700020006060000280000419005000080079",' +
+      '"solution":"534678912672195348198342567859761423426853791713924856961537284287419635345286179",' +
+      '"difficulty":"hard"}',
+    repeatKey: "530070000600195000098000060800060003400803001700020006060000280000419005000080079",
+    plays: [
+      {
+        progress: '{"moves":[{"action":"place","cell":2,"digit":4}]}',
+        outcome: '{"solved":false,"difficulty":"hard"}',
+      },
+      {
+        progress:
+          '{"moves":[{"action":"note","cell":2,"digit":1},{"action":"note","cell":2,"digit":4},{"action":"place",' +
+          '"cell":2,"digit":5},{"action":"clear","cell":2},{"action":"place","cell":3,"digit":6},{"action":"undo"}]}',
+        outcome: '{"solved":false,"difficulty":"hard"}',
       },
     ],
   },

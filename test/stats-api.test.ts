@@ -11,6 +11,7 @@ import {
   fixtureTargetPuzzleOn,
   newPlayer,
   publishFixturePuzzle,
+  solvingSudokuMovesOn,
   requestAsPlayer,
 } from "./support";
 
@@ -49,6 +50,10 @@ const struckEveryCell: ProgressOn = () => ({ moves: STRUCK_CELLS.map(strike) });
 const mistakeThenSolved: ProgressOn = () => ({ moves: [threeMistakes[0]!, ...STRUCK_CELLS.map(strike)] });
 const restartedThenSolved: ProgressOn = () => ({ moves: [...threeMistakes, restart, ...STRUCK_CELLS.map(strike)] });
 const oneStrike: ProgressOn = () => ({ moves: [strike(STRUCK_CELLS[0]!)] });
+
+/** Sudoku fixtures fill the same empty cells every day, with the day's digits; the first move alone doesn't solve it. */
+const solvedSudoku: ProgressOn = (date) => ({ moves: solvingSudokuMovesOn(date) });
+const oneSudokuMove: ProgressOn = (date) => ({ moves: solvingSudokuMovesOn(date).slice(0, 1) });
 
 type Player = Awaited<ReturnType<typeof newPlayer>>;
 
@@ -89,6 +94,7 @@ beforeEach(async () => {
       publishFixturePuzzle("anagram", date),
       publishFixturePuzzle("target", date),
       publishFixturePuzzle("sum-strike", date),
+      publishFixturePuzzle("sudoku", date),
     ]),
   );
 });
@@ -151,6 +157,15 @@ describe("GET /api/v1/me/stats", () => {
           solveRate: 0,
           mistakeFreeSolves: 0,
           averageRestarts: 0,
+        },
+        {
+          game: "sudoku",
+          puzzlesPlayed: 0,
+          currentStreak: 0,
+          bestStreak: 0,
+          solved: 0,
+          solveRate: 0,
+          solveRateByDifficulty: { medium: 0, hard: 0, expert: 0 },
         },
       ],
     });
@@ -298,6 +313,23 @@ describe("GET /api/v1/me/stats", () => {
     });
   });
 
+  it("reports Sudoku solves out of started puzzles, overall and for each difficulty", async () => {
+    const player = await newPlayer();
+    // Today is a Wednesday (hard); the two days before it are medium, and the Sunday before them expert.
+    await playOnTheDay(player, "sudoku", [3, 1, 0], solvedSudoku);
+    await playOnTheDay(player, "sudoku", [2], oneSudokuMove);
+
+    expect(await statsOf(player, "sudoku")).toEqual({
+      game: "sudoku",
+      puzzlesPlayed: 4,
+      currentStreak: 2,
+      bestStreak: 2,
+      solved: 3,
+      solveRate: 75,
+      solveRateByDifficulty: { medium: 50, hard: 100, expert: 100 },
+    });
+  });
+
   it("measures streaks up to the player's local today", async () => {
     const player = await newPlayer({ timeZone: "Pacific/Kiritimati" });
     await playOnTheDay(player, "word-guess", [1], solvedInOne);
@@ -388,6 +420,19 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
         shareMistakeFree: 33,
         averageRestarts: 0.3,
       },
+    });
+  });
+
+  it("aggregates every player's Sudoku play of the puzzle", async () => {
+    await playByNewPlayers("sudoku", today(), [solvedSudoku, solvedSudoku, oneSudokuMove]);
+
+    const response = await puzzleStats("sudoku", today());
+
+    expect((await response.json<{ stats: unknown }>()).stats).toEqual({
+      game: "sudoku",
+      players: 3,
+      completions: 2,
+      solveRate: 67,
     });
   });
 

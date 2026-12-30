@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { isPangram, totalScore } from "../games/anagram/scoring";
+import { solvingMoves } from "../games/sudoku/test-puzzles";
 import { strike, STRUCK_CELLS, threeMistakes } from "../games/sum-strike/test-puzzles";
 import { puzzle803 } from "../games/target/test-puzzles";
 import { createPlayRepository } from "../server/plays/play-repository";
@@ -81,6 +82,7 @@ async function publishTodaysPuzzles() {
     publishFixturePuzzle("anagram", today()),
     publishFixturePuzzle("target", today()),
     publishFixturePuzzle("sum-strike", today()),
+    publishFixturePuzzle("sudoku", today()),
   ]);
 }
 
@@ -102,6 +104,9 @@ describe("home page", () => {
     );
     expect(cardText(html, "sum-strike")).toBe(
       "Strikeout Strike out digits until every row and column hits its target. Wed 10 Mar Play",
+    );
+    expect(cardText(html, "sudoku")).toBe(
+      "Sudoku Fill the grid so every row, column and box holds 1 to 9. Wed 10 Mar Play",
     );
   });
 
@@ -128,6 +133,17 @@ describe("home page", () => {
 
     expect(cardWithoutStreak(await playing.page("/"), "sum-strike")).toMatch(/Wed 10 Mar In progress$/);
     expect(cardWithoutStreak(await solver.page("/"), "sum-strike")).toMatch(/Wed 10 Mar Done$/);
+  });
+
+  it("shows a Sudoku play in progress until it is solved", async () => {
+    await publishTodaysPuzzles();
+    const playing = await newPlayer();
+    const solver = await newPlayer();
+    await playing.saveProgress("sudoku", today(), { moves: solvingMoves.slice(0, 1) });
+    await solver.saveProgress("sudoku", today(), { moves: solvingMoves });
+
+    expect(cardWithoutStreak(await playing.page("/"), "sudoku")).toMatch(/Wed 10 Mar In progress$/);
+    expect(cardWithoutStreak(await solver.page("/"), "sudoku")).toMatch(/Wed 10 Mar Done$/);
   });
 
   it("shows a solved Target puzzle as done", async () => {
@@ -203,6 +219,7 @@ describe("home page", () => {
     expect(cardText(html, "anagram")).toContain("Today's puzzle is on its way Play");
     expect(cardText(html, "target")).toContain("Today's puzzle is on its way Play");
     expect(cardText(html, "sum-strike")).toContain("Today's puzzle is on its way Play");
+    expect(cardText(html, "sudoku")).toContain("Today's puzzle is on its way Play");
   });
 
   it("gives a first-time visitor a player cookie and is never cached", async () => {

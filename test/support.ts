@@ -5,6 +5,8 @@ import { goalWordsOf } from "../games/anagram/goal-words";
 import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import { centralPuzzle, puzzleWith } from "../games/anagram/test-puzzles";
 import type { GameSlug } from "../games/catalog";
+import { difficultyOn, type SudokuPuzzle } from "../games/sudoku/puzzle";
+import { sudokuPuzzle } from "../games/sudoku/test-puzzles";
 import type { SumStrikePuzzle } from "../games/sum-strike/puzzle";
 import { strikePuzzle } from "../games/sum-strike/test-puzzles";
 import type { TargetPuzzle } from "../games/target/puzzle";
@@ -143,12 +145,41 @@ function shifted(digit: number, by: number): number {
   return ((digit - 1 + by) % 9) + 1;
 }
 
+/** Multipliers that relabel the digits 1–9 one to one (the units mod 9), so every day's Sudoku fixture differs. */
+const RELABEL_MULTIPLIERS = [1, 2, 4, 5, 7, 8];
+
+/**
+ * The fixture Sudoku puzzle on a date: `sudokuPuzzle` today (a Wednesday, so hard), then the same puzzle with its digits
+ * relabelled, so every day's givens differ (54 of them) while the cells to fill stay the same. Its difficulty is the
+ * date's, as the generator picks it.
+ */
+export function fixtureSudokuPuzzleOn(date: string): SudokuPuzzle {
+  const index = fixtureIndexOn(date, 9 * RELABEL_MULTIPLIERS.length);
+  const multiplier = RELABEL_MULTIPLIERS[Math.floor(index / 9)]!;
+  const relabel = (digits: string) =>
+    digits.replace(/[1-9]/g, (digit) => String((((Number(digit) - 1) * multiplier + index) % 9) + 1));
+  return {
+    givens: relabel(sudokuPuzzle.givens),
+    solution: relabel(sudokuPuzzle.solution),
+    difficulty: difficultyOn(date),
+  };
+}
+
+/** Moves that fill every empty cell of the date's Sudoku fixture with its solution, solving it. */
+export function solvingSudokuMovesOn(date: string) {
+  const { givens, solution } = fixtureSudokuPuzzleOn(date);
+  return [...givens].flatMap((given, cell) =>
+    given === "0" ? [{ action: "place" as const, cell, digit: Number(solution[cell]) }] : [],
+  );
+}
+
 /** Each game's fixture puzzle definition on a date. */
 const fixtureDefinitions: { [G in GameSlug]: (date: string) => unknown } = {
   "word-guess": (date) => ({ answer: fixtureAnswerOn(date) }),
   anagram: fixtureAnagramPuzzleOn,
   target: fixtureTargetPuzzleOn,
   "sum-strike": fixtureSumStrikePuzzleOn,
+  sudoku: fixtureSudokuPuzzleOn,
 };
 
 export function fixtureDefinitionOn(game: GameSlug, date: string): unknown {

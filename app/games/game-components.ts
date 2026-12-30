@@ -33,6 +33,7 @@ const loadableGames: { [G in GameSlug]: LoadableGame<G> } = {
   anagram: loadableGame(() => import("./anagram/WordsmithGame").then((module) => module.WordsmithGame)),
   target: loadableGame(() => import("./target/TargetGame").then((module) => module.TargetGame)),
   "sum-strike": loadableGame(() => import("./sum-strike/SumStrikeGame").then((module) => module.SumStrikeGame)),
+  sudoku: loadableGame(() => import("./sudoku/SudokuGame").then((module) => module.SudokuGame)),
 };
 
 /**
