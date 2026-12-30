@@ -18,6 +18,10 @@ export interface DailyPuzzlePage<G extends GameSlug> {
   progress: ProgressOf<G>;
   number: number;
   date: CalendarDate;
+  /** The puzzle's permalink, `/<game>/<date>` on the origin the page was asked for, for sharing it. */
+  puzzleUrl: string;
+  /** This page's own link: `/<game>` on today's page, otherwise the same as `puzzleUrl`. */
+  pageUrl: string;
   /** True on the game's page for today (no date in the URL), which follows the player's local date. */
   isTodayPage: boolean;
 }
@@ -63,6 +67,8 @@ export async function loadDailyPuzzle<G extends GameSlug>(
     progress,
     number: opened.puzzle.number,
     date,
+    puzzleUrl: new URL(`/${game}/${date}`, request.url).href,
+    pageUrl: new URL(requestedDate === undefined ? `/${game}` : `/${game}/${date}`, request.url).href,
     isTodayPage: requestedDate === undefined,
   };
   return data(page, { headers });

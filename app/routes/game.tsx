@@ -2,11 +2,13 @@ import { data } from "react-router";
 
 import { loadGameComponent } from "~/games/game-components";
 import { loadDailyPuzzleInBrowser } from "~/play/daily-puzzle-client-loader";
-import { dailyPuzzleHeaders, loadDailyPuzzle } from "~/play/daily-puzzle.server";
-import { DailyPuzzle, dailyPuzzleTitle } from "~/play/DailyPuzzle";
+import { dailyPuzzleMeta, type DailyPuzzlePageSummary } from "~/play/daily-puzzle-meta";
+import { type DailyPuzzlePage, dailyPuzzleHeaders, loadDailyPuzzle } from "~/play/daily-puzzle.server";
+import { DailyPuzzle } from "~/play/DailyPuzzle";
 import { PuzzleUnavailable } from "~/play/PuzzleUnavailable";
 
-import { findGame } from "../../games/catalog";
+import { findGame, type GameSlug } from "../../games/catalog";
+import { isCalendarDate } from "../../server/shared/calendar-date";
 import type { Route } from "./+types/game";
 
 /** The game a page's path names. Paths are case-insensitive, as they were with a route per game: `/Target` is Target. */
@@ -47,7 +49,23 @@ export const headers = dailyPuzzleHeaders;
 
 export function meta({ loaderData, params }: Route.MetaArgs): Route.MetaDescriptors {
   const game = gameNamedBy(params.game);
-  return game ? [{ title: dailyPuzzleTitle(game.slug, loaderData) }] : [];
+  return game ? dailyPuzzleMeta(game.slug, pageSummary(loaderData, params.date)) : [];
+}
+
+/**
+ * What the page's tags may say: `page` is undefined when the puzzle can't be shown (locked or not out yet), which still
+ * has the date in its path.
+ */
+function pageSummary(
+  page: Pick<DailyPuzzlePage<GameSlug>, "number" | "date" | "pageUrl"> | undefined,
+  dateInPath: string | undefined,
+): DailyPuzzlePageSummary {
+  return {
+    isTodayPage: dateInPath === undefined,
+    number: page?.number,
+    date: page?.date ?? (isCalendarDate(dateInPath) ? dateInPath : undefined),
+    permalink: page?.pageUrl,
+  };
 }
 
 export default function GamePage({ loaderData: page }: Route.ComponentProps) {

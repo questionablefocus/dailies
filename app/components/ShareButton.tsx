@@ -6,21 +6,24 @@ type ShareStatus = "idle" | "copied" | "failed";
 
 const COPIED_MESSAGE_MS = 2500;
 
-/** Shares the result with the Web Share API where available, otherwise copies it to the clipboard. */
-export function ShareButton({ text }: { text: string }) {
+/**
+ * Shares the result and the puzzle's link with the Web Share API where available, giving each its own field so the
+ * share target places the link once. Otherwise copies the result to the clipboard with the link on its last line.
+ */
+export function ShareButton({ result, url }: { result: string; url: string }) {
   const [status, setStatus] = useState<ShareStatus>("idle");
 
   async function share() {
     if (typeof navigator.share === "function") {
       try {
-        await navigator.share({ text });
+        await navigator.share({ text: result, url });
         return;
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
       }
     }
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(`${result}\n${url}`);
       setStatus("copied");
       setTimeout(() => setStatus("idle"), COPIED_MESSAGE_MS);
     } catch {

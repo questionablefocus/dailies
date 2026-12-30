@@ -18,13 +18,15 @@ import { WorkingLines } from "./WorkingLines";
 export interface TargetGameProps {
   puzzle: PublicTargetPuzzle;
   puzzleNumber: number;
+  /** The puzzle's permalink, shared with the result. */
+  puzzleUrl: string;
   /** The player's progress, owned by the page (which saves it). */
   progress: TargetProgress;
   /** Called with the new progress when the player makes their first step, and when a step makes the target. */
   onProgress: (progress: TargetProgress) => void;
 }
 
-export function TargetGame({ puzzle, puzzleNumber, progress, onProgress }: TargetGameProps) {
+export function TargetGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: TargetGameProps) {
   const game = useTargetTry({ puzzle, progress, onProgress });
   const outcome = outcomeOf(puzzle, progress);
   const share = shareText(puzzleNumber, outcome);
@@ -74,7 +76,7 @@ export function TargetGame({ puzzle, puzzleNumber, progress, onProgress }: Targe
           </div>
         </div>
       )}
-      {share && <ShareButton text={share} />}
+      {share && <ShareButton result={share} url={puzzleUrl} />}
     </div>
   );
 }

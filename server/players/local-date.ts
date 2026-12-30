@@ -26,9 +26,19 @@ export function playerToday(timeZone: string | undefined, now: Date): CalendarDa
   return clamp(today, earliestDateOnEarth(now), latestDateOnEarth(now));
 }
 
-/** The time zone the player's browser reported, from its cookie. */
+/**
+ * The time zone the player's browser reported, from its cookie. A first visit has no cookie yet (the page's script sets
+ * it), so it falls back to the zone Cloudflare places the visitor's address in: someone opening a shared link for their
+ * today gets their own date rather than UTC's. Either way, `playerToday` vets the zone.
+ */
 export function playerTimeZone(request: Request): string | undefined {
-  return readCookie(request, TIME_ZONE_COOKIE) ?? legacyTimeZone(request);
+  return readCookie(request, TIME_ZONE_COOKIE) ?? legacyTimeZone(request) ?? cloudflareTimeZone(request);
+}
+
+/** The time zone Cloudflare places the request's address in, when it knows one. */
+function cloudflareTimeZone(request: Request): string | undefined {
+  const timeZone = request.cf?.timezone;
+  return typeof timeZone === "string" ? timeZone : undefined;
 }
 
 /** True when `date` is "today" somewhere on Earth (UTC−12 to UTC+14) at this instant. */

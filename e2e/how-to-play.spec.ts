@@ -147,6 +147,11 @@ test("after clicking Share mid-game in Wordsmith, a word typed afterwards is sub
 
 test("How to play Guesswork shows what each tile colour means, with the board's own tiles", async ({ page }) => {
   await page.goto("/word-guess");
+  // A click before the page hydrates would do nothing.
+  await waitUntilPlayable(
+    page,
+    GAME_PAGES.find((game) => game.slug === "word-guess")!,
+  );
   await helpButton(page).click();
   const dialog = howToPlay(page, "Guesswork");
 

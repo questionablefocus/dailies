@@ -31,8 +31,9 @@ test("today's puzzle is shown with its number and date", async ({ page, today })
   await expect(page).toHaveTitle(`Guesswork #${today.number} | Dailies`);
 });
 
-test("a player solves the puzzle, shares the result with its number, and still sees it solved after a reload", async ({
+test("a player solves the puzzle, shares the result with its number and link, and still sees it solved after a reload", async ({
   page,
+  baseURL,
   today,
 }) => {
   const [firstGuess] = today.wrongGuesses;
@@ -46,7 +47,9 @@ test("a player solves the puzzle, shares the result with its number, and still s
   await expect(page.getByRole("heading", { name: "Solved in 2 guesses" })).toBeVisible();
   await page.getByRole("button", { name: "Share" }).click();
   await expect(page.getByText("Copied")).toBeVisible();
-  expect(await copiedText(page)).toMatch(new RegExp(`^Guesswork #${today.number} 2/6\n`));
+  const copied = await copiedText(page);
+  expect(copied).toMatch(new RegExp(`^Guesswork #${today.number} 2/6\n`));
+  expect(copied.endsWith(`\n${baseURL}/word-guess/${today.date}`)).toBe(true);
 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Solved in 2 guesses" })).toBeVisible();

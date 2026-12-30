@@ -34,6 +34,36 @@ describe("a player's time zone", () => {
     expect(await todayIn(bothCookies)).toBe("2027-03-10");
   });
 
+  it("on a first visit, before the browser has set its cookie, is the zone Cloudflare places the visitor in", async () => {
+    const aheadOfUtc = await requestAsPlayer("/api/v1/games", {}, { cf: { timezone: "Pacific/Kiritimati" } });
+    const behindUtc = await requestAsPlayer("/api/v1/games", {}, { cf: { timezone: "Pacific/Pago_Pago" } });
+    const withCookie = await requestAsPlayer("/api/v1/games", playerCookies(), {
+      cf: { timezone: "Pacific/Kiritimati" },
+    });
+
+    expect(await todayIn(aheadOfUtc)).toBe("2027-03-11");
+    expect(await todayIn(behindUtc)).toBe("2027-03-10");
+    expect(await todayIn(withCookie)).toBe("2027-03-10");
+  });
+
+  it("opens a shared link for a visitor's today on their first visit, a day ahead of UTC", async () => {
+    await publishFixturePuzzle("word-guess", "2027-03-11");
+
+    const response = await requestAsPlayer("/word-guess/2027-03-11", {}, { cf: { timezone: "Pacific/Kiritimati" } });
+
+    expect(response.status).toBe(200);
+  });
+
+  it("can't be spoofed through Cloudflare's zone either", async () => {
+    const response = await requestAsPlayer(
+      `/api/v1/games/word-guess/puzzles/${FIRST_LOCKED_DAY}`,
+      {},
+      { cf: { timezone: "-23:59" } },
+    );
+
+    expect(response.status).toBe(403);
+  });
+
   it("can't be spoofed through the old cookie either", async () => {
     const response = await requestAsPlayer(`/api/v1/games/word-guess/puzzles/${FIRST_LOCKED_DAY}`, {
       dailies_tz: "-23:59",
