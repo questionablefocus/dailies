@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { countsTowardStreak, isFinished, isOnPar, outcomeOf, parseOutcome, type TargetOutcome } from "./outcome";
-import { startedProgress, startProgress } from "./progress";
+import { STARTED_PROGRESS, startProgress } from "./progress";
 import { puzzle803, step } from "./test-puzzles";
 
 const notSolved: TargetOutcome = { solved: false, numbersUsed: null, par: 3 };
@@ -10,7 +10,7 @@ const solvedWith = (numbersUsed: number): TargetOutcome => ({ solved: true, numb
 describe("A Target play's outcome", () => {
   it("is not solved before a solve, with the puzzle's par", () => {
     expect(outcomeOf(puzzle803, startProgress())).toEqual(notSolved);
-    expect(outcomeOf(puzzle803, startedProgress())).toEqual(notSolved);
+    expect(outcomeOf(puzzle803, STARTED_PROGRESS)).toEqual(notSolved);
   });
 
   it("records the starting numbers in the result that made the target", () => {

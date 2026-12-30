@@ -6,21 +6,18 @@ import { isStepList, normaliseStep, playTry, sameStep, type Step } from "./steps
  * saved once the player makes their first step (`{ started: true, steps: [] }`) and again when they solve it
  * (`{ started: true, steps }`, the try that made the target). A solve never changes once saved.
  */
-export interface TargetProgress {
-  /** True once the player has made a step, so the play counts as tried. */
-  started: boolean;
-  /** The try that made the target, or no steps before then. */
-  steps: Step[];
-}
+export type TargetProgress =
+  /** Before the player's first step: never saved. */
+  | { started: false; steps: [] }
+  /** Once the player has made a step, so the play counts as tried: `steps` is the try that made the target, if any. */
+  | { started: true; steps: Step[] };
 
 export function startProgress(): TargetProgress {
   return { started: false, steps: [] };
 }
 
 /** A play the player has tried but not yet solved. */
-export function startedProgress(): TargetProgress {
-  return { started: true, steps: [] };
-}
+export const STARTED_PROGRESS: TargetProgress = { started: true, steps: [] };
 
 /** A play has started once the player makes their first step; until then there is nothing to save. */
 export function hasStarted(progress: TargetProgress): boolean {
@@ -34,22 +31,46 @@ export function progressSolvedBy(puzzle: PublicTargetPuzzle, steps: readonly Ste
   return { started: true, steps: steps.map(normaliseStep) };
 }
 
+/** The progress once the player has made `steps` in their try: solved if they make the target, else started. */
+export function progressAfterStep(
+  puzzle: PublicTargetPuzzle,
+  progress: TargetProgress,
+  steps: readonly Step[],
+): TargetProgress {
+  return progressSolvedBy(puzzle, steps) ?? (hasStarted(progress) ? progress : STARTED_PROGRESS);
+}
+
 /**
  * Reads progress sent by a client or stored earlier (on the server or in a browser), re-checking a solve with the
- * rules. Progress saved before banking was removed, `{ tries, revealed: false }`, is read too: a solve was always its
- * last try, so a play whose last try made the target stays solved with that try, and any other is started but not yet
- * solved (its banked tries are dropped).
+ * rules. Progress saved before banking was removed is read too (see `progressFromBankedTries`).
  */
 export function readProgress(puzzle: PublicTargetPuzzle, value: unknown): TargetProgress | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const { started, steps, tries, revealed } = value as Record<string, unknown>;
-  if (Array.isArray(tries) && revealed === false) {
-    const lastTry = tries.at(-1);
-    return (isStepList(lastTry) && progressSolvedBy(puzzle, lastTry)) || startedProgress();
-  }
+  if (tries !== undefined || revealed !== undefined) return progressFromBankedTries(puzzle, tries, revealed);
   if (!Array.isArray(steps)) return undefined;
-  if (steps.length === 0 && typeof started === "boolean") return started ? startedProgress() : startProgress();
+  if (steps.length === 0 && typeof started === "boolean") return started ? STARTED_PROGRESS : startProgress();
   return started === true && isStepList(steps) ? progressSolvedBy(puzzle, steps) : undefined;
+}
+
+/**
+ * Progress saved before banking was removed: `{ tries, revealed: false }`, every recorded try in order. A solve was
+ * always the last try, so a play whose last try made the target stays solved with that try, and one whose last try
+ * missed is started but not yet solved (its banked tries are dropped). Only well-formed progress is read: a last try
+ * the rules refuse, or anything else malformed, is unreadable, so a corrupt solved play can't quietly become an
+ * unsolved one and be overwritten.
+ */
+function progressFromBankedTries(
+  puzzle: PublicTargetPuzzle,
+  tries: unknown,
+  revealed: unknown,
+): TargetProgress | undefined {
+  if (revealed !== false || !Array.isArray(tries) || !tries.every(isStepList)) return undefined;
+  const lastTry = tries.at(-1);
+  if (lastTry === undefined) return startProgress();
+  const played = playTry(puzzle, lastTry);
+  if (!played.accepted) return undefined;
+  return played.result.reachedTarget ? progressSolvedBy(puzzle, lastTry) : STARTED_PROGRESS;
 }
 
 /** True when `next` carries on from `saved`: a started play stays started, and a solve never changes. */

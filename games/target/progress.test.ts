@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   extendsProgress,
   hasStarted,
+  progressAfterStep,
   progressSolvedBy,
   readProgress,
-  startedProgress,
+  STARTED_PROGRESS,
   startProgress,
+  type TargetProgress,
 } from "./progress";
 import { puzzle803, step } from "./test-puzzles";
 
@@ -17,21 +19,28 @@ const try807 = [step(0, "*", 1), step(6, "+", 2)];
 /** 100 × 8 = 800, 800 + 5 = 805, 805 − 2 = 803: solves with 4 numbers. */
 const solveWithFour = [step(0, "*", 1), step(6, "+", 3), step(7, "-", 5)];
 
-const notStarted = { started: false, steps: [] };
-const started = { started: true, steps: [] };
-const solved = { started: true, steps: puzzle803.solution };
+const notStarted: TargetProgress = { started: false, steps: [] };
+const started: TargetProgress = { started: true, steps: [] };
+const solved: TargetProgress = { started: true, steps: puzzle803.solution };
 
 describe("Playing a Target puzzle", () => {
   it("starts unstarted, and is started once the player makes a step", () => {
     expect(startProgress()).toEqual(notStarted);
-    expect(startedProgress()).toEqual(started);
+    expect(STARTED_PROGRESS).toEqual(started);
     expect(hasStarted(startProgress())).toBe(false);
-    expect(hasStarted(startedProgress())).toBe(true);
+    expect(hasStarted(STARTED_PROGRESS)).toBe(true);
   });
 
   it("records the try that makes the target as the play's solve", () => {
     expect(progressSolvedBy(puzzle803, puzzle803.solution)).toEqual(solved);
     expect(hasStarted(solved)).toBe(true);
+  });
+
+  it("is started by the first step that doesn't solve it, and solved by a step that makes the target", () => {
+    expect(progressAfterStep(puzzle803, startProgress(), try108)).toEqual(started);
+    expect(progressAfterStep(puzzle803, STARTED_PROGRESS, try807)).toBe(STARTED_PROGRESS);
+    expect(progressAfterStep(puzzle803, startProgress(), puzzle803.solution)).toEqual(solved);
+    expect(progressAfterStep(puzzle803, STARTED_PROGRESS, puzzle803.solution)).toEqual(solved);
   });
 
   it("records no solve for a try that misses the target, or that the rules refuse", () => {
@@ -75,13 +84,23 @@ describe("Reading Target progress saved with banked tries", () => {
     expect(readProgress(puzzle803, stored)).toEqual(solved);
   });
 
-  it("reads any other play as started but not yet solved", () => {
+  it("reads a play whose last try missed as started but not yet solved", () => {
     expect(readProgress(puzzle803, { tries: [try108, try807], revealed: false })).toEqual(started);
-    expect(readProgress(puzzle803, { tries: [try108, [step(2, "/", 4)]], revealed: false })).toEqual(started);
   });
 
-  it("refuses a reveal", () => {
-    expect(readProgress(puzzle803, { tries: [puzzle803.solution], revealed: true })).toBeUndefined();
+  it("reads a play with no tries as not started", () => {
+    expect(readProgress(puzzle803, { tries: [], revealed: false })).toEqual(notStarted);
+  });
+
+  it.each([
+    ["a last try the rules refuse", { tries: [try108, [step(2, "/", 4)]], revealed: false }],
+    ["a last try that isn't a try", { tries: [try108, []], revealed: false }],
+    ["an earlier try that isn't a try", { tries: [[{ left: 0 }], puzzle803.solution], revealed: false }],
+    ["tries that aren't a list", { tries: puzzle803.solution, revealed: false }],
+    ["no reveal flag", { tries: [puzzle803.solution] }],
+    ["a reveal", { tries: [puzzle803.solution], revealed: true }],
+  ])("refuses %s, so a corrupt play is never read as unsolved", (_, stored) => {
+    expect(readProgress(puzzle803, stored)).toBeUndefined();
   });
 });
 

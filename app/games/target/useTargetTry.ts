@@ -2,7 +2,8 @@ import { useState } from "react";
 
 import { useFeedback } from "~/components/feedback";
 
-import { hasStarted, progressSolvedBy, startedProgress, type TargetProgress } from "../../../games/target/progress";
+import { outcomeOf } from "../../../games/target/outcome";
+import { progressAfterStep, type TargetProgress } from "../../../games/target/progress";
 import type { PublicTargetPuzzle } from "../../../games/target/puzzle";
 import { applyStep, type Operator, type Step, workThrough } from "../../../games/target/steps";
 import { refusalMessage } from "./feedback";
@@ -50,7 +51,6 @@ export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions)
     changeTry(next);
     const added = workThrough(puzzle, next).steps.at(-1);
     if (added) announcer.show(lineOf(added));
-    if (!hasStarted(progress)) onProgress(startedProgress());
   }
 
   function undo() {
@@ -74,13 +74,10 @@ export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions)
       return;
     }
     const next = [...steps, step];
-    const solved = progressSolvedBy(puzzle, next);
-    if (!solved) {
-      addStep(next);
-      return;
-    }
-    changeTry([]);
-    onProgress(solved);
+    const nextProgress = progressAfterStep(puzzle, progress, next);
+    if (outcomeOf(puzzle, nextProgress).solved) changeTry([]);
+    else addStep(next);
+    if (nextProgress !== progress) onProgress(nextProgress);
   }
 
   /** Backspace: cancels the step being picked, if any, otherwise undoes the last step. */
