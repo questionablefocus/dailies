@@ -258,10 +258,20 @@ describe("home page", () => {
   });
 });
 
-function recentListText(html: string, gameName: string): string {
+function recentList(html: string, gameName: string): string {
   const list = html.match(new RegExp(`<ul aria-label="Recent ${gameName} puzzles".*?</ul>`, "s"))?.[0];
   if (list === undefined) throw new Error(`No recent puzzles list for ${gameName}`);
-  return visibleText(list);
+  return list;
+}
+
+/** A game's recent puzzles list as it looks, leaving out text only screen readers get. */
+function recentListText(html: string, gameName: string): string {
+  return visibleText(recentList(html, gameName).replace(/<span class="sr-only">.*?<\/span>/gs, ""));
+}
+
+/** A game's recent puzzles list as a screen reader reads it, leaving out text hidden from it. */
+function recentListSpoken(html: string, gameName: string): string {
+  return visibleText(recentList(html, gameName).replace(/<span aria-hidden="true">.*?<\/span>/gs, ""));
 }
 
 describe("recent puzzles on the home page", () => {
@@ -289,6 +299,15 @@ describe("recent puzzles on the home page", () => {
     expect(html).toContain(`href="/anagram/${daysFromToday(-6)}"`);
     expect(html).not.toContain(`/${daysFromToday(-7)}"`);
     expect(visibleText(html)).toContain("Older puzzles: archive coming soon");
+  });
+
+  it("reads each day out with its full date", async () => {
+    await Promise.all([0, 1, 2].map((days) => publishFixturePuzzle("word-guess", daysFromToday(-days))));
+    const player = await newPlayer();
+
+    const html = await player.page("/");
+
+    expect(recentListSpoken(html, "Guesswork")).toBe("Today, Wed 10 Mar Play Yesterday, Tue 9 Mar Play Mon 8 Mar Play");
   });
 
   it("skips days with no published puzzle", async () => {

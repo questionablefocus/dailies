@@ -1,5 +1,6 @@
 import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
+import { TargetIcon } from "./Icon";
 import { TargetRules } from "./Rules";
 
 /** Target's UI for pages outside the game: indigo. */
@@ -9,6 +10,8 @@ export const targetUi: GameUi<"target"> = {
     fill: "bg-indigo-700 text-white",
     soft: "bg-indigo-100 text-indigo-900",
   },
+
+  Icon: TargetIcon,
 
   Rules: TargetRules,
 

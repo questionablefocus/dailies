@@ -20,6 +20,8 @@ export interface GameTheme {
  */
 export interface GameUi<G extends GameSlug> {
   theme: GameTheme;
+  /** The game's icon: shapes for a 24×24 SVG that `GameIcon` draws in the text colour (stroked by default). */
+  Icon: ComponentType;
   /** How to play the game, shown in the game's help panel. */
   Rules: ComponentType;
   /**

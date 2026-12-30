@@ -1,5 +1,6 @@
 import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
+import { SumStrikeIcon } from "./Icon";
 import { SumStrikeRules } from "./Rules";
 
 /** Strikeout's UI for pages outside the game: rose, like its circles. */
@@ -9,6 +10,8 @@ export const sumStrikeUi: GameUi<"sum-strike"> = {
     fill: "bg-rose-700 text-white",
     soft: "bg-rose-100 text-rose-900",
   },
+
+  Icon: SumStrikeIcon,
 
   Rules: SumStrikeRules,
 

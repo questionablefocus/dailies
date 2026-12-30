@@ -1,6 +1,7 @@
 import { BarChart } from "../../components/BarChart";
 import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
+import { GuessworkIcon } from "./Icon";
 import { GuessworkRules } from "./Rules";
 import { FEEDBACK_COLOURS } from "./tileStyles";
 
@@ -13,6 +14,8 @@ export const guessworkUi: GameUi<"word-guess"> = {
     fill: "bg-green-700 text-white",
     soft: "bg-yellow-100 text-yellow-900",
   },
+
+  Icon: GuessworkIcon,
 
   Rules: GuessworkRules,
 

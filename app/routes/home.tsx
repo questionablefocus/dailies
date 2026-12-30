@@ -47,7 +47,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
           </li>
         ))}
       </ul>
-      <RecentPuzzles games={loaderData.games} today={loaderData.today} />
+      <RecentPuzzles games={loaderData.games} />
     </>
   );
 }

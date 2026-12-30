@@ -4,13 +4,13 @@ import type { GameSlug } from "../../games/catalog";
 import type { CalendarDate } from "../../server/shared/calendar-date";
 import type { TodaysGame, TodaysGameOf } from "../../server/today/todays-games";
 import { PlayStateBadge } from "../components/PlayStateBadge";
-import { formatPuzzleDate, formatRelativeDay } from "../components/puzzle-date";
+import { relativeDay } from "../components/puzzle-date";
 import { gameUis } from "../games";
 import { GameIcon } from "../games/icons";
 import { playStateOf } from "../games/play-status";
 
 /** The last week of puzzles for each game, with how far the player got with each, and a teaser for the archive. */
-export function RecentPuzzles({ games, today }: { games: readonly TodaysGame[]; today: CalendarDate }) {
+export function RecentPuzzles({ games }: { games: readonly TodaysGame[] }) {
   return (
     <section aria-labelledby="recent-puzzles" className="mt-8">
       <h2 id="recent-puzzles" className="mb-3 text-lg font-semibold">
@@ -18,7 +18,7 @@ export function RecentPuzzles({ games, today }: { games: readonly TodaysGame[]; 
       </h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {games.map((game) => (
-          <GameRecentPuzzles key={game.slug} game={game} today={today} />
+          <GameRecentPuzzles key={game.slug} game={game} />
         ))}
       </div>
       <p className="mt-4 text-sm text-stone-500">Older puzzles: archive coming soon</p>
@@ -26,7 +26,7 @@ export function RecentPuzzles({ games, today }: { games: readonly TodaysGame[]; 
   );
 }
 
-function GameRecentPuzzles<G extends GameSlug>({ game, today }: { game: TodaysGameOf<G>; today: CalendarDate }) {
+function GameRecentPuzzles<G extends GameSlug>({ game }: { game: TodaysGameOf<G> }) {
   const { theme } = gameUis[game.slug];
   return (
     <div>
@@ -47,9 +47,7 @@ function GameRecentPuzzles<G extends GameSlug>({ game, today }: { game: TodaysGa
                 to={`/${game.slug}/${puzzle.date}`}
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm hover:bg-stone-50"
               >
-                <time dateTime={puzzle.date} title={formatPuzzleDate(puzzle.date)} className="flex-1">
-                  {formatRelativeDay(puzzle.date, today)}
-                </time>
+                <RecentDay date={puzzle.date} today={game.today.date} />
                 <PlayStateBadge state={playStateOf(puzzle.play)} theme={theme} />
               </Link>
             </li>
@@ -57,5 +55,16 @@ function GameRecentPuzzles<G extends GameSlug>({ game, today }: { game: TodaysGa
         </ul>
       )}
     </div>
+  );
+}
+
+/** A recent puzzle's day, shown short ("Mon") and read out with its full date ("Mon 28 Dec"). */
+function RecentDay({ date, today }: { date: CalendarDate; today: CalendarDate }) {
+  const day = relativeDay(date, today);
+  return (
+    <time dateTime={date} className="flex-1">
+      <span aria-hidden="true">{day.shown}</span>
+      <span className="sr-only">{day.spoken}</span>
+    </time>
   );
 }
