@@ -7,11 +7,10 @@ import { gameRules, publicDefinitionFor } from "./rules";
  * Rows as the code before the shared rules contract stored them (puzzles from `word-guess@1` and `anagram@1`, plays
  * saved through the API), copied verbatim from a database it wrote. Production holds rows of exactly these shapes, so
  * every one must still read back the same. Target's and Strikeout's rows are the shapes they launched with, so they stay readable too.
+ * Target's plays from before banking was removed read as the rules read them now (`readsAs`): solved by their last try,
+ * or not yet solved.
  */
-const storedRows: Record<
-  GameSlug,
-  { definition: string; repeatKey: string; plays: { progress: string; outcome: string }[] }
-> = {
+const storedRows: Record<GameSlug, { definition: string; repeatKey: string; plays: StoredPlay[] }> = {
   "word-guess": {
     definition: '{"answer":"dorky"}',
     repeatKey: "dorky",
@@ -52,12 +51,27 @@ const storedRows: Record<
       {
         progress: '{"tries":[[{"left":0,"operator":"+","right":1}]],"revealed":false}',
         outcome: '{"revealed":false,"tries":1,"par":3,"solved":false,"numbersUsed":null,"closestAway":695}',
+        readsAs: { progress: { steps: [] }, outcome: { solved: false, numbersUsed: null, par: 3 } },
       },
       {
         progress:
           '{"tries":[[{"left":0,"operator":"+","right":1}],[{"left":2,"operator":"+","right":3},' +
           '{"left":0,"operator":"*","right":1},{"left":7,"operator":"+","right":4}]],"revealed":false}',
         outcome: '{"revealed":false,"tries":2,"par":3,"solved":true,"numbersUsed":3,"closestAway":0}',
+        readsAs: {
+          progress: {
+            steps: [
+              { left: 2, operator: "+", right: 3 },
+              { left: 0, operator: "*", right: 1 },
+              { left: 7, operator: "+", right: 4 },
+            ],
+          },
+          outcome: { solved: true, numbersUsed: 3, par: 3 },
+        },
+      },
+      {
+        progress: '{"steps":[{"left":0,"operator":"*","right":1},{"left":6,"operator":"+","right":4}]}',
+        outcome: '{"solved":true,"numbersUsed":3,"par":3}',
       },
     ],
   },
@@ -93,7 +107,12 @@ const storedRows: Record<
   },
 };
 
-type StoredRows = (typeof storedRows)[GameSlug];
+interface StoredPlay {
+  progress: string;
+  outcome: string;
+  /** How the rules read the play now, when that isn't as it was stored. */
+  readsAs?: { progress: unknown; outcome: unknown };
+}
 
 /** Reads a stored definition with its game's rules, and its repeat key. */
 function readStoredPuzzle<G extends GameSlug>(game: G, definition: string) {
@@ -103,7 +122,7 @@ function readStoredPuzzle<G extends GameSlug>(game: G, definition: string) {
 }
 
 /** Reads a stored play with its game's rules, and the outcome the rules work out from its progress. */
-function readStoredPlay<G extends GameSlug>(game: G, definition: string, play: StoredRows["plays"][number]) {
+function readStoredPlay<G extends GameSlug>(game: G, definition: string, play: StoredPlay) {
   const rules = gameRules[game];
   const puzzle = publicDefinitionFor(game, JSON.parse(definition));
   if (puzzle === undefined) throw new Error(`The stored ${game} definition doesn't parse`);
@@ -126,11 +145,10 @@ describe.each(games.map((game) => game.slug))("%s data stored by earlier code", 
   });
 
   it.each(rows.plays)("reads saved progress $progress and its outcome, which the rules work out the same", (play) => {
-    const outcome = JSON.parse(play.outcome);
-    expect(readStoredPlay(game, rows.definition, play)).toEqual({
+    const { progress, outcome } = play.readsAs ?? {
       progress: JSON.parse(play.progress),
-      outcome,
-      workedOutOutcome: outcome,
-    });
+      outcome: JSON.parse(play.outcome),
+    };
+    expect(readStoredPlay(game, rows.definition, play)).toEqual({ progress, outcome, workedOutOutcome: outcome });
   });
 });

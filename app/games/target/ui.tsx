@@ -19,11 +19,12 @@ export const targetUi: GameUi<"target"> = {
   describePlay(play) {
     if (!play) return NOT_STARTED;
     const { outcome } = play;
-    if (outcome.solved) {
-      const par = isOnPar(outcome) ? "On par" : pluralise(outcome.numbersUsed, "number");
-      return { state: "done", detail: `Solved in ${pluralise(outcome.tries, "try", "tries")} · ${par}` };
-    }
-    return { state: "in-progress", detail: `Closest ${outcome.closestAway} away` };
+    // Only a solve is saved now: an unsolved play was saved before banking was removed.
+    if (!outcome.solved) return { state: "in-progress", detail: "Not solved yet" };
+    return {
+      state: "done",
+      detail: `Solved · ${isOnPar(outcome) ? "On par" : pluralise(outcome.numbersUsed, "number")}`,
+    };
   },
 
   PuzzleStatsDetail({ stats }) {
@@ -32,7 +33,6 @@ export const targetUi: GameUi<"target"> = {
         tiles={[
           ["Players", stats.players],
           ["Solve %", stats.solveRate],
-          ["Average tries", stats.averageTries],
           ["On par %", stats.shareOnPar],
         ]}
       />
@@ -45,7 +45,6 @@ export const targetUi: GameUi<"target"> = {
         tiles={[
           ["Solved", stats.solved],
           ["Solve %", stats.solveRate],
-          ["Average tries", stats.averageTries],
           ["On par", stats.onPar],
         ]}
       />

@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 
 import { OPERATOR_NAMES, OPERATORS, type Step, workThrough } from "../games/target/steps";
 import { progressSaved } from "./support/daily-puzzle";
-import { feedback, numberTiles, openTarget, playSteps, result, savedTargetProgress, test } from "./support/target";
+import { numberTiles, openTarget, playSteps, result, savedTargetProgress, test } from "./support/target";
 import { TARGET_FIXTURE } from "./support/target-fixture";
 
 test("making the target with the fewest numbers solves the puzzle on par, and stays solved after a reload", async ({
@@ -18,80 +18,53 @@ test("making the target with the fewest numbers solves the puzzle on par, and st
   await expect(result(page)).toContainText("Solved, on par!");
   await expect(page.getByRole("button", { name: "Share" })).toBeVisible();
   await page.reload();
-  await expect(result(page)).toContainText(`In 1 try with ${puzzle.par} numbers.`);
-  expect(await savedTargetProgress(page, today.date)).toEqual({ tries: [puzzle.solution], revealed: false });
+  await expect(result(page)).toContainText(`With ${puzzle.par} numbers.`);
+  expect(await savedTargetProgress(page, today.date)).toEqual({ steps: puzzle.solution });
 });
 
-test("a try that misses can be undone, or banked as the closest so far, but only if it's closer", async ({
+test("a try that misses can be undone or reset, with no way to bank it or give up, and nothing is saved", async ({
   page,
   today,
 }) => {
   const { definition: puzzle } = today;
   const firstStep = puzzle.solution.slice(0, 1);
   const value = workThrough(puzzle, firstStep).steps[0]!.made.value;
+  const thisTry = page.getByRole("list", { name: "This try" });
+  const saves: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT") saves.push(request.url());
+  });
 
   const announcement = page.getByRole("status", { name: "Latest step" });
   await playSteps(page, puzzle, firstStep);
   await expect(announcement).toHaveText(new RegExp(`= ${value}$`));
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("list", { name: "This try" })).toHaveCount(0);
+  await expect(thisTry).toHaveCount(0);
   await expect(announcement, "Undo announces nothing as new").toHaveText("");
 
   await playSteps(page, puzzle, firstStep);
-  const saved = progressSaved(page, today.date);
-  await page.getByRole("button", { name: "Bank result" }).click();
-  await expect(feedback(page)).toContainText(`Banked ${value}: ${Math.abs(value - puzzle.target)} away`);
-  await saved;
-  await expect(page.getByText(`Closest so far ${value}`)).toBeVisible();
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(thisTry).toHaveCount(0);
 
-  await playSteps(page, puzzle, firstStep);
-  await page.getByRole("button", { name: "Bank result" }).click();
-  await expect(feedback(page)).toContainText("no closer than your closest try");
-  expect(await savedTargetProgress(page, today.date)).toEqual({ tries: [firstStep], revealed: false });
-});
-
-test("there's no way to give up and see a solution, before or after banking a try", async ({ page, today }) => {
-  const { definition: puzzle } = today;
-  const reveal = page.getByRole("button", { name: /reveal/i });
-  await expect(page.getByRole("button", { name: "Bank result" })).toBeVisible();
-  await expect(reveal).toHaveCount(0);
-
-  await playSteps(page, puzzle, puzzle.solution.slice(0, 1));
-  await page.getByRole("button", { name: "Bank result" }).click();
-  await expect(feedback(page)).toContainText("Banked");
-  await expect(reveal).toHaveCount(0);
-
+  await expect(page.getByRole("button", { name: /bank|reveal/i })).toHaveCount(0);
   await page.getByRole("button", { name: "How to play" }).click();
-  await expect(page.getByRole("dialog", { name: "How to play Target" })).not.toContainText(/reveal/i);
+  await expect(page.getByRole("dialog", { name: "How to play Target" })).not.toContainText(/bank|reveal/i);
+  await page.reload();
+  expect(saves).toEqual([]);
+  expect(await savedTargetProgress(page, today.date)).toBeUndefined();
 });
 
-test("a try banked while offline is saved once the browser is back online", async ({ page, context, today }) => {
+test("a solve made while offline is saved once the browser is back online", async ({ page, context, today }) => {
   const { definition: puzzle } = today;
-  const firstStep = puzzle.solution.slice(0, 1);
   await context.setOffline(true);
 
-  await playSteps(page, puzzle, firstStep);
-  await page.getByRole("button", { name: "Bank result" }).click();
-  await expect(feedback(page)).toContainText("Banked");
+  await playSteps(page, puzzle, puzzle.solution);
+  await expect(result(page)).toContainText("Solved");
 
   const saved = progressSaved(page, today.date);
   await context.setOffline(false);
   await saved;
-  expect(await savedTargetProgress(page, today.date)).toEqual({ tries: [firstStep], revealed: false });
-});
-
-test("on a keyboard, Backspace undoes a step and Enter banks the try", async ({ page, today, isMobile }) => {
-  test.skip(isMobile, "Phones have no physical keyboard");
-  const { definition: puzzle } = today;
-  const firstStep = puzzle.solution.slice(0, 1);
-
-  await playSteps(page, puzzle, firstStep);
-  await page.keyboard.press("Backspace");
-  await expect(page.getByRole("list", { name: "This try" })).toHaveCount(0);
-
-  await playSteps(page, puzzle, firstStep);
-  await page.keyboard.press("Enter");
-  await expect(feedback(page)).toContainText("Banked");
+  expect(await savedTargetProgress(page, today.date)).toEqual({ steps: puzzle.solution });
 });
 
 test("on a keyboard, the + - * / keys pick each operator once a number is picked", async ({ page, isMobile }) => {

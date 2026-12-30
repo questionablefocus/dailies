@@ -1,79 +1,57 @@
 import { describe, expect, it } from "vitest";
 
 import { countsTowardStreak, isFinished, isOnPar, outcomeOf, parseOutcome, type TargetOutcome } from "./outcome";
-import type { TargetProgress } from "./progress";
+import { startProgress } from "./progress";
 import { puzzle803, step } from "./test-puzzles";
 
-const notStarted: TargetOutcome = {
-  solved: false,
-  revealed: false,
-  tries: 0,
-  numbersUsed: null,
-  par: 3,
-  closestAway: null,
-};
-const solvedWith = (numbersUsed: number): TargetOutcome => ({
-  ...notStarted,
-  solved: true,
-  tries: 1,
-  numbersUsed,
-  closestAway: 0,
-});
-const banked: TargetOutcome = { ...notStarted, tries: 1, closestAway: 3 };
+const notSolved: TargetOutcome = { solved: false, numbersUsed: null, par: 3 };
+const solvedWith = (numbersUsed: number): TargetOutcome => ({ solved: true, numbersUsed, par: 3 });
 
 describe("A Target play's outcome", () => {
-  it("starts with nothing tried and the puzzle's par", () => {
-    expect(outcomeOf(puzzle803, { tries: [], revealed: false })).toEqual(notStarted);
+  it("is not solved before a solve, with the puzzle's par", () => {
+    expect(outcomeOf(puzzle803, startProgress())).toEqual(notSolved);
   });
 
-  it("records how far the closest banked try is", () => {
-    const progress: TargetProgress = { tries: [[step(0, "+", 1)], [step(0, "*", 1)]], revealed: false };
-
-    expect(outcomeOf(puzzle803, progress)).toEqual({ ...notStarted, tries: 2, closestAway: 3 });
-  });
-
-  it("records the numbers used once solved, with nothing left between the closest try and the target", () => {
-    const progress: TargetProgress = { tries: [[step(0, "+", 1)], puzzle803.solution], revealed: false };
-
-    expect(outcomeOf(puzzle803, progress)).toEqual({
-      solved: true,
-      revealed: false,
-      tries: 2,
-      numbersUsed: 3,
-      par: 3,
-      closestAway: 0,
-    });
+  it("records the starting numbers in the result that made the target", () => {
+    expect(outcomeOf(puzzle803, { steps: puzzle803.solution })).toEqual(solvedWith(3));
+    const withFour = [step(0, "*", 1), step(6, "+", 3), step(7, "-", 5)];
+    expect(outcomeOf(puzzle803, { steps: withFour })).toEqual(solvedWith(4));
   });
 
   it("is finished and counts toward the streak only once solved", () => {
     expect(isFinished(solvedWith(4))).toBe(true);
-    expect(isFinished(banked)).toBe(false);
+    expect(isFinished(notSolved)).toBe(false);
     expect(countsTowardStreak(solvedWith(4))).toBe(true);
-    expect(countsTowardStreak(banked)).toBe(false);
+    expect(countsTowardStreak(notSolved)).toBe(false);
   });
 
   it("is on par when solved with par numbers", () => {
     expect(isOnPar(solvedWith(3))).toBe(true);
     expect(isOnPar(solvedWith(4))).toBe(false);
-    expect(isOnPar(banked)).toBe(false);
+    expect(isOnPar(notSolved)).toBe(false);
   });
 });
 
 describe("Reading a stored Target outcome", () => {
   it("reads back every kind of outcome as it was stored", () => {
-    for (const outcome of [notStarted, banked, solvedWith(4)]) {
+    for (const outcome of [notSolved, solvedWith(4)]) {
       expect(parseOutcome(JSON.parse(JSON.stringify(outcome)))).toEqual(outcome);
     }
   });
 
+  it("reads outcomes stored before banking was removed, keeping whether they were solved and the numbers used", () => {
+    const solvedInTwoTries = { solved: true, revealed: false, tries: 2, numbersUsed: 4, par: 3, closestAway: 0 };
+    const banked = { solved: false, revealed: false, tries: 1, numbersUsed: null, par: 3, closestAway: 695 };
+
+    expect(parseOutcome(solvedInTwoTries)).toEqual(solvedWith(4));
+    expect(parseOutcome(banked)).toEqual(notSolved);
+  });
+
   it.each([
     ["a solve with no numbers used", { ...solvedWith(3), numbersUsed: null }],
-    ["a revealed play, since players can't reveal a solution", { ...banked, revealed: true }],
-    ["a solve still some way off", { ...solvedWith(3), closestAway: 2 }],
-    ["an unsolved play with numbers used", { ...banked, numbersUsed: 3 }],
-    ["an unsolved play that hit the target", { ...banked, closestAway: 0 }],
-    ["more tries than the cap", { ...banked, tries: 51 }],
-    ["no par", { ...banked, par: undefined }],
+    ["a solve with more numbers than there are", { ...solvedWith(3), numbersUsed: 7 }],
+    ["an unsolved play with numbers used", { ...notSolved, numbersUsed: 3 }],
+    ["no par", { ...notSolved, par: undefined }],
     ["not an object", "solved"],
   ])("refuses %s", (_, stored) => {
     expect(parseOutcome(stored)).toBeUndefined();

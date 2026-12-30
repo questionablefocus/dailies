@@ -1,22 +1,10 @@
 import type { TargetOutcome } from "./outcome";
 
-const GAME_NAME = "Target";
-
 /**
- * A spoiler-free summary, with no numbers or steps: "Target #12 🎯 solved in 2 tries · 4 numbers (par 3)", or
- * "Target #12 · closest 3 away" until then. Undefined before the first try.
+ * A spoiler-free summary, with no numbers or steps: "Target #12 🎯 · 4 numbers (par 3)". Undefined until solved.
  */
 export function shareText(puzzleNumber: number, outcome: TargetOutcome): string | undefined {
-  const title = `${GAME_NAME} #${puzzleNumber}`;
-  if (outcome.solved) {
-    const tries = pluralise(outcome.tries, "try", "tries");
-    const numbers = pluralise(outcome.numbersUsed, "number", "numbers");
-    return `${title} 🎯 solved in ${tries} · ${numbers} (par ${outcome.par})`;
-  }
-  if (outcome.closestAway === null) return undefined;
-  return `${title} · closest ${outcome.closestAway} away`;
-}
-
-function pluralise(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
+  if (!outcome.solved) return undefined;
+  const numbers = `${outcome.numbersUsed} ${outcome.numbersUsed === 1 ? "number" : "numbers"}`;
+  return `Target #${puzzleNumber} 🎯 · ${numbers} (par ${outcome.par})`;
 }

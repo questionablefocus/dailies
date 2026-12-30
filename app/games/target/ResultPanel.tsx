@@ -10,7 +10,7 @@ export function ResultPanel({
   solution,
 }: {
   outcome: TargetOutcome & { solved: true };
-  /** The play's last recorded try, worked through: the one that made the target. */
+  /** The try that made the target, worked through. */
   solution: TryRecord;
 }) {
   const onPar = isOnPar(outcome);
@@ -18,7 +18,7 @@ export function ResultPanel({
     <section aria-label="Result" className="space-y-3 rounded-lg bg-indigo-50 p-4 text-indigo-950">
       <p className="text-xl font-bold">{onPar ? "Solved, on par!" : "Solved!"}</p>
       <p>
-        {`In ${pluralise(outcome.tries, "try", "tries")} with ${pluralise(outcome.numbersUsed, "number")}`}
+        {`With ${pluralise(outcome.numbersUsed, "number")}`}
         {onPar ? "." : `: par is ${outcome.par}.`}
       </p>
       <WorkingLines label="Your solution" record={solution} />

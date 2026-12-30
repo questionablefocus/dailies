@@ -1,6 +1,6 @@
 import { MAX_TARGET, MIN_TARGET, NUMBER_COUNT } from "../../../games/target/puzzle";
 
-/** Target's rules in brief: combining numbers, tries and par. */
+/** Target's rules in brief: combining numbers, solving and par. */
 export function TargetRules() {
   return (
     <>
@@ -13,10 +13,10 @@ export function TargetRules() {
         <li>Every result must be a positive whole number, so you can only divide exactly.</li>
         <li>Each number can be used once, and you don't have to use them all.</li>
       </ul>
-      <h3 className="mt-4 font-semibold">Tries</h3>
+      <h3 className="mt-4 font-semibold">Solving</h3>
       <p className="mt-1">
-        Undo freely while you work. If you can't make the target, bank your result as your closest so far and try again.
-        Make the target to solve the puzzle. There's no time limit.
+        Undo a step or reset and start again as often as you like. Make the target to solve the puzzle. There's no time
+        limit.
       </p>
       <h3 className="mt-4 font-semibold">Par</h3>
       <p className="mt-1">Par is the fewest numbers that make the target. Solve it with that many to finish on par.</p>

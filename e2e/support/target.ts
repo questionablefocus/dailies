@@ -26,7 +26,6 @@ function withParSolution(puzzle: PublicTargetPuzzle): TargetPuzzle {
   return { ...puzzle, solution: solved.solution };
 }
 
-export const feedback = (page: Page) => page.getByRole("status", { name: "Feedback" });
 export const result = (page: Page) => page.getByRole("region", { name: "Result" });
 export const numberTiles = (page: Page) => page.getByRole("list", { name: "Numbers" }).getByRole("button");
 
