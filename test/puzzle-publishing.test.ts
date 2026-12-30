@@ -2,6 +2,8 @@ import { createExecutionContext, createScheduledController } from "cloudflare:te
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 
+import { chooseGoalWords, goalWordsOf } from "../games/anagram/goal-words";
+import { parsePuzzle as parseAnagramPuzzle } from "../games/anagram/puzzle";
 import { earliestFirstPuzzleDate, type GameSlug, games } from "../games/catalog";
 import { readAnagramPool } from "../generator/anagram/pool";
 import type { DataFiles } from "../generator/data-files";
@@ -13,7 +15,7 @@ import { WORD_GUESS_ANSWERS_FILE } from "../generator/word-guess/maker";
 import { parseWordList } from "../generator/words/word-lists";
 import { createPuzzlePublishing } from "../server/publishing/puzzle-publishing";
 import { createServices } from "../server/services";
-import { addDays, daysBetween } from "../server/shared/calendar-date";
+import { addDays, daysBetween, toCalendarDate } from "../server/shared/calendar-date";
 import { RUNS_TO_FILL_WINDOW } from "../server/shared/publishing-pace";
 import { bundledDataFiles } from "../server/word-lists";
 import worker from "../workers/app";
@@ -253,6 +255,71 @@ describe("the hourly puzzle publishing run", () => {
     expect(datesOf(await publishedPuzzles("sum-strike"))).toMatchObject({ count: 2 });
   });
 });
+
+/**
+ * The production steps for replacing Wordsmith puzzles published before goal words were stored (`anagram@2`), once the
+ * code that stores them is deployed: list, then delete, the unplayed ones dated after tomorrow in UTC, which nobody
+ * can have seen (the earliest time zone, UTC+14, is at most a day ahead). The hourly run then republishes those dates.
+ */
+const UNPLAYED_WORDSMITH_PUZZLES_WITHOUT_GOAL_WORDS_AFTER_TOMORROW =
+  "game = 'anagram' AND json_extract(definition, '$.goalWords') IS NULL AND puzzle_date > date('now', '+1 day') " +
+  "AND NOT EXISTS (SELECT 1 FROM plays WHERE plays.puzzle_id = puzzles.id)";
+const LIST_WORDSMITH_PUZZLES_TO_REPLACE = `SELECT id, puzzle_date, number, generator_version FROM puzzles WHERE ${UNPLAYED_WORDSMITH_PUZZLES_WITHOUT_GOAL_WORDS_AFTER_TOMORROW} ORDER BY puzzle_date`;
+const DELETE_WORDSMITH_PUZZLES_TO_REPLACE = `DELETE FROM puzzles WHERE ${UNPLAYED_WORDSMITH_PUZZLES_WITHOUT_GOAL_WORDS_AFTER_TOMORROW} RETURNING puzzle_date, number`;
+
+describe("replacing Wordsmith puzzles published without goal words", () => {
+  it("republishes unplayed dates after tomorrow with stored goal words, keeping the rest as published", async () => {
+    // D1's clock, which the queries' date('now') reads, rather than the tests' fake one.
+    const now = new Date(
+      (await env.DB.prepare(`SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now') AS now`).first<string>("now"))!,
+    );
+    const today = toCalendarDate(now);
+    const tomorrow = addDays(today, 1);
+    await runHourlyCronUntilWindowIsFull(now.toISOString());
+    await env.DB.prepare(
+      `UPDATE puzzles SET definition = json_remove(definition, '$.goalWords'), generator_version = 'anagram@2'
+       WHERE game = 'anagram'`,
+    ).run();
+    const before = await publishedPuzzles("anagram");
+    const played = before.find((puzzle) => puzzle.date === addDays(today, 5))!;
+    await storePlayOf(played);
+
+    const { results: listed } = await env.DB.prepare(LIST_WORDSMITH_PUZZLES_TO_REPLACE).all<{ puzzle_date: string }>();
+    const { results: deleted } = await env.DB.prepare(DELETE_WORDSMITH_PUZZLES_TO_REPLACE).all<{
+      puzzle_date: string;
+    }>();
+    await runHourlyCronUntilWindowIsFull(now.toISOString());
+
+    const replacedDates = before.map((puzzle) => puzzle.date).filter((date) => date > tomorrow && date !== played.date);
+    expect(listed.map((row) => row.puzzle_date)).toEqual(replacedDates);
+    expect(deleted.map((row) => row.puzzle_date).toSorted()).toEqual(replacedDates);
+    const after = await publishedPuzzles("anagram");
+    expect(after.map((puzzle) => puzzle.date)).toEqual(before.map((puzzle) => puzzle.date));
+    for (const puzzle of after) {
+      const kept = !replacedDates.includes(puzzle.date);
+      expect(puzzle.generatorVersion).toBe(kept ? "anagram@2" : "anagram@3");
+      const parsed = parseAnagramPuzzle(puzzle.definition)!;
+      const { goalWords: _, ...withoutGoalWords } = parsed;
+      expect(goalWordsOf(parsed)).toEqual(kept ? goalWordsOf(withoutGoalWords) : chooseGoalWords(withoutGoalWords));
+    }
+    expect(after.filter((puzzle) => !replacedDates.includes(puzzle.date))).toEqual(
+      before.filter((puzzle) => !replacedDates.includes(puzzle.date)),
+    );
+  });
+});
+
+/** Stores a play of a puzzle, so it counts as played. */
+async function storePlayOf(puzzle: PublishedRow) {
+  const { results } = await env.DB.prepare(`SELECT id FROM puzzles WHERE game = ? AND puzzle_date = ?`)
+    .bind(puzzle.game, puzzle.date)
+    .all<{ id: string }>();
+  await env.DB.prepare(
+    `INSERT INTO plays (id, player_id, puzzle_id, game, puzzle_date, status, progress, outcome, started_at, updated_at)
+     VALUES ('play-1', 'player-1', ?, ?, ?, 'in_progress', '{"foundWords":[]}', '{}', '', '')`,
+  )
+    .bind(results[0]?.id, puzzle.game, puzzle.date)
+    .run();
+}
 
 describe("publishing a date range", () => {
   const range = { from: FIRST_PUZZLE_DAY, to: addDays(FIRST_PUZZLE_DAY, 4) };

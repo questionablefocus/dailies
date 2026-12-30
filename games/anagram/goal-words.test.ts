@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { goalWordsOf } from "./goal-words";
+import { chooseGoalWords, goalWordsOf } from "./goal-words";
 import { GOLDEN_GOAL_WORDS } from "./goal-words.golden";
 import { GOAL_WORD_COUNT } from "./puzzle";
 import { centralPuzzle, puzzleWith } from "./test-puzzles";
@@ -14,7 +14,56 @@ const rainbowPuzzle = puzzleWith(
   ).split(" "),
 );
 
-describe("Wordsmith goal words", () => {
+describe("goal words for a new puzzle", () => {
+  it("picks seven of the puzzle's words, sorted by length", () => {
+    const goalWords = chooseGoalWords(rainbowPuzzle);
+
+    expect(goalWords).toHaveLength(GOAL_WORD_COUNT);
+    expect(new Set(goalWords).size).toBe(GOAL_WORD_COUNT);
+    expect(goalWords.every((word) => rainbowPuzzle.words.includes(word))).toBe(true);
+    expect(goalWords.map((word) => word.length)).toEqual(goalWords.map((word) => word.length).toSorted());
+  });
+
+  it("leans towards short words: two of 4 letters, three of 5, one of 6 and one of 7, without the pangram", () => {
+    expect(chooseGoalWords(rainbowPuzzle)).toEqual(["brow", "barn", "robin", "brain", "brawn", "inborn", "warrior"]);
+  });
+
+  it("takes the closest length left when a length runs out, so lengths can repeat", () => {
+    // One 6-letter word and no 7-letter word but the pangram, so the 7-letter goal is a 4-letter word.
+    expect(chooseGoalWords(centralPuzzle).map((word) => word.length)).toEqual([4, 4, 4, 5, 5, 5, 6]);
+  });
+
+  it("leaves out the pangram unless there's nothing else", () => {
+    expect(chooseGoalWords(centralPuzzle)).not.toContain("central");
+
+    const sevenWords = puzzleWith("acelnrt", ["acre", "care", "central", "crane", "react", "rental", "trace"]);
+    expect(chooseGoalWords(sevenWords)).toContain("central");
+  });
+
+  it("takes a word that isn't another word plus an ending over one that is, within a length", () => {
+    // "racer" is "race" plus "r"; the other three 5-letter words aren't.
+    const puzzle = puzzleWith("acelnrt", [...centralPuzzle.words, "lancer", "racer"].toSorted());
+
+    expect(chooseGoalWords(puzzle)).not.toContain("racer");
+    expect(chooseGoalWords(puzzle).map((word) => word.length)).toEqual([4, 4, 5, 5, 5, 6, 6]);
+  });
+
+  it("always picks the same words for the same puzzle, whatever order its words are listed in", () => {
+    const reversed = { ...rainbowPuzzle, words: rainbowPuzzle.words.toReversed() };
+
+    expect(chooseGoalWords(reversed)).toEqual(chooseGoalWords(rainbowPuzzle));
+  });
+});
+
+describe("a puzzle's goal words", () => {
+  it("are the ones stored in its definition", () => {
+    const goalWords = ["anon", "arbor", "aria", "arrow", "baboon", "banana", "bani"];
+
+    expect(goalWordsOf({ ...rainbowPuzzle, goalWords })).toEqual(goalWords);
+  });
+});
+
+describe("goal words of a puzzle published before goal words were stored", () => {
   it("picks seven of the puzzle's words", () => {
     const goalWords = goalWordsOf(rainbowPuzzle);
 

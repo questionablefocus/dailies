@@ -1,9 +1,10 @@
 /**
  * Goal words as `goalWordsOf` chose them when they shipped, for the first three published puzzles (2026-12-28 to
  * 2026-12-30; later ones aren't listed, so nothing here gives away a puzzle before its day) and 20 pool puzzles. Each
- * line is a puzzle's letters and words, then "|" and its goal words. Goal words are worked out, not stored, so these
- * must never change: a change would move the goal of puzzles players have already played. A digest over every pool
- * puzzle's goal words (`generator/node/anagram-goal-words.test.ts`) backs this up.
+ * line is a puzzle's letters and words, then "|" and its goal words. Puzzles published before `anagram@3` don't store
+ * their goal words, which are worked out from the puzzle, so these must never change: a change would move the goal of
+ * puzzles players have already played. A digest over every pool puzzle's goal words
+ * (`generator/node/anagram-goal-words.test.ts`) backs this up.
  */
 export const GOLDEN_GOAL_WORDS: readonly string[] = [
   "abdenou abandon abandoned abode abound abounded added adobe aeon anon babe baboon bade banana band bandanna banded banned baud bead beaded bean beaned bedded been bend bobbed bode boded bond bonded bone boned booed boon bound bounded budded dabbed daub daubed dead deaden deadened dean deed deeded dodo done dubbed dude duded dune ebbed ended nabbed need needed neon nodded node none noon noun oboe undo undone undue | undo bound adobe abound banned abandon abounded",
