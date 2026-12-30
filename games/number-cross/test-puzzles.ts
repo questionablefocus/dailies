@@ -19,13 +19,8 @@ export function puzzleFrom(size: Size, rows: readonly string[]): NumberCrossPuzz
 }
 
 /** The plan's Small example: `? + 46 = 48` gives 2, `24 × ? = 72` gives 3, and that leaves 12 for `? × 2 = 24`. */
-export const smallPuzzle = puzzleFrom("small", [
-  "?12 * ?2 = 24",
-  ". . + . *",
-  ". . 46 . ?3",
-  ". . = . =",
-  ". . 48 . 72",
-]);
+export const smallRows = ["?12 * ?2 = 24", ". . + . *", ". . 46 . ?3", ". . = . =", ". . 48 . 72"];
+export const smallPuzzle = puzzleFrom("small", smallRows);
 
 /** A blank in the Small example, with its number and one that's wrong there but in the bank. */
 export const twelveCell: Cell = [0, 0];

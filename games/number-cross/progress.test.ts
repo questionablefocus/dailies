@@ -53,6 +53,7 @@ describe("Placing a number in Number Cross", () => {
       effect: "placed",
     });
     expect(isFilled(smallPuzzle, placed, threeCell)).toBe(true);
+    expect(isFilled(smallPuzzle, placed, twoCell)).toBe(false);
     expect(bankWithUse(smallPuzzle, placed)).toEqual([
       { number: 2, used: false },
       { number: 3, used: true },
@@ -118,6 +119,16 @@ describe("Placing a number in Number Cross", () => {
     expect(isSolved(boardOf(smallPuzzle, solved))).toBe(true);
     expect(phaseOf(smallPuzzle, solved)).toBe("solved");
     expect(refusalOf(solved, restart)).toEqual({ accepted: false, reason: "solved" });
+  });
+});
+
+describe("What a Number Cross board shows", () => {
+  it("counts givens and placed numbers as filled, but never an operator or an empty square", () => {
+    const empty = board();
+
+    expect(isFilled(smallPuzzle, empty, [2, 2])).toBe(true);
+    expect(isFilled(smallPuzzle, empty, [0, 1])).toBe(false);
+    expect(isFilled(smallPuzzle, empty, [1, 0])).toBe(false);
   });
 });
 

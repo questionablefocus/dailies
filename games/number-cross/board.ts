@@ -77,8 +77,9 @@ export function isSolved(board: Board): boolean {
   return board.blanksLeft === 0;
 }
 
-/** True for a given, and for a blank once its number is placed. */
+/** True for a given number, and for a blank once its number is placed; false for every other square. */
 export function isFilled(puzzle: NumberCrossPuzzle, board: Board, cell: Cell): boolean {
+  if (typeof puzzle.grid[cell[0]]?.[cell[1]] !== "number") return false;
   const index = blankIndexOf(puzzle, cell);
   return index === undefined || board.placed[index]!;
 }
@@ -99,12 +100,18 @@ export function unusedCopiesOf(puzzle: NumberCrossPuzzle, board: Board, number: 
   return puzzle.blanks.filter((blank, index) => !board.placed[index] && numberAt(puzzle, blank) === number).length;
 }
 
-/** The bank's numbers, smallest first, each with whether that copy is placed (lower copies are used first). */
+/** The bank's numbers, smallest first, each with whether that copy is placed (the first copies of a number are used first). */
 export function bankWithUse(puzzle: NumberCrossPuzzle, board: Board): { number: number; used: boolean }[] {
-  const bank = bankOf(puzzle);
-  return bank.map((number, index) => {
-    const copiesFromHere = bank.slice(index).filter((other) => other === number).length;
-    return { number, used: copiesFromHere > unusedCopiesOf(puzzle, board, number) };
+  const placedLeft = new Map<number, number>();
+  for (const [index, blank] of puzzle.blanks.entries()) {
+    if (!board.placed[index]) continue;
+    const number = numberAt(puzzle, blank);
+    placedLeft.set(number, (placedLeft.get(number) ?? 0) + 1);
+  }
+  return bankOf(puzzle).map((number) => {
+    const placed = placedLeft.get(number) ?? 0;
+    placedLeft.set(number, placed - 1);
+    return { number, used: placed > 0 };
   });
 }
 

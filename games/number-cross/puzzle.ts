@@ -55,9 +55,10 @@ const layouts = new WeakMap<NumberCrossPuzzle, Layout>();
 
 /**
  * Reads a stored or submitted definition, returning it only if it is a Number Cross puzzle: a square grid of the size's
- * width, where every run of two or more filled squares, across or down, is one true equation `a op b = c`, every number
- * and operator is in an equation (an operator in exactly one), the equations all connect through the numbers they
- * share, and the blanks are distinct number cells (at least one). Uniqueness and the size's bounds are the generator's.
+ * width, with numbers only at even rows and columns and something on every edge, where every run of two or more filled
+ * squares, across or down, is one true equation `a op b = c`, every number and operator is in an equation (an operator
+ * in exactly one), the equations all connect through the numbers they share, and the blanks are distinct number cells
+ * (at least one). Uniqueness and the size's bounds are the generator's.
  */
 export function parsePuzzle(definition: unknown): NumberCrossPuzzle | undefined {
   if (typeof definition !== "object" || definition === null) return undefined;
@@ -69,12 +70,15 @@ export function parsePuzzle(definition: unknown): NumberCrossPuzzle | undefined 
     puzzle.blanks.push([blank[0], blank[1]]);
   }
   const layout = workOutLayout(puzzle);
-  if (!layout || layout.blankIndexByCell.size !== puzzle.blanks.length || puzzle.blanks.length === 0) return undefined;
+  if (!layout) return undefined;
   layouts.set(puzzle, layout);
   return puzzle;
 }
 
-/** The puzzle's layout, worked out the first time it's asked for. Throws if the puzzle isn't one `parsePuzzle` reads. */
+/**
+ * The puzzle's layout: the one `parsePuzzle` worked out, or worked out now for a puzzle made another way (such as the
+ * generator's). Throws if its grid or blanks break the rules `parsePuzzle` checks.
+ */
 function layoutOf(puzzle: NumberCrossPuzzle): Layout {
   let layout = layouts.get(puzzle);
   if (!layout) {
@@ -155,9 +159,11 @@ export function sizeOn(date: string): Size {
 /** Indexed by `getUTCDay()`: Sunday first. */
 const SIZE_BY_WEEKDAY: readonly Size[] = ["large", "small", "small", "medium", "medium", "medium", "large"];
 
-/** The layout, or undefined if the grid's runs, equations or blanks break the rules. */
+/** The layout, or undefined if the grid's squares, equations or blanks break the rules `parsePuzzle` lists. */
 function workOutLayout(puzzle: NumberCrossPuzzle): Layout | undefined {
-  const equations = findEquations(puzzle.grid);
+  const { grid, blanks } = puzzle;
+  if (!numbersSitOnTheLattice(grid) || !reachesEveryEdge(grid)) return undefined;
+  const equations = findEquations(grid);
   if (!equations) return undefined;
   const equationsByCell = new Map<number, Equation[]>();
   for (const equation of equations) {
@@ -166,16 +172,37 @@ function workOutLayout(puzzle: NumberCrossPuzzle): Layout | undefined {
       equationsByCell.set(keyOf(cell), [...through, equation]);
     }
   }
-  if (!everyNumberIsInAnEquation(puzzle.grid, equationsByCell) || !areConnected(equations, equationsByCell)) {
-    return undefined;
-  }
+  if (!everyNumberIsInAnEquation(grid, equationsByCell) || !areConnected(equations, equationsByCell)) return undefined;
+  if (blanks.length === 0) return undefined;
   const blankIndexByCell = new Map<number, number>();
-  for (const [index, blank] of puzzle.blanks.entries()) {
-    if (typeof puzzle.grid[blank[0]]![blank[1]] !== "number") return undefined;
+  for (const [index, blank] of blanks.entries()) {
+    if (typeof grid[blank[0]]?.[blank[1]] !== "number" || blankIndexByCell.has(keyOf(blank))) return undefined;
     blankIndexByCell.set(keyOf(blank), index);
   }
-  const bank = puzzle.blanks.map((blank) => numberAt(puzzle, blank)).toSorted((a, b) => a - b);
+  const bank = blanks.map((blank) => numberAt(puzzle, blank)).toSorted((a, b) => a - b);
   return { equations, equationsByCell, blankIndexByCell, bank };
+}
+
+/**
+ * Numbers only at an even row and an even column, so equations start on even rows and columns and never touch except
+ * where they cross. (Connected equations that reach the top and left edges always sit there; this says so outright.)
+ */
+function numbersSitOnTheLattice(grid: readonly (readonly Square[])[]): boolean {
+  return grid.every((squares, row) =>
+    squares.every((square, column) => typeof square !== "number" || (row % 2 === 0 && column % 2 === 0)),
+  );
+}
+
+/** Something on the top and bottom rows and in the first and last columns, so the grid is centred with no empty margin. */
+function reachesEveryEdge(grid: readonly (readonly Square[])[]): boolean {
+  const last = grid.length - 1;
+  const filled = (square: Square | undefined) => square !== null && square !== undefined;
+  return (
+    grid[0]!.some(filled) &&
+    grid[last]!.some(filled) &&
+    grid.some((squares) => filled(squares[0])) &&
+    grid.some((squares) => filled(squares[last]))
+  );
 }
 
 /**

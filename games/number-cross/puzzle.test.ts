@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { bankOf, equationsThrough, parsePuzzle, repeatKeyOf, sizeOn } from "./puzzle";
-import { largePuzzle, puzzleFrom, repeatedNumberPuzzle, smallPuzzle, threeCell } from "./test-puzzles";
+import { bankOf, equationsOf, equationsThrough, parsePuzzle, repeatKeyOf, sizeOn } from "./puzzle";
+import { largePuzzle, puzzleFrom, repeatedNumberPuzzle, smallPuzzle, smallRows, threeCell } from "./test-puzzles";
 
 describe("Reading a Number Cross puzzle", () => {
   it("reads a size, a grid of equations and the blanks, keeping only those fields", () => {
@@ -34,9 +34,18 @@ describe("Reading a Number Cross puzzle", () => {
     ["a number in no equation", ["?12 * 2 = 24", ". . + . *", "9 . 46 . 3", ". . = . =", ". . 48 . 72"]],
     ["an operator in no equation", ["?12 * 2 = 24", ". . + . *", "+ . 46 . 3", ". . = . =", ". . 48 . 72"]],
     ["two equations that don't connect", ["?6 + 6 = 12", ". . . . .", ". . . . .", ". . . . .", "2 + 3 = 5"]],
-    ["an operator shared by two equations", [". 4 . . .", "2 + 3 = 5", ". 3 . . .", ". = . . .", ". 7 . . ."]],
+    ["a layout that doesn't reach every edge", ["?2 + 3 = 5", ". . . . .", ". . . . .", ". . . . .", ". . . . ."]],
+    // Connected equations that reach the top and left edges always sit on the lattice, so a puzzle off it also misses
+    // an edge: here a down equation in column 1 leaves the first and last columns empty.
+    ["numbers off the lattice", [". ?2 . . .", ". + . . .", ". 3 . . .", ". = . . .", ". 5 . . ."]],
   ])("refuses %s", (_, rows) => {
     expect(parsePuzzle(puzzleFrom("small", rows))).toBeUndefined();
+  });
+
+  it("checks a puzzle made in code the same way when it's first used", () => {
+    expect(() => equationsOf({ ...smallPuzzle, blanks: [threeCell, threeCell] })).toThrow("Not a Number Cross puzzle");
+    expect(() => equationsOf({ ...smallPuzzle, blanks: [] })).toThrow("Not a Number Cross puzzle");
+    expect(equationsOf(puzzleFrom("small", smallRows))).toHaveLength(3);
   });
 
   it("finds the one or two equations through a number cell", () => {
