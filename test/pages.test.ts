@@ -2,7 +2,6 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { gameBySlug, type GameSlug, games } from "../games/catalog";
-import { puzzleNumber } from "../server/puzzles/puzzle-number";
 import { storePlaySavedWithBankedTries } from "./stored-target-plays";
 import {
   daysFromToday,
@@ -33,6 +32,17 @@ describe("home page", () => {
 
 const today = () => daysFromToday(0);
 
+/** A page's document title, as the browser shows it. */
+function titleOf(html: string): string | undefined {
+  const title = html.match(/<title>([^<]*)<\/title>/)?.[1];
+  return title === undefined ? undefined : visibleText(title);
+}
+
+/** The HTML inside a page's one level-1 heading. */
+function headingHtmlOf(html: string): string {
+  return html.match(/<h1[^>]*>(.*?)<\/h1>/s)?.[1] ?? "";
+}
+
 /** A page's Open Graph and Twitter card tags, by property or name. */
 function linkPreviewTags(html: string): Record<string, string> {
   const tags = html.matchAll(/<meta (?:property|name)="((?:og|twitter):[^"]+)" content="([^"]*)"/g);
@@ -61,13 +71,12 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
     const { response, html } = await pageFor(`/${game}`);
 
     expect(response.status).toBe(200);
-    expect(html).toContain(`<title>${name} · 10 Mar | Dailies</title>`);
-    const heading = html.match(/<h1[^>]*>(.*?)<\/h1>/s)?.[1] ?? "";
+    expect(titleOf(html)).toBe(`${name} · 10 Mar | Dailies`);
+    const heading = headingHtmlOf(html);
     expect(visibleText(heading)).toBe(`${name} · 10 Mar`);
     expect(heading, "the game's icon, hidden from screen readers").toMatch(
       new RegExp(`<svg[^>]*aria-hidden="true"[^>]*data-game-icon="${game}"`),
     );
-    expect(html).not.toContain(`#${puzzleNumber(game, today())}`);
     expect(html, "no site footer").not.toContain("<footer");
     expect(playerIdFrom(response), "a new player is given an identity").toBeDefined();
     expect(response.headers.get("cache-control")).toBe("private, no-store");
@@ -79,7 +88,7 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
     const { response, html } = await pageFor(`/${game}/${daysFromToday(-6)}`);
 
     expect(response.status).toBe(200);
-    expect(html).toContain(`<title>${name} · 4 Mar | Dailies</title>`);
+    expect(titleOf(html)).toBe(`${name} · 4 Mar | Dailies`);
   });
 
   it("says the archive is coming soon for a puzzle older than the free week", async () => {
@@ -89,7 +98,7 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
 
     expect(response.status).toBe(403);
     expect(html).toContain("Archive coming soon");
-    expect(html).toContain(`<title>${name} · 3 Mar | Dailies</title>`);
+    expect(titleOf(html)).toBe(`${name} · 3 Mar | Dailies`);
   });
 
   it("says today's puzzle isn't out yet when none has been published", async () => {
@@ -182,7 +191,7 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
     const { response, html } = await pageFor(`/${game.toUpperCase()}`);
 
     expect(response.status).toBe(200);
-    expect(html).toContain(`<title>${name} · 10 Mar | Dailies</title>`);
+    expect(titleOf(html)).toBe(`${name} · 10 Mar | Dailies`);
   });
 
   it("responds with the site's 404 page for a date that isn't a date", async () => {

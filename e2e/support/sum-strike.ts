@@ -1,4 +1,4 @@
-import { type Locator, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
 
 import { LIVES } from "../../games/sum-strike/board";
 import type { SumStrikeProgress } from "../../games/sum-strike/progress";
@@ -34,13 +34,6 @@ export function rowTarget(page: Page, row: number) {
 /** A column's target, heading the column: its name is "Column C target T", then how far the column has got. */
 export function columnTarget(page: Page, column: number) {
   return page.getByRole("columnheader", { name: new RegExp(`^Column ${column + 1} target `) });
-}
-
-/** Where an element is on the page, once it is visible. */
-export async function boxOf(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error(`${locator} isn't visible`);
-  return box;
 }
 
 /** The cells the solution strikes out, and the ones it keeps. */

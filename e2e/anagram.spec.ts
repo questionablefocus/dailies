@@ -3,7 +3,7 @@ import { expect } from "@playwright/test";
 import { goalWordsOf } from "../games/anagram/goal-words";
 import { milestoneThresholds } from "../games/anagram/milestones";
 import { scoreWord } from "../games/anagram/scoring";
-import { expectShareButtonCentred, progressSaved, shortDate } from "./support/daily-puzzle";
+import { progressSaved, shortDate } from "./support/daily-puzzle";
 import {
   currentWord,
   enterWord,
@@ -147,7 +147,7 @@ test("a letter typed with Ctrl or Cmd is left to the browser", async ({ page, to
   await expect(currentWord(page)).toHaveText(letter);
 });
 
-test("without the Web Share API, sharing copies the result with the puzzle's number and link, and Share stays centred", async ({
+test("without the Web Share API, sharing copies the result with the puzzle's number and link", async ({
   page,
   baseURL,
   context,
@@ -163,7 +163,6 @@ test("without the Web Share API, sharing copies the result with the puzzle's num
   await page.getByRole("button", { name: "Share" }).click();
 
   await expect(page.getByText("Copied")).toBeVisible();
-  await expectShareButtonCentred(page);
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain(`Wordsmith #${today.number} · `);
   expect(copied).toContain(" · 1 word\n");

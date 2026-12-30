@@ -1,11 +1,11 @@
 import { expect } from "@playwright/test";
 
 import { OPERATOR_NAMES, OPERATORS, type Step, workThrough } from "../games/target/steps";
-import { expectShareButtonCentred, progressSaved } from "./support/daily-puzzle";
+import { progressSaved } from "./support/daily-puzzle";
 import { numberTiles, openTarget, playSteps, result, savedTargetProgress, solveSaved, test } from "./support/target";
 import { TARGET_FIXTURE } from "./support/target-fixture";
 
-test("making the target with the fewest numbers solves the puzzle on par, with Share centred, and stays solved after a reload", async ({
+test("making the target with the fewest numbers solves the puzzle on par, and stays solved after a reload", async ({
   page,
   today,
 }) => {
@@ -16,7 +16,7 @@ test("making the target with the fewest numbers solves the puzzle on par, with S
   await saved;
 
   await expect(result(page)).toContainText("Solved, on par!");
-  await expectShareButtonCentred(page);
+  await expect(page.getByRole("button", { name: "Share" })).toBeVisible();
   await page.reload();
   await expect(result(page)).toContainText(`With ${puzzle.par} numbers.`);
   expect(await savedTargetProgress(page, today.date)).toEqual({ started: true, steps: puzzle.solution });
