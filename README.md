@@ -59,7 +59,7 @@ The code is organised by domain (see [PLAN.md](PLAN.md) §1.4–1.5):
 
 | Folder | What's in it |
 |---|---|
-| `games/` | Pure game rules, shared by the UI, the server and the puzzle generator: each game exports one `GameRules` object (`games/game-rules.ts`, including `publicDefinition`: what players get of a puzzle, in the API and on its page) from `games/<game>/index.ts`, `games/rules.ts` lists them by slug, and `games/catalog.ts` holds each game's name and dates |
+| `games/` | Pure game rules, shared by the UI, the server and the puzzle generator: each game exports one `GameRules` object (`games/game-rules.ts`, including `publicDefinition`: what players get of a puzzle, in the API and on its page) from `games/<game>/index.ts`, `games/rules.ts` lists them by slug, and `games/catalog.ts` holds each game's name and dates. Games whose progress is a log of moves on a board (Strikeout, Sudoku) build it with `games/move-log.ts` |
 | `server/` | Bounded contexts: Puzzle Catalog, Access, Players, Plays, Stats, plus `today/` (the home page's read model, composed from their services) and the `/api/v1` adapters |
 | `generator/` | Puzzle generators and validators (pure, also bundled into the Worker); `generator/node/` holds the Node-only CLI and word-list tooling |
 | `data/words/` | Word lists (Guesswork answers and guesses, Wordsmith dictionary) with their sources and licences, and the Wordsmith puzzle pool built from the dictionary |

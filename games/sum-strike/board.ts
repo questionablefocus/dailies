@@ -1,3 +1,4 @@
+import type { BoardMoves, MovePlayed } from "../move-log";
 import {
   type ByLine,
   type Cell,
@@ -30,8 +31,8 @@ export type Board = Readonly<{
   strikesLeft: number;
 }>;
 
-/** A board replay can change as it plays moves; never handed out as one. */
-interface BoardInPlay {
+/** A board a replay can change as it plays moves; handed out only as a `Board`. */
+export interface BoardInPlay {
   cells: CellState[][];
   mistakes: number;
   strikesLeft: number;
@@ -56,13 +57,6 @@ export type MoveRefusal =
 /** What a move did. */
 export type MoveEffect = "struck" | "mistake" | "circled" | "uncircled" | "restarted";
 
-export type MoveResult =
-  | { accepted: true; board: Board; effect: MoveEffect }
-  | { accepted: false; reason: MoveRefusal };
-
-/** What a move did to the board in play, or why it isn't allowed. */
-type MovePlayed = { accepted: true; effect: MoveEffect } | { accepted: false; reason: MoveRefusal };
-
 function startBoard(puzzle: SumStrikePuzzle): BoardInPlay {
   return {
     cells: Array.from({ length: GRID_SIZE }, () => Array<CellState>(GRID_SIZE).fill("open")),
@@ -85,29 +79,6 @@ export function isSolved(board: Board): boolean {
   return board.strikesLeft === 0;
 }
 
-/** Applies one move to a copy of the board, or says why it isn't allowed. The board passed in is left as it was. */
-export function applyMove(puzzle: SumStrikePuzzle, board: Board, move: Move): MoveResult {
-  const next = copyToPlay(board);
-  const played = playMove(puzzle, next, move);
-  return played.accepted ? { accepted: true, board: next, effect: played.effect } : played;
-}
-
-/**
- * Replays moves on one board in play, keeping its counts up to date, so every move costs the same however full the
- * board is. Stops at the first move the rules refuse, saying which.
- */
-export function replayMoves(
-  puzzle: SumStrikePuzzle,
-  moves: readonly Move[],
-): { accepted: true; board: Board } | { accepted: false; reason: MoveRefusal; moveIndex: number } {
-  const board = startBoard(puzzle);
-  for (const [moveIndex, move] of moves.entries()) {
-    const played = playMove(puzzle, board, move);
-    if (!played.accepted) return { accepted: false, reason: played.reason, moveIndex };
-  }
-  return { accepted: true, board };
-}
-
 /** Clears the board in play for a fresh attempt, without making a new grid. */
 function clearBoard(puzzle: SumStrikePuzzle, board: BoardInPlay) {
   for (const row of board.cells) row.fill("open");
@@ -124,7 +95,7 @@ function copyToPlay(board: Board): BoardInPlay {
 }
 
 /** Plays one move on the board in play itself, or says why it isn't allowed (leaving the board as it was). */
-function playMove(puzzle: SumStrikePuzzle, board: BoardInPlay, move: Move): MovePlayed {
+function playMove(puzzle: SumStrikePuzzle, board: BoardInPlay, move: Move): MovePlayed<MoveEffect, MoveRefusal> {
   if (isSolved(board)) return { accepted: false, reason: "solved" };
   if (move.action === "restart") {
     if (livesLeft(board.mistakes) > 0) return { accepted: false, reason: "lives_left" };
@@ -192,22 +163,25 @@ function withTargets(sums: readonly number[], targets: readonly number[]): LineS
   return sums.map((sum, index) => ({ target: targets[index]!, sum, complete: sum === targets[index] }));
 }
 
-export function isMoveShaped(value: unknown): value is Move {
-  if (typeof value !== "object" || value === null) return false;
+/** The move, with only its own fields so nothing else a client sent is kept, or undefined if it isn't one. */
+function parseMove(value: unknown): Move | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
   const { action, cell } = value as Record<string, unknown>;
-  if (action === "restart") return cell === undefined;
-  if (action !== "strike" && action !== "circle" && action !== "uncircle") return false;
-  return Array.isArray(cell) && isOnGrid(cell);
+  if (action === "restart") return cell === undefined ? { action: "restart" } : undefined;
+  if (action !== "strike" && action !== "circle" && action !== "uncircle") return undefined;
+  return Array.isArray(cell) && isOnGrid(cell) ? { action, cell: [cell[0], cell[1]] } : undefined;
 }
 
-/** Only the move's own fields, so nothing else a client sent is kept. */
-export function normaliseMove(move: Move): Move {
-  return move.action === "restart"
-    ? { action: "restart" }
-    : { action: move.action, cell: [move.cell[0], move.cell[1]] };
-}
-
-export function sameMove(first: Move, second: Move): boolean {
+function sameMove(first: Move, second: Move): boolean {
   if (first.action === "restart" || second.action === "restart") return first.action === second.action;
   return first.action === second.action && first.cell[0] === second.cell[0] && first.cell[1] === second.cell[1];
 }
+
+/** How Strikeout's moves play out on its board, for its move log. */
+export const sumStrikeMoves: BoardMoves<SumStrikePuzzle, Move, Board, BoardInPlay, MoveEffect, MoveRefusal> = {
+  startBoard,
+  copyToPlay,
+  playMove,
+  parseMove,
+  sameMove,
+};
