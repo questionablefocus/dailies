@@ -140,12 +140,25 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
     });
   });
 
-  it("links today's page to its dated permalink", async () => {
+  it("unfurls today's page as just the game, linking to today's page rather than the day's puzzle", async () => {
     await publishFixturePuzzle(game, today());
 
     const { html } = await pageFor(`/${game}`);
 
-    expect(linkPreviewTags(html)["og:url"]).toBe(`https://dailies.test/${game}/${today()}`);
+    const tags = linkPreviewTags(html);
+    expect(tags["og:title"]).toBe(name);
+    expect(tags["twitter:title"]).toBe(name);
+    expect(tags["og:url"]).toBe(`https://dailies.test/${game}`);
+  });
+
+  it("unfurls today's puzzle by its date when opened at its dated link", async () => {
+    await publishFixturePuzzle(game, today());
+
+    const { html } = await pageFor(`/${game}/${today()}`);
+
+    const tags = linkPreviewTags(html);
+    expect(tags["og:title"]).toBe(`${name} · 10 Mar`);
+    expect(tags["og:url"]).toBe(`https://dailies.test/${game}/${today()}`);
   });
 
   it("still unfurls by the date in a shared link once the puzzle has left the free week", async () => {

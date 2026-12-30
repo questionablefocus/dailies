@@ -7,7 +7,6 @@ import { centralPuzzle } from "./test-puzzles";
 
 /** centralPuzzle's goal words: every word but two of its four-letter words. */
 const goalWords = [...goalWordsOf(centralPuzzle)];
-const puzzleUrl = "https://dailies.questionablefocus.com/anagram/2026-12-30";
 const wordsOutsideGoal = centralPuzzle.words.filter((word) => !goalWords.includes(word));
 
 describe("Wordsmith outcome", () => {
@@ -105,9 +104,7 @@ describe("Wordsmith share text", () => {
       goalWordsFound: 4,
     } as const;
 
-    expect(shareText(12, outcome, puzzleUrl)).toBe(
-      `Wordsmith #12 · 4/7 · Wordy · 23 words\n🟨🟨🟨⬜⬜⬜\n${puzzleUrl}`,
-    );
+    expect(shareText(12, outcome)).toBe("Wordsmith #12 · 4/7 · Wordy · 23 words\n🟨🟨🟨⬜⬜⬜");
   });
 
   it("marks a play that is done", () => {
@@ -119,9 +116,7 @@ describe("Wordsmith share text", () => {
       goalWordsFound: 7,
     } as const;
 
-    expect(shareText(12, outcome, puzzleUrl)).toBe(
-      `Wordsmith #12 ✅ 7/7 · Wordy · 23 words\n🟨🟨🟨⬜⬜⬜\n${puzzleUrl}`,
-    );
+    expect(shareText(12, outcome)).toBe("Wordsmith #12 ✅ 7/7 · Wordy · 23 words\n🟨🟨🟨⬜⬜⬜");
   });
 
   it("uses the singular for a single word", () => {
@@ -133,8 +128,6 @@ describe("Wordsmith share text", () => {
       goalWordsFound: 1,
     } as const;
 
-    expect(shareText(3, outcome, puzzleUrl)).toBe(
-      `Wordsmith #3 · 1/7 · Warming up · 1 word\n⬜⬜⬜⬜⬜⬜\n${puzzleUrl}`,
-    );
+    expect(shareText(3, outcome)).toBe("Wordsmith #3 · 1/7 · Warming up · 1 word\n⬜⬜⬜⬜⬜⬜");
   });
 });

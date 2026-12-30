@@ -1,44 +1,38 @@
 import { gameBySlug, type GameSlug } from "../../games/catalog";
-import { isCalendarDate } from "../../server/shared/calendar-date";
+import { formatShortPuzzleDate } from "../components/puzzle-date";
 
 const SITE_NAME = "Dailies";
 
-const SHORT_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-
-/** A puzzle's calendar date (`YYYY-MM-DD`) as "30 Dec". */
-export function formatShortPuzzleDate(date: string): string {
-  return SHORT_DATE_FORMAT.format(new Date(`${date}T00:00:00Z`));
-}
-
-/** The `<title>` of a daily puzzle page, for example "Wordsmith #3 | Dailies". */
-function dailyPuzzleTitle(game: GameSlug, page: { number: number } | undefined): string {
-  const { name } = gameBySlug[game];
-  return `${page ? `${name} #${page.number}` : name} | ${SITE_NAME}`;
+/** What a daily puzzle page's tags may say about it: nothing about the puzzle itself or anyone's progress. */
+export interface DailyPuzzlePageSummary {
+  /** Today's puzzle at `/<game>`, rather than a date's at `/<game>/<date>`. */
+  isTodayPage: boolean;
+  /** The puzzle's number, once the page has loaded it. */
+  number?: number;
+  /** The puzzle's date, when the page has loaded it or its path names one. */
+  date?: string;
+  /** The page's own link, once the page has loaded it. */
+  permalink?: string;
 }
 
 /**
- * The title, description and link preview (Open Graph and Twitter card) tags of a daily puzzle page, so a shared link
- * unfurls as "Wordsmith · 30 Dec" with the game's tagline. Only the game and date go in, never the puzzle or anyone's
- * progress. `page` is undefined when the puzzle can't be shown (locked or not out yet), which still unfurls by the date
- * in the path; its link is only known once the page loads.
+ * The title, description and link preview (Open Graph and Twitter card) tags of a daily puzzle page. A dated page
+ * unfurls as "Wordsmith · 30 Dec" with the game's tagline; today's page unfurls as just "Wordsmith", since its puzzle
+ * changes every day.
  */
-export function dailyPuzzleMeta(
-  game: GameSlug,
-  page: { number: number; date: string; puzzleUrl: string } | undefined,
-  dateInPath: string | undefined,
-) {
+export function dailyPuzzleMeta(game: GameSlug, page: DailyPuzzlePageSummary) {
   const { name, tagline } = gameBySlug[game];
-  const date = page?.date ?? (isCalendarDate(dateInPath) ? dateInPath : undefined);
-  const previewTitle = date ? `${name} · ${formatShortPuzzleDate(date)}` : name;
+  const title = page.number === undefined ? name : `${name} #${page.number}`;
+  const previewTitle = page.date && !page.isTodayPage ? `${name} · ${formatShortPuzzleDate(page.date)}` : name;
   const description = `${tagline} A new puzzle every day, free.`;
   return [
-    { title: dailyPuzzleTitle(game, page) },
+    { title: `${title} | ${SITE_NAME}` },
     { name: "description", content: description },
     { property: "og:site_name", content: SITE_NAME },
     { property: "og:type", content: "website" },
     { property: "og:title", content: previewTitle },
     { property: "og:description", content: description },
-    ...(page ? [{ property: "og:url", content: page.puzzleUrl }] : []),
+    ...(page.permalink ? [{ property: "og:url", content: page.permalink }] : []),
     { name: "twitter:card", content: "summary" },
     { name: "twitter:title", content: previewTitle },
     { name: "twitter:description", content: description },

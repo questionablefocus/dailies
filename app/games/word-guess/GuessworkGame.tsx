@@ -15,7 +15,7 @@ import { type GuessworkGameOptions, useGuessworkGame } from "./useGuessworkGame"
 export interface GuessworkGameProps extends GuessworkGameOptions {
   /** Shown in the share text, e.g. "Guesswork #12". */
   puzzleNumber: number;
-  /** The puzzle's permalink, which ends the share text. */
+  /** The puzzle's permalink, shared with the result. */
   puzzleUrl: string;
 }
 
@@ -42,7 +42,7 @@ export function GuessworkGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
           solved={outcomeOf(puzzle, progress).solved}
           guessCount={progress.guesses.length}
           answer={puzzle.answer}
-          shareText={shareText(puzzleNumber, puzzle, progress, puzzleUrl) ?? ""}
+          shareText={shareText(puzzleNumber, puzzle, progress) ?? ""}
           puzzleUrl={puzzleUrl}
         />
       ) : (

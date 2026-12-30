@@ -23,7 +23,7 @@ function shared(page: Page): Promise<SharedData | undefined> {
   return page.evaluate(() => (window as unknown as { shared: SharedData | undefined }).shared);
 }
 
-test("a solved puzzle is shared with a link to that day's puzzle, in the text and as the link", async ({
+test("a solved puzzle is shared as the result plus a link to that day's puzzle, given once", async ({
   page,
   baseURL,
 }) => {
@@ -36,7 +36,9 @@ test("a solved puzzle is shared with a link to that day's puzzle, in the text an
 
   const link = `${baseURL}/word-guess/${today.date}`;
   await expect.poll(async () => (await shared(page))?.url).toBe(link);
-  expect((await shared(page))?.text).toMatch(new RegExp(`^Guesswork #${today.number} 1/6\n[\\s\\S]*\n${link}$`));
+  const text = (await shared(page))?.text;
+  expect(text).toMatch(new RegExp(`^Guesswork #${today.number} 1/6\n`));
+  expect(text).not.toContain(link);
 });
 
 test("someone opening a shared link for the first time lands on that puzzle and can play it", async ({

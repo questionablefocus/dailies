@@ -18,7 +18,7 @@ import { WorkingLines } from "./WorkingLines";
 export interface TargetGameProps {
   puzzle: PublicTargetPuzzle;
   puzzleNumber: number;
-  /** The puzzle's permalink, which ends the share text. */
+  /** The puzzle's permalink, shared with the result. */
   puzzleUrl: string;
   /** The player's progress, owned by the page (which saves it). */
   progress: TargetProgress;
@@ -29,7 +29,7 @@ export interface TargetGameProps {
 export function TargetGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: TargetGameProps) {
   const game = useTargetTry({ puzzle, progress, onProgress });
   const outcome = outcomeOf(puzzle, progress);
-  const share = shareText(puzzleNumber, outcome, puzzleUrl);
+  const share = shareText(puzzleNumber, outcome);
   const { picking } = game;
 
   // On a physical keyboard: Backspace cancels the pick or undoes, and + - * / pick the operator.
@@ -76,7 +76,7 @@ export function TargetGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgre
           </div>
         </div>
       )}
-      {share && <ShareButton text={share} url={puzzleUrl} />}
+      {share && <ShareButton result={share} url={puzzleUrl} />}
     </div>
   );
 }

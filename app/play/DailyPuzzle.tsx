@@ -1,8 +1,8 @@
 import { gameBySlug, type GameSlug } from "../../games/catalog";
 import { gameRules } from "../../games/rules";
+import { formatShortPuzzleDate } from "../components/puzzle-date";
 import { gameComponent } from "../games/game-components";
 import { useTodayInThisBrowser } from "../hooks/useTodayInThisBrowser";
-import { formatShortPuzzleDate } from "./daily-puzzle-meta";
 import type { DailyPuzzlePage } from "./daily-puzzle.server";
 import { HowEveryoneDid } from "./HowEveryoneDid";
 import { HowToPlay } from "./HowToPlay";
