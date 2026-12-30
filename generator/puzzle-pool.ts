@@ -42,18 +42,18 @@ export function readLinePool<Puzzle>(
 
 /**
  * Picks a puzzle the game hasn't used yet, at random from the puzzle's seed, among `repeatKeys` (by default the whole
- * pool). Throws once those are used up.
+ * pool). Throws once those are used up, naming them (`name`, such as "Target" or "hard Sudoku").
  */
 export function pickFromPool<Puzzle>(
   seed: string,
   pool: PuzzlePool<Puzzle>,
   usedRepeatKeys: ReadonlySet<string>,
-  gameName: string,
+  name: string,
   repeatKeys: readonly string[] = pool.repeatKeys,
 ): Puzzle {
   const repeatKey = pickUnused(seed, repeatKeys, usedRepeatKeys);
   const puzzle = repeatKey === undefined ? undefined : pool.puzzleFor(repeatKey);
-  if (!puzzle) throw new Error(`Every ${gameName} puzzle in the pool has been used`);
+  if (!puzzle) throw new Error(`Every ${name} puzzle in the pool has been used`);
   return puzzle;
 }
 
@@ -64,8 +64,11 @@ export interface PoolMakerOptions<Pool extends PuzzlePool<unknown>> {
   /** The pool file's path under `data/`. */
   poolPath: string;
   readPool(poolFile: string): Pool;
-  /** The repeat keys of the pool's puzzles that may be picked for a date; by default all of them. */
-  repeatKeysOn?(pool: Pool, date: CalendarDate): readonly string[];
+  /**
+   * The repeat keys of the pool's puzzles that may be picked for a date, and what to call them in the error once
+   * they're all used (such as "hard Sudoku"); by default the whole pool, called by the game's name.
+   */
+  choicesOn?(pool: Pool, date: CalendarDate): { repeatKeys: readonly string[]; name: string };
   /** Everything wrong with a definition for publishing on a date, checked against the pool. */
   validate(
     definition: unknown,
@@ -79,7 +82,7 @@ export function createPoolMaker<Pool extends PuzzlePool<unknown>>({
   gameName,
   poolPath,
   readPool,
-  repeatKeysOn,
+  choicesOn,
   validate,
 }: PoolMakerOptions<Pool>): (files: DataFiles) => PuzzleMaker {
   return (files) => {
@@ -88,7 +91,8 @@ export function createPoolMaker<Pool extends PuzzlePool<unknown>>({
       generatorVersion,
       generate: async (seed, usedRepeatKeys, date) => {
         const loaded = await pool();
-        return pickFromPool(seed, loaded, usedRepeatKeys, gameName, repeatKeysOn?.(loaded, date));
+        const { repeatKeys, name } = choicesOn?.(loaded, date) ?? { repeatKeys: loaded.repeatKeys, name: gameName };
+        return pickFromPool(seed, loaded, usedRepeatKeys, name, repeatKeys);
       },
       validate: async (definition, usedRepeatKeys, date) =>
         validate(definition, { pool: await pool(), usedRepeatKeys, date }),

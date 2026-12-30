@@ -81,13 +81,21 @@ describe("A pool-backed maker whose puzzles depend on the date", () => {
     gameName: "Fruit",
     poolPath: "fruit/pool.txt",
     readPool: (file) => readLinePool(file, lineFormat),
-    repeatKeysOn: (fruitPool, date) =>
-      fruitPool.repeatKeys.filter((key) => (date.endsWith("1") ? key === "apple" : true)),
+    choicesOn: (fruitPool, date) =>
+      date.endsWith("1")
+        ? { repeatKeys: ["apple"], name: "first-day Fruit" }
+        : { repeatKeys: fruitPool.repeatKeys, name: "Fruit" },
     validate: (_definition, { date }) => [`checked for ${date}`],
   })({ read: async () => "apple 3\nbanana 5\n" });
 
   it("picks only among the date's puzzles, and validates for the date", async () => {
     expect(await maker.generate("seed", new Set(), "2027-01-01")).toEqual({ repeatKey: "apple", payload: 3 });
     expect(await maker.validate({}, new Set(), "2027-01-02")).toEqual(["checked for 2027-01-02"]);
+  });
+
+  it("fails, naming the date's puzzles, once they're all used", async () => {
+    await expect(maker.generate("seed", new Set(["apple"]), "2027-01-01")).rejects.toThrow(
+      "Every first-day Fruit puzzle in the pool has been used",
+    );
   });
 });
