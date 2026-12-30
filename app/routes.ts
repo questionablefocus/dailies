@@ -3,6 +3,9 @@ import { index, type RouteConfig, route } from "@react-router/dev/routes";
 export default [
   index("routes/home.tsx"),
   route("stats", "routes/stats.tsx"),
+  route("auth/sign-in", "routes/auth.sign-in.ts"),
+  route("auth/callback", "routes/auth.callback.tsx"),
+  route("auth/sign-out", "routes/auth.sign-out.ts"),
   route("api/health", "routes/api.health.ts"),
   route("api/v1/games", "routes/api.v1.games.ts"),
   route("api/v1/games/:game/puzzles/:date", "routes/api.v1.games.$game.puzzles.$date.ts"),

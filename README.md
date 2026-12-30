@@ -16,7 +16,8 @@ A collection of free daily word and number puzzles at [dailies.questionablefocus
 
 Built:
 
-- App shell on Cloudflare Workers: a header with the site name and a link to Stats, and no footer
+- App shell on Cloudflare Workers: a header with the site name, a link to Stats and the account corner (below), and no footer
+- Signing in with the Questionable Focus account (`auth.questionablefocus.com`), optional, through the shared auth client (`@questionablefocus/auth-client`, set up in `app/auth/`): the header has a small "Sign in" link that comes back to the page it was on, and once signed in the account's picture (or name) opens a menu with "Sign out" (Dailies only) and "Sign out of all apps" (Dailies, then every Questionable Focus app at the auth service). The session lives in the client's encrypted `__Host-dailies_session` cookie, checked with the auth service every 15 minutes by root middleware that reads it for every request and sends any refreshed cookie on every response. Signing in doesn't change whose progress you see yet (accounts that claim players come next). It's off until it goes live: without `AUTH_ISSUER` and `DAILIES_CLIENT_SECRET`, as in production for now, the header shows nothing about it and `/auth/*` answers 503 (see PLAN.md, "Signing in", for the go-live steps)
 - Home page: today's date once at the top ("Wednesday 30 December"), then a card per game with its icon (an original inline SVG, each game UI's `Icon` in `app/games/<game>/Icon.tsx`, drawn in the text colour) and how far you've got with today's puzzle as a badge ("Play", "In progress" or "Done", read from the game's rules), plus your current streak. Cards still open the game when today's puzzle hasn't been published. On a first visit the page switches to the player's own date once the browser has told the server its time zone. Below them, "Recent puzzles" lists each game's puzzles from the last 7 days (newest first, labelled "Today", "Yesterday" or the weekday, with the full date for screen readers, linking to `/<game>/<date>`) with the same badge for each, and a teaser for the archive.
 - `GET /api/health` reports `{ "status": "ok", "commit": "<sha>" }` plus the deployed Worker version
 - Guesswork rules (`games/word-guess/`): guess feedback with the duplicate-letter rule, guess submission and rejection, win/loss and streak qualification, keyboard state, re-validation of saved progress, and share text.
@@ -49,7 +50,7 @@ Built:
 Planned:
 
 - The latest 7 days of puzzles free to play; older puzzles in a paid archive later
-- Accounts for syncing progress across devices (progress is already saved for anonymous players)
+- Accounts that claim anonymous players, so progress and streaks follow a signed-in player across devices
 
 ## Architecture
 
@@ -72,11 +73,11 @@ The code is organised by domain (see [PLAN.md](PLAN.md) §1.4–1.5):
 | `data/target/` | The Target puzzle pool, built by the solver |
 | `data/sum-strike/` | The Sum Strike puzzle pool, built by the solver |
 | `data/sudoku/` | The Sudoku puzzle pool, built with the uniqueness check and the human-technique grader |
-| `app/` | React Router routes and components; each game's UI lives in `app/games/<game>/`, with a `ui.tsx` (theme, icon, rules for How to play, the game's stats) that pages outside the game use through `app/games/index.ts` |
+| `app/` | React Router routes and components; each game's UI lives in `app/games/<game>/`, with a `ui.tsx` (theme, icon, rules for How to play, the game's stats) that pages outside the game use through `app/games/index.ts`. `app/auth/` holds signing in: the auth client, the session for each request and the header's account menu |
 | `workers/app.ts` | Worker entry point |
 | `migrations/` | D1 migrations (database `dailies`, binding `DB`) |
-| `test/` | Worker tests: the built Worker, exercised through HTTP in `workerd` |
-| `e2e/` | Playwright tests against `vite preview`, on the local D1 database (migrated, and every game's puzzles published by the scheduled handler, first), with the server's `request.cf` time zone pinned to UTC so a first visit's date doesn't depend on where the tests run |
+| `test/` | Worker tests: the built Worker, exercised through HTTP in `workerd`, signing in through the auth client's fake auth service (started in Node by `test/fake-issuer-setup.ts`); `test/without-sign-in/` runs without sign-in set up, as production is until it goes live |
+| `e2e/` | Playwright tests against `vite preview` and the fake auth service (a second web server, on the next port), on the local D1 database (migrated, and every game's puzzles published by the scheduled handler, first), with the server's `request.cf` time zone pinned to UTC so a first visit's date doesn't depend on where the tests run |
 
 ## Development
 
@@ -109,7 +110,9 @@ pnpm puzzles:generate --game anagram --from 2027-01-01 --days 7 > puzzles.json
 pnpm puzzles:validate puzzles.json
 ```
 
-`pnpm e2e` serves the app on port 4180 and reuses a server already running there. When several worktrees run end-to-end tests at once, give each its own port, for example `PLAYWRIGHT_PORT=4181 pnpm e2e`.
+`pnpm e2e` serves the app on port 4180 and the fake auth service on 4181, and reuses servers already running there. When several worktrees run end-to-end tests at once, give each its own pair of ports, for example `PLAYWRIGHT_PORT=4182 pnpm e2e`.
+
+To sign in locally, point the build at an auth service on localhost with `LOCAL_AUTH_ISSUER` (`vite.config.ts` turns it into `AUTH_ISSUER`, which production never gets this way) and add `DAILIES_CLIENT_SECRET` to `.dev.vars` with the secret that auth service has for Dailies. The quickest is the end-to-end tests' fake, which signs anyone in without asking: `node --import ./generator/node/resolve-extensionless-imports.ts e2e/support/start-fake-auth-service.ts http://localhost:5173` (on port 5174, with the secret in `e2e/support/fake-auth-service.ts`), then `LOCAL_AUTH_ISSUER=http://localhost:5174 pnpm dev`. To use the real sign-in pages, run the auth repo locally (its `docs/integrating-an-app.md`, "Local development") and set `LOCAL_AUTH_ISSUER` to it. Sign in with Chrome or Firefox: Safari doesn't treat `http://localhost` as secure for `__Host-` cookies.
 
 ### Free plan limits
 
@@ -152,4 +155,6 @@ The account ID is set in `wrangler.jsonc`, so no account ID secret is needed.
 openssl rand -base64 32 | pnpm exec wrangler secret put PUZZLE_SEED_SECRET
 ```
 
-Without it, the hourly publishing run fails without publishing anything. Locally it comes from `.dev.vars` (copy `.dev.vars.example`). `pnpm puzzles:generate` reads it from the environment.
+`DAILIES_CLIENT_SECRET` (with `AUTH_ISSUER` in `vars`) turns signing in on. Neither is set yet: PLAN.md, "Signing in", has the go-live steps.
+
+Without `PUZZLE_SEED_SECRET`, the hourly publishing run fails without publishing anything. Locally it comes from `.dev.vars` (copy `.dev.vars.example`). `pnpm puzzles:generate` reads it from the environment.
