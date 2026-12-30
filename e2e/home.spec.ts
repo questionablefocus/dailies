@@ -44,9 +44,7 @@ for (const game of games) {
     await oldestRecent.click();
 
     await expect(page).toHaveURL(`/${game.slug}/${date}`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      new RegExp(`^${game.name} #\\d+ · ${shortDate(date)}$`),
-    );
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${game.name} · ${shortDate(date)}`);
   });
 }
 

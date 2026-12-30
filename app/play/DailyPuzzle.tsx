@@ -9,7 +9,7 @@ import { HowToPlay } from "./HowToPlay";
 import { SavedProgress } from "./SavedProgress";
 
 /**
- * A daily puzzle page: its heading ("Wordsmith #3 · 30 Dec"), the game (from `game-components.ts`) with the player's progress
+ * A daily puzzle page: its heading ("Wordsmith · 30 Dec"), the game (from `game-components.ts`) with the player's progress
  * saved, and how everyone did once the player's play counts.
  */
 export function DailyPuzzle<G extends GameSlug>({ page }: { page: DailyPuzzlePage<G> }) {
@@ -23,7 +23,7 @@ export function DailyPuzzle<G extends GameSlug>({ page }: { page: DailyPuzzlePag
       <div className="mb-4 flex items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">
           {`${name} `}
-          <span className="font-normal text-stone-500">{`#${page.number} · ${formatShortPuzzleDate(page.date)}`}</span>
+          <span className="font-normal text-stone-500">{`· ${formatShortPuzzleDate(page.date)}`}</span>
         </h1>
         <HowToPlay game={page.game} />
       </div>

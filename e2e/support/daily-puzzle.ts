@@ -71,3 +71,13 @@ export function timeZoneCookie(baseURL: string) {
     sameSite: "Lax" as const,
   };
 }
+
+const horizontalMiddle = (box: { x: number; width: number }) => box.x + box.width / 2;
+
+/** Checks the Share button sits in the middle of the page's main column, to within a pixel. */
+export async function expectShareButtonCentred(page: Page) {
+  const share = await page.getByRole("button", { name: "Share" }).boundingBox();
+  const main = await page.getByRole("main").boundingBox();
+  expect(share && main, "the Share button and the main column are on screen").toBeTruthy();
+  expect(Math.abs(horizontalMiddle(share!) - horizontalMiddle(main!))).toBeLessThanOrEqual(1);
+}
