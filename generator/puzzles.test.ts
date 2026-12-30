@@ -123,6 +123,18 @@ describe("Wordsmith generation", () => {
       expect(definition.pangrams.length).toBeGreaterThan(0);
     }
   });
+
+  it("stores seven goal words in each puzzle, at least 4 letters and mostly short, with at most one of 7 or more", async () => {
+    for (const puzzle of await generateYear("anagram")) {
+      const { goalWords = [], words, pangrams } = puzzle.definition as AnagramPuzzle;
+      const lengths = goalWords.map((word) => word.length);
+      expect(new Set(goalWords).size).toBe(7);
+      expect(goalWords.every((word) => words.includes(word) && !pangrams.includes(word))).toBe(true);
+      expect(Math.min(...lengths)).toBe(4);
+      expect(lengths.filter((length) => length <= 5).length).toBeGreaterThanOrEqual(4);
+      expect(lengths.filter((length) => length >= 7).length).toBeLessThanOrEqual(1);
+    }
+  });
 });
 
 function validateWordGuess(definition: unknown, earlier: unknown[] = []): Promise<string[]> {
@@ -178,6 +190,19 @@ describe("validating Wordsmith puzzles for publishing", () => {
 
   it("accepts a generated puzzle, which is a puzzle from the pool", async () => {
     expect(await validateAnagram(puzzle)).toEqual([]);
+  });
+
+  it("accepts a puzzle without stored goal words, as puzzles published before they were stored are", async () => {
+    const { goalWords: _, ...withoutGoalWords } = puzzle;
+    expect(await validateAnagram(withoutGoalWords)).toEqual([]);
+  });
+
+  it("rejects goal words other than the ones the generator chooses", async () => {
+    const goalWords = puzzle.words.slice(0, 7);
+    expect(await validateAnagram({ ...puzzle, goalWords })).toEqual([
+      `goal words must be ${puzzle.goalWords?.join(", ")}`,
+    ]);
+    expect(await validateAnagram({ ...puzzle, goalWords: "race" })).toHaveLength(1);
   });
 
   it("rejects a letter set that isn't in the pool", async () => {

@@ -37,34 +37,70 @@ function listedFormOf(stem: string, change: StemChange): string | undefined {
 }
 
 /**
- * The puzzle's goal words: seven of its words, from the shortest length (4) up to the puzzle's shortest pangram, which
- * is the longest goal word (the user's decision: longer words are too hard to find). The other six aim for lengths
- * spread evenly between, such as 4, 5, 5, 6, 6, 7 below a 7-letter pangram. For each, a word that isn't another listed
- * word plus an ending ("races", "raced", "racer") is taken whenever one is left, even at a nearby length, over an exact
- * length; then the closest length; then fewer repeated letters; then a hash of the letters and the word.
- *
- * Goal words are worked out from the puzzle, not stored with it, so the server, the browser and stats always agree and
- * published puzzles needed no change. That makes the choice part of every published puzzle: changing this function
- * changes the goal of puzzles already played, so it is frozen (the golden test in `goal-words.test.ts` fails if it
- * changes). Sorted by length, then by preference. Worked out once per puzzle object, however often it's asked for.
+ * The puzzle's goal words, shortest first: the ones stored in its definition, or for a puzzle published before goal
+ * words were stored (every Wordsmith puzzle up to `anagram@2`), the ones `derivedGoalWordsOf` works out from it. Worked
+ * out once per puzzle object, however often it's asked for.
  */
 export function goalWordsOf(puzzle: AnagramPuzzle): readonly string[] {
-  let goalWords = goalWordsByPuzzle.get(puzzle);
+  if (puzzle.goalWords !== undefined) return puzzle.goalWords;
+  let goalWords = derivedGoalWordsByPuzzle.get(puzzle);
   if (goalWords === undefined) {
-    goalWords = chooseGoalWords(puzzle);
-    goalWordsByPuzzle.set(puzzle, goalWords);
+    goalWords = derivedGoalWordsOf(puzzle);
+    derivedGoalWordsByPuzzle.set(puzzle, goalWords);
   }
   return goalWords;
 }
 
-const goalWordsByPuzzle = new WeakMap<AnagramPuzzle, readonly string[]>();
+const derivedGoalWordsByPuzzle = new WeakMap<AnagramPuzzle, readonly string[]>();
 
-function chooseGoalWords(puzzle: AnagramPuzzle): readonly string[] {
-  const listed = new Set(puzzle.words);
-  const letters = puzzle.letters.join("");
-  const candidates = puzzle.words
-    .map((word) => ({ word, inflected: isInflectionOfListedWord(word, listed), order: orderOf(word, letters) }))
-    .toSorted((a, b) => Number(a.inflected) - Number(b.inflected) || compareOrder(a.order, b.order));
+/**
+ * The lengths the goal words chosen for new puzzles aim for, weighted towards short words (the user's request,
+ * 2026-12-30: the first rule made the day harder than needed). A slot with no word of its length left takes the
+ * closest length, the shorter of two equally close.
+ */
+export const GOAL_WORD_LENGTHS = [4, 4, 5, 5, 5, 6, 7] as const;
+
+/**
+ * Goal words for a new puzzle, which the maker stores in its definition: one word for each of `GOAL_WORD_LENGTHS`,
+ * filled shortest first. A pangram is taken only when nothing else is left. Within a length, a word that isn't another
+ * listed word plus an ending ("races", "raced", "racer") comes first, then fewer repeated letters, then a hash of the
+ * letters and the word. Sorted by length, then by preference.
+ */
+export function chooseGoalWords(puzzle: AnagramPuzzle): string[] {
+  const candidates = candidatesInPreferenceOrder(puzzle);
+  const chosen: Candidate[] = [];
+  for (const length of GOAL_WORD_LENGTHS) {
+    const best = candidates
+      .filter((candidate) => !chosen.includes(candidate))
+      .toSorted((a, b) => compareForShortSlot(a, b, length))[0];
+    if (best !== undefined) chosen.push(best);
+  }
+  return wordsByLengthThenPreference(candidates, chosen);
+}
+
+/** Pangrams last, then the closest length (the shorter of two equally close), then preference within a length. */
+function compareForShortSlot(a: Candidate, b: Candidate, length: number): number {
+  return (
+    Number(isPangram(a.word)) - Number(isPangram(b.word)) ||
+    Math.abs(a.word.length - length) - Math.abs(b.word.length - length) ||
+    a.word.length - b.word.length
+  );
+}
+
+/**
+ * Goal words as the first rule chose them, for puzzles published before goal words were stored: seven of its words,
+ * from the shortest length (4) up to the puzzle's shortest pangram, which is the longest goal word. The other six aim
+ * for lengths spread evenly between, such as 4, 5, 5, 6, 6, 7 below a 7-letter pangram. For each, a word that isn't
+ * another listed word plus an ending is taken whenever one is left, even at a nearby length, over an exact length; then
+ * the closest length; then fewer repeated letters; then a hash of the letters and the word.
+ *
+ * Those puzzles don't store their goal words, so this choice is part of every one of them: changing this function
+ * changes the goal of puzzles already played, so it is frozen (the golden test in `goal-words.test.ts` and the pool
+ * digest fail if it changes). New rules go in `chooseGoalWords`, whose words are stored. Sorted by length, then by
+ * preference.
+ */
+function derivedGoalWordsOf(puzzle: AnagramPuzzle): readonly string[] {
+  const candidates = candidatesInPreferenceOrder(puzzle);
   const pangramLength = Math.min(...puzzle.words.filter(isPangram).map((word) => word.length));
   const pangram = candidates.find(({ word }) => isPangram(word) && word.length === pangramLength)!;
 
@@ -74,6 +110,19 @@ function chooseGoalWords(puzzle: AnagramPuzzle): readonly string[] {
     const best = unchosen.toSorted((a, b) => compareForSlot(a, b, length, pangramLength))[0];
     if (best !== undefined) chosen.push(best);
   }
+  return wordsByLengthThenPreference(candidates, chosen);
+}
+
+/** The puzzle's words, non-inflected first, then by `order`. Sorting is stable, so later sorts keep this within ties. */
+function candidatesInPreferenceOrder(puzzle: AnagramPuzzle): Candidate[] {
+  const listed = new Set(puzzle.words);
+  const letters = puzzle.letters.join("");
+  return puzzle.words
+    .map((word) => ({ word, inflected: isInflectionOfListedWord(word, listed), order: orderOf(word, letters) }))
+    .toSorted((a, b) => Number(a.inflected) - Number(b.inflected) || compareOrder(a.order, b.order));
+}
+
+function wordsByLengthThenPreference(candidates: readonly Candidate[], chosen: readonly Candidate[]): string[] {
   return candidates
     .filter((candidate) => chosen.includes(candidate))
     .map(({ word }) => word)
