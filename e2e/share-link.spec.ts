@@ -54,9 +54,7 @@ test("someone opening a shared link for the first time lands on that puzzle and 
 
   await openGuesswork(visitorPage, `/word-guess/${today.date}`);
 
-  await expect(visitorPage.getByRole("heading", { level: 1 })).toHaveText(
-    `Guesswork #${today.number} · ${shortDate(today.date)}`,
-  );
+  await expect(visitorPage.getByRole("heading", { level: 1 })).toHaveText(`Guesswork · ${shortDate(today.date)}`);
   await guess(visitorPage, today.wrongGuesses[0]!);
   await expectGuessInRow(visitorPage, 1, today.wrongGuesses[0]!);
   await newVisitor.close();

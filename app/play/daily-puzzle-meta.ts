@@ -7,8 +7,6 @@ const SITE_NAME = "Dailies";
 export interface DailyPuzzlePageSummary {
   /** Today's puzzle at `/<game>`, rather than a date's at `/<game>/<date>`. */
   isTodayPage: boolean;
-  /** The puzzle's number, once the page has loaded it. */
-  number?: number;
   /** The puzzle's date, when the page has loaded it or its path names one. */
   date?: string;
   /** The page's own link, once the page has loaded it. */
@@ -16,14 +14,14 @@ export interface DailyPuzzlePageSummary {
 }
 
 /**
- * The title, description and link preview (Open Graph and Twitter card) tags of a daily puzzle page. A dated page
- * unfurls as "Wordsmith · 30 Dec" with the game's tagline; today's page unfurls as just "Wordsmith", since its puzzle
- * changes every day.
+ * The title, description and link preview (Open Graph and Twitter card) tags of a daily puzzle page. The title is the
+ * game and the puzzle's date ("Wordsmith · 30 Dec"), never its number. A dated page unfurls with that title and the
+ * game's tagline; today's page unfurls as just "Wordsmith", since its puzzle changes every day.
  */
 export function dailyPuzzleMeta(game: GameSlug, page: DailyPuzzlePageSummary) {
   const { name, tagline } = gameBySlug[game];
-  const title = page.number === undefined ? name : `${name} #${page.number}`;
-  const previewTitle = page.date && !page.isTodayPage ? `${name} · ${formatShortPuzzleDate(page.date)}` : name;
+  const title = page.date ? `${name} · ${formatShortPuzzleDate(page.date)}` : name;
+  const previewTitle = page.isTodayPage ? name : title;
   const description = `${tagline} A new puzzle every day, free.`;
   return [
     { title: `${title} | ${SITE_NAME}` },

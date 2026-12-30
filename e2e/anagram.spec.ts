@@ -3,7 +3,7 @@ import { expect } from "@playwright/test";
 import { goalWordsOf } from "../games/anagram/goal-words";
 import { milestoneThresholds } from "../games/anagram/milestones";
 import { scoreWord } from "../games/anagram/scoring";
-import { progressSaved, shortDate } from "./support/daily-puzzle";
+import { expectShareButtonCentred, progressSaved, shortDate } from "./support/daily-puzzle";
 import {
   currentWord,
   enterWord,
@@ -17,11 +17,10 @@ import {
   test,
 } from "./support/wordsmith";
 
-test("today's puzzle is shown with its number and date", async ({ page, today }) => {
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    `Wordsmith #${today.number} · ${shortDate(today.date)}`,
-  );
-  await expect(page).toHaveTitle(`Wordsmith #${today.number} | Dailies`);
+test("today's puzzle is shown with its date, not its number", async ({ page, today }) => {
+  const title = `Wordsmith · ${shortDate(today.date)}`;
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+  await expect(page).toHaveTitle(`${title} | Dailies`);
 });
 
 test("typing a pangram scores it with the bonus and moves towards the next milestone", async ({ page, today }) => {
@@ -148,7 +147,7 @@ test("a letter typed with Ctrl or Cmd is left to the browser", async ({ page, to
   await expect(currentWord(page)).toHaveText(letter);
 });
 
-test("without the Web Share API, sharing copies the result with the puzzle's number and link", async ({
+test("without the Web Share API, sharing copies the result with the puzzle's number and link, and Share stays centred", async ({
   page,
   baseURL,
   context,
@@ -164,6 +163,7 @@ test("without the Web Share API, sharing copies the result with the puzzle's num
   await page.getByRole("button", { name: "Share" }).click();
 
   await expect(page.getByText("Copied")).toBeVisible();
+  await expectShareButtonCentred(page);
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain(`Wordsmith #${today.number} · `);
   expect(copied).toContain(" · 1 word\n");
