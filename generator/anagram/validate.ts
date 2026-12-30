@@ -10,16 +10,16 @@ export interface AnagramPoolValidationContext {
 
 /**
  * Lists everything wrong with a Wordsmith puzzle definition for publishing: its shape, its letters, that they
- * haven't been used before, and that it is exactly the pool's puzzle for those letters, with either no goal words (as
- * puzzles published before `anagram@3` were) or the ones `chooseGoalWords` picks. No problems means it can be
- * published.
+ * haven't been used before, and that it is exactly the pool's puzzle for those letters with the goal words
+ * `chooseGoalWords` picks. No problems means it can be published. (Only new puzzles are validated: puzzles published
+ * before `anagram@3`, without goal words, are read by `parsePuzzle` and never validated again.)
  */
 export async function validateAnagramPuzzleFromPool(
   definition: unknown,
   { pool, usedLetterSets }: AnagramPoolValidationContext,
 ): Promise<string[]> {
   if (!hasAnagramPuzzleShape(definition)) {
-    return ["definition must have letters, words and pangrams (string arrays), a maxScore and optional goalWords"];
+    return ["definition must have letters, words and pangrams (string arrays), a maxScore and goalWords"];
   }
   const letterSet = definition.letters.join("");
   const letterProblems = findLetterProblems(definition.letters);
@@ -28,9 +28,8 @@ export async function validateAnagramPuzzleFromPool(
   const poolPuzzle = await pool.puzzleFor(letterSet);
   if (!poolPuzzle) return [`letters "${letterSet}" aren't in the puzzle pool`];
   if (!isSamePuzzle(definition, poolPuzzle)) return [`must be the pool's puzzle for "${letterSet}"`];
-  const { goalWords } = definition;
-  if (goalWords === undefined || isSameList(goalWords, chooseGoalWords(poolPuzzle))) return [];
-  return [`goal words must be ${chooseGoalWords(poolPuzzle).join(", ")}`];
+  const goalWords = chooseGoalWords(poolPuzzle);
+  return isSameList(definition.goalWords, goalWords) ? [] : [`goal words must be ${goalWords.join(", ")}`];
 }
 
 function isSamePuzzle(puzzle: AnagramPuzzle, other: AnagramPuzzle): boolean {
@@ -56,14 +55,14 @@ function findLetterProblems(letters: string[]): string[] {
   return problems;
 }
 
-function hasAnagramPuzzleShape(definition: unknown): definition is AnagramPuzzle {
+function hasAnagramPuzzleShape(definition: unknown): definition is Required<AnagramPuzzle> {
   const candidate = definition as Partial<Record<keyof AnagramPuzzle, unknown>> | null;
   return (
     isStringArray(candidate?.letters) &&
     isStringArray(candidate?.words) &&
     isStringArray(candidate?.pangrams) &&
     typeof candidate?.maxScore === "number" &&
-    (candidate.goalWords === undefined || isStringArray(candidate.goalWords))
+    isStringArray(candidate?.goalWords)
   );
 }
 

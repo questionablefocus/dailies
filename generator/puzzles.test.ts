@@ -192,9 +192,9 @@ describe("validating Wordsmith puzzles for publishing", () => {
     expect(await validateAnagram(puzzle)).toEqual([]);
   });
 
-  it("accepts a puzzle without stored goal words, as puzzles published before they were stored are", async () => {
+  it("rejects a puzzle without goal words", async () => {
     const { goalWords: _, ...withoutGoalWords } = puzzle;
-    expect(await validateAnagram(withoutGoalWords)).toEqual([]);
+    expect(await validateAnagram(withoutGoalWords)).toHaveLength(1);
   });
 
   it("rejects goal words other than the ones the generator chooses", async () => {

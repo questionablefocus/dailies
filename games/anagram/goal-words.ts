@@ -1,5 +1,6 @@
 import { fnv1a } from "../fnv1a";
-import { GOAL_WORD_COUNT, MIN_WORD_LENGTH, type AnagramPuzzle } from "./puzzle";
+import { derivedGoalWordsOf } from "./derived-goal-words";
+import type { AnagramPuzzle } from "./puzzle";
 import { isPangram } from "./scoring";
 
 /**
@@ -38,8 +39,8 @@ function listedFormOf(stem: string, change: StemChange): string | undefined {
 
 /**
  * The puzzle's goal words, shortest first: the ones stored in its definition, or for a puzzle published before goal
- * words were stored (every Wordsmith puzzle up to `anagram@2`), the ones `derivedGoalWordsOf` works out from it. Worked
- * out once per puzzle object, however often it's asked for.
+ * words were stored (every Wordsmith puzzle up to `anagram@2`), the ones the first rule works out from it
+ * (`derived-goal-words.ts`, frozen). Worked out once per puzzle object, however often it's asked for.
  */
 export function goalWordsOf(puzzle: AnagramPuzzle): readonly string[] {
   if (puzzle.goalWords !== undefined) return puzzle.goalWords;
@@ -54,111 +55,77 @@ export function goalWordsOf(puzzle: AnagramPuzzle): readonly string[] {
 const derivedGoalWordsByPuzzle = new WeakMap<AnagramPuzzle, readonly string[]>();
 
 /**
- * The lengths the goal words chosen for new puzzles aim for, weighted towards short words (the user's request,
- * 2026-12-30: the first rule made the day harder than needed). A slot with no word of its length left takes the
- * closest length, the shorter of two equally close.
+ * The lengths the goal words aim for, weighted towards short words (the user's request, 2026-12-30: the first rule made
+ * the day harder than needed).
  */
-export const GOAL_WORD_LENGTHS = [4, 4, 5, 5, 5, 6, 7] as const;
+const GOAL_WORD_LENGTHS = [4, 4, 5, 5, 5, 6, 7] as const;
 
 /**
  * Goal words for a new puzzle, which the maker stores in its definition: one word for each of `GOAL_WORD_LENGTHS`,
- * filled shortest first. A pangram is taken only when nothing else is left. Within a length, a word that isn't another
- * listed word plus an ending ("races", "raced", "racer") comes first, then fewer repeated letters, then a hash of the
- * letters and the word. Sorted by length, then by preference.
+ * filled shortest first. A slot with no word of its length left takes the closest length, the shorter of two equally
+ * close. A pangram is taken only when nothing else is left. Within a length, a word that isn't another listed word plus
+ * an ending ("races", "raced", "racer") comes first, then fewer repeated letters, then a hash of the letters and the
+ * word. Sorted by length, then by preference.
+ *
+ * It runs in the publishing Cron Trigger, inside the Workers Free plan's 10 ms of CPU, so each word's attributes are
+ * worked out once and each slot is one pass over the words left.
  */
 export function chooseGoalWords(puzzle: AnagramPuzzle): string[] {
-  const candidates = candidatesInPreferenceOrder(puzzle);
+  const unchosen = candidatesInPreferenceOrder(puzzle);
   const chosen: Candidate[] = [];
   for (const length of GOAL_WORD_LENGTHS) {
-    const best = candidates
-      .filter((candidate) => !chosen.includes(candidate))
-      .toSorted((a, b) => compareForShortSlot(a, b, length))[0];
-    if (best !== undefined) chosen.push(best);
+    const best = bestForSlot(unchosen, length);
+    if (best === undefined) break;
+    chosen.push(best);
+    unchosen.splice(unchosen.indexOf(best), 1);
   }
-  return wordsByLengthThenPreference(candidates, chosen);
-}
-
-/** Pangrams last, then the closest length (the shorter of two equally close), then preference within a length. */
-function compareForShortSlot(a: Candidate, b: Candidate, length: number): number {
-  return (
-    Number(isPangram(a.word)) - Number(isPangram(b.word)) ||
-    Math.abs(a.word.length - length) - Math.abs(b.word.length - length) ||
-    a.word.length - b.word.length
-  );
-}
-
-/**
- * Goal words as the first rule chose them, for puzzles published before goal words were stored: seven of its words,
- * from the shortest length (4) up to the puzzle's shortest pangram, which is the longest goal word. The other six aim
- * for lengths spread evenly between, such as 4, 5, 5, 6, 6, 7 below a 7-letter pangram. For each, a word that isn't
- * another listed word plus an ending is taken whenever one is left, even at a nearby length, over an exact length; then
- * the closest length; then fewer repeated letters; then a hash of the letters and the word.
- *
- * Those puzzles don't store their goal words, so this choice is part of every one of them: changing this function
- * changes the goal of puzzles already played, so it is frozen (the golden test in `goal-words.test.ts` and the pool
- * digest fail if it changes). New rules go in `chooseGoalWords`, whose words are stored. Sorted by length, then by
- * preference.
- */
-function derivedGoalWordsOf(puzzle: AnagramPuzzle): readonly string[] {
-  const candidates = candidatesInPreferenceOrder(puzzle);
-  const pangramLength = Math.min(...puzzle.words.filter(isPangram).map((word) => word.length));
-  const pangram = candidates.find(({ word }) => isPangram(word) && word.length === pangramLength)!;
-
-  const chosen = [pangram];
-  for (const length of otherSlotLengths(pangramLength).toSorted((a, b) => b - a)) {
-    const unchosen = candidates.filter((candidate) => !chosen.includes(candidate));
-    const best = unchosen.toSorted((a, b) => compareForSlot(a, b, length, pangramLength))[0];
-    if (best !== undefined) chosen.push(best);
-  }
-  return wordsByLengthThenPreference(candidates, chosen);
-}
-
-/** The puzzle's words, non-inflected first, then by `order`. Sorting is stable, so later sorts keep this within ties. */
-function candidatesInPreferenceOrder(puzzle: AnagramPuzzle): Candidate[] {
-  const listed = new Set(puzzle.words);
-  const letters = puzzle.letters.join("");
-  return puzzle.words
-    .map((word) => ({ word, inflected: isInflectionOfListedWord(word, listed), order: orderOf(word, letters) }))
-    .toSorted((a, b) => Number(a.inflected) - Number(b.inflected) || compareOrder(a.order, b.order));
-}
-
-function wordsByLengthThenPreference(candidates: readonly Candidate[], chosen: readonly Candidate[]): string[] {
-  return candidates
-    .filter((candidate) => chosen.includes(candidate))
-    .map(({ word }) => word)
-    .toSorted((a, b) => a.length - b.length);
+  return chosen.toSorted((a, b) => a.length - b.length || a.preference - b.preference).map(({ word }) => word);
 }
 
 interface Candidate {
   word: string;
-  inflected: boolean;
-  order: Order;
+  length: number;
+  pangram: boolean;
+  /** The word's place in preference order, 0 first. */
+  preference: number;
 }
 
-/** The lengths the six goal words besides the pangram aim for: evenly spaced from 4 up to the pangram's length. */
-function otherSlotLengths(pangramLength: number): number[] {
-  const step = (pangramLength - MIN_WORD_LENGTH) / (GOAL_WORD_COUNT - 1);
-  return Array.from({ length: GOAL_WORD_COUNT - 1 }, (_, index) => MIN_WORD_LENGTH + Math.round(index * step));
+/**
+ * The puzzle's words in preference order: words that aren't another listed word plus an ending first, then fewer
+ * repeated letters, then a hash of the letters and the word.
+ */
+function candidatesInPreferenceOrder(puzzle: AnagramPuzzle): Candidate[] {
+  const listed = new Set(puzzle.words);
+  const letters = puzzle.letters.join("");
+  return puzzle.words
+    .map((word) => ({
+      word,
+      inflected: isInflectionOfListedWord(word, listed),
+      repeatedLetters: word.length - new Set(word).size,
+      hash: fnv1a(`${letters}:${word}`),
+    }))
+    .toSorted(
+      (a, b) => Number(a.inflected) - Number(b.inflected) || a.repeatedLetters - b.repeatedLetters || a.hash - b.hash,
+    )
+    .map(({ word }, preference) => ({ word, length: word.length, pangram: isPangram(word), preference }));
 }
 
-/** Words no longer than the pangram, then words that aren't inflections, then the closest length, then `order`. */
-function compareForSlot(a: Candidate, b: Candidate, length: number, pangramLength: number): number {
+/** The first candidate, in preference order, of those that suit a slot best (`compareForSlot`). */
+function bestForSlot(candidates: readonly Candidate[], length: number): Candidate | undefined {
+  let best: Candidate | undefined;
+  for (const candidate of candidates) {
+    if (best === undefined || compareForSlot(candidate, best, length) < 0) best = candidate;
+  }
+  return best;
+}
+
+/** Pangrams last, then the closest length, then the shorter of two equally close. */
+function compareForSlot(a: Candidate, b: Candidate, length: number): number {
   return (
-    Number(a.word.length > pangramLength) - Number(b.word.length > pangramLength) ||
-    Number(a.inflected) - Number(b.inflected) ||
-    Math.abs(a.word.length - length) - Math.abs(b.word.length - length) ||
-    compareOrder(a.order, b.order)
+    Number(a.pangram) - Number(b.pangram) ||
+    Math.abs(a.length - length) - Math.abs(b.length - length) ||
+    a.length - b.length
   );
-}
-
-type Order = readonly [repeatedLetters: number, hash: number];
-
-function orderOf(word: string, letters: string): Order {
-  return [word.length - new Set(word).size, fnv1a(`${letters}:${word}`)];
-}
-
-function compareOrder(a: Order, b: Order): number {
-  return a[0] - b[0] || a[1] - b[1];
 }
 
 function isInflectionOfListedWord(word: string, listed: ReadonlySet<string>): boolean {
