@@ -122,7 +122,7 @@ pnpm puzzles:validate puzzles.json
 
 `pnpm e2e` serves the app on port 4180 and the fake auth service on 4181, and reuses servers already running there. When several worktrees run end-to-end tests at once, give each its own pair of ports, for example `PLAYWRIGHT_PORT=4182 pnpm e2e`.
 
-To sign in locally, point the build at an auth service on localhost with `LOCAL_AUTH_ISSUER`, and set `DAILIES_CLIENT_SECRET` in the environment to the secret that auth service has for Dailies (`vite.config.ts` turns both into vars, which production never gets this way; keep the secret out of `.dev.vars`, which would win). The quickest is the end-to-end tests' fake, which signs anyone in without asking: `node --import ./generator/node/resolve-extensionless-imports.ts e2e/support/start-fake-auth-service.ts http://localhost:5173 http://localhost:5174` then `LOCAL_AUTH_ISSUER=http://localhost:5174 DAILIES_CLIENT_SECRET=<the secret in test/fake-dailies-app.ts> pnpm dev`. To use the real sign-in pages, run the auth repo locally (its `docs/integrating-an-app.md`, "Local development") and set `LOCAL_AUTH_ISSUER` to it. Sign in with Chrome or Firefox: Safari doesn't treat `http://localhost` as secure for `__Host-` cookies.
+To sign in locally with `pnpm dev`, set `AUTH_ISSUER` to an auth service on localhost and `LOCAL_DAILIES_CLIENT_SECRET` to the secret it has for Dailies, in `.dev.vars` (`wrangler.jsonc` declares both as empty vars, so production has no sign-in until it goes live, and the secret is only used with a localhost issuer). The end-to-end tests' fake signs anyone in without asking: run `node --import ./generator/node/resolve-extensionless-imports.ts e2e/support/start-fake-auth-service.ts http://localhost:5173 http://localhost:5174` and set `AUTH_ISSUER=http://localhost:5174` (not 4181, which `pnpm e2e` uses for its own) (`.dev.vars.example` has its secret). To use the real sign-in pages, run the auth repo locally (its `docs/integrating-an-app.md`, "Local development") and point `AUTH_ISSUER` at it. `pnpm e2e` sets them through `E2E_AUTH_ISSUER` and `E2E_DAILIES_CLIENT_SECRET` instead, which `vite.config.ts` puts into the build's vars, because a `vite preview` build only gets the secrets `secrets.required` lists from `.dev.vars`. Sign in with Chrome or Firefox: Safari doesn't treat `http://localhost` as secure for `__Host-` cookies.
 
 ### Free plan limits
 
@@ -165,6 +165,6 @@ The account ID is set in `wrangler.jsonc`, so no account ID secret is needed.
 openssl rand -base64 32 | pnpm exec wrangler secret put PUZZLE_SEED_SECRET
 ```
 
-`DAILIES_CLIENT_SECRET` (with `AUTH_ISSUER` in `vars`) turns signing in on. Neither is set yet: PLAN.md, "Signing in", has the go-live steps.
+`DAILIES_CLIENT_SECRET` (with `AUTH_ISSUER` in `vars`) turns signing in on. Neither is set yet (`AUTH_ISSUER` is an empty var): PLAN.md §1.7 has the go-live steps.
 
 Without `PUZZLE_SEED_SECRET`, the hourly publishing run fails without publishing anything. Locally it comes from `.dev.vars` (copy `.dev.vars.example`). `pnpm puzzles:generate` reads it from the environment.

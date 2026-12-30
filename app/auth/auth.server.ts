@@ -1,34 +1,42 @@
-import { type AuthClient, createAuthClient } from "@questionablefocus/auth-client";
+import type { AuthClient } from "@questionablefocus/auth-client";
 import { env } from "cloudflare:workers";
 
-let auth: AuthClient | undefined;
+let auth: Promise<AuthClient | null> | undefined;
 
 /**
- * The client for signing in with the Questionable Focus account, or null where sign-in isn't set up: production until
- * it goes live (PLAN.md, "Signing in"), and anywhere `AUTH_ISSUER` or `DAILIES_CLIENT_SECRET` is missing.
+ * The client for signing in with the Questionable Focus account, or null where sign-in is off: production until it
+ * goes live (`AUTH_ISSUER` is empty; PLAN.md §1.7 has the go-live steps), or settings that aren't right. The client
+ * itself only loads where sign-in is on.
  */
-export function authClient(): AuthClient | null {
-  if (!env.AUTH_ISSUER || !env.DAILIES_CLIENT_SECRET) return null;
-  auth ??= createdAuthClient(env.AUTH_ISSUER, env.DAILIES_CLIENT_SECRET);
-  return auth ?? null;
+export async function authClient(): Promise<AuthClient | null> {
+  const issuer = env.AUTH_ISSUER;
+  const clientSecret = issuer ? clientSecretFor(issuer) : undefined;
+  if (!issuer || !clientSecret) return null;
+  auth ??= createdClient(issuer, clientSecret);
+  return auth;
 }
 
-/**
- * The client, or undefined (logged) when the settings are wrong, such as an issuer that isn't an `https` origin or a
- * short secret: a mistake at go-live then turns off signing in rather than every page.
- */
-function createdAuthClient(issuer: string, clientSecret: string): AuthClient | undefined {
+/** The auth client, for the sign-in routes: where sign-in is off, they answer 503. */
+export async function requireAuthClient(): Promise<AuthClient> {
+  const client = await authClient();
+  if (!client) throw new Response("Signing in isn't available here", { status: 503 });
+  return client;
+}
+
+/** The Worker secret, or on local runs (a localhost issuer only) the one in .dev.vars. */
+function clientSecretFor(issuer: string): string | undefined {
+  if (env.DAILIES_CLIENT_SECRET) return env.DAILIES_CLIENT_SECRET;
+  const isLocal = URL.parse(issuer)?.hostname === "localhost";
+  return (isLocal && env.LOCAL_DAILIES_CLIENT_SECRET) || undefined;
+}
+
+/** The client, or null (logged) when a setting is wrong, so a mistake turns sign-in off rather than every page. */
+async function createdClient(issuer: string, clientSecret: string): Promise<AuthClient | null> {
   try {
+    const { createAuthClient } = await import("@questionablefocus/auth-client");
     return createAuthClient({ issuer, clientId: "dailies", clientSecret });
   } catch (error) {
     console.error("Signing in is off: the auth client's settings are wrong", error);
-    return undefined;
+    return null;
   }
-}
-
-/** The auth client, for the sign-in routes: where sign-in isn't set up, they answer 503. */
-export function requireAuthClient(): AuthClient {
-  const client = authClient();
-  if (!client) throw new Response("Signing in isn't available here", { status: 503 });
-  return client;
 }

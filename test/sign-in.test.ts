@@ -83,22 +83,25 @@ describe("signing out", () => {
     await browser.signIn();
 
     const signedOut = await browser.signOut({ ofAllApps: true });
-    const signOutPage = new URL(redirectFrom(await browser.request(redirectFrom(signedOut))));
+    const signOutPage = new URL(redirectFrom(signedOut));
 
     expect(signedOut.headers.getSetCookie()).toContainEqual(CLEARED_SESSION);
     expect(signOutPage.origin + signOutPage.pathname).toBe(`${AUTH_SERVICE}/sign-out`);
     expect(signOutPage.searchParams.get("post_logout_redirect_uri")).toBe("https://dailies.test/");
   });
 
-  it("only signs out from the account menu's POST", async () => {
-    const browser = new Browser();
-    await browser.signIn();
+  it.each(["/auth/sign-out", "/auth/sign-out-of-all-apps"])(
+    "only signs out from the account menu's POST to %s",
+    async (path) => {
+      const browser = new Browser();
+      await browser.signIn();
 
-    const visited = await browser.request("/auth/sign-out");
+      const visited = await browser.request(path);
 
-    expect(visited.status).toBe(405);
-    expect(await headerText(browser)).toContain("Test Person");
-  });
+      expect(visited.status).toBe(405);
+      expect(await headerText(browser)).toContain("Test Person");
+    },
+  );
 
   it("refuses a sign-out posted from another site", async () => {
     const browser = new Browser();

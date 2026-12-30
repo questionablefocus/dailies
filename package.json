@@ -6,7 +6,7 @@
     "dev": "react-router dev",
     "build": "react-router build",
     "preview": "pnpm build && vite preview",
-    "typegen": "wrangler types && react-router typegen",
+    "typegen": "wrangler types --strict-vars=false && react-router typegen",
     "typecheck": "pnpm typegen && tsc -b",
     "lint": "oxlint --deny-warnings",
     "lint:fix": "oxlint --fix",
@@ -27,7 +27,7 @@
     "puzzles:validate": "node --import ./generator/node/resolve-extensionless-imports.ts generator/node/cli.ts validate"
   },
   "dependencies": {
-    "@questionablefocus/auth-client": "^0.1.0",
+    "@questionablefocus/auth-client": "^0.2.0",
     "isbot": "^5.2.10",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

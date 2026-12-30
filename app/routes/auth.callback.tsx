@@ -1,4 +1,4 @@
-import { SignInError } from "@questionablefocus/auth-client";
+import { SignInError } from "@questionablefocus/auth-client/errors";
 import { data } from "react-router";
 
 import { requireAuthClient } from "../auth/auth.server";
@@ -15,7 +15,7 @@ export function meta(): Route.MetaDescriptors {
  * finish (it took too long, started in another browser, or was refused) shows a page offering to try again.
  */
 export async function loader({ request }: Route.LoaderArgs) {
-  const auth = requireAuthClient();
+  const auth = await requireAuthClient();
   try {
     return await claimPlayerOnSignIn(auth, request, await auth.handleCallback(request));
   } catch (error) {

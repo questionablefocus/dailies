@@ -1,4 +1,4 @@
-import { addSessionCookies } from "@questionablefocus/auth-client";
+import { addSessionCookies } from "@questionablefocus/auth-client/cookies";
 import {
   isRouteErrorResponse,
   Link,
@@ -25,15 +25,15 @@ import "./app.css";
  */
 export const middleware: Route.MiddlewareFunction[] = [
   async ({ request, context }, next) => {
-    const check = await authClient()?.getSession(request);
+    const check = await (await authClient())?.getSession(request);
     context.set(sessionContext, check?.session ?? null);
     const response = await next();
     return check ? addSessionCookies(response, check.headers) : response;
   },
 ];
 
-export function loader({ context }: Route.LoaderArgs) {
-  return { account: accountState(context.get(sessionContext), authClient() !== null) };
+export async function loader({ context }: Route.LoaderArgs) {
+  return { account: accountState(context.get(sessionContext), (await authClient()) !== null) };
 }
 
 /** Signing in and out load whole pages, so the root's data never needs loading again in the browser. */

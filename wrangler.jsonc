@@ -19,6 +19,13 @@
   // locally it comes from .dev.vars (see .dev.vars.example).
   "secrets": { "required": ["PUZZLE_SEED_SECRET"] },
 
+  // Signing in with the Questionable Focus account (app/auth/auth.server.ts), off until it goes live (PLAN.md §1.7 has
+  // the go-live steps). AUTH_ISSUER is the auth service's origin, empty for now. LOCAL_DAILIES_CLIENT_SECRET is local
+  // runs' client secret, set only in .dev.vars and only used with a localhost AUTH_ISSUER; it's declared because wrangler
+  // reads only declared names from .dev.vars. Always empty here.
+  "vars": { "AUTH_ISSUER": "", "LOCAL_DAILIES_CLIENT_SECRET": "" },
+  "previews": { "vars": { "AUTH_ISSUER": "", "LOCAL_DAILIES_CLIENT_SECRET": "" } },
+
   // Hourly, so a fresh deploy gets its puzzles within the hour and a failed run is retried soon. Each run is idempotent.
   "triggers": { "crons": ["0 * * * *"] },
 
