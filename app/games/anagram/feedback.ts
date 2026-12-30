@@ -1,7 +1,11 @@
+import { type AnagramOutcome, isDone } from "../../../games/anagram/outcome";
+import { GOAL_WORD_COUNT } from "../../../games/anagram/puzzle";
 import type { WordCheck, WordRejection } from "../../../games/anagram/word-check";
 
 export type SubmissionFeedback =
   | { kind: "accepted"; message: string }
+  | { kind: "goal"; message: string }
+  | { kind: "done"; message: string }
   | { kind: "pangram"; message: string }
   | { kind: "rejected"; message: string };
 
@@ -12,14 +16,27 @@ const REJECTION_MESSAGES: Record<WordRejection, string> = {
   already_found: "Already found",
 };
 
-export function feedbackFor(check: WordCheck): SubmissionFeedback {
+/**
+ * What to tell the player about a word they entered, given whether it's a goal word and the play's outcome with it: a
+ * goal word says how many are found ("Goal word! +5 · 3 of 7"), and the last one that the day is done ("All 7 goal
+ * words: done! +5").
+ */
+export function feedbackFor(check: WordCheck, isGoalWord: boolean, outcome: AnagramOutcome): SubmissionFeedback {
   if (!check.accepted) {
     return { kind: "rejected", message: REJECTION_MESSAGES[check.reason] };
   }
-  if (check.isPangram) {
-    return { kind: "pangram", message: `Pangram! +${check.points}` };
+  const points = `+${check.points}`;
+  if (isGoalWord && isDone(outcome)) {
+    return { kind: "done", message: `All ${GOAL_WORD_COUNT} goal words: done! ${points}` };
   }
-  return { kind: "accepted", message: `${praiseFor(check.points)} +${check.points}` };
+  const goal = isGoalWord ? ` · ${outcome.goalWordsFound} of ${GOAL_WORD_COUNT}` : "";
+  if (check.isPangram) {
+    return { kind: "pangram", message: `Pangram! ${points}${goal}` };
+  }
+  if (isGoalWord) {
+    return { kind: "goal", message: `Goal word! ${points}${goal}` };
+  }
+  return { kind: "accepted", message: `${praiseFor(check.points)} ${points}` };
 }
 
 function praiseFor(points: number): string {

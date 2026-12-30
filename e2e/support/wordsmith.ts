@@ -1,5 +1,6 @@
 import { expect, type Page, test as base } from "@playwright/test";
 
+import { goalWordsOf } from "../../games/anagram/goal-words";
 import { countsTowardStreak, outcomeOf } from "../../games/anagram/outcome";
 import type { AnagramProgress } from "../../games/anagram/progress";
 import type { AnagramPuzzle } from "../../games/anagram/puzzle";
@@ -42,14 +43,11 @@ export function shortWords(puzzle: AnagramPuzzle): string[] {
   return puzzle.words.filter((word) => !isPangram(word)).toSorted((a, b) => a.length - b.length);
 }
 
-/** Non-pangram words, in order, up to the first set that counts toward the daily streak. */
+/** The goal words, shortest first: finding them all makes the play done, which counts toward the daily streak. */
 export function wordsThatCountForTheStreak(puzzle: AnagramPuzzle): string[] {
-  const words: string[] = [];
-  for (const word of shortWords(puzzle)) {
-    words.push(word);
-    if (countsTowardStreak(outcomeOf(puzzle, { foundWords: words }))) return words;
-  }
-  throw new Error("No set of short words reaches the streak milestone");
+  const words = [...goalWordsOf(puzzle)];
+  if (!countsTowardStreak(outcomeOf(puzzle, { foundWords: words }))) throw new Error("The goal words don't count");
+  return words;
 }
 
 export function shortestWord(puzzle: AnagramPuzzle): string {
@@ -68,9 +66,10 @@ export async function tapLetters(page: Page, word: string) {
   }
 }
 
-export async function expectFoundWords(page: Page, isMobile: boolean, words: string[]) {
+/** Checks the found words list; on a small screen (`smallScreen`) it starts collapsed, so this opens it first. */
+export async function expectFoundWords(page: Page, smallScreen: boolean, words: string[]) {
   const summary = `You have found ${words.length} ${words.length === 1 ? "word" : "words"}`;
-  if (isMobile) await foundWords(page).getByRole("button", { name: summary }).click();
+  if (smallScreen) await foundWords(page).getByRole("button", { name: summary }).click();
   else await expect(foundWords(page).getByRole("heading", { name: summary })).toBeVisible();
   await expect(foundWords(page).getByRole("listitem")).toHaveText(words.toSorted());
 }

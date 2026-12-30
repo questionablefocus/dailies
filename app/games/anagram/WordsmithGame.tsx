@@ -5,15 +5,18 @@ import { FeedbackMessage, useFeedback } from "~/components/feedback";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import { ShareButton } from "~/components/ShareButton";
 
+import { goalWordsOf } from "../../../games/anagram/goal-words";
 import { shuffleLetters } from "../../../games/anagram/letters";
-import { outcomeOf } from "../../../games/anagram/outcome";
+import { isDone, outcomeOf } from "../../../games/anagram/outcome";
 import { submitWord, type AnagramProgress } from "../../../games/anagram/progress";
 import type { AnagramPuzzle } from "../../../games/anagram/puzzle";
 import { shareText } from "../../../games/anagram/share";
 import { feedbackFor, type SubmissionFeedback } from "./feedback";
 import { FoundWordsList } from "./FoundWordsList";
+import { GoalWords } from "./GoalWords";
 import { LetterTiles } from "./LetterTiles";
 import { MilestoneTrack } from "./MilestoneTrack";
+import { ResultPanel } from "./ResultPanel";
 import { wordsmithUi } from "./ui";
 
 const MAX_WORD_LENGTH = 20;
@@ -32,6 +35,7 @@ export function WordsmithGame({ puzzle, puzzleNumber, progress, onProgress }: Wo
   const [word, setWord] = useState("");
   const { feedback, show } = useFeedback<SubmissionFeedback["kind"]>();
   const outcome = outcomeOf(puzzle, progress);
+  const goalWords = goalWordsOf(puzzle);
 
   function addLetter(letter: string) {
     setWord((current) => (current.length < MAX_WORD_LENGTH ? current + letter : current));
@@ -48,7 +52,9 @@ export function WordsmithGame({ puzzle, puzzleNumber, progress, onProgress }: Wo
   function enterWord() {
     if (word === "") return;
     const submission = submitWord(puzzle, progress, word);
-    const { message, kind } = feedbackFor(submission.check);
+    const { check } = submission;
+    const isGoalWord = check.accepted && goalWords.includes(check.word);
+    const { message, kind } = feedbackFor(check, isGoalWord, outcomeOf(puzzle, submission.progress));
     show(message, kind);
     setWord("");
     if (submission.check.accepted) onProgress(submission.progress);
@@ -86,6 +92,8 @@ export function WordsmithGame({ puzzle, puzzleNumber, progress, onProgress }: Wo
         </div>
       </div>
 
+      {isDone(outcome) && outcome.milestone !== "every-word" && <ResultPanel outcome={outcome} />}
+      <GoalWords goalWords={goalWords} foundWords={progress.foundWords} goalWordsFound={outcome.goalWordsFound} />
       <FoundWordsList words={progress.foundWords} />
       <ShareButton text={shareText(puzzleNumber, outcome)} />
     </div>
@@ -105,6 +113,8 @@ function CurrentWord({ word }: { word: string }) {
 
 const FEEDBACK_STYLES: Record<SubmissionFeedback["kind"], string> = {
   accepted: "bg-teal-100 text-teal-900",
+  goal: "bg-teal-200 text-teal-950 font-semibold",
+  done: "bg-teal-700 text-white text-lg font-bold",
   pangram: "bg-amber-300 text-amber-950 text-lg font-bold animate-bounce",
   rejected: "bg-stone-200 text-stone-800",
 };

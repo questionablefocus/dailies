@@ -90,9 +90,7 @@ test("the panel waits for the final save before asking for the stats", async ({ 
   await expect(yourBar(page, "1")).toBeVisible();
 });
 
-test("once Wordsmith reaches Getting going, the player's milestone is picked out as the server returned it", async ({
-  page,
-}) => {
+test("once Wordsmith is done, the player's milestone is picked out as the server returned it", async ({ page }) => {
   const answers = await answerStats(page, alwaysCounted);
   await openWordsmith(page);
   const { definition } = await wordsmithPuzzle(page, await todaysDate(page, "anagram"));

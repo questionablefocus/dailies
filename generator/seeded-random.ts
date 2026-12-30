@@ -1,11 +1,12 @@
 import type { GameSlug } from "../games/catalog";
+import { fnv1a } from "../games/fnv1a";
 import type { CalendarDate } from "../server/shared/calendar-date";
 
 /** A deterministic random number generator: the same seed always gives the same sequence. */
 export type Random = () => number;
 
 export function createSeededRandom(seed: string): Random {
-  return mulberry32(hashString(seed));
+  return mulberry32(fnv1a(seed));
 }
 
 /** Works out the seed for a game's puzzle on a date. */
@@ -37,16 +38,6 @@ export async function createPuzzleSeeder(secret: string): Promise<PuzzleSeeder> 
 export function pickUnused<T>(seed: string, items: readonly T[], used: ReadonlySet<T>): T | undefined {
   const unused = items.filter((item) => !used.has(item));
   return unused[Math.floor(createSeededRandom(seed)() * unused.length)];
-}
-
-/** FNV-1a, 32-bit. */
-function hashString(value: string): number {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index++) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
 }
 
 function mulberry32(seed: number): Random {

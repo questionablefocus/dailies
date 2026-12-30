@@ -1,5 +1,7 @@
 import { findMilestone, SCORING_MILESTONES } from "../../../games/anagram/milestones";
-import { foundEveryWord } from "../../../games/anagram/outcome";
+import { isDone } from "../../../games/anagram/outcome";
+import { GOAL_WORD_COUNT } from "../../../games/anagram/puzzle";
+import { percentage } from "../../../server/shared/percentage";
 import { BarChart } from "../../components/BarChart";
 import { pluralise } from "../../components/numbers";
 import { StatTiles } from "../../components/StatTiles";
@@ -22,9 +24,10 @@ export const wordsmithUi: GameUi<"anagram"> = {
 
   describePlay(play) {
     if (!play) return NOT_STARTED;
-    const { milestone, words } = play.outcome;
-    const detail = `${findMilestone(milestone).name} · ${pluralise(words, "word")}`;
-    return { state: foundEveryWord(play.outcome) ? "done" : "in-progress", detail };
+    const { milestone, words, goalWordsFound } = play.outcome;
+    const reached = `${findMilestone(milestone).name} · ${pluralise(words, "word")}`;
+    if (isDone(play.outcome)) return { state: "done", detail: reached };
+    return { state: "in-progress", detail: `${goalWordsFound} of ${GOAL_WORD_COUNT} goal words · ${reached}` };
   },
 
   PuzzleStatsDetail({ stats, yourOutcome }) {
@@ -33,6 +36,7 @@ export const wordsmithUi: GameUi<"anagram"> = {
         <StatTiles
           tiles={[
             ["Players", stats.players],
+            ["Done %", percentage(stats.completions, stats.players)],
             ["Average score", stats.averageScore],
             ["Average words", stats.averageWords],
           ]}
@@ -58,6 +62,7 @@ export const wordsmithUi: GameUi<"anagram"> = {
       <>
         <StatTiles
           tiles={[
+            ["Puzzles done", stats.puzzlesDone],
             ["Words found", stats.totalWordsFound],
             ["Pangrams", stats.pangramsFound],
             ["Best score", stats.bestScore],

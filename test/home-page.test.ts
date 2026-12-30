@@ -7,6 +7,7 @@ import {
   daysFromToday,
   fixtureAnagramPuzzleOn,
   fixtureAnswerOn,
+  fixtureGoalWordsOn,
   newPlayer,
   playerIdFrom,
   publishFixturePuzzle,
@@ -54,7 +55,7 @@ describe("home page", () => {
       "Guesswork Find the hidden five-letter word in six guesses. #73 · Wed 10 Mar Play",
     );
     expect(cardText(html, "anagram")).toBe(
-      "Wordsmith Make as many words as you can from seven letters. #73 · Wed 10 Mar Play",
+      "Wordsmith Find seven goal words from seven letters, then keep going. #73 · Wed 10 Mar Play",
     );
     expect(cardText(html, "target")).toBe(
       "Target Combine six numbers to hit a target from 101 to 999. #72 · Wed 10 Mar Play",
@@ -74,7 +75,7 @@ describe("home page", () => {
     const html = await player.page("/");
 
     expect(cardText(html, "word-guess")).toContain("In progress 3 of 6 guesses");
-    expect(cardText(html, "anagram")).toContain("In progress Wordy · 1 word");
+    expect(cardText(html, "anagram")).toContain("In progress 1 of 7 goal words · Wordy · 1 word");
     expect(cardText(html, "target")).toContain("In progress Not solved yet");
   });
 
@@ -106,6 +107,14 @@ describe("home page", () => {
 
     expect(cardText(await solver.page("/"), "target")).toContain("Done Solved · 4 numbers");
     expect(cardText(await banker.page("/"), "target")).toContain("In progress Not solved yet");
+  });
+
+  it("shows a Wordsmith puzzle as done once every goal word is found", async () => {
+    await publishTodaysPuzzles();
+    const player = await newPlayer();
+    await player.saveProgress("anagram", today(), { foundWords: fixtureGoalWordsOn(today()) });
+
+    expect(cardText(await player.page("/"), "anagram")).toContain("Done Lexicon · 7 words");
   });
 
   it("shows a finished Guesswork puzzle as done, solved or missed", async () => {
@@ -181,7 +190,9 @@ describe("recent puzzles on the home page", () => {
       "#73 · Wed 10 Mar Play #72 · Tue 9 Mar Done Solved in 4 #71 · Mon 8 Mar In progress 3 of 6 guesses " +
         "#70 · Sun 7 Mar Play #69 · Sat 6 Mar Play #68 · Fri 5 Mar Play #67 · Thu 4 Mar Play",
     );
-    expect(recentListText(html, "Wordsmith")).toContain("#70 · Sun 7 Mar In progress Wordy · 1 word");
+    expect(recentListText(html, "Wordsmith")).toContain(
+      "#70 · Sun 7 Mar In progress 1 of 7 goal words · Wordy · 1 word",
+    );
     expect(html).toContain(`href="/word-guess/${daysFromToday(-1)}"`);
     expect(html).toContain(`href="/anagram/${daysFromToday(-6)}"`);
     expect(html).not.toContain(`/${daysFromToday(-7)}"`);

@@ -54,7 +54,7 @@ export interface GameRules<Puzzle, Progress, Outcome, MoveDeps = void, PublicPuz
   outcomeOf(puzzle: PublicPuzzle, progress: Progress): Outcome;
   /** An outcome stored earlier, if it has the shape this game's outcomes have. */
   parseOutcome(stored: unknown): Outcome | undefined;
-  /** True once nothing more can be played. */
+  /** True once the play is finished for the day (a game may let the player carry on after, as Wordsmith does). */
   isFinished(outcome: Outcome): boolean;
   /** True once the play has done enough to count toward the daily streak. */
   countsTowardStreak(outcome: Outcome): boolean;

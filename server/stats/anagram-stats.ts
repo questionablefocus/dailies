@@ -1,9 +1,11 @@
 import { hasReachedMilestone, MILESTONES, type MilestoneId } from "../../games/anagram/milestones";
-import type { AnagramOutcome } from "../../games/anagram/outcome";
+import { type AnagramOutcome, isDone } from "../../games/anagram/outcome";
 import type { GameStats } from "./game-stats";
 import { average, percentage, sum } from "./numbers";
 
 export interface AnagramPlayerStats {
+  /** Puzzles with every goal word found. */
+  puzzlesDone: number;
   totalWordsFound: number;
   pangramsFound: number;
   bestScore: number;
@@ -22,6 +24,7 @@ export const anagramStats: GameStats<"anagram", AnagramPlayerStats, AnagramPuzzl
   playerStats(plays) {
     const outcomes = plays.map((play) => play.outcome);
     return {
+      puzzlesDone: outcomes.filter(isDone).length,
       totalWordsFound: sum(outcomes.map((outcome) => outcome.words)),
       pangramsFound: sum(outcomes.map((outcome) => outcome.pangramsFound)),
       bestScore: Math.max(0, ...outcomes.map((outcome) => outcome.score)),
