@@ -1,8 +1,9 @@
 import { expect } from "@playwright/test";
 
+import { goalWordsOf } from "../games/anagram/goal-words";
 import { milestoneThresholds } from "../games/anagram/milestones";
 import { scoreWord } from "../games/anagram/scoring";
-import { shortDate } from "./support/daily-puzzle";
+import { progressSaved, shortDate } from "./support/daily-puzzle";
 import {
   currentWord,
   enterWord,
@@ -10,6 +11,7 @@ import {
   feedback,
   openWordsmith,
   progress,
+  savedFoundWords,
   shortestWord,
   tapLetters,
   test,
@@ -32,9 +34,51 @@ test("typing a pangram scores it with the bonus and moves towards the next miles
   await expect(currentWord(page)).toHaveText(pangram);
   await page.keyboard.press("Enter");
 
-  await expect(feedback(page)).toHaveText(`Pangram! +${scoreWord(pangram)}`);
+  const goal = goalWordsOf(today.definition).includes(pangram) ? " · 1 of 7" : "";
+  await expect(feedback(page)).toHaveText(`Pangram! +${scoreWord(pangram)}${goal}`);
   await expect(currentWord(page)).toHaveText("");
   await expect(progress(page)).toContainText(`Score ${scoreWord(pangram)}`);
+});
+
+test("finding every goal word fills in its boxes and finishes the day, and play carries on", async ({
+  page,
+  today,
+}) => {
+  // A small phone, where the found words start collapsed.
+  await page.setViewportSize({ width: 360, height: 640 });
+  const goalWords = goalWordsOf(today.definition);
+  const [firstGoalWord = "", ...otherGoalWords] = goalWords;
+  const lastGoalWord = otherGoalWords.pop()!;
+  const otherWord = today.definition.words.find((word) => !goalWords.includes(word))!;
+  const goal = page.getByRole("region", { name: "Goal words" });
+  const result = page.getByRole("region", { name: "Result" });
+  await expect(goal.getByRole("listitem")).toHaveCount(7);
+  await expect(goal.getByText(/letters, not found yet$/)).toHaveCount(7);
+
+  await enterWord(page, firstGoalWord);
+  await expect(feedback(page)).toHaveText(new RegExp(`! \\+${scoreWord(firstGoalWord)} · 1 of 7$`));
+  await expect(goal.getByText(`${firstGoalWord}, found`)).toBeAttached();
+  await expect(goal).toContainText("Goal words: 1 of 7");
+  await expect(result).toHaveCount(0);
+  for (const word of otherGoalWords) {
+    // oxlint-disable-next-line no-await-in-loop -- words are found one after another
+    await enterWord(page, word);
+  }
+  const saved = progressSaved(page, today.date);
+  await enterWord(page, lastGoalWord);
+
+  await expect(feedback(page)).toHaveText(`All 7 goal words: done! +${scoreWord(lastGoalWord)}`);
+  await expect(result).toContainText("Done!");
+  await expect(goal).toContainText("Goal words: 7 of 7");
+  await expect(page.getByRole("button", { name: "Enter" })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await saved;
+  await enterWord(page, otherWord);
+  await expect(feedback(page)).toContainText(`+${scoreWord(otherWord)}`);
+  await expectFoundWords(page, true, [...goalWords, otherWord]);
+  await expect.poll(() => savedFoundWords(page, today.date)).toContain(otherWord);
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /Wordsmith/ }).first()).toContainText("Done");
 });
 
 test("tapping letters finds a word and lists it", async ({ page, today, isMobile }) => {
@@ -121,5 +165,5 @@ test("without the Web Share API, sharing copies the result with the puzzle's num
   await expect(page.getByText("Copied")).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain(`Wordsmith #${today.number} · `);
-  expect(copied).toContain(" · 1 word · ");
+  expect(copied).toContain(" · 1 word\n");
 });

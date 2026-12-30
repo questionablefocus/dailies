@@ -22,7 +22,7 @@ export const gameBySlug: { [G in GameSlug]: Game & { slug: G } } = {
   anagram: {
     slug: "anagram",
     name: "Wordsmith",
-    tagline: "Make as many words as you can from seven letters.",
+    tagline: "Find seven goal words from seven letters, then keep going.",
     firstPuzzleDate: "2026-12-28",
   },
   target: {

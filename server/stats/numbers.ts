@@ -1,7 +1,4 @@
-/** A whole-number percentage, or 0 when there is nothing to divide by. */
-export function percentage(part: number, whole: number): number {
-  return whole === 0 ? 0 : Math.round((part / whole) * 100);
-}
+export { percentage } from "../shared/percentage";
 
 /** The mean to one decimal place, or 0 for no values. */
 export function average(values: readonly number[]): number {

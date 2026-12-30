@@ -79,7 +79,7 @@ interface CachedPuzzleStats {
 
 /** Keyed by puzzle ID, which never changes, under a version that changes with the cached entry's shape. */
 function statsCacheKey(puzzleId: string, request: Request): string {
-  return new URL(`/api/v1/puzzle-stats-cache/v5/${puzzleId}`, request.url).toString();
+  return new URL(`/api/v1/puzzle-stats-cache/v6/${puzzleId}`, request.url).toString();
 }
 
 async function cachedPuzzleStats(cacheKey: string): Promise<CachedPuzzleStats | undefined> {

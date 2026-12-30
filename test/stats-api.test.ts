@@ -7,6 +7,7 @@ import {
   daysFromToday,
   fixtureAnagramPuzzleOn,
   fixtureAnswerOn,
+  fixtureGoalWordsOn,
   fixtureTargetPuzzleOn,
   newPlayer,
   publishFixturePuzzle,
@@ -28,6 +29,7 @@ const stillGuessing: ProgressOn = () => ({ guesses: ["slate"] });
 const pangramOnly: ProgressOn = (date) => ({ foundWords: fixtureAnagramPuzzleOn(date).pangrams }); // 14 points: Wordy
 const twoShortWords: ProgressOn = () => ({ foundWords: ["acre", "care"] }); // 2 points: Getting going
 const oneShortWord: ProgressOn = () => ({ foundWords: ["acre"] }); // 1 point: Warming up
+const goalWordsOnly: ProgressOn = (date) => ({ foundWords: fixtureGoalWordsOn(date) }); // 37 points: Lexicon, done
 
 /** Fixture Target puzzles share the numbers 100 8 7 5 3 2 (par 3); today's target is 803. */
 const startedNotSolved: ProgressOn = () => ({ started: true, steps: [] });
@@ -117,6 +119,7 @@ describe("GET /api/v1/me/stats", () => {
           puzzlesPlayed: 0,
           currentStreak: 0,
           bestStreak: 0,
+          puzzlesDone: 0,
           totalWordsFound: 0,
           pangramsFound: 0,
           bestScore: 0,
@@ -224,27 +227,29 @@ describe("GET /api/v1/me/stats", () => {
     });
   });
 
-  it("reports Wordsmith words, pangrams, best score and the milestones each puzzle reached", async () => {
+  it("reports Wordsmith puzzles done, words, pangrams, best score and the milestones each puzzle reached", async () => {
     const player = await newPlayer();
-    await playOnTheDay(player, "anagram", [2], pangramOnly);
-    await playOnTheDay(player, "anagram", [1], twoShortWords);
-    await playOnTheDay(player, "anagram", [0], oneShortWord);
+    await playOnTheDay(player, "anagram", [3], goalWordsOnly);
+    await playOnTheDay(player, "anagram", [2], goalWordsOnly);
+    await playOnTheDay(player, "anagram", [1], pangramOnly);
+    await playOnTheDay(player, "anagram", [0], twoShortWords);
 
     expect(await statsOf(player, "anagram")).toEqual({
       game: "anagram",
-      puzzlesPlayed: 3,
-      currentStreak: 2,
+      puzzlesPlayed: 4,
+      currentStreak: 0,
       bestStreak: 2,
-      totalWordsFound: 4,
-      pangramsFound: 1,
-      bestScore: 14,
+      puzzlesDone: 2,
+      totalWordsFound: 17,
+      pangramsFound: 3,
+      bestScore: 37,
       puzzlesReachingMilestone: {
-        "warming-up": 3,
-        "getting-going": 2,
-        "on-a-roll": 1,
-        wordy: 1,
-        wordsmith: 0,
-        lexicon: 0,
+        "warming-up": 4,
+        "getting-going": 4,
+        "on-a-roll": 3,
+        wordy: 3,
+        wordsmith: 2,
+        lexicon: 2,
         "every-word": 0,
       },
     });
@@ -328,24 +333,24 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
   });
 
   it("aggregates every player's Wordsmith play of the puzzle", async () => {
-    await playByNewPlayers("anagram", daysFromToday(-1), [pangramOnly, twoShortWords, oneShortWord]);
+    await playByNewPlayers("anagram", daysFromToday(-1), [goalWordsOnly, pangramOnly, twoShortWords, oneShortWord]);
 
     const response = await puzzleStats("anagram", daysFromToday(-1));
 
     expect(await response.json()).toMatchObject({
       stats: {
         game: "anagram",
-        players: 3,
-        completions: 2,
-        averageScore: 5.7,
-        averageWords: 1.3,
+        players: 4,
+        completions: 1,
+        averageScore: 13.5,
+        averageWords: 2.8,
         shareReachingMilestone: {
           "warming-up": 100,
-          "getting-going": 67,
-          "on-a-roll": 33,
-          wordy: 33,
-          wordsmith: 0,
-          lexicon: 0,
+          "getting-going": 75,
+          "on-a-roll": 50,
+          wordy: 50,
+          wordsmith: 25,
+          lexicon: 25,
           "every-word": 0,
         },
       },

@@ -12,8 +12,8 @@ import { type AnagramPuzzle, parsePuzzle, repeatKeyOf } from "./puzzle";
 
 /**
  * Wordsmith's rules. A puzzle carries its own word list, so new and saved progress are both checked against the puzzle
- * alone. Found words are a set, so progress from two places is merged. A play is never finished, and counts toward the
- * streak once it reaches "Getting going".
+ * alone. Found words are a set, so progress from two places is merged. A play is finished, and counts toward the streak,
+ * once it's done (every goal word found); the player can keep finding words after.
  */
 export const wordsmithRules: GameRules<AnagramPuzzle, AnagramProgress, AnagramOutcome> = {
   game: "anagram",

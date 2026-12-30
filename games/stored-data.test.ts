@@ -8,7 +8,8 @@ import { gameRules, publicDefinitionFor } from "./rules";
  * saved through the API), copied verbatim from a database it wrote. Production holds rows of exactly these shapes, so
  * every one must still read back the same. Target's and Strikeout's rows are the shapes they launched with, so they stay readable too.
  * Target's plays from before banking was removed read as the rules read them now (`readsAs`): solved by their last try,
- * or not yet solved.
+ * or not yet solved. Wordsmith's plays from before goal words read with their goal progress (none of these found a goal
+ * word), worked out the same from their progress.
  */
 const storedRows: Record<GameSlug, { definition: string; repeatKey: string; plays: StoredPlay[] }> = {
   "word-guess": {
@@ -35,10 +36,18 @@ const storedRows: Record<GameSlug, { definition: string; repeatKey: string; play
       {
         progress: '{"foundWords":["alto"]}',
         outcome: '{"words":1,"score":1,"milestone":"warming-up","pangramsFound":0}',
+        readsAs: {
+          progress: { foundWords: ["alto"] },
+          outcome: { words: 1, score: 1, milestone: "warming-up", pangramsFound: 0, goalWordsFound: 0 },
+        },
       },
       {
         progress: '{"foundWords":["alto","anon","aunt","auto","loan","loll","loon","loop","loot"]}',
         outcome: '{"words":9,"score":9,"milestone":"getting-going","pangramsFound":0}',
+        readsAs: {
+          progress: { foundWords: ["alto", "anon", "aunt", "auto", "loan", "loll", "loon", "loop", "loot"] },
+          outcome: { words: 9, score: 9, milestone: "getting-going", pangramsFound: 0, goalWordsFound: 0 },
+        },
       },
     ],
   },
