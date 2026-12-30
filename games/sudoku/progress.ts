@@ -10,7 +10,7 @@ import {
   replayMoves,
   sameMove,
 } from "./board";
-import type { SudokuPuzzle } from "./puzzle";
+import type { PublicSudokuPuzzle } from "./puzzle";
 
 /**
  * A player's progress on one puzzle: every move, in order. Stored as JSON in `plays.progress`. Append-only, even though
@@ -21,7 +21,7 @@ export interface SudokuProgress {
 }
 
 /** A log longer than this is refused, and the browser refuses moves past it. */
-export const MAX_MOVES = 2000;
+export const MAX_MOVES = 1000;
 
 export function startProgress(): SudokuProgress {
   return { moves: [] };
@@ -37,9 +37,9 @@ export function hasStarted(progress: SudokuProgress): boolean {
  * request or a page that replays a log once can then work out the outcome and draw the grid without replaying it
  * again. Puzzles, progress and boards are never changed once made, so a remembered board stays right.
  */
-const boardsByPuzzle = new WeakMap<SudokuPuzzle, WeakMap<SudokuProgress, Board>>();
+const boardsByPuzzle = new WeakMap<PublicSudokuPuzzle, WeakMap<SudokuProgress, Board>>();
 
-function rememberBoard(puzzle: SudokuPuzzle, progress: SudokuProgress, board: Board) {
+function rememberBoard(puzzle: PublicSudokuPuzzle, progress: SudokuProgress, board: Board) {
   const boards = boardsByPuzzle.get(puzzle) ?? new WeakMap<SudokuProgress, Board>();
   boardsByPuzzle.set(puzzle, boards);
   boards.set(progress, board);
@@ -49,7 +49,7 @@ function rememberBoard(puzzle: SudokuPuzzle, progress: SudokuProgress, board: Bo
  * The board after every move: the one remembered for this puzzle and progress if they were replayed or extended here,
  * otherwise replayed now. Progress must follow the rules (see `replayProgress`).
  */
-export function boardOf(puzzle: SudokuPuzzle, progress: SudokuProgress): Board {
+export function boardOf(puzzle: PublicSudokuPuzzle, progress: SudokuProgress): Board {
   const remembered = boardsByPuzzle.get(puzzle)?.get(progress);
   if (remembered) return remembered;
   const replay = replayProgress(puzzle, progress);
@@ -66,7 +66,7 @@ export type SubmitMoveResult =
   | { accepted: false; reason: SubmitMoveRefusal };
 
 /** Makes a move on the board the progress leads to, adding it to the log if the rules allow it. */
-export function submitMove(puzzle: SudokuPuzzle, progress: SudokuProgress, move: Move): SubmitMoveResult {
+export function submitMove(puzzle: PublicSudokuPuzzle, progress: SudokuProgress, move: Move): SubmitMoveResult {
   if (progress.moves.length >= MAX_MOVES) return { accepted: false, reason: "too_many_moves" };
   const result = applyMove(puzzle, boardOf(puzzle, progress), move);
   if (!result.accepted) return result;
@@ -81,20 +81,13 @@ export type ProgressReplay =
   | { valid: false; reason: MoveRefusal; moveIndex: number };
 
 /**
- * Re-checks a progress snapshot sent by a client (for example before saving it on the server) by replaying its moves
- * through the rules, in one pass on one board. When the snapshot keeps every move of `saved` (progress already checked,
- * such as the play the server has stored), only the moves after them are replayed, on the board `saved` leads to, so a
- * save never replays a long log twice. The board is remembered with the progress it returns.
+ * Re-checks a progress snapshot sent by a client (for example before saving it on the server) by replaying every move
+ * through the rules, in one pass on one board. The board is remembered with the progress it returns.
  */
-export function replayProgress(puzzle: SudokuPuzzle, snapshot: unknown, saved?: SudokuProgress): ProgressReplay {
+export function replayProgress(puzzle: PublicSudokuPuzzle, snapshot: unknown): ProgressReplay {
   if (!isProgressShaped(snapshot)) return { valid: false, reason: "malformed" };
-  const resumeFrom = saved !== undefined && extendsProgress(saved, snapshot) ? saved : undefined;
-  const alreadyChecked = resumeFrom?.moves.length ?? 0;
-  const startBoard = resumeFrom && boardOf(puzzle, resumeFrom);
-  const replay = replayMoves(puzzle, snapshot.moves.slice(alreadyChecked), startBoard);
-  if (!replay.accepted) {
-    return { valid: false, reason: replay.reason, moveIndex: alreadyChecked + replay.moveIndex };
-  }
+  const replay = replayMoves(puzzle, snapshot.moves);
+  if (!replay.accepted) return { valid: false, reason: replay.reason, moveIndex: replay.moveIndex };
   const progress = { moves: snapshot.moves.map(normaliseMove) };
   rememberBoard(puzzle, progress, replay.board);
   return { valid: true, progress, board: replay.board };
@@ -109,7 +102,7 @@ function isProgressShaped(snapshot: unknown): snapshot is SudokuProgress {
 /** Where a play stands: still playing, out of moves for good, or solved. */
 export type SudokuPhase = "playing" | "out-of-moves" | "solved";
 
-export function phaseOf(puzzle: SudokuPuzzle, progress: SudokuProgress): SudokuPhase {
+export function phaseOf(puzzle: PublicSudokuPuzzle, progress: SudokuProgress): SudokuPhase {
   if (isSolved(boardOf(puzzle, progress))) return "solved";
   return progress.moves.length >= MAX_MOVES ? "out-of-moves" : "playing";
 }

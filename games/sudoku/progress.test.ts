@@ -167,6 +167,13 @@ describe("Solving a Sudoku", () => {
     expect(refusalOf(solved, undo)).toEqual({ accepted: false, reason: "solved" });
   });
 
+  it("needs only what players get of the puzzle, never its solution", () => {
+    const publicPuzzle = { givens: sudokuPuzzle.givens, difficulty: sudokuPuzzle.difficulty };
+    const replay = replayProgress(publicPuzzle, play(...solvingMoves));
+
+    expect(replay.valid && isSolved(replay.board)).toBe(true);
+  });
+
   it("isn't solved while the full grid has a clash", () => {
     const lastCell = EMPTY_CELLS.at(-1)!;
     const wrongLast = [...solvingMoves.slice(0, -1), place(lastCell, 5)];
@@ -206,30 +213,6 @@ describe("Re-checking saved Sudoku progress", () => {
     const snapshot = { moves: [place(EMPTY_CELL, 4), place(GIVEN_CELL, 4)] };
 
     expect(replayProgress(sudokuPuzzle, snapshot)).toEqual({ valid: false, reason: "given", moveIndex: 1 });
-  });
-
-  it("checks only the moves after the saved ones when the snapshot keeps them, counting refusals from the start", () => {
-    const saved = play(place(EMPTY_CELL, 4));
-
-    expect(replayProgress(sudokuPuzzle, { moves: [...saved.moves, note(ROW_NEIGHBOUR, 2)] }, saved)).toMatchObject({
-      valid: true,
-      progress: { moves: [place(EMPTY_CELL, 4), note(ROW_NEIGHBOUR, 2)] },
-    });
-    expect(replayProgress(sudokuPuzzle, { moves: [...saved.moves, note(EMPTY_CELL, 2)] }, saved)).toEqual({
-      valid: false,
-      reason: "cell_filled",
-      moveIndex: 1,
-    });
-  });
-
-  it("replays the whole snapshot when it doesn't keep the saved moves", () => {
-    const saved = play(place(EMPTY_CELL, 4));
-
-    expect(replayProgress(sudokuPuzzle, { moves: [note(EMPTY_CELL, 2)] }, saved)).toMatchObject({ valid: true });
-    expect(replayProgress(sudokuPuzzle, { moves: [clear(EMPTY_CELL)] }, saved)).toMatchObject({
-      valid: false,
-      reason: "cell_empty",
-    });
   });
 
   it.each([

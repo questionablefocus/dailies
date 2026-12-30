@@ -45,7 +45,10 @@ describe("The difficulty of the day's Sudoku", () => {
     expect(difficultyOn(date)).toBe(difficulty);
   });
 
-  it("refuses something that isn't a date", () => {
-    expect(() => difficultyOn("someday")).toThrow("Not a date");
-  });
+  it.each(["someday", "2026-02-30", "2026-13-01", "+002026-12-30", "2026-12-30T12:00"])(
+    "refuses %s, which isn't a day on the calendar",
+    (date) => {
+      expect(() => difficultyOn(date)).toThrow("Not a date");
+    },
+  );
 });

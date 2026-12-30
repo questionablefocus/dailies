@@ -1,6 +1,6 @@
 import { isSolved } from "./board";
 import { boardOf, type SudokuProgress } from "./progress";
-import { type Difficulty, isDifficulty, type SudokuPuzzle } from "./puzzle";
+import { type Difficulty, isDifficulty, type PublicSudokuPuzzle } from "./puzzle";
 
 /** A summary of a play so far. Stored as JSON in `plays.outcome`. */
 export interface SudokuOutcome {
@@ -9,7 +9,7 @@ export interface SudokuOutcome {
   difficulty: Difficulty;
 }
 
-export function outcomeOf(puzzle: SudokuPuzzle, progress: SudokuProgress): SudokuOutcome {
+export function outcomeOf(puzzle: PublicSudokuPuzzle, progress: SudokuProgress): SudokuOutcome {
   return { solved: isSolved(boardOf(puzzle, progress)), difficulty: puzzle.difficulty };
 }
 

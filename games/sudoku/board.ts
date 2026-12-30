@@ -1,38 +1,35 @@
-import { type Cell, CELL_COUNT, givenAt, type SudokuPuzzle, UNIT_COUNT, UNITS_OF_CELL } from "./puzzle";
+import { type Cell, CELL_COUNT, givenAt, type PublicSudokuPuzzle, UNIT_COUNT, UNITS_OF_CELL } from "./puzzle";
 
 export type Move =
   | { action: "place" | "note"; cell: Cell; digit: number }
   | { action: "clear"; cell: Cell }
   | { action: "undo" };
 
-/** A move that changed the board, with what it changed so undo can put it back, on top of the moves before it. */
-interface UndoFrame {
-  readonly cell: Cell;
-  /** The digit the cell had before a place or clear. */
-  readonly digitBefore: number;
-  /** The note a note move toggled, or 0 for a place or clear. */
-  readonly noteToggled: number;
-  readonly below: UndoFrame | undefined;
-}
-
 /**
  * The grid after some moves, with running counts kept alongside the cells so every move costs the same however full
  * the grid is: how many times each digit is in each unit, how many cells are filled, and how many unit and digit
- * pairs clash (a digit more than once in a unit). Undo is a stack of the moves it can take back.
+ * pairs clash (a digit more than once in a unit). What undo can take back is kept with each board (see `canUndo`).
  */
 export type Board = Readonly<{
   /** Each cell's digit, givens included, or 0 when empty. */
   digits: readonly number[];
   /** Each cell's notes, one bit per digit (bit 0 for 1). Kept while a digit hides them. */
   notes: readonly number[];
-  /** How many times each digit is in each unit: index `unit * 10 + digit`. */
+  /** How many times each digit is in each unit, at `countIndex(unit, digit)`. */
   digitCounts: readonly number[];
   filled: number;
   clashes: number;
-  undoStack: UndoFrame | undefined;
 }>;
 
-/** A board a replay can change as it plays moves; never handed out as one. */
+/** A cell as it was before a move changed it, on top of the cells earlier moves changed. Undo puts it back. */
+interface UndoFrame {
+  readonly cell: Cell;
+  readonly digit: number;
+  readonly notes: number;
+  readonly below: UndoFrame | undefined;
+}
+
+/** A board a replay can change as it plays moves, with its undo stack; never handed out as one. */
 interface BoardInPlay {
   digits: number[];
   notes: number[];
@@ -41,6 +38,9 @@ interface BoardInPlay {
   clashes: number;
   undoStack: UndoFrame | undefined;
 }
+
+/** Each handed-out board's undo stack. Frames are never changed, so boards share the frames below their own. */
+const undoStacks = new WeakMap<Board, UndoFrame | undefined>();
 
 export type MoveRefusal =
   /** Givens can't be changed or noted. */
@@ -65,7 +65,7 @@ export type MoveResult =
 
 type MovePlayed = { accepted: true; effect: MoveEffect } | { accepted: false; reason: MoveRefusal };
 
-function startBoard(puzzle: SudokuPuzzle): BoardInPlay {
+function startBoard(puzzle: PublicSudokuPuzzle): BoardInPlay {
   const board: BoardInPlay = {
     digits: Array<number>(CELL_COUNT).fill(0),
     notes: Array<number>(CELL_COUNT).fill(0),
@@ -81,13 +81,18 @@ function startBoard(puzzle: SudokuPuzzle): BoardInPlay {
   return board;
 }
 
+/** Where a unit's count of a digit is in `digitCounts`. */
+function countIndex(unit: number, digit: number): number {
+  return unit * 10 + digit;
+}
+
 /** The grid is full and nothing clashes, so (with one solution) it is the solution. */
 export function isSolved(board: Board): boolean {
   return board.filled === CELL_COUNT && board.clashes === 0;
 }
 
 export function canUndo(board: Board): boolean {
-  return board.undoStack !== undefined;
+  return undoStacks.get(board) !== undefined;
 }
 
 /** The digits noted in a cell, smallest first. */
@@ -99,40 +104,49 @@ export function notesAt(board: Board, cell: Cell): number[] {
 /** For each cell, whether its digit is also elsewhere in its row, column or box. Worked out from the rules alone. */
 export function clashingCells(board: Board): boolean[] {
   return board.digits.map(
-    (digit, cell) => digit !== 0 && UNITS_OF_CELL[cell]!.some((unit) => board.digitCounts[unit * 10 + digit]! > 1),
+    (digit, cell) =>
+      digit !== 0 && UNITS_OF_CELL[cell]!.some((unit) => board.digitCounts[countIndex(unit, digit)]! > 1),
   );
 }
 
 /** Applies one move to a copy of the board, or says why it isn't allowed. The board passed in is left as it was. */
-export function applyMove(puzzle: SudokuPuzzle, board: Board, move: Move): MoveResult {
+export function applyMove(puzzle: PublicSudokuPuzzle, board: Board, move: Move): MoveResult {
   const next = copyToPlay(board);
   const played = playMove(puzzle, next, move);
-  return played.accepted ? { accepted: true, board: next, effect: played.effect } : played;
+  return played.accepted ? { accepted: true, board: handOut(next), effect: played.effect } : played;
 }
 
-/**
- * Replays moves on one board in play, from the start or from a board some earlier moves led to, stopping at the first
- * move the rules refuse, saying which (counting from the first move replayed).
- */
+/** Replays moves on one board in play, stopping at the first move the rules refuse, saying which. */
 export function replayMoves(
-  puzzle: SudokuPuzzle,
+  puzzle: PublicSudokuPuzzle,
   moves: readonly Move[],
-  from?: Board,
 ): { accepted: true; board: Board } | { accepted: false; reason: MoveRefusal; moveIndex: number } {
-  const board = from ? copyToPlay(from) : startBoard(puzzle);
+  const board = startBoard(puzzle);
   for (const [moveIndex, move] of moves.entries()) {
     const played = playMove(puzzle, board, move);
     if (!played.accepted) return { accepted: false, reason: played.reason, moveIndex };
   }
-  return { accepted: true, board };
+  return { accepted: true, board: handOut(board) };
 }
 
 function copyToPlay(board: Board): BoardInPlay {
-  return { ...board, digits: [...board.digits], notes: [...board.notes], digitCounts: [...board.digitCounts] };
+  return {
+    digits: [...board.digits],
+    notes: [...board.notes],
+    digitCounts: [...board.digitCounts],
+    filled: board.filled,
+    clashes: board.clashes,
+    undoStack: undoStacks.get(board),
+  };
+}
+
+function handOut({ undoStack, ...board }: BoardInPlay): Board {
+  undoStacks.set(board, undoStack);
+  return board;
 }
 
 /** Plays one move on the board in play itself, or says why it isn't allowed (leaving the board as it was). */
-function playMove(puzzle: SudokuPuzzle, board: BoardInPlay, move: Move): MovePlayed {
+function playMove(puzzle: PublicSudokuPuzzle, board: BoardInPlay, move: Move): MovePlayed {
   if (isSolved(board)) return { accepted: false, reason: "solved" };
   if (move.action === "undo") return undoLastMove(board);
 
@@ -142,53 +156,54 @@ function playMove(puzzle: SudokuPuzzle, board: BoardInPlay, move: Move): MovePla
   switch (move.action) {
     case "place": {
       if (digitBefore === move.digit) return { accepted: false, reason: "same_digit" };
-      pushUndo(board, cell, digitBefore, 0);
+      pushUndo(board, cell);
       setDigit(board, cell, move.digit);
       return { accepted: true, effect: "placed" };
     }
     case "clear": {
       if (digitBefore === 0) return { accepted: false, reason: "cell_empty" };
-      pushUndo(board, cell, digitBefore, 0);
+      pushUndo(board, cell);
       setDigit(board, cell, 0);
       return { accepted: true, effect: "cleared" };
     }
     case "note": {
       if (digitBefore !== 0) return { accepted: false, reason: "cell_filled" };
-      pushUndo(board, cell, 0, move.digit);
+      pushUndo(board, cell);
       board.notes[cell]! ^= noteBit(move.digit);
       return { accepted: true, effect: (board.notes[cell]! & noteBit(move.digit)) !== 0 ? "noted" : "unnoted" };
     }
   }
 }
 
+function pushUndo(board: BoardInPlay, cell: Cell) {
+  board.undoStack = { cell, digit: board.digits[cell]!, notes: board.notes[cell]!, below: board.undoStack };
+}
+
 function undoLastMove(board: BoardInPlay): MovePlayed {
   const frame = board.undoStack;
   if (!frame) return { accepted: false, reason: "nothing_to_undo" };
   board.undoStack = frame.below;
-  if (frame.noteToggled !== 0) board.notes[frame.cell]! ^= noteBit(frame.noteToggled);
-  else setDigit(board, frame.cell, frame.digitBefore);
+  setDigit(board, frame.cell, frame.digit);
+  board.notes[frame.cell] = frame.notes;
   return { accepted: true, effect: "undone" };
-}
-
-function pushUndo(board: BoardInPlay, cell: Cell, digitBefore: number, noteToggled: number) {
-  board.undoStack = { cell, digitBefore, noteToggled, below: board.undoStack };
 }
 
 /** Puts a digit (or 0 for none) in a cell, keeping the counts up to date. Notes stay as they are. */
 function setDigit(board: BoardInPlay, cell: Cell, digit: number) {
   const before = board.digits[cell]!;
+  if (before === digit) return;
   const units = UNITS_OF_CELL[cell]!;
   if (before !== 0) {
     board.filled -= 1;
     for (const unit of units) {
-      const count = --board.digitCounts[unit * 10 + before]!;
+      const count = --board.digitCounts[countIndex(unit, before)]!;
       if (count === 1) board.clashes -= 1;
     }
   }
   if (digit !== 0) {
     board.filled += 1;
     for (const unit of units) {
-      const count = ++board.digitCounts[unit * 10 + digit]!;
+      const count = ++board.digitCounts[countIndex(unit, digit)]!;
       if (count === 2) board.clashes += 1;
     }
   }

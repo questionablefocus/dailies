@@ -11,6 +11,12 @@ export interface SudokuPuzzle {
   difficulty: Difficulty;
 }
 
+/**
+ * What players get of a puzzle: everything but the solution. The rules never read the solution (clashes and solving
+ * come from the grid), so play doesn't need it.
+ */
+export type PublicSudokuPuzzle = Pick<SudokuPuzzle, "givens" | "difficulty">;
+
 export const GRID_SIZE = 9;
 export const CELL_COUNT = GRID_SIZE * GRID_SIZE;
 
@@ -75,7 +81,7 @@ export function isDifficulty(value: unknown): value is Difficulty {
 }
 
 /** The given digit in a cell, or 0 if the player fills it in. */
-export function givenAt(puzzle: SudokuPuzzle, cell: Cell): number {
+export function givenAt(puzzle: PublicSudokuPuzzle, cell: Cell): number {
   return Number(puzzle.givens[cell]);
 }
 
@@ -89,10 +95,15 @@ export function repeatKeyOf(puzzle: SudokuPuzzle): string {
  * Monday and Tuesday medium, Wednesday to Friday hard, Saturday and Sunday expert.
  */
 export function difficultyOn(date: string): Difficulty {
-  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
-  if (Number.isNaN(weekday)) throw new Error(`Not a date: "${date}"`);
-  return DIFFICULTY_BY_WEEKDAY[weekday]!;
+  const midnight = new Date(`${date}T00:00:00Z`);
+  if (!CALENDAR_DATE.test(date) || Number.isNaN(midnight.getTime()) || !midnight.toISOString().startsWith(date)) {
+    throw new Error(`Not a date: "${date}"`);
+  }
+  return DIFFICULTY_BY_WEEKDAY[midnight.getUTCDay()]!;
 }
+
+/** `YYYY-MM-DD`; a day that doesn't exist, such as 30 February, is caught by reading it back. */
+const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Indexed by `getUTCDay()`: Sunday first. */
 const DIFFICULTY_BY_WEEKDAY: readonly Difficulty[] = ["expert", "medium", "medium", "hard", "hard", "hard", "expert"];
