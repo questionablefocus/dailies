@@ -2,12 +2,14 @@ import { linesOf, parsePuzzle, repeatKeyOf, type SumStrikePuzzle, targetsOf } fr
 import type { SumStrikePool } from "./pool";
 
 /**
- * How hard a published puzzle may be: how many of its 49 cells are struck out, and how large a row or column target may
- * be (smaller sums are easier to add up).
+ * Strikeout's difficulty band: how many of its 49 cells a puzzle strikes out, how large a row or column target may be
+ * (smaller sums are easier to add up), and how many sweeps of line-by-line deduction it may need (see
+ * `lineDeductionSweeps`). Publishing checks the first two; the pool's builder and CI check all three.
  */
 export const MIN_STRUCK_CELLS = 20;
 export const MAX_STRUCK_CELLS = 26;
 export const MAX_LINE_TARGET = 28;
+export const MAX_DEDUCTION_SWEEPS = 3;
 
 export const SHAPE_PROBLEM = "definition must be a 7×7 grid of digits 1–9 and a 7×7 keep/strike solution";
 
@@ -35,8 +37,8 @@ export function validateSumStrikePuzzleFromPool(
 }
 
 /**
- * Between 20 and 26 struck cells, no row or column target over 28, and every row and column strikes at least one cell
- * and keeps at least one.
+ * Between `MIN_STRUCK_CELLS` and `MAX_STRUCK_CELLS` struck cells, no row or column target over `MAX_LINE_TARGET`, and
+ * every row and column strikes at least one cell and keeps at least one.
  */
 export function findPublishingProblems(puzzle: SumStrikePuzzle): string[] {
   const problems: string[] = [];

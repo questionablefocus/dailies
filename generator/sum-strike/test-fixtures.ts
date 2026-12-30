@@ -33,7 +33,7 @@ export function withSwappableBlock(puzzle: SumStrikePuzzle): SumStrikePuzzle {
 
 /** A puzzle with exactly one solution that line-by-line deduction can't find: a player would have to guess. */
 export const NEEDS_A_GUESS =
-  "5554658262325121497268898625122296998195779194932 1011111100100101010111001001110111111001100110011";
+  "5265389947286864579691175598976759738662569214134 1101010110001100011101110001001100110100100100010";
 
 /** A puzzle with exactly one solution that line-by-line deduction finds, but only in its fourth sweep. */
 export const NEEDS_FOUR_SWEEPS =

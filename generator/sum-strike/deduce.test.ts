@@ -5,12 +5,13 @@ import { buildSumStrikePool } from "./build-pool";
 import { lineDeductionSweeps } from "./deduce";
 import { countSolutions } from "./solver";
 import { NEEDS_A_GUESS, NEEDS_FOUR_SWEEPS } from "./test-fixtures";
+import { MAX_DEDUCTION_SWEEPS } from "./validate";
 
 describe("Solving a Strikeout puzzle line by line, without guessing", () => {
   it("settles every cell of a pool puzzle", () => {
     const [puzzle] = buildSumStrikePool(1);
 
-    expect(lineDeductionSweeps(puzzle!)).toBeGreaterThanOrEqual(1);
+    expect(lineDeductionSweeps(puzzle!)).toBeLessThanOrEqual(MAX_DEDUCTION_SWEEPS);
   });
 
   it("gets stuck on a puzzle whose one solution can only be found by guessing", () => {

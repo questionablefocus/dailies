@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { puzzleFromRepeatKey, repeatKeyOf, type SumStrikePuzzle } from "../../games/sum-strike/puzzle";
 import { buildSumStrikePool, findPoolPuzzleProblems } from "./build-pool";
 import { formatSumStrikePool, readSumStrikePool } from "./pool";
+import { countSolutions } from "./solver";
 import { NEEDS_A_GUESS, NEEDS_FOUR_SWEEPS, withSwappableBlock } from "./test-fixtures";
 import { SHAPE_PROBLEM, validateSumStrikePuzzleFromPool } from "./validate";
 
@@ -62,8 +63,13 @@ describe("Checking a pool puzzle in CI", () => {
     expect(findPoolPuzzleProblems(poolPuzzle)).toEqual([]);
   });
 
-  it("catches a puzzle with more than one solution", () => {
-    expect(findPoolPuzzleProblems(withSwappableBlock(poolPuzzle))).toContain("has more than one solution");
+  it("catches a puzzle with more than one solution, whose swappable cells deduction can't settle", () => {
+    const twoSolutions = withSwappableBlock(poolPuzzle);
+
+    expect(countSolutions(twoSolutions).count).toBe(2);
+    expect(findPoolPuzzleProblems(twoSolutions)).toEqual([
+      "can't be solved by line-by-line deduction, without guessing",
+    ]);
   });
 
   it("catches a puzzle that can only be solved by guessing", () => {
