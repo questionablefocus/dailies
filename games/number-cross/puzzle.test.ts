@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bankOf, equationsOf, equationsThrough, parsePuzzle, repeatKeyOf, sizeOn } from "./puzzle";
+import { bankOf, equationsOf, equationsThrough, parsePuzzle, puzzleFromRepeatKey, repeatKeyOf, sizeOn } from "./puzzle";
 import { largePuzzle, puzzleFrom, repeatedNumberPuzzle, smallPuzzle, smallRows, threeCell } from "./test-puzzles";
 
 describe("Reading a Number Cross puzzle", () => {
@@ -59,6 +59,16 @@ describe("Reading a Number Cross puzzle", () => {
   it("makes a bank of the blanks' numbers, smallest first, with repeats", () => {
     expect(bankOf(largePuzzle)).toEqual([2, 18, 23, 32, 42, 53, 54, 85, 86, 91]);
     expect(bankOf(repeatedNumberPuzzle)).toEqual([6, 6]);
+  });
+
+  it("reads a puzzle back from its repeat key, refusing anything else", () => {
+    expect(puzzleFromRepeatKey(repeatKeyOf(largePuzzle))).toEqual(largePuzzle);
+    expect(() => puzzleFromRepeatKey("small ?12*?2=25 ..+.* ..46.?3 ..=.= ..48.72")).toThrow(
+      "Not a Number Cross repeat key",
+    );
+    expect(() => puzzleFromRepeatKey("small ?12*?2=24 ..+.* ..46.?03 ..=.= ..48.72")).toThrow(
+      "Not a Number Cross repeat key",
+    );
   });
 
   it("never repeats the same grid and blanks", () => {
