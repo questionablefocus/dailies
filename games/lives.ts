@@ -1,0 +1,96 @@
+/**
+ * Three lives and a restart, for games where a wrong move costs a life and losing every life locks the board until the
+ * player restarts (Sum Strike and Number Cross). A game supplies its move log's `boardOf` and `isFull` and how to tell
+ * its board is solved; this owns the lives, counting restarts, where a play stands, the outcome those games share and
+ * the parts of the share text about lives.
+ */
+
+import type { MoveLogProgress } from "./move-log";
+
+export const LIVES = 3;
+
+/** A restart, which every lives game's move log has alongside its own moves. */
+interface RestartMove {
+  action: string;
+}
+
+/** A board in the current attempt (since the last restart), with the mistakes made in it. */
+interface BoardWithMistakes {
+  mistakes: number;
+}
+
+/** Where a play stands: still playing, locked until a restart, out of moves for good, or solved. */
+export type LivesPhase = "playing" | "out-of-lives" | "out-of-moves" | "solved";
+
+/** What every lives game's outcome holds. Stored as JSON in `plays.outcome`, with any fields of the game's own. */
+export interface LivesOutcome {
+  solved: boolean;
+  /** Mistakes in the current attempt, since the last restart. */
+  mistakes: number;
+  restarts: number;
+}
+
+/** What a lives game gives: its move log's `boardOf` and `isFull`, and how to tell its board is solved. */
+export interface LivesGame<Puzzle, Move extends RestartMove, Board extends BoardWithMistakes> {
+  boardOf(puzzle: Puzzle, progress: MoveLogProgress<Move>): Board;
+  isFull(progress: MoveLogProgress<Move>): boolean;
+  isSolved(board: Board): boolean;
+}
+
+/** Lives left after some mistakes in one attempt, such as a board's or an outcome's. */
+export function livesLeft(mistakes: number): number {
+  return LIVES - mistakes;
+}
+
+/** How many times the player has restarted. */
+export function restartsIn(progress: MoveLogProgress<RestartMove>): number {
+  return progress.moves.filter((move) => move.action === "restart").length;
+}
+
+/** No mistake at all: none in the current attempt, and no restart after losing every life in an earlier one. */
+export function isMistakeFree(outcome: LivesOutcome): boolean {
+  return outcome.mistakes === 0 && outcome.restarts === 0;
+}
+
+/** The lives fields of an outcome stored earlier, if they have the right shape. */
+export function parseLivesOutcome(stored: unknown): LivesOutcome | undefined {
+  if (typeof stored !== "object" || stored === null) return undefined;
+  const { solved, mistakes, restarts } = stored as Record<string, unknown>;
+  if (typeof solved !== "boolean" || !isCount(mistakes, LIVES) || !isCount(restarts)) return undefined;
+  return { solved, mistakes, restarts };
+}
+
+/** The lives left then lost in the solving attempt, such as "💜💜🤍" for `heart` 💜 after one mistake. */
+export function livesAsHearts(mistakes: number, heart: string): string {
+  return heart.repeat(livesLeft(mistakes)) + "🤍".repeat(LIVES - livesLeft(mistakes));
+}
+
+/** What a share text adds for restarts: nothing, " · 1 restart" or " · 3 restarts". */
+export function restartsSuffix(restarts: number): string {
+  if (restarts === 0) return "";
+  return ` · ${restarts} ${restarts === 1 ? "restart" : "restarts"}`;
+}
+
+export function createLives<Puzzle, Move extends RestartMove, Board extends BoardWithMistakes>(
+  game: LivesGame<Puzzle, Move, Board>,
+) {
+  /** Where a play stands. A play at the move cap is out of moves even when out of lives too, since a restart is a move. */
+  function phaseOf(puzzle: Puzzle, progress: MoveLogProgress<Move>): LivesPhase {
+    const board = game.boardOf(puzzle, progress);
+    if (game.isSolved(board)) return "solved";
+    if (game.isFull(progress)) return "out-of-moves";
+    return livesLeft(board.mistakes) === 0 ? "out-of-lives" : "playing";
+  }
+
+  /** The solve, this attempt's mistakes and the restarts. */
+  function outcomeOf(puzzle: Puzzle, progress: MoveLogProgress<Move>): LivesOutcome {
+    const board = game.boardOf(puzzle, progress);
+    return { solved: game.isSolved(board), mistakes: board.mistakes, restarts: restartsIn(progress) };
+  }
+
+  return { phaseOf, outcomeOf };
+}
+
+function isCount(value: unknown, max = Number.MAX_SAFE_INTEGER): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max;
+}

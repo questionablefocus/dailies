@@ -1,3 +1,4 @@
+import { livesLeft } from "../lives";
 import type { BoardMoves, MovePlayed } from "../move-log";
 import {
   bankOf,
@@ -10,7 +11,7 @@ import {
   numberAt,
 } from "./puzzle";
 
-export const LIVES = 3;
+export { LIVES, livesLeft } from "../lives";
 
 export type Move = { action: "place"; cell: Cell; number: number } | { action: "restart" };
 
@@ -65,11 +66,6 @@ function startBoard(puzzle: NumberCrossPuzzle): BoardInPlay {
 
 function copyToPlay(board: Board): BoardInPlay {
   return { ...board, placed: [...board.placed], ruledOut: board.ruledOut.map((numbers) => [...numbers]) };
-}
-
-/** Lives left after some mistakes in one attempt, such as a board's or an outcome's. */
-export function livesLeft(mistakes: number): number {
-  return LIVES - mistakes;
 }
 
 /** Every blank holds its number, which is the one solution. */
