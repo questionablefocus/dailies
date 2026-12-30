@@ -36,8 +36,11 @@ export function effectFeedback(
   livesLeft: number,
 ): { message: string; kind?: FeedbackKind } | undefined {
   if (effect === "mistake") {
-    const lives = livesLeft === 0 ? OUT_OF_LIVES : `${pluralise(livesLeft, "life", "lives")} left.`;
-    return { message: `That number stays in. It's circled for you. ${lives}`, kind: "mistake" };
+    const message =
+      livesLeft === 0
+        ? `That number stays in. ${OUT_OF_LIVES}`
+        : `That number stays in. It's circled for you. ${pluralise(livesLeft, "life", "lives")} left.`;
+    return { message, kind: "mistake" };
   }
   if (effect === "restarted") return { message: `Grid cleared. You have ${LIVES} lives again.` };
   return undefined;

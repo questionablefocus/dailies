@@ -185,9 +185,7 @@ test("the third mistake says the player is out of lives and can restart", async 
 
   await tapCells(page, kept);
 
-  await expect(feedback(page)).toHaveText(
-    "That number stays in. It's circled for you. Out of lives. Restart to try again.",
-  );
+  await expect(feedback(page)).toHaveText("That number stays in. Out of lives. Restart to try again.");
 });
 
 test("moves made offline are saved once the browser is back online", async ({ page, context, today }) => {
