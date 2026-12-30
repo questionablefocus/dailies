@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 
 import { MAX_MOVES } from "../games/sum-strike/progress";
-import { boxOf, progressSaved } from "./support/daily-puzzle";
+import { boxOf, progressSaved, UNTIL_SAVED } from "./support/daily-puzzle";
 import {
   cell,
   cellsOf,
@@ -138,7 +138,9 @@ test("after three mistakes the board locks until the player restarts with three 
   await expect(
     page.getByRole("table", { name: "Grid" }).getByRole("button", { name: /row 1, column 1/ }),
   ).toBeFocused();
-  await expect.poll(async () => (await savedMoves(page, today.date))?.at(-1)).toEqual({ action: "restart" });
+  await expect
+    .poll(async () => (await savedMoves(page, today.date))?.at(-1), UNTIL_SAVED)
+    .toEqual({ action: "restart" });
   await page.reload();
   await expect(lives(page, 3)).toBeAttached();
 });

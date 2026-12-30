@@ -1,6 +1,7 @@
 import { isTodaySomewhere } from "../../server/players/local-date";
 import { todayInThisBrowser } from "../dates/today-in-this-browser";
 import { retryAfterMs } from "./retry-after";
+import { LONGEST_WAIT_BEFORE_SENDING_MS, QUIET_BEFORE_SENDING_MS } from "./save-timing";
 import {
   type PuzzleRef,
   queueUnsentProgress,
@@ -10,11 +11,25 @@ import {
 } from "./unsent-progress";
 
 export interface ProgressSaver {
-  /** Keeps progress in this browser straight away and sends it to the server. */
+  /**
+   * Keeps progress in this browser straight away and sends it to the server once the player has stopped for
+   * `QUIET_BEFORE_SENDING_MS`, so a run of quick moves is one save, or after `LONGEST_WAIT_BEFORE_SENDING_MS` while
+   * moves keep coming.
+   */
   save(progress: unknown): void;
+  /**
+   * Sends progress waiting for the player to stop straight away (or once the server's wait is over), as when the
+   * page is hidden or closed. It reaches `fetch` synchronously, since a `pagehide` handler may get no further. With a
+   * save already on its way, the newest progress goes as soon as that one is back (whatever its answer), if the page
+   * is still there.
+   */
+  sendNow(): void;
   /** Starts sending, or carries on after a pause: progress left unsent in this browser first. */
   resume(): void;
-  /** Stops sending (and retrying) until resumed. Progress stays in this browser. */
+  /**
+   * Sends progress still waiting (once a save on its way is back, if one is), then stops sending (and retrying) until
+   * resumed. Progress stays in this browser.
+   */
   pause(): void;
 }
 
@@ -40,83 +55,126 @@ type SaveAttempt =
 
 const FIRST_RETRY_DELAY_MS = 2_000;
 const LONGEST_RETRY_DELAY_MS = 60_000;
+/**
+ * Browsers allow keepalive requests (which outlive the page, so the last save survives closing the tab) only while
+ * their bodies in flight add up to 64 KiB. A Sudoku or Sum Strike play at its 1,000-move cap is under 40 KB.
+ */
+const KEEPALIVE_BODY_LIMIT_BYTES = 64 * 1024;
 
 /**
  * Saves a player's progress on one puzzle with the v1 API, from the queue of unsent progress in this browser: one
- * request at a time, in the order it was made, each removed once the server has settled it. Failed saves are retried with backoff.
+ * request at a time, in the order it was made, each removed once the server has settled it. Progress waits in the
+ * queue until the player stops making moves for a few seconds, and only the latest is sent. Failed saves are retried
+ * with backoff.
  */
 export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: ProgressSaverOptions = {}): ProgressSaver {
   let sending = false;
   let paused = true;
-  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The next send: once the player stops, a retry, or the end of the server's wait. */
+  let sendTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The earliest send asked for while a save was on its way, as a `Date.now()` time, made once that save is back. */
+  let sendAskedForAt: number | undefined;
+  /** When the first move not yet on its way was made, as a `Date.now()` time. */
+  let firstWaitingMoveAt: number | undefined;
   let retryDelay = FIRST_RETRY_DELAY_MS;
   /** Until when the server asked for nothing to be sent (a 429), as a `Date.now()` time. */
   let waitingUntil = 0;
 
-  async function sendNext() {
-    const [next] = readUnsentProgress(puzzle);
-    if (paused || sending || next === undefined) return;
-    const waitLeftMs = waitingUntil - Date.now();
-    if (waitLeftMs > 0) {
-      // New progress waits in this browser (only the latest is kept) until the server's pause is over.
-      if (retryTimer === undefined) sendAfter(waitLeftMs);
+  /**
+   * The one place a send is asked for: in `delayMs`, or once the server's wait is over if that's later. A send asked
+   * for replaces the one waiting, so a newer move starts the wait again. While a save is on its way nothing is
+   * scheduled: the earliest send asked for is kept, and `sendNext` makes it once that save is back. A send due now
+   * reaches `fetch` synchronously.
+   */
+  function sendIn(delayMs: number) {
+    const now = Date.now();
+    const at = Math.max(now + delayMs, waitingUntil);
+    if (sending) {
+      sendAskedForAt = Math.min(sendAskedForAt ?? at, at);
       return;
     }
-    cancelRetry();
+    clearTimeout(sendTimer);
+    sendTimer = undefined;
+    if (at <= now) {
+      void sendNext();
+      return;
+    }
+    sendTimer = setTimeout(() => {
+      sendTimer = undefined;
+      void sendNext();
+    }, at - now);
+  }
+
+  async function sendNext({ evenIfPaused = false } = {}) {
+    const [next] = readUnsentProgress(puzzle);
+    if ((paused && !evenIfPaused) || sending || next === undefined) return;
+    firstWaitingMoveAt = undefined;
 
     sending = true;
     const attempt = await putProgress(puzzle, next);
     sending = false;
+    const askedForAt = sendAskedForAt;
+    sendAskedForAt = undefined;
+    const retryIn = retryDelay;
+    settle(attempt, next);
 
-    if (attempt.result === "try_again_later") {
-      retryAfter(retryDelay);
+    if (paused) {
+      // The page stopped saving while this save was on its way: a send it asked for then still goes, once.
+      if (askedForAt !== undefined && waitingUntil <= Date.now()) void sendNext({ evenIfPaused: true });
       return;
     }
+    const askedForIn = askedForAt === undefined ? undefined : askedForAt - Date.now();
+    if (attempt.result === "try_again_later") sendIn(Math.min(retryIn, askedForIn ?? retryIn));
+    // Kept progress stays queued for the next visit, and anything queued behind it, unless a send is asked for.
+    else if (attempt.result === "kept") {
+      if (askedForIn !== undefined) sendIn(askedForIn);
+    }
+    // After a 429, `sendIn` holds this until the server's wait is over; otherwise it sends the rest of the queue.
+    else sendIn(askedForIn ?? 0);
+  }
+
+  /** What a save's answer means for the queue and the next retry. */
+  function settle(attempt: SaveAttempt, sent: UnsentProgress) {
     if (attempt.result === "slow_down") {
-      const delay = Math.max(retryDelay, attempt.waitMs);
-      waitingUntil = Date.now() + delay;
-      retryAfter(delay);
+      waitingUntil = Date.now() + Math.max(retryDelay, attempt.waitMs);
+      backOff();
+      return;
+    }
+    if (attempt.result === "try_again_later") {
+      backOff();
       return;
     }
     retryDelay = FIRST_RETRY_DELAY_MS;
-    // Kept progress stays queued for the next visit; anything queued behind it waits too.
     if (attempt.result === "kept") return;
-    settleUnsentProgress(puzzle, next);
+    settleUnsentProgress(puzzle, sent);
     const nothingNewer = readUnsentProgress(puzzle).length === 0;
     if (attempt.result === "saved" && nothingNewer) onServerProgress?.(attempt.serverProgress);
-    void sendNext();
   }
 
-  function retryAfter(delayMs: number) {
-    cancelRetry();
-    sendAfter(delayMs);
+  function backOff() {
     retryDelay = Math.min(retryDelay * 2, LONGEST_RETRY_DELAY_MS);
-  }
-
-  function sendAfter(delayMs: number) {
-    retryTimer = setTimeout(() => {
-      retryTimer = undefined;
-      void sendNext();
-    }, delayMs);
-  }
-
-  function cancelRetry() {
-    clearTimeout(retryTimer);
-    retryTimer = undefined;
   }
 
   return {
     save(progress) {
       queueUnsentProgress(puzzle, { progress, localDate: todayInThisBrowser() });
-      void sendNext();
+      const now = Date.now();
+      firstWaitingMoveAt ??= now;
+      // A newer move starts the wait again, in place of a retry, up to the longest wait.
+      sendIn(Math.min(QUIET_BEFORE_SENDING_MS, firstWaitingMoveAt + LONGEST_WAIT_BEFORE_SENDING_MS - now));
+    },
+    sendNow() {
+      sendIn(0);
     },
     resume() {
       paused = false;
-      void sendNext();
+      sendIn(0);
     },
     pause() {
+      sendIn(0);
       paused = true;
-      cancelRetry();
+      clearTimeout(sendTimer);
+      sendTimer = undefined;
     },
   };
 }
@@ -131,11 +189,13 @@ function playUrl({ game, date }: PuzzleRef): string {
  */
 async function putProgress(puzzle: PuzzleRef, { progress, localDate }: UnsentProgress): Promise<SaveAttempt> {
   const sentLocalDate = isTodaySomewhere(localDate, new Date()) ? localDate : todayInThisBrowser();
+  const requestBody = JSON.stringify({ progress, localDate: sentLocalDate });
   try {
     const response = await fetch(playUrl(puzzle), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ progress, localDate: sentLocalDate }),
+      body: requestBody,
+      keepalive: new TextEncoder().encode(requestBody).byteLength <= KEEPALIVE_BODY_LIMIT_BYTES,
     });
     const body = (await response.json().catch(() => ({}))) as SaveResponseBody;
     return attemptFrom(response, body);

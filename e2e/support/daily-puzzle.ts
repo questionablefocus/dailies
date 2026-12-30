@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
+import { QUIET_BEFORE_SENDING_MS } from "../../app/play/save-timing";
 import { earliestFirstPuzzleDate, type GameSlug } from "../../games/catalog";
 import { calendarDateIn, toCalendarDate } from "../../server/shared/calendar-date";
 import { test } from "./test";
@@ -33,6 +34,12 @@ export async function savedProgress<Progress>(page: Page, game: GameSlug, date: 
   const { play } = await (await page.request.get(`/api/v1/games/${game}/puzzles/${date}`)).json();
   return play?.progress;
 }
+
+/**
+ * For `expect.poll` on progress saved on the server: the page sends progress a few seconds after the player's last
+ * move (app/play/progress-saver.ts), longer than `expect.poll` waits by default.
+ */
+export const UNTIL_SAVED = { timeout: QUIET_BEFORE_SENDING_MS + 10_000 } as const;
 
 /** Resolves once the page has saved progress for this puzzle date. */
 export function progressSaved(page: Page, date: string) {
