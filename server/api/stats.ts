@@ -24,10 +24,11 @@ export interface PuzzleStatsAnswerOf<G extends GameSlug> {
   /** The asking player's own outcome, or null if they haven't played. */
   yourOutcome: OutcomeOf<G> | null;
   /**
-   * True when `stats` include the asking player's latest play, which they always do: a save updates its puzzle's stats
-   * in the same write as the play. Kept so browsers that ask again when it's false keep working.
+   * Always true: `stats` include the asking player's latest play, as a save updates its puzzle's stats in the same
+   * write as the play.
+   * @deprecated Kept for clients that read it; the stats always count the player's play.
    */
-  yourPlayCounted: boolean;
+  yourPlayCounted: true;
 }
 
 /**

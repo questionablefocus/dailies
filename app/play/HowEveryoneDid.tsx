@@ -6,9 +6,6 @@ import type { CalendarDate } from "../../server/shared/calendar-date";
 import { gameUis } from "../games";
 import { fetchPuzzleStats } from "./puzzle-stats-client";
 
-/** How long to wait before asking again while the player's own play isn't counted yet (the server's recount limit). */
-const ASK_AGAIN_AFTER_MS = 10_000;
-
 interface HowEveryoneDidProps<G extends GameSlug> {
   game: G;
   date: CalendarDate;
@@ -28,81 +25,60 @@ export function HowEveryoneDid<G extends GameSlug>({ game, date, confirmedPlayCo
 
 type LoadedStats<G extends GameSlug> =
   | { status: "loading" }
-  | { status: "loaded"; answer: PuzzleStatsAnswerOf<G>; attempt: number }
+  | { status: "loaded"; answer: PuzzleStatsAnswerOf<G> }
   | { status: "failed" };
-
-/** How many times to ask for stats that count the player's play before showing them as they are. */
-const MOST_ATTEMPTS = 3;
 
 /** How many times in a row to ask again after the server says there have been too many asks, before giving up. */
 const MOST_SLOW_DOWNS = 3;
 
 /**
- * Everyone's stats for a puzzle. While the server hasn't counted the player's play yet, each answer schedules the
- * next ask, once it will recount, up to `MOST_ATTEMPTS` asks in all. When the server says there have been too many
- * asks, the same ask is made again once it says to, up to `MOST_SLOW_DOWNS` times; after that it's given up like a
- * failed ask.
+ * Everyone's stats for a puzzle, which always count the player's own saved play. When the server says there have been
+ * too many asks, the same ask is made again once it says to, up to `MOST_SLOW_DOWNS` times; after that it's given up
+ * like a failed ask.
  */
 function usePuzzleStats<G extends GameSlug>(game: G, date: CalendarDate) {
   const [loaded, setLoaded] = useState<LoadedStats<G>>({ status: "loading" });
-  const [askAgain, setAskAgain] = useState<{ attempt: number; slowDowns: number; afterMs: number }>();
+  const [askAgain, setAskAgain] = useState<{ slowDowns: number; afterMs: number }>();
 
   const load = useCallback(
-    (attempt: number, slowDowns = 0) => {
-      // A failed ask again keeps the stats already shown, as they are, and stops asking.
-      const giveUp = () =>
-        setLoaded((current) =>
-          attempt > 1 && current.status === "loaded" ? { ...current, attempt: MOST_ATTEMPTS } : { status: "failed" },
-        );
+    (slowDowns = 0) => {
+      const fail = () => setLoaded({ status: "failed" });
       fetchPuzzleStats(game, date).then((reply) => {
-        if ("answer" in reply) setLoaded({ status: "loaded", answer: reply.answer, attempt });
-        else if (slowDowns < MOST_SLOW_DOWNS)
-          setAskAgain({ attempt, slowDowns: slowDowns + 1, afterMs: reply.askAgainAfterMs });
-        else giveUp();
-      }, giveUp);
+        if ("answer" in reply) setLoaded({ status: "loaded", answer: reply.answer });
+        else if (slowDowns < MOST_SLOW_DOWNS) setAskAgain({ slowDowns: slowDowns + 1, afterMs: reply.askAgainAfterMs });
+        else fail();
+      }, fail);
     },
     [game, date],
   );
 
-  useEffect(() => load(1), [load]);
+  useEffect(() => load(), [load]);
 
   useEffect(() => {
     if (askAgain === undefined) return undefined;
-    const timer = setTimeout(() => load(askAgain.attempt, askAgain.slowDowns), askAgain.afterMs);
+    const timer = setTimeout(() => load(askAgain.slowDowns), askAgain.afterMs);
     return () => clearTimeout(timer);
   }, [askAgain, load]);
 
-  useEffect(() => {
-    if (loaded.status !== "loaded" || loaded.answer.yourPlayCounted || loaded.attempt >= MOST_ATTEMPTS) {
-      return undefined;
-    }
-    const timer = setTimeout(() => load(loaded.attempt + 1), ASK_AGAIN_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [loaded, load]);
-
   const tryAgain = useCallback(() => {
     setLoaded({ status: "loading" });
-    load(1);
+    load();
   }, [load]);
 
-  const updating = loaded.status === "loaded" && !loaded.answer.yourPlayCounted && loaded.attempt < MOST_ATTEMPTS;
-  return { loaded, updating, tryAgain };
+  return { loaded, tryAgain };
 }
 
 function PuzzleStatsPanel<G extends GameSlug>({ game, date }: { game: G; date: CalendarDate }) {
-  const { loaded, updating, tryAgain } = usePuzzleStats(game, date);
+  const { loaded, tryAgain } = usePuzzleStats(game, date);
 
   return (
     <section
       aria-labelledby="how-everyone-did"
       className="mt-6 rounded-lg border border-stone-200 bg-white p-4 motion-safe:animate-results-in"
     >
-      <div className="flex items-baseline justify-between gap-4">
-        <h2 id="how-everyone-did" className="text-lg font-semibold">
-          How everyone did
-        </h2>
-        {updating && <p className="text-sm text-stone-500">Updating…</p>}
-      </div>
+      <h2 id="how-everyone-did" className="text-lg font-semibold">
+        How everyone did
+      </h2>
       {loaded.status === "loading" && <p className="mt-2 text-stone-600">Loading…</p>}
       {loaded.status === "failed" && (
         <div role="alert" className="mt-2 flex items-center gap-3 text-stone-700">
@@ -121,8 +97,8 @@ function PuzzleStatsPanel<G extends GameSlug>({ game, date }: { game: G; date: C
   );
 }
 
-/** The game's own rendering of the stats, picking out the player's outcome only once the stats count it. */
+/** The game's own rendering of the stats, picking out the player's outcome. */
 function PuzzleStatsDetailFor<G extends GameSlug>({ answer }: { answer: PuzzleStatsAnswerOf<G> }) {
   const { PuzzleStatsDetail } = gameUis[answer.stats.game];
-  return <PuzzleStatsDetail stats={answer.stats} yourOutcome={answer.yourPlayCounted ? answer.yourOutcome : null} />;
+  return <PuzzleStatsDetail stats={answer.stats} yourOutcome={answer.yourOutcome} />;
 }

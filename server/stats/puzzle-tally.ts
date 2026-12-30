@@ -12,9 +12,10 @@ export type CountInto<Key extends string> = (key: Key, amount: number) => void;
 
 /**
  * The version of the tally rules: what each play adds to its puzzle's tally. Change it whenever they change, so every
- * stored tally is rebuilt from the plays before it is read again.
+ * stored tally is rebuilt from the plays before it is read again. Version 2 rebuilds every tally once after the read
+ * path moved onto the tallies, so saves the old Worker made while the first deploy overlapped are counted too.
  */
-export const PUZZLE_TALLY_VERSION = 1;
+export const PUZZLE_TALLY_VERSION = 2;
 
 /** A count in a tally, 0 when it isn't there. */
 export function countIn<Key extends string>(tally: PuzzleTally<Key>, key: Key): number {
