@@ -33,9 +33,9 @@ describe("Solving a Sudoku like a player", () => {
   it("never takes a cell's digit in the solution out of its candidates", () => {
     for (const givens of Object.values(PUZZLE_NEEDING)) {
       const solution = countSolutions(givens).first!;
-      const checked: Technique[] = TECHNIQUES.map(({ name, difficulty, step }) => ({
+      const checked: Technique[] = TECHNIQUES.map(({ name, grade, step }) => ({
         name,
-        difficulty,
+        grade,
         step: (grid) => {
           const stepped = step(grid);
           const lost = grid.digits.findIndex(
@@ -57,13 +57,19 @@ describe("Solving a Sudoku like a player", () => {
 });
 
 describe("Grading a Sudoku", () => {
-  it("is the difficulty of the hardest technique it needs", () => {
-    expect(gradePuzzle(PUZZLE_NEEDING["hidden single"]!)).toBe("medium");
+  it("is the grade of the hardest technique it needs", () => {
+    expect(gradePuzzle(PUZZLE_NEEDING["naked pair"]!)).toBe("medium");
+    expect(gradePuzzle(PUZZLE_NEEDING["hidden pair"]!)).toBe("medium");
     expect(gradePuzzle(PUZZLE_NEEDING.pointing!)).toBe("medium");
     expect(gradePuzzle(PUZZLE_NEEDING["naked triple"]!)).toBe("hard");
     expect(gradePuzzle(PUZZLE_NEEDING["X-wing"]!)).toBe("hard");
     expect(gradePuzzle(PUZZLE_NEEDING.swordfish!)).toBe("expert");
     expect(gradePuzzle(PUZZLE_NEEDING["simple colouring"]!)).toBe("expert");
+  });
+
+  it("is easy, too easy to publish, when singles alone solve it", () => {
+    expect(gradePuzzle(PUZZLE_NEEDING["naked single"]!)).toBe("easy");
+    expect(gradePuzzle(PUZZLE_NEEDING["hidden single"]!)).toBe("easy");
   });
 
   it("has no grade for a puzzle the techniques can't solve, one with nothing to solve, or clashing givens", () => {

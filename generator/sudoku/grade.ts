@@ -16,27 +16,33 @@ import {
   xyWing,
 } from "./techniques";
 
+/**
+ * How hard a puzzle is to solve. `easy` is a puzzle singles alone solve: too easy to publish (the user's decision), so
+ * the pool leaves it out; every published puzzle is medium, hard or expert.
+ */
+export type Grade = "easy" | Difficulty;
+
 export interface Technique {
   name: string;
-  /** The easiest difficulty whose puzzles may need it. */
-  difficulty: Difficulty;
+  /** The grade of a puzzle that needs it and nothing harder. */
+  grade: Grade;
   step: TechniqueStep;
 }
 
 /** Every technique the solver knows, simplest first (PLAN §1.2 "Sudoku rules"). */
 export const TECHNIQUES: readonly Technique[] = [
-  { name: "naked single", difficulty: "medium", step: nakedSingle },
-  { name: "hidden single", difficulty: "medium", step: hiddenSingle },
-  { name: "naked pair", difficulty: "medium", step: nakedPair },
-  { name: "hidden pair", difficulty: "medium", step: hiddenPair },
-  { name: "pointing", difficulty: "medium", step: pointing },
-  { name: "naked triple", difficulty: "hard", step: nakedTriple },
-  { name: "hidden triple", difficulty: "hard", step: hiddenTriple },
-  { name: "box/line reduction", difficulty: "hard", step: boxLineReduction },
-  { name: "X-wing", difficulty: "hard", step: xWing },
-  { name: "swordfish", difficulty: "expert", step: swordfish },
-  { name: "XY-wing", difficulty: "expert", step: xyWing },
-  { name: "simple colouring", difficulty: "expert", step: simpleColouring },
+  { name: "naked single", grade: "easy", step: nakedSingle },
+  { name: "hidden single", grade: "easy", step: hiddenSingle },
+  { name: "naked pair", grade: "medium", step: nakedPair },
+  { name: "hidden pair", grade: "medium", step: hiddenPair },
+  { name: "pointing", grade: "medium", step: pointing },
+  { name: "naked triple", grade: "hard", step: nakedTriple },
+  { name: "hidden triple", grade: "hard", step: hiddenTriple },
+  { name: "box/line reduction", grade: "hard", step: boxLineReduction },
+  { name: "X-wing", grade: "hard", step: xWing },
+  { name: "swordfish", grade: "expert", step: swordfish },
+  { name: "XY-wing", grade: "expert", step: xyWing },
+  { name: "simple colouring", grade: "expert", step: simpleColouring },
 ];
 
 export interface HumanSolve {
@@ -64,10 +70,10 @@ export function solveLikeAPlayer(givens: string, techniques: readonly Technique[
 }
 
 /**
- * A puzzle's difficulty: that of the hardest technique the solver needs, or undefined if the techniques can't solve it
- * (or there is nothing to solve). The grade says nothing about uniqueness; check that with `countSolutions`.
+ * A puzzle's grade: that of the hardest technique the solver needs, or undefined if the techniques can't solve it (or
+ * there is nothing to solve). The grade says nothing about uniqueness; check that with `countSolutions`.
  */
-export function gradePuzzle(givens: string): Difficulty | undefined {
+export function gradePuzzle(givens: string): Grade | undefined {
   const { solution, hardest } = solveLikeAPlayer(givens);
-  return solution === undefined ? undefined : hardest?.difficulty;
+  return solution === undefined ? undefined : hardest?.grade;
 }
