@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { puzzleFromRepeatKey, repeatKeyOf, type SumStrikePuzzle } from "../../games/sum-strike/puzzle";
 import { buildSumStrikePool, findPoolPuzzleProblems } from "./build-pool";
 import { formatSumStrikePool, readSumStrikePool } from "./pool";
-import { NEEDS_A_GUESS, withSwappableBlock } from "./test-fixtures";
+import { NEEDS_A_GUESS, NEEDS_FOUR_SWEEPS, withSwappableBlock } from "./test-fixtures";
 import { SHAPE_PROBLEM, validateSumStrikePuzzleFromPool } from "./validate";
 
 const [poolPuzzle, otherPuzzle] = buildSumStrikePool(2) as [SumStrikePuzzle, SumStrikePuzzle];
@@ -40,11 +40,20 @@ describe("Validating a Strikeout puzzle before publishing", () => {
     const keptDiagonal = withSolution(poolPuzzle, (row, column) => row === column);
     const everyCellStruck = withSolution(poolPuzzle, () => false);
 
-    expect(validateSumStrikePuzzleFromPool(struckDiagonal, nothingUsed)).toContain("7 struck cells, outside 15–21");
-    expect(validateSumStrikePuzzleFromPool(keptDiagonal, nothingUsed)).toContain("42 struck cells, outside 15–21");
+    expect(validateSumStrikePuzzleFromPool(struckDiagonal, nothingUsed)).toContain("7 struck cells, outside 20–26");
+    expect(validateSumStrikePuzzleFromPool(keptDiagonal, nothingUsed)).toContain("42 struck cells, outside 20–26");
     expect(validateSumStrikePuzzleFromPool(everyCellStruck, nothingUsed)).toContain(
       "every row and column must strike at least one cell and keep at least one",
     );
+  });
+
+  it("refuses a row or column target over 28, so the sums stay easy to add up", () => {
+    const keepEveryNine = {
+      grid: poolPuzzle.grid.map((row) => row.map(() => 9)),
+      solution: poolPuzzle.solution,
+    };
+
+    expect(validateSumStrikePuzzleFromPool(keepEveryNine, nothingUsed).join()).toMatch(/a target of \d+, over 28/);
   });
 });
 
@@ -61,5 +70,11 @@ describe("Checking a pool puzzle in CI", () => {
     expect(findPoolPuzzleProblems(puzzleFromRepeatKey(NEEDS_A_GUESS))).toContain(
       "can't be solved by line-by-line deduction, without guessing",
     );
+  });
+
+  it("catches a puzzle that needs more than three sweeps of line-by-line deduction", () => {
+    expect(findPoolPuzzleProblems(puzzleFromRepeatKey(NEEDS_FOUR_SWEEPS))).toEqual([
+      "needs 4 sweeps of line-by-line deduction, over 3",
+    ]);
   });
 });

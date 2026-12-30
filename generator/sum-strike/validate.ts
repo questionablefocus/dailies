@@ -1,9 +1,13 @@
-import { linesOf, parsePuzzle, repeatKeyOf, type SumStrikePuzzle } from "../../games/sum-strike/puzzle";
+import { linesOf, parsePuzzle, repeatKeyOf, type SumStrikePuzzle, targetsOf } from "../../games/sum-strike/puzzle";
 import type { SumStrikePool } from "./pool";
 
-/** How hard a published puzzle may be, for v1: how many of its 49 cells are struck out. */
-export const MIN_STRUCK_CELLS = 15;
-export const MAX_STRUCK_CELLS = 21;
+/**
+ * How hard a published puzzle may be: how many of its 49 cells are struck out, and how large a row or column target may
+ * be (smaller sums are easier to add up).
+ */
+export const MIN_STRUCK_CELLS = 20;
+export const MAX_STRUCK_CELLS = 26;
+export const MAX_LINE_TARGET = 28;
 
 export const SHAPE_PROBLEM = "definition must be a 7×7 grid of digits 1–9 and a 7×7 keep/strike solution";
 
@@ -30,13 +34,19 @@ export function validateSumStrikePuzzleFromPool(
   return problems;
 }
 
-/** Between 15 and 21 struck cells, and every row and column strikes at least one cell and keeps at least one. */
+/**
+ * Between 20 and 26 struck cells, no row or column target over 28, and every row and column strikes at least one cell
+ * and keeps at least one.
+ */
 export function findPublishingProblems(puzzle: SumStrikePuzzle): string[] {
   const problems: string[] = [];
   const struck = puzzle.solution.flat().filter((keep) => !keep).length;
   if (struck < MIN_STRUCK_CELLS || struck > MAX_STRUCK_CELLS) {
     problems.push(`${struck} struck cells, outside ${MIN_STRUCK_CELLS}–${MAX_STRUCK_CELLS}`);
   }
+  const targets = targetsOf(puzzle);
+  const largestTarget = Math.max(...targets.rows, ...targets.columns);
+  if (largestTarget > MAX_LINE_TARGET) problems.push(`a target of ${largestTarget}, over ${MAX_LINE_TARGET}`);
   const { rows, columns } = linesOf(puzzle.solution);
   if (![...rows, ...columns].every((line) => line.includes(true) && line.includes(false))) {
     problems.push("every row and column must strike at least one cell and keep at least one");

@@ -5,22 +5,22 @@ import { patternsMeeting } from "./solver";
 type Known = boolean | undefined;
 
 /**
- * Whether a player can solve the puzzle without guessing, one line at a time: for each row and column, take every
- * keep/strike pattern that meets its target and fits what is already known, and settle any cell they all agree on.
- * Repeat until nothing changes. The puzzle can be solved by deduction if every cell gets settled.
+ * How many sweeps a player needs to solve the puzzle without guessing, one line at a time, or undefined if they would
+ * have to guess. A sweep goes through every row, then every column: for each, take every keep/strike pattern that
+ * meets its target and fits what is already known, and settle any cell they all agree on. Sweeps repeat until every
+ * cell is settled (solved by deduction) or a sweep settles nothing (stuck).
  */
-export function solvesByLineDeduction(puzzle: SumStrikePuzzle): boolean {
+export function lineDeductionSweeps(puzzle: SumStrikePuzzle): number | undefined {
   const known: Known[][] = Array.from({ length: GRID_SIZE }, () => Array<Known>(GRID_SIZE).fill(undefined));
   const lines = lineCells(puzzle);
-  let settledSomething = true;
-  while (settledSomething) {
-    settledSomething = false;
+  for (let sweeps = 1; ; sweeps++) {
+    let settledSomething = false;
     for (const line of lines) {
       const agreed = agreedCells(
         line.patterns,
         line.cells.map(([row, column]) => known[row]![column]),
       );
-      if (agreed === undefined) return false;
+      if (agreed === undefined) return undefined;
       for (const [index, keep] of agreed.entries()) {
         const [row, column] = line.cells[index]!;
         if (keep !== undefined && known[row]![column] === undefined) {
@@ -29,8 +29,9 @@ export function solvesByLineDeduction(puzzle: SumStrikePuzzle): boolean {
         }
       }
     }
+    if (known.every((row) => row.every((keep) => keep !== undefined))) return sweeps;
+    if (!settledSomething) return undefined;
   }
-  return known.every((row) => row.every((keep) => keep !== undefined));
 }
 
 interface Line {
