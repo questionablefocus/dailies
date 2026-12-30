@@ -1,4 +1,4 @@
-import { type Page, test as base } from "@playwright/test";
+import { type Locator, type Page, test as base } from "@playwright/test";
 
 import { LIVES } from "../../games/sum-strike/board";
 import type { SumStrikeProgress } from "../../games/sum-strike/progress";
@@ -23,6 +23,23 @@ export const lives = (page: Page, left: number) => page.getByText(`${left} of ${
 /** A cell's button, found by its position: its label is its digit, then "row R, column C", then its state if any. */
 export function cell(page: Page, [row, column]: Cell) {
   return page.getByRole("button", { name: new RegExp(`^\\d, row ${row + 1}, column ${column + 1}(,|$)`) });
+}
+
+/** A row's target, heading the row: its name is "Row R target T", then how far the row has got. */
+export function rowTarget(page: Page, row: number) {
+  return page.getByRole("rowheader", { name: new RegExp(`^Row ${row + 1} target `) });
+}
+
+/** A column's target, heading the column: its name is "Column C target T", then how far the column has got. */
+export function columnTarget(page: Page, column: number) {
+  return page.getByRole("columnheader", { name: new RegExp(`^Column ${column + 1} target `) });
+}
+
+/** Where an element is on the page, once it is visible. */
+export async function boxOf(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error(`${locator} isn't visible`);
+  return box;
 }
 
 /** The cells the solution strikes out, and the ones it keeps. */

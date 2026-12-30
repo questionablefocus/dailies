@@ -2,24 +2,34 @@ import { expect } from "@playwright/test";
 
 import { MAX_MOVES } from "../games/sum-strike/progress";
 import { progressSaved } from "./support/daily-puzzle";
-import { cell, cellsOf, feedback, lives, result, savedMoves, tapCells, test } from "./support/sum-strike";
+import {
+  boxOf,
+  cell,
+  cellsOf,
+  columnTarget,
+  feedback,
+  lives,
+  result,
+  rowTarget,
+  savedMoves,
+  tapCells,
+  test,
+} from "./support/sum-strike";
 
 test("striking out every cell the solution strikes solves the puzzle, and it stays solved after a reload", async ({
   page,
   today,
 }) => {
   const { struck } = cellsOf(today.definition);
-  const saved = progressSaved(page, today.date);
 
   await tapCells(page, struck);
 
   await expect(result(page)).toContainText("Solved without a mistake!");
   await expect(result(page).getByRole("heading", { name: "Solved without a mistake!" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Share" })).toBeVisible();
-  await saved;
+  await expect.poll(async () => (await savedMoves(page, today.date))?.length).toBe(struck.length);
   await page.reload();
   await expect(result(page)).toContainText("Solved without a mistake!");
-  expect(await savedMoves(page, today.date)).toHaveLength(struck.length);
 });
 
 test("a row shows complete once its digits add up to its target", async ({ page, today }) => {
@@ -28,7 +38,35 @@ test("a row shows complete once its digits add up to its target", async ({ page,
 
   await tapCells(page, firstRowStrikes);
 
-  await expect(page.getByRole("cell", { name: /^Row 1 target \d+, complete$/ })).toBeVisible();
+  await expect(rowTarget(page, 0)).toHaveAccessibleName(/^Row 1 target \d+, complete$/);
+});
+
+test("each row's target is on its left and each column's above it", async ({ page }) => {
+  await page.goto("/sum-strike");
+  const rowStart = await boxOf(cell(page, [2, 0]));
+  const rowTargetBox = await boxOf(rowTarget(page, 2));
+  const columnStart = await boxOf(cell(page, [0, 4]));
+  const columnTargetBox = await boxOf(columnTarget(page, 4));
+
+  expect(rowTargetBox.x + rowTargetBox.width).toBeLessThanOrEqual(rowStart.x);
+  expect(Math.abs(rowTargetBox.y - rowStart.y)).toBeLessThan(rowStart.height / 2);
+  expect(columnTargetBox.y + columnTargetBox.height).toBeLessThanOrEqual(columnStart.y);
+  expect(Math.abs(columnTargetBox.x - columnStart.x)).toBeLessThan(columnStart.width / 2);
+});
+
+test("the grid fits a 360 px wide phone and stays put as rows are completed", async ({ page, today }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const firstRowStrikes = cellsOf(today.definition).struck.filter(([row]) => row === 0);
+  const before = await boxOf(cell(page, [3, 3]));
+
+  await tapCells(page, firstRowStrikes);
+  await expect(rowTarget(page, 0)).toHaveAccessibleName(/, complete$/);
+
+  expect((await boxOf(cell(page, [3, 3]))).x).toBe(before.x);
+  const grid = await boxOf(page.getByRole("table", { name: "Grid" }));
+  expect(grid.x).toBeGreaterThanOrEqual(0);
+  expect(grid.x + grid.width).toBeLessThanOrEqual(360);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
 test("striking a cell that stays is a mistake: it's kept with a fixed circle and a life is lost", async ({
@@ -65,16 +103,14 @@ test("after three mistakes the board locks until the player restarts with three 
   await expect(cell(page, kept[0]!)).toBeDisabled();
   await expect(page.getByRole("button", { name: "Restart" })).toBeFocused();
 
-  const saved = progressSaved(page, today.date);
   await page.getByRole("button", { name: "Restart" }).click();
-  await saved;
 
   await expect(lives(page, 3)).toBeAttached();
   await expect(cell(page, kept[0]!)).toHaveAccessibleName(/column \d$/);
   await expect(
     page.getByRole("table", { name: "Grid" }).getByRole("button", { name: /row 1, column 1/ }),
   ).toBeFocused();
-  expect((await savedMoves(page, today.date))?.at(-1)).toEqual({ action: "restart" });
+  await expect.poll(async () => (await savedMoves(page, today.date))?.at(-1)).toEqual({ action: "restart" });
   await page.reload();
   await expect(lives(page, 3)).toBeAttached();
 });

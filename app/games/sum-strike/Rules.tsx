@@ -7,7 +7,7 @@ export function SumStrikeRules() {
     <>
       <p>
         Strike out digits in the {GRID_SIZE}×{GRID_SIZE} grid so the digits left in every row and every column add up to
-        the target beside it. There is exactly one way to do it.
+        its target: each row's is on its left and each column's above it. There is exactly one way to do it.
       </p>
       <h3 className="mt-4 font-semibold">Striking and circling</h3>
       <ul className="mt-1 list-disc space-y-1 pl-5">

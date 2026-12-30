@@ -11,7 +11,7 @@ export interface GridHandle {
 }
 
 /**
- * The 7×7 grid with each row's target on its right and each column's underneath, a tick once a line meets its target.
+ * The 7×7 grid with each row's target on its left and each column's above it, a tick once a line meets its target.
  * The grid is one tab stop: arrow keys move between its cells, and Tab moves on past it.
  */
 export function Grid({
@@ -35,10 +35,21 @@ export function Grid({
   useImperativeHandle(ref, () => ({ focus: focusTabStop }));
   return (
     <table ref={table} aria-label="Grid" className="mx-auto border-separate border-spacing-1">
+      <thead>
+        <tr>
+          {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- the empty corner above the row targets */}
+          <td />
+          {lineSums.columns.map((line, column) => (
+            // oxlint-disable-next-line react/no-array-index-key -- columns never move
+            <LineTarget key={column} scope="col" label={`Column ${column + 1}`} line={line} />
+          ))}
+        </tr>
+      </thead>
       <tbody>
         {puzzle.grid.map((digits, row) => (
           // oxlint-disable-next-line react/no-array-index-key -- rows never move
           <tr key={row}>
+            <LineTarget scope="row" label={`Row ${row + 1}`} line={lineSums.rows[row]!} />
             {digits.map((digit, column) => (
               // oxlint-disable-next-line react/no-array-index-key -- cells never move
               <td key={column}>
@@ -54,18 +65,9 @@ export function Grid({
                 />
               </td>
             ))}
-            <LineTarget label={`Row ${row + 1}`} line={lineSums.rows[row]!} />
           </tr>
         ))}
       </tbody>
-      <tfoot>
-        <tr>
-          {lineSums.columns.map((line, column) => (
-            // oxlint-disable-next-line react/no-array-index-key -- columns never move
-            <LineTarget key={column} label={`Column ${column + 1}`} line={line} />
-          ))}
-        </tr>
-      </tfoot>
     </table>
   );
 }
@@ -96,6 +98,9 @@ function useRovingFocus(table: RefObject<HTMLTableElement | null>) {
 
   return { tabStop, setTabStop, moveFocus, focusTabStop: () => focusCell(tabStop) };
 }
+
+/** Every cell and target is the same square, so the grid's columns and rows line up. */
+const SQUARE_SIZE = "h-10 w-10 sm:h-12 sm:w-12";
 
 /** How a cell is read out to screen readers. */
 const CELL_STATE_LABELS: Record<CellState, string> = {
@@ -143,25 +148,34 @@ function CellButton({
       onKeyDown={(event) => {
         if (onArrow(cell, event.key)) event.preventDefault();
       }}
-      className={`h-10 w-10 text-xl font-semibold tabular-nums sm:h-12 sm:w-12 ${CELL_STYLES[state]}`}
+      className={`${SQUARE_SIZE} text-xl font-semibold tabular-nums ${CELL_STYLES[state]}`}
     >
       {digit}
     </GameButton>
   );
 }
 
-function LineTarget({ label, line }: { label: string; line: LineSum }) {
+/**
+ * A row's or column's target, heading its line. The tick sits in a corner, out of the flow, so a line meeting its
+ * target never changes the target's width or moves the grid under the player's finger.
+ */
+function LineTarget({ scope, label, line }: { scope: "row" | "col"; label: string; line: LineSum }) {
   const status = line.complete ? "complete" : `${line.sum} so far`;
   return (
-    <td
+    <th
+      scope={scope}
       aria-label={`${label} target ${line.target}, ${status}`}
-      className={`h-10 w-10 text-center text-sm font-bold tabular-nums sm:h-12 sm:w-12 ${
+      className={`relative ${SQUARE_SIZE} text-center text-sm font-bold tabular-nums ${
         line.complete ? "text-emerald-700" : "text-stone-500"
       }`}
     >
       {line.target}
-      {line.complete && <span aria-hidden="true">✓</span>}
-    </td>
+      {line.complete && (
+        <span aria-hidden="true" className="absolute top-0 right-0.5 text-xs leading-none">
+          ✓
+        </span>
+      )}
+    </th>
   );
 }
 
