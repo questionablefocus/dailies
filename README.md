@@ -10,7 +10,7 @@ A collection of free daily word and number puzzles at [dailies.questionablefocus
 | **Wordsmith** | Daily puzzle | Seven letters. Find the seven goal words to finish the day, then as many more words of four or more letters as you like. Letters can be reused. No time limit; milestones show how you're doing. |
 | **Target** | Daily puzzle since 29 Dec 2026 | Six numbers. Combine them with + − × ÷ to make a target from 101 to 999, in as few numbers as you can (par). Undo and start again as often as you like until you make it. |
 | **Strikeout** | Daily puzzle since 29 Dec 2026 | A 7×7 grid of digits. Strike out digits until every row and column adds up to its target. Three lives: striking a digit that stays costs one. Exactly one solution, found without guessing. |
-| **Sudoku** | Daily puzzle since 31 Dec 2026 | Classic 9×9 Sudoku: fill every row, column and 3×3 box with 1 to 9. Medium on Monday and Tuesday, hard from Wednesday to Friday, expert at the weekend. Exactly one solution, found by logic alone. Notes, undo and clash highlighting; no lives. |
+| **Sudoku** | Daily puzzle since 30 Dec 2026 | Classic 9×9 Sudoku: fill every row, column and 3×3 box with 1 to 9. Medium on Monday and Tuesday, hard from Wednesday to Friday, expert at the weekend. Exactly one solution, found by logic alone. Notes, undo and clash highlighting; no lives. |
 
 ## Features
 

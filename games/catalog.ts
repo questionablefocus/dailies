@@ -41,7 +41,7 @@ export const gameBySlug: { [G in GameSlug]: Game & { slug: G } } = {
     slug: "sudoku",
     name: "Sudoku",
     tagline: "Fill the grid so every row, column and box holds 1 to 9.",
-    firstPuzzleDate: "2026-12-31",
+    firstPuzzleDate: "2026-12-30",
   },
 };
 
