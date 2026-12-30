@@ -1,4 +1,4 @@
-import type { MovePlayed } from "../move-log";
+import type { BoardMoves, MovePlayed } from "../move-log";
 import {
   type ByLine,
   type Cell,
@@ -57,7 +57,7 @@ export type MoveRefusal =
 /** What a move did. */
 export type MoveEffect = "struck" | "mistake" | "circled" | "uncircled" | "restarted";
 
-export function startBoard(puzzle: SumStrikePuzzle): BoardInPlay {
+function startBoard(puzzle: SumStrikePuzzle): BoardInPlay {
   return {
     cells: Array.from({ length: GRID_SIZE }, () => Array<CellState>(GRID_SIZE).fill("open")),
     mistakes: 0,
@@ -90,12 +90,12 @@ function struckCellCount(puzzle: SumStrikePuzzle): number {
   return puzzle.solution.reduce((count, row) => count + row.filter((keep) => !keep).length, 0);
 }
 
-export function copyToPlay(board: Board): BoardInPlay {
+function copyToPlay(board: Board): BoardInPlay {
   return { ...board, cells: board.cells.map((row) => [...row]) };
 }
 
 /** Plays one move on the board in play itself, or says why it isn't allowed (leaving the board as it was). */
-export function playMove(puzzle: SumStrikePuzzle, board: BoardInPlay, move: Move): MovePlayed<MoveEffect, MoveRefusal> {
+function playMove(puzzle: SumStrikePuzzle, board: BoardInPlay, move: Move): MovePlayed<MoveEffect, MoveRefusal> {
   if (isSolved(board)) return { accepted: false, reason: "solved" };
   if (move.action === "restart") {
     if (livesLeft(board.mistakes) > 0) return { accepted: false, reason: "lives_left" };
@@ -163,22 +163,25 @@ function withTargets(sums: readonly number[], targets: readonly number[]): LineS
   return sums.map((sum, index) => ({ target: targets[index]!, sum, complete: sum === targets[index] }));
 }
 
-export function isMoveShaped(value: unknown): value is Move {
-  if (typeof value !== "object" || value === null) return false;
+/** The move, with only its own fields so nothing else a client sent is kept, or undefined if it isn't one. */
+function parseMove(value: unknown): Move | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
   const { action, cell } = value as Record<string, unknown>;
-  if (action === "restart") return cell === undefined;
-  if (action !== "strike" && action !== "circle" && action !== "uncircle") return false;
-  return Array.isArray(cell) && isOnGrid(cell);
+  if (action === "restart") return cell === undefined ? { action: "restart" } : undefined;
+  if (action !== "strike" && action !== "circle" && action !== "uncircle") return undefined;
+  return Array.isArray(cell) && isOnGrid(cell) ? { action, cell: [cell[0], cell[1]] } : undefined;
 }
 
-/** Only the move's own fields, so nothing else a client sent is kept. */
-export function normaliseMove(move: Move): Move {
-  return move.action === "restart"
-    ? { action: "restart" }
-    : { action: move.action, cell: [move.cell[0], move.cell[1]] };
-}
-
-export function sameMove(first: Move, second: Move): boolean {
+function sameMove(first: Move, second: Move): boolean {
   if (first.action === "restart" || second.action === "restart") return first.action === second.action;
   return first.action === second.action && first.cell[0] === second.cell[0] && first.cell[1] === second.cell[1];
 }
+
+/** How Strikeout's moves play out on its board, for its move log. */
+export const sumStrikeMoves: BoardMoves<SumStrikePuzzle, Move, Board, BoardInPlay, MoveEffect, MoveRefusal> = {
+  startBoard,
+  copyToPlay,
+  playMove,
+  parseMove,
+  sameMove,
+};

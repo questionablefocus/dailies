@@ -1,7 +1,8 @@
 /**
  * Progress as an append-only log of moves, for games whose state is a board the moves are replayed on (Strikeout and
- * Sudoku). A game supplies its board functions and its move cap; the log owns replaying and re-checking progress,
- * making a move, the cap, telling whether progress only adds moves, and remembering the board each log leads to.
+ * Sudoku). A game supplies how its moves play out on its board (`BoardMoves`), its name and its move cap; the log
+ * owns replaying and re-checking progress, making a move, the cap, telling whether progress only adds moves, and
+ * remembering the board each log leads to.
  */
 
 /** A player's progress on one puzzle: every move, in order. Stored as JSON in `plays.progress`. */
@@ -10,32 +11,53 @@ export interface MoveLogProgress<Move> {
 }
 
 /** What a move did to a board in play, or why the rules refuse it (leaving the board as it was). */
-export type MovePlayed<Effect, Refusal> = { accepted: true; effect: Effect } | { accepted: false; reason: Refusal };
+export type MovePlayed<Effect extends string, Refusal extends string> =
+  | { accepted: true; effect: Effect }
+  | { accepted: false; reason: Refusal };
 
 /**
- * One game's board, as the move log needs it. `BoardInPlay` is the board a replay changes as it plays moves; it is
- * handed out as a `Board`, which is never changed again.
+ * How a game's moves play out on its board, as the move log needs it. `BoardInPlay` is the board a replay changes as
+ * it plays moves; it is handed out as a `Board`, which is never changed again. Each game's `board.ts` exports one.
  */
-export interface MoveLogBoard<Puzzle, Move, Board, BoardInPlay extends Board, Effect, Refusal> {
-  /** The game's name, for the error a corrupt log raises. */
-  name: string;
-  /** A log longer than this is refused, and no move is added past it. */
-  maxMoves: number;
+export interface BoardMoves<
+  Puzzle,
+  Move,
+  Board,
+  BoardInPlay extends Board,
+  Effect extends string,
+  Refusal extends string,
+> {
   startBoard(puzzle: Puzzle): BoardInPlay;
   copyToPlay(board: Board): BoardInPlay;
   /** Plays one move on the board in play itself, or says why it isn't allowed (leaving the board as it was). */
   playMove(puzzle: Puzzle, board: BoardInPlay, move: Move): MovePlayed<Effect, Refusal>;
-  isMoveShaped(value: unknown): value is Move;
-  /** Only the move's own fields, so nothing else a client sent is kept. */
-  normaliseMove(move: Move): Move;
+  /** The move, with only its own fields so nothing else a client sent is kept, or undefined if it isn't one. */
+  parseMove(value: unknown): Move | undefined;
   sameMove(first: Move, second: Move): boolean;
 }
 
-export type SubmitMoveResult<Move, Board, Effect, Refusal> =
-  | { accepted: true; progress: MoveLogProgress<Move>; board: Board; effect: Effect }
-  | { accepted: false; reason: Refusal | "too_many_moves" };
+/** One game's move log: how its moves play out, its name (for the error a corrupt log raises) and its move cap. */
+export interface MoveLogGame<
+  Puzzle,
+  Move,
+  Board,
+  BoardInPlay extends Board,
+  Effect extends string,
+  Refusal extends string,
+> extends BoardMoves<Puzzle, Move, Board, BoardInPlay, Effect, Refusal> {
+  name: string;
+  /** A log longer than this is refused, and no move is added past it. */
+  maxMoves: number;
+}
 
-export type ProgressReplay<Move, Board, Refusal> =
+/** Why a move wasn't added to the log: the rules refuse it, or the log is at its cap. */
+export type SubmitMoveRefusal<Refusal extends string> = Refusal | "too_many_moves";
+
+export type SubmitMoveResult<Move, Board, Effect extends string, Refusal extends string> =
+  | { accepted: true; progress: MoveLogProgress<Move>; board: Board; effect: Effect }
+  | { accepted: false; reason: SubmitMoveRefusal<Refusal> };
+
+export type ProgressReplay<Move, Board, Refusal extends string> =
   | { valid: true; progress: MoveLogProgress<Move>; board: Board }
   | { valid: false; reason: "malformed" }
   | { valid: false; reason: Refusal; moveIndex: number };
@@ -49,9 +71,14 @@ function hasStarted<Move>(progress: MoveLogProgress<Move>): boolean {
   return progress.moves.length > 0;
 }
 
-export function createMoveLog<Puzzle extends object, Move, Board, BoardInPlay extends Board, Effect, Refusal>(
-  game: MoveLogBoard<Puzzle, Move, Board, BoardInPlay, Effect, Refusal>,
-) {
+export function createMoveLog<
+  Puzzle extends object,
+  Move,
+  Board,
+  BoardInPlay extends Board,
+  Effect extends string,
+  Refusal extends string,
+>(game: MoveLogGame<Puzzle, Move, Board, BoardInPlay, Effect, Refusal>) {
   type Progress = MoveLogProgress<Move>;
 
   /**
@@ -75,18 +102,20 @@ export function createMoveLog<Puzzle extends object, Move, Board, BoardInPlay ex
     const remembered = boardsByPuzzle.get(puzzle)?.get(progress);
     if (remembered) return remembered;
     const replay = replayProgress(puzzle, progress);
-    if (!replay.valid) throw new Error(`Recorded ${game.name} progress breaks the rules (${String(replay.reason)})`);
+    if (!replay.valid) throw new Error(`Recorded ${game.name} progress breaks the rules (${replay.reason})`);
     rememberBoard(puzzle, progress, replay.board);
     return replay.board;
   }
 
   /** Makes a move on the board the progress leads to, adding it to the log if the rules allow it. */
   function submitMove(puzzle: Puzzle, progress: Progress, move: Move): SubmitMoveResult<Move, Board, Effect, Refusal> {
-    if (progress.moves.length >= game.maxMoves) return { accepted: false, reason: "too_many_moves" };
+    if (isFull(progress)) return { accepted: false, reason: "too_many_moves" };
+    const ownFields = game.parseMove(move);
+    if (ownFields === undefined) throw new TypeError(`Not a ${game.name} move: ${JSON.stringify(move)}`);
     const board = game.copyToPlay(boardOf(puzzle, progress));
-    const played = game.playMove(puzzle, board, move);
+    const played = game.playMove(puzzle, board, ownFields);
     if (!played.accepted) return played;
-    const extended = { moves: [...progress.moves, game.normaliseMove(move)] };
+    const extended = { moves: [...progress.moves, ownFields] };
     rememberBoard(puzzle, extended, board);
     return { accepted: true, progress: extended, board, effect: played.effect };
   }
@@ -97,21 +126,29 @@ export function createMoveLog<Puzzle extends object, Move, Board, BoardInPlay ex
    * remembered with the progress it returns.
    */
   function replayProgress(puzzle: Puzzle, snapshot: unknown): ProgressReplay<Move, Board, Refusal> {
-    if (!isProgressShaped(snapshot)) return { valid: false, reason: "malformed" };
+    const progress = parseProgress(snapshot);
+    if (progress === undefined) return { valid: false, reason: "malformed" };
     const board = game.startBoard(puzzle);
-    for (const [moveIndex, move] of snapshot.moves.entries()) {
+    for (const [moveIndex, move] of progress.moves.entries()) {
       const played = game.playMove(puzzle, board, move);
       if (!played.accepted) return { valid: false, reason: played.reason, moveIndex };
     }
-    const progress = { moves: snapshot.moves.map(game.normaliseMove) };
     rememberBoard(puzzle, progress, board);
     return { valid: true, progress, board };
   }
 
-  function isProgressShaped(snapshot: unknown): snapshot is Progress {
-    if (typeof snapshot !== "object" || snapshot === null) return false;
+  /** The log's moves, each with only its own fields, if it has the shape of a log and isn't over the cap. */
+  function parseProgress(snapshot: unknown): Progress | undefined {
+    if (typeof snapshot !== "object" || snapshot === null) return undefined;
     const { moves } = snapshot as Record<string, unknown>;
-    return Array.isArray(moves) && moves.length <= game.maxMoves && moves.every(game.isMoveShaped);
+    if (!Array.isArray(moves) || moves.length > game.maxMoves) return undefined;
+    const parsed: Move[] = [];
+    for (const value of moves) {
+      const move = game.parseMove(value);
+      if (move === undefined) return undefined;
+      parsed.push(move);
+    }
+    return { moves: parsed };
   }
 
   /** True when `next` keeps every saved move, in order, and only adds moves after them. */

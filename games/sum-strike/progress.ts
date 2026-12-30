@@ -1,16 +1,5 @@
-import { createMoveLog, type MoveLogProgress } from "../move-log";
-import {
-  copyToPlay,
-  isMoveShaped,
-  isSolved,
-  livesLeft,
-  type Move,
-  type MoveRefusal,
-  normaliseMove,
-  playMove,
-  sameMove,
-  startBoard,
-} from "./board";
+import { createMoveLog, type MoveLogProgress, type SubmitMoveRefusal as MoveLogRefusal } from "../move-log";
+import { isSolved, livesLeft, type Move, type MoveRefusal, sumStrikeMoves } from "./board";
 import type { SumStrikePuzzle } from "./puzzle";
 
 /**
@@ -22,19 +11,9 @@ export type SumStrikeProgress = MoveLogProgress<Move>;
 /** A log longer than this is refused, and the browser refuses moves past it. */
 export const MAX_MOVES = 1000;
 
-/** Why a move wasn't added to the log: the rules refuse it, or the log is at its cap. */
-export type SubmitMoveRefusal = MoveRefusal | "too_many_moves";
+export type SubmitMoveRefusal = MoveLogRefusal<MoveRefusal>;
 
-const moveLog = createMoveLog({
-  name: "Strikeout",
-  maxMoves: MAX_MOVES,
-  startBoard,
-  copyToPlay,
-  playMove,
-  isMoveShaped,
-  normaliseMove,
-  sameMove,
-});
+const moveLog = createMoveLog({ name: "Strikeout", maxMoves: MAX_MOVES, ...sumStrikeMoves });
 
 export const { startProgress, hasStarted, boardOf, submitMove, replayProgress, extendsProgress } = moveLog;
 

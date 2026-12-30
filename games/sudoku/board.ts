@@ -1,4 +1,4 @@
-import type { MovePlayed } from "../move-log";
+import type { BoardMoves, MovePlayed } from "../move-log";
 import { type Cell, CELL_COUNT, givenAt, type PublicSudokuPuzzle, UNIT_COUNT, UNITS_OF_CELL } from "./puzzle";
 
 export type Move =
@@ -62,7 +62,7 @@ export type MoveRefusal =
 /** What a move did. */
 export type MoveEffect = "placed" | "cleared" | "noted" | "unnoted" | "undone";
 
-export function startBoard(puzzle: PublicSudokuPuzzle): BoardInPlay {
+function startBoard(puzzle: PublicSudokuPuzzle): BoardInPlay {
   const board: BoardInPlay = {
     digits: Array<number>(CELL_COUNT).fill(0),
     notes: Array<number>(CELL_COUNT).fill(0),
@@ -106,16 +106,12 @@ export function clashingCells(board: Board): boolean[] {
   );
 }
 
-export function copyToPlay(board: Board): BoardInPlay {
+function copyToPlay(board: Board): BoardInPlay {
   return { ...board, digits: [...board.digits], notes: [...board.notes], digitCounts: [...board.digitCounts] };
 }
 
 /** Plays one move on the board in play itself, or says why it isn't allowed (leaving the board as it was). */
-export function playMove(
-  puzzle: PublicSudokuPuzzle,
-  board: BoardInPlay,
-  move: Move,
-): MovePlayed<MoveEffect, MoveRefusal> {
+function playMove(puzzle: PublicSudokuPuzzle, board: BoardInPlay, move: Move): MovePlayed<MoveEffect, MoveRefusal> {
   if (isSolved(board)) return { accepted: false, reason: "solved" };
   if (move.action === "undo") return undoLastMove(board);
 
@@ -183,28 +179,17 @@ function noteBit(digit: number): number {
   return 1 << (digit - 1);
 }
 
-export function isMoveShaped(value: unknown): value is Move {
-  if (typeof value !== "object" || value === null) return false;
+/** The move, with only its own fields so nothing else a client sent is kept, or undefined if it isn't one. */
+function parseMove(value: unknown): Move | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
   const { action, cell, digit } = value as Record<string, unknown>;
-  if (action === "undo") return cell === undefined && digit === undefined;
-  if (!isCell(cell)) return false;
-  if (action === "clear") return digit === undefined;
-  return (action === "place" || action === "note") && isDigit(digit);
+  if (action === "undo") return cell === undefined && digit === undefined ? { action } : undefined;
+  if (!isCell(cell)) return undefined;
+  if (action === "clear") return digit === undefined ? { action, cell } : undefined;
+  return (action === "place" || action === "note") && isDigit(digit) ? { action, cell, digit } : undefined;
 }
 
-/** Only the move's own fields, so nothing else a client sent is kept. */
-export function normaliseMove(move: Move): Move {
-  switch (move.action) {
-    case "undo":
-      return { action: "undo" };
-    case "clear":
-      return { action: "clear", cell: move.cell };
-    default:
-      return { action: move.action, cell: move.cell, digit: move.digit };
-  }
-}
-
-export function sameMove(first: Move, second: Move): boolean {
+function sameMove(first: Move, second: Move): boolean {
   return (
     first.action === second.action &&
     ("cell" in first ? first.cell : undefined) === ("cell" in second ? second.cell : undefined) &&
@@ -219,3 +204,12 @@ function isCell(value: unknown): value is Cell {
 function isDigit(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 9;
 }
+
+/** How Sudoku's moves play out on its board, for its move log. */
+export const sudokuMoves: BoardMoves<PublicSudokuPuzzle, Move, Board, BoardInPlay, MoveEffect, MoveRefusal> = {
+  startBoard,
+  copyToPlay,
+  playMove,
+  parseMove,
+  sameMove,
+};

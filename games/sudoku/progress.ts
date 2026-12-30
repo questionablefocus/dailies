@@ -1,15 +1,5 @@
 import { createMoveLog, type MoveLogProgress } from "../move-log";
-import {
-  copyToPlay,
-  isMoveShaped,
-  isSolved,
-  type Move,
-  type MoveRefusal,
-  normaliseMove,
-  playMove,
-  sameMove,
-  startBoard,
-} from "./board";
+import { isSolved, type Move, sudokuMoves } from "./board";
 import type { PublicSudokuPuzzle } from "./puzzle";
 
 /**
@@ -21,19 +11,7 @@ export type SudokuProgress = MoveLogProgress<Move>;
 /** A log longer than this is refused, and the browser refuses moves past it. */
 export const MAX_MOVES = 1000;
 
-/** Why a move wasn't added to the log: the rules refuse it, or the log is at its cap. */
-export type SubmitMoveRefusal = MoveRefusal | "too_many_moves";
-
-const moveLog = createMoveLog({
-  name: "Sudoku",
-  maxMoves: MAX_MOVES,
-  startBoard,
-  copyToPlay,
-  playMove,
-  isMoveShaped,
-  normaliseMove,
-  sameMove,
-});
+const moveLog = createMoveLog({ name: "Sudoku", maxMoves: MAX_MOVES, ...sudokuMoves });
 
 export const { startProgress, hasStarted, boardOf, submitMove, replayProgress, extendsProgress } = moveLog;
 
