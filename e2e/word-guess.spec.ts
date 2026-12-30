@@ -24,11 +24,10 @@ const test = base.extend<{ today: DailyGuesswork }>({
   ],
 });
 
-test("today's puzzle is shown with its number and date", async ({ page, today }) => {
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    `Guesswork #${today.number} · ${shortDate(today.date)}`,
-  );
-  await expect(page).toHaveTitle(`Guesswork #${today.number} | Dailies`);
+test("today's puzzle is shown with its date, not its number", async ({ page, today }) => {
+  const title = `Guesswork · ${shortDate(today.date)}`;
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+  await expect(page).toHaveTitle(`${title} | Dailies`);
 });
 
 test("a player solves the puzzle, shares the result with its number and link, and still sees it solved after a reload", async ({

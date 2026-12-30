@@ -16,11 +16,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: timeZoneCookieScript }} />
       </head>
       <body>
-        <div className="flex min-h-dvh flex-col">
-          <SiteHeader />
-          <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-6">{children}</main>
-          <SiteFooter />
-        </div>
+        <SiteHeader />
+        <main className="mx-auto w-full max-w-2xl px-4 py-6">{children}</main>
         <ScrollRestoration />
         <Scripts />
       </body>
@@ -40,14 +37,6 @@ function SiteHeader() {
         </Link>
       </nav>
     </header>
-  );
-}
-
-function SiteFooter() {
-  return (
-    <footer className="border-t border-stone-200 py-4 text-center text-sm text-stone-500">
-      A new puzzle every day. Free, no ads.
-    </footer>
   );
 }
 

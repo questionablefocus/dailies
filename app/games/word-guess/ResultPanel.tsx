@@ -28,7 +28,7 @@ export function ResultPanel({ solved, guessCount, answer, shareText, puzzleUrl }
       <p className="mt-1 text-slate-600">
         The word was <strong className="font-bold tracking-wide text-slate-900 uppercase">{answer}</strong>
       </p>
-      <div className="mt-4 flex justify-center">
+      <div className="mt-4">
         <ShareButton result={shareText} url={puzzleUrl} />
       </div>
     </section>

@@ -1,18 +1,27 @@
 import { expect } from "@playwright/test";
 
 import { games } from "../games/catalog";
-import { shortDate, timeZoneOnAnotherDate, todaysDate } from "./support/daily-puzzle";
+import { longDate, shortDate, timeZoneOnAnotherDate, todaysDate } from "./support/daily-puzzle";
 import { test } from "./support/test";
 
-test("the home page shows a card for each game, and a card opens its game", async ({ page }) => {
+test("the home page shows today's date once, then a card for each game with its icon, and a card opens its game", async ({
+  page,
+}) => {
   await page.goto("/");
 
   await expect(page.getByRole("link", { name: "Dailies" })).toBeVisible();
-  const guessworkCard = page.getByRole("link", { name: /Guesswork/ });
-  await expect(guessworkCard).toBeVisible();
-  await expect(guessworkCard).toContainText(/\w{3} \d{1,2} \w{3}\s*Play/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    `Dailies: ${longDate(await todaysDate(page, "word-guess"))}`,
+  );
+  await Promise.all(
+    games.map(async (game) => {
+      const card = page.getByRole("link", { name: new RegExp(`^${game.name} `) });
+      await expect(card.locator(`svg[data-game-icon="${game.slug}"]`)).toBeVisible();
+    }),
+  );
+  const guessworkCard = page.getByRole("link", { name: /^Guesswork / });
+  await expect(guessworkCard).toHaveAccessibleName("Guesswork Find the hidden five-letter word in six guesses. Play");
   await expect(guessworkCard).not.toContainText("#");
-  await expect(page.getByRole("link", { name: /Wordsmith/ })).toBeVisible();
 
   await guessworkCard.click();
 
@@ -26,6 +35,7 @@ test("the home page lists the last week of each game's puzzles", async ({ page }
   await expect(page.getByRole("heading", { level: 2, name: "Recent puzzles" })).toBeVisible();
   const recentGuesswork = page.getByRole("list", { name: "Recent Guesswork puzzles" }).getByRole("link");
   await expect(recentGuesswork.first()).toHaveAttribute("href", /^\/word-guess\/\d{4}-\d{2}-\d{2}$/);
+  await expect(recentGuesswork.first()).toHaveAccessibleName(/^Today, \w{3} \d{1,2} \w{3} Play$/);
   const recentWordsmith = page.getByRole("list", { name: "Recent Wordsmith puzzles" }).getByRole("link");
   await expect(recentWordsmith.first()).toHaveAttribute("href", /^\/anagram\/\d{4}-\d{2}-\d{2}$/);
   await expect(page.getByText("Older puzzles: archive coming soon")).toBeVisible();
@@ -44,9 +54,7 @@ for (const game of games) {
     await oldestRecent.click();
 
     await expect(page).toHaveURL(`/${game.slug}/${date}`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      new RegExp(`^${game.name} #\\d+ · ${shortDate(date)}$`),
-    );
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${game.name} · ${shortDate(date)}`);
   });
 }
 
@@ -63,5 +71,6 @@ test("on a first visit, the home page follows the player's own date once the bro
 
   const newestRecentGuesswork = page.getByRole("list", { name: "Recent Guesswork puzzles" }).getByRole("link").first();
   await expect(newestRecentGuesswork).toHaveAttribute("href", `/word-guess/${localDate}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Dailies: ${longDate(localDate)}`);
   await context.close();
 });

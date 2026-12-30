@@ -1,15 +1,17 @@
 import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
+import { SumStrikeIcon } from "./Icon";
 import { SumStrikeRules } from "./Rules";
 
 /** Sum Strike's UI for pages outside the game: violet, like its circles. */
 export const sumStrikeUi: GameUi<"sum-strike"> = {
   theme: {
-    accent: "border-t-violet-700",
     text: "text-violet-800",
     fill: "bg-violet-700 text-white",
     soft: "bg-violet-100 text-violet-900",
   },
+
+  Icon: SumStrikeIcon,
 
   Rules: SumStrikeRules,
 

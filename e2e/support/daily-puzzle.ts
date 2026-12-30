@@ -48,6 +48,13 @@ export function shortDate(date: string): string {
   );
 }
 
+/** A date as the home page heads it, for example "Wednesday 10 March". */
+export function longDate(date: string): string {
+  return new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })
+    .format(new Date(`${date}T00:00:00Z`))
+    .replace(",", "");
+}
+
 /** A time zone where the date isn't the date in UTC right now: UTC+14 from 10:00 UTC, otherwise UTC−12. */
 export function timeZoneOnAnotherDate(): { timeZone: string; localDate: string } {
   const timeZone = new Date().getUTCHours() >= 10 ? "Pacific/Kiritimati" : "Etc/GMT+12";
@@ -70,4 +77,14 @@ export function timeZoneCookie(baseURL: string) {
     secure: true,
     sameSite: "Lax" as const,
   };
+}
+
+const horizontalMiddle = (box: { x: number; width: number }) => box.x + box.width / 2;
+
+/** Checks the Share button sits in the middle of the page's main column, to within a pixel. */
+export async function expectShareButtonCentred(page: Page) {
+  const share = await page.getByRole("button", { name: "Share" }).boundingBox();
+  const main = await page.getByRole("main").boundingBox();
+  expect(share && main, "the Share button and the main column are on screen").toBeTruthy();
+  expect(Math.abs(horizontalMiddle(share!) - horizontalMiddle(main!))).toBeLessThanOrEqual(1);
 }

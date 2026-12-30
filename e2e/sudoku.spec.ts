@@ -162,7 +162,8 @@ for (const width of [320, 360]) {
   }) => {
     await page.setViewportSize({ width, height: 740 });
     await page.reload();
-    const [target] = emptyCells(today.definition);
+    // Not the first empty cell, which starts selected: selecting another one shows the page has hydrated.
+    const [, target] = emptyCells(today.definition);
     const gridBefore = await boxOf(grid(page));
     const padBefore = await boxOf(page.getByRole("group", { name: /a digit$/ }));
 

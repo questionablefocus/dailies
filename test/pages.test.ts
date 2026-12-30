@@ -55,15 +55,20 @@ async function returningPlayerWith(game: GameSlug, progress: unknown) {
 }
 
 describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", (name, game) => {
-  it(`/${game} shows today's puzzle with its number and date, for this player only`, async () => {
+  it(`/${game} shows today's puzzle with its date but not its number, for this player only`, async () => {
     await publishFixturePuzzle(game, today());
 
     const { response, html } = await pageFor(`/${game}`);
 
     expect(response.status).toBe(200);
-    const number = puzzleNumber(game, today());
-    expect(html).toContain(`<title>${name} #${number} | Dailies</title>`);
-    expect(html).toMatch(new RegExp(`<h1[^>]*>${name} <span[^>]*>#${number} · 10 Mar</span></h1>`));
+    expect(html).toContain(`<title>${name} · 10 Mar | Dailies</title>`);
+    const heading = html.match(/<h1[^>]*>(.*?)<\/h1>/s)?.[1] ?? "";
+    expect(visibleText(heading)).toBe(`${name} · 10 Mar`);
+    expect(heading, "the game's icon, hidden from screen readers").toMatch(
+      new RegExp(`<svg[^>]*aria-hidden="true"[^>]*data-game-icon="${game}"`),
+    );
+    expect(html).not.toContain(`#${puzzleNumber(game, today())}`);
+    expect(html, "no site footer").not.toContain("<footer");
     expect(playerIdFrom(response), "a new player is given an identity").toBeDefined();
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
@@ -74,7 +79,7 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
     const { response, html } = await pageFor(`/${game}/${daysFromToday(-6)}`);
 
     expect(response.status).toBe(200);
-    expect(html).toContain(`#${puzzleNumber(game, daysFromToday(-6))} · 4 Mar`);
+    expect(html).toContain(`<title>${name} · 4 Mar | Dailies</title>`);
   });
 
   it("says the archive is coming soon for a puzzle older than the free week", async () => {
@@ -84,6 +89,7 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
 
     expect(response.status).toBe(403);
     expect(html).toContain("Archive coming soon");
+    expect(html).toContain(`<title>${name} · 3 Mar | Dailies</title>`);
   });
 
   it("says today's puzzle isn't out yet when none has been published", async () => {
@@ -176,7 +182,7 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
     const { response, html } = await pageFor(`/${game.toUpperCase()}`);
 
     expect(response.status).toBe(200);
-    expect(html).toContain(`<title>${name} #${puzzleNumber(game, today())} | Dailies</title>`);
+    expect(html).toContain(`<title>${name} · 10 Mar | Dailies</title>`);
   });
 
   it("responds with the site's 404 page for a date that isn't a date", async () => {

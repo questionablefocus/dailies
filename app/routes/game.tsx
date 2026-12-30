@@ -57,12 +57,11 @@ export function meta({ loaderData, params }: Route.MetaArgs): Route.MetaDescript
  * has the date in its path.
  */
 function pageSummary(
-  page: Pick<DailyPuzzlePage<GameSlug>, "number" | "date" | "pageUrl"> | undefined,
+  page: Pick<DailyPuzzlePage<GameSlug>, "date" | "pageUrl"> | undefined,
   dateInPath: string | undefined,
 ): DailyPuzzlePageSummary {
   return {
     isTodayPage: dateInPath === undefined,
-    number: page?.number,
     date: page?.date ?? (isCalendarDate(dateInPath) ? dateInPath : undefined),
     permalink: page?.pageUrl,
   };

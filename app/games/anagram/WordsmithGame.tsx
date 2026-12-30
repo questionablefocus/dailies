@@ -70,9 +70,6 @@ export function WordsmithGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
       {outcome.milestone === "every-word" && <EveryWordCelebration wordCount={outcome.words} />}
 
       <div className="flex flex-col items-center gap-4">
-        <p className="text-center text-sm text-stone-600">
-          Make words of 4 or more letters. Letters can be used more than once.
-        </p>
         <FeedbackMessage
           feedback={feedback}
           label="Word feedback"
