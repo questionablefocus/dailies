@@ -48,6 +48,13 @@ export function shortDate(date: string): string {
   );
 }
 
+/** A date as the home page heads it, for example "Wednesday 10 March". */
+export function longDate(date: string): string {
+  return new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })
+    .format(new Date(`${date}T00:00:00Z`))
+    .replace(",", "");
+}
+
 /** A time zone where the date isn't the date in UTC right now: UTC+14 from 10:00 UTC, otherwise UTC−12. */
 export function timeZoneOnAnotherDate(): { timeZone: string; localDate: string } {
   const timeZone = new Date().getUTCHours() >= 10 ? "Pacific/Kiritimati" : "Etc/GMT+12";

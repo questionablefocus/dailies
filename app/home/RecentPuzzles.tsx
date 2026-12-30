@@ -1,14 +1,16 @@
 import { Link } from "react-router";
 
 import type { GameSlug } from "../../games/catalog";
+import type { CalendarDate } from "../../server/shared/calendar-date";
 import type { TodaysGame, TodaysGameOf } from "../../server/today/todays-games";
 import { PlayStateBadge } from "../components/PlayStateBadge";
-import { formatPuzzleDate } from "../components/puzzle-date";
+import { formatPuzzleDate, formatRelativeDay } from "../components/puzzle-date";
 import { gameUis } from "../games";
+import { GameIcon } from "../games/icons";
 import { playStateOf } from "../games/play-status";
 
 /** The last week of puzzles for each game, with how far the player got with each, and a teaser for the archive. */
-export function RecentPuzzles({ games }: { games: readonly TodaysGame[] }) {
+export function RecentPuzzles({ games, today }: { games: readonly TodaysGame[]; today: CalendarDate }) {
   return (
     <section aria-labelledby="recent-puzzles" className="mt-8">
       <h2 id="recent-puzzles" className="mb-3 text-lg font-semibold">
@@ -16,7 +18,7 @@ export function RecentPuzzles({ games }: { games: readonly TodaysGame[] }) {
       </h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {games.map((game) => (
-          <GameRecentPuzzles key={game.slug} game={game} />
+          <GameRecentPuzzles key={game.slug} game={game} today={today} />
         ))}
       </div>
       <p className="mt-4 text-sm text-stone-500">Older puzzles: archive coming soon</p>
@@ -24,11 +26,14 @@ export function RecentPuzzles({ games }: { games: readonly TodaysGame[] }) {
   );
 }
 
-function GameRecentPuzzles<G extends GameSlug>({ game }: { game: TodaysGameOf<G> }) {
+function GameRecentPuzzles<G extends GameSlug>({ game, today }: { game: TodaysGameOf<G>; today: CalendarDate }) {
   const { theme } = gameUis[game.slug];
   return (
     <div>
-      <h3 className={`mb-1 font-semibold ${theme.text}`}>{game.name}</h3>
+      <h3 className={`mb-1 flex items-center gap-1.5 font-semibold ${theme.text}`}>
+        <GameIcon game={game.slug} className="size-5 shrink-0" />
+        {game.name}
+      </h3>
       {game.recent.length === 0 ? (
         <p className="text-sm text-stone-500">No puzzles yet.</p>
       ) : (
@@ -42,7 +47,9 @@ function GameRecentPuzzles<G extends GameSlug>({ game }: { game: TodaysGameOf<G>
                 to={`/${game.slug}/${puzzle.date}`}
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm hover:bg-stone-50"
               >
-                <span className="flex-1">{formatPuzzleDate(puzzle.date)}</span>
+                <time dateTime={puzzle.date} title={formatPuzzleDate(puzzle.date)} className="flex-1">
+                  {formatRelativeDay(puzzle.date, today)}
+                </time>
                 <PlayStateBadge state={playStateOf(puzzle.play)} theme={theme} />
               </Link>
             </li>

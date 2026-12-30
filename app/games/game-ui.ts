@@ -6,8 +6,6 @@ import type { PlayerGameStatsOf, PuzzleStatsOf } from "../../server/stats/stats"
 
 /** A game's colours, as Tailwind classes. */
 export interface GameTheme {
-  /** A strip of the game's colour along the top of a card. */
-  accent: string;
   /** Text in the game's colour. */
   text: string;
   /** A filled badge in the game's colour. */

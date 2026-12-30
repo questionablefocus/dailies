@@ -6,7 +6,6 @@ import type { GameTheme, GameUi } from "../game-ui";
 import { WordsmithRules } from "./Rules";
 
 const theme: GameTheme = {
-  accent: "border-t-teal-700",
   text: "text-teal-800",
   fill: "bg-teal-700 text-white",
   soft: "bg-teal-100 text-teal-900",
