@@ -20,7 +20,7 @@ export const test = base.extend<{ today: DailySumStrike }>({
 export const feedback = (page: Page) => page.getByRole("status", { name: "Feedback" });
 export const result = (page: Page) => page.getByRole("region", { name: "Result" });
 /** The Strike out / Circle switch: checked in Circle mode. */
-export const modeSwitch = (page: Page) => page.getByRole("switch", { name: "Circle mode" });
+export const modeSwitch = (page: Page) => page.getByRole("switch", { name: "Strike out Circle mode" });
 export const lives = (page: Page, left: number) => page.getByText(`${left} of ${LIVES} lives left`);
 
 /** A cell's button, found by its position: its label is its digit, then "row R, column C", then its state if any. */

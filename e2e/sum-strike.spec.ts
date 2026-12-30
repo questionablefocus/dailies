@@ -70,15 +70,32 @@ test("the grid fits a 360 px wide phone and stays put as rows are completed", as
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
-test("on a 360 px wide phone, the longest message doesn't move the grid", async ({ page, today }) => {
+test("on a 360 px wide phone, no message moves the grid", async ({ page, today }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  const kept = cellsOf(today.definition).kept.slice(0, 3);
-  const before = await boxOf(cell(page, [3, 3]));
+  const { struck, kept } = cellsOf(today.definition);
+  const gridTop = (await boxOf(cell(page, [3, 3]))).y;
+  const expectMessageWithGridInPlace = async (message: string) => {
+    await expect(feedback(page)).toHaveText(message);
+    expect((await boxOf(cell(page, [3, 3]))).y).toBe(gridTop);
+  };
 
-  await tapCells(page, kept);
-  await expect(feedback(page)).toContainText("Out of lives");
-
-  expect((await boxOf(cell(page, [3, 3]))).y).toBe(before.y);
+  await tapCells(page, [struck[0]!, struck[0]!]);
+  await expectMessageWithGridInPlace("That number is already struck out.");
+  await modeSwitch(page).click();
+  await cell(page, struck[1]!).click();
+  await modeSwitch(page).click();
+  await cell(page, struck[1]!).click();
+  await expectMessageWithGridInPlace("That number is circled. Uncircle it to strike it out.");
+  await cell(page, kept[0]!).click();
+  await expectMessageWithGridInPlace("That number stays in. It's circled for you. 2 lives left.");
+  await cell(page, kept[0]!).click();
+  await expectMessageWithGridInPlace("That number stays in. It can't be changed.");
+  await cell(page, kept[1]!).click();
+  await expectMessageWithGridInPlace("That number stays in. It's circled for you. 1 life left.");
+  await cell(page, kept[2]!).click();
+  await expectMessageWithGridInPlace("That number stays in. Out of lives. Restart to try again.");
+  await page.getByRole("button", { name: "Restart" }).click();
+  await expectMessageWithGridInPlace("Grid cleared. You have 3 lives again.");
 });
 
 test("striking a cell that stays is a mistake: it's kept with a fixed circle and a life is lost", async ({

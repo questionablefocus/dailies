@@ -4,6 +4,7 @@
  * deduction they need. Run with `pnpm puzzles:build-sum-strike-pool` after changing the solver or the pool's rules; a
  * test rebuilds the pool and re-solves every committed puzzle.
  */
+import { gameBySlug } from "../../games/catalog";
 import { targetsOf } from "../../games/sum-strike/puzzle";
 import { buildSumStrikePool } from "../sum-strike/build-pool";
 import { lineDeductionSweeps } from "../sum-strike/deduce";
@@ -14,7 +15,7 @@ const startedAt = performance.now();
 const puzzles = buildSumStrikePool();
 writePoolFile(SUM_STRIKE_POOL_PATH, formatSumStrikePool(puzzles), {
   puzzles: puzzles.length,
-  game: "Sum Strike",
+  game: gameBySlug["sum-strike"].name,
   startedAt,
 });
 

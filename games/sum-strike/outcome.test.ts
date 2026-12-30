@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { livesLeft } from "./board";
 import {
   countsTowardStreak,
-  heartsFor,
   isFinished,
   isMistakeFree,
   outcomeOf,
@@ -45,9 +44,8 @@ describe("How a Sum Strike play went", () => {
     expect(isMistakeFree({ solved: true, mistakes: 0, restarts: 1 })).toBe(false);
   });
 
-  it("counts the lives left and shows them as hearts", () => {
+  it("counts the lives left", () => {
     expect(livesLeft(1)).toBe(2);
-    expect(heartsFor(2)).toBe("💜💜🤍");
-    expect(heartsFor(0)).toBe("🤍🤍🤍");
+    expect(livesLeft(3)).toBe(0);
   });
 });

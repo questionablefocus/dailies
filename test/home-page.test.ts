@@ -103,7 +103,7 @@ describe("home page", () => {
       "Target Combine six numbers to hit a target from 101 to 999. Wed 10 Mar Play",
     );
     expect(cardText(html, "sum-strike")).toBe(
-      "Sum Strike Strike out digits until every row and column hits its target. Wed 10 Mar Play",
+      "Sum Strike Strike out numbers until every row and column hits its target. Wed 10 Mar Play",
     );
     expect(cardText(html, "sudoku")).toBe(
       "Sudoku Fill the grid so every row, column and box holds 1 to 9. Wed 10 Mar Play",

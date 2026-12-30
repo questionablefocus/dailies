@@ -6,7 +6,8 @@ import type { TapMode } from "./useSumStrikeGame";
 
 /**
  * Chooses what tapping a cell does. It is one switch, Circle mode on or off, drawn as two halves: pressing either half
- * flips it, so the player never has to find the half that isn't chosen.
+ * flips it, so the player never has to find the half that isn't chosen. Its name, "Strike out Circle mode", starts with
+ * the visible text and holds both labels, so voice control's "tap Strike out" and "tap Circle" both reach it.
  */
 export function ModeToggle({ mode, onChange }: { mode: TapMode; onChange: (mode: TapMode) => void }) {
   const circling = mode === "circle";
@@ -14,12 +15,12 @@ export function ModeToggle({ mode, onChange }: { mode: TapMode; onChange: (mode:
     <GameButton
       role="switch"
       aria-checked={circling}
-      aria-label="Circle mode"
       onClick={() => onChange(circling ? "strike" : "circle")}
       className="flex rounded-full border-2 border-stone-300 bg-white p-1"
     >
       <ModeHalf chosen={!circling} icon={<StrikeIcon />} label="Strike out" />
       <ModeHalf chosen={circling} icon={<CircleIcon />} label="Circle" />
+      <span className="sr-only">mode</span>
     </GameButton>
   );
 }

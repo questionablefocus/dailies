@@ -63,7 +63,7 @@ export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
             feedback={game.feedback}
             label="Feedback"
             className="flex min-h-14 items-center text-center"
-            messageClassName={(kind) => `rounded-2xl px-4 py-1 font-medium ${FEEDBACK_STYLES[kind ?? "plain"]}`}
+            messageClassName={(kind) => `rounded-2xl px-4 py-1 font-medium ${kind ? FEEDBACK_STYLES[kind] : ""}`}
           />
         </>
       )}
@@ -88,7 +88,7 @@ export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
 }
 
 /** A mistake gets a calm amber, not an alarming red; every other message is plain. */
-const FEEDBACK_STYLES: Record<FeedbackKind | "plain", string> = {
+const FEEDBACK_STYLES: Record<FeedbackKind, string> = {
   mistake: "bg-amber-100 text-amber-950",
   plain: "bg-stone-200 text-stone-800",
 };

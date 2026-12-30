@@ -86,11 +86,15 @@ const CELL_STATE_LABELS: Record<CellState, string> = {
   kept: "kept",
 };
 
+/**
+ * A player's own circle is an outline and a circle fixed by a mistake is a filled disc, as hearts are filled for lives
+ * left, so the two differ by shape and not only by colour.
+ */
 const CELL_STYLES: Record<CellState, string> = {
   open: "rounded-md bg-white font-semibold text-stone-900 shadow-sm",
   struck: "rounded-md bg-stone-100 font-normal text-stone-600 line-through decoration-2",
   circled: "rounded-full bg-white font-semibold text-violet-800 ring-2 ring-violet-600",
-  kept: "rounded-full bg-amber-50 font-semibold text-amber-950 ring-2 ring-amber-700",
+  kept: "rounded-full bg-amber-700 font-semibold text-white",
 };
 
 function CellButton({

@@ -1,3 +1,4 @@
+import { gameBySlug } from "../../games/catalog";
 import { createPoolMaker } from "../puzzle-pool";
 import { readSumStrikePool, SUM_STRIKE_POOL_PATH } from "./pool";
 import { validateSumStrikePuzzleFromPool } from "./validate";
@@ -8,7 +9,7 @@ export const SUM_STRIKE_GENERATOR_VERSION = "sum-strike@2";
 /** Sum Strike's maker: a seeded pick from the pool's puzzles not used yet. The pool is read the first time it's needed. */
 export const createSumStrikeMaker = createPoolMaker({
   generatorVersion: SUM_STRIKE_GENERATOR_VERSION,
-  gameName: "Sum Strike",
+  gameName: gameBySlug["sum-strike"].name,
   poolPath: SUM_STRIKE_POOL_PATH,
   readPool: readSumStrikePool,
   validate: validateSumStrikePuzzleFromPool,

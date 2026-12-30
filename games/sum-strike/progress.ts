@@ -1,3 +1,4 @@
+import { gameBySlug } from "../catalog";
 import { createMoveLog, type MoveLogProgress, type SubmitMoveRefusal as MoveLogRefusal } from "../move-log";
 import { isSolved, livesLeft, type Move, type MoveRefusal, sumStrikeMoves } from "./board";
 import type { SumStrikePuzzle } from "./puzzle";
@@ -13,7 +14,7 @@ export const MAX_MOVES = 1000;
 
 export type SubmitMoveRefusal = MoveLogRefusal<MoveRefusal>;
 
-const moveLog = createMoveLog({ name: "Sum Strike", maxMoves: MAX_MOVES, ...sumStrikeMoves });
+const moveLog = createMoveLog({ name: gameBySlug["sum-strike"].name, maxMoves: MAX_MOVES, ...sumStrikeMoves });
 
 export const { startProgress, hasStarted, boardOf, submitMove, replayProgress, extendsProgress } = moveLog;
 

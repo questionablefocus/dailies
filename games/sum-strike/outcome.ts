@@ -20,11 +20,6 @@ export function isMistakeFree(outcome: SumStrikeOutcome): boolean {
   return outcome.mistakes === 0 && outcome.restarts === 0;
 }
 
-/** The lives as hearts, left then lost, such as "💜💜🤍". */
-export function heartsFor(livesLeft: number): string {
-  return "💜".repeat(livesLeft) + "🤍".repeat(LIVES - livesLeft);
-}
-
 /** Sum Strike only finishes when solved: running out of lives means a restart, not the end. */
 export function isFinished(outcome: SumStrikeOutcome): boolean {
   return outcome.solved;

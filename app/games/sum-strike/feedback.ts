@@ -5,12 +5,22 @@ import { LIVES, type MoveEffect } from "../../../games/sum-strike/board";
 import type { SubmitMoveRefusal } from "../../../games/sum-strike/progress";
 
 /** A mistake is shown in its own calm colour; every other message is plain. */
-export type FeedbackKind = "mistake";
+export type FeedbackKind = "mistake" | "plain";
+
+/** A message for the player, and how it's shown. */
+export interface SumStrikeFeedback {
+  message: string;
+  kind: FeedbackKind;
+}
 
 const OUT_OF_LIVES = "Out of lives. Restart to try again.";
 
 /** Why a move wasn't made, for the player. */
-export function refusalMessage(reason: SubmitMoveRefusal): string {
+export function refusalFeedback(reason: SubmitMoveRefusal): SumStrikeFeedback {
+  return { message: refusalMessage(reason), kind: "plain" };
+}
+
+function refusalMessage(reason: SubmitMoveRefusal): string {
   switch (reason) {
     case "cell_struck":
       return "That number is already struck out.";
@@ -31,10 +41,7 @@ export function refusalMessage(reason: SubmitMoveRefusal): string {
 }
 
 /** What a move did, for the player, when it's worth saying. */
-export function effectFeedback(
-  effect: MoveEffect,
-  livesLeft: number,
-): { message: string; kind?: FeedbackKind } | undefined {
+export function effectFeedback(effect: MoveEffect, livesLeft: number): SumStrikeFeedback | undefined {
   if (effect === "mistake") {
     const message =
       livesLeft === 0
@@ -42,6 +49,6 @@ export function effectFeedback(
         : `That number stays in. It's circled for you. ${pluralise(livesLeft, "life", "lives")} left.`;
     return { message, kind: "mistake" };
   }
-  if (effect === "restarted") return { message: `Grid cleared. You have ${LIVES} lives again.` };
+  if (effect === "restarted") return { message: `Grid cleared. You have ${LIVES} lives again.`, kind: "plain" };
   return undefined;
 }

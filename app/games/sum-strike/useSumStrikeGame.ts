@@ -6,7 +6,7 @@ import { cellState, lineSums, livesLeft, type Move } from "../../../games/sum-st
 import { outcomeOf } from "../../../games/sum-strike/outcome";
 import { boardOf, phaseOf, submitMove, type SumStrikeProgress } from "../../../games/sum-strike/progress";
 import type { Cell, SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
-import { effectFeedback, type FeedbackKind, refusalMessage } from "./feedback";
+import { effectFeedback, type FeedbackKind, refusalFeedback, type SumStrikeFeedback } from "./feedback";
 
 /** What tapping a cell does: strike it out, or circle and uncircle it as a note. */
 export type TapMode = "strike" | "circle";
@@ -30,14 +30,18 @@ export function useSumStrikeGame({ puzzle, progress, onProgress }: SumStrikeGame
   const board = boardOf(puzzle, progress);
   const outcome = outcomeOf(puzzle, progress);
 
+  function showFeedback({ message, kind }: SumStrikeFeedback) {
+    show(message, kind);
+  }
+
   function makeMove(move: Move) {
     const submission = submitMove(puzzle, progress, move);
     if (!submission.accepted) {
-      show(refusalMessage(submission.reason));
+      showFeedback(refusalFeedback(submission.reason));
       return;
     }
     const effect = effectFeedback(submission.effect, livesLeft(submission.board.mistakes));
-    if (effect) show(effect.message, effect.kind);
+    if (effect) showFeedback(effect);
     onProgress(submission.progress);
   }
 
