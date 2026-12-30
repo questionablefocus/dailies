@@ -83,6 +83,15 @@ The code is organised by domain (see [PLAN.md](PLAN.md) §1.4–1.5):
 
 Requirements: Node 24 (see `.nvmrc`) and pnpm.
 
+The auth client, `@questionablefocus/auth-client`, comes from GitHub Packages (`.npmrc`), which needs a GitHub token that can read packages, even to install:
+
+```sh
+gh auth refresh -s read:packages          # once
+export NODE_AUTH_TOKEN=$(gh auth token)   # in each shell that installs, or in your shell profile
+```
+
+CI uses the workflow's own token (`packages: read`), which the package must grant Read to this repo under "Manage Actions access".
+
 ```sh
 pnpm install
 cp .dev.vars.example .dev.vars  # local secrets (PUZZLE_SEED_SECRET)
@@ -112,7 +121,7 @@ pnpm puzzles:validate puzzles.json
 
 `pnpm e2e` serves the app on port 4180 and the fake auth service on 4181, and reuses servers already running there. When several worktrees run end-to-end tests at once, give each its own pair of ports, for example `PLAYWRIGHT_PORT=4182 pnpm e2e`.
 
-To sign in locally, point the build at an auth service on localhost with `LOCAL_AUTH_ISSUER` (`vite.config.ts` turns it into `AUTH_ISSUER`, which production never gets this way) and add `DAILIES_CLIENT_SECRET` to `.dev.vars` with the secret that auth service has for Dailies. The quickest is the end-to-end tests' fake, which signs anyone in without asking: `node --import ./generator/node/resolve-extensionless-imports.ts e2e/support/start-fake-auth-service.ts http://localhost:5173 http://localhost:5174` (with the secret in `test/fake-dailies-app.ts`), then `LOCAL_AUTH_ISSUER=http://localhost:5174 pnpm dev`. To use the real sign-in pages, run the auth repo locally (its `docs/integrating-an-app.md`, "Local development") and set `LOCAL_AUTH_ISSUER` to it. Sign in with Chrome or Firefox: Safari doesn't treat `http://localhost` as secure for `__Host-` cookies.
+To sign in locally, point the build at an auth service on localhost with `LOCAL_AUTH_ISSUER`, and set `DAILIES_CLIENT_SECRET` in the environment to the secret that auth service has for Dailies (`vite.config.ts` turns both into vars, which production never gets this way; keep the secret out of `.dev.vars`, which would win). The quickest is the end-to-end tests' fake, which signs anyone in without asking: `node --import ./generator/node/resolve-extensionless-imports.ts e2e/support/start-fake-auth-service.ts http://localhost:5173 http://localhost:5174` then `LOCAL_AUTH_ISSUER=http://localhost:5174 DAILIES_CLIENT_SECRET=<the secret in test/fake-dailies-app.ts> pnpm dev`. To use the real sign-in pages, run the auth repo locally (its `docs/integrating-an-app.md`, "Local development") and set `LOCAL_AUTH_ISSUER` to it. Sign in with Chrome or Firefox: Safari doesn't treat `http://localhost` as secure for `__Host-` cookies.
 
 ### Free plan limits
 

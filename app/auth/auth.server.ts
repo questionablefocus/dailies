@@ -9,12 +9,21 @@ let auth: AuthClient | undefined;
  */
 export function authClient(): AuthClient | null {
   if (!env.AUTH_ISSUER || !env.DAILIES_CLIENT_SECRET) return null;
-  auth ??= createAuthClient({
-    issuer: env.AUTH_ISSUER,
-    clientId: "dailies",
-    clientSecret: env.DAILIES_CLIENT_SECRET,
-  });
-  return auth;
+  auth ??= createdAuthClient(env.AUTH_ISSUER, env.DAILIES_CLIENT_SECRET);
+  return auth ?? null;
+}
+
+/**
+ * The client, or undefined (logged) when the settings are wrong, such as an issuer that isn't an `https` origin or a
+ * short secret: a mistake at go-live then turns off signing in rather than every page.
+ */
+function createdAuthClient(issuer: string, clientSecret: string): AuthClient | undefined {
+  try {
+    return createAuthClient({ issuer, clientId: "dailies", clientSecret });
+  } catch (error) {
+    console.error("Signing in is off: the auth client's settings are wrong", error);
+    return undefined;
+  }
 }
 
 /** The auth client, for the sign-in routes: where sign-in isn't set up, they answer 503. */

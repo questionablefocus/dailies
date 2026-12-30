@@ -10,8 +10,11 @@ concurrency:
   # Superseded PR runs are cancelled. Runs on main always finish, so production deploys never stop halfway.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# No job sets its own permissions, so these are every job's. `packages: read` lets installs read the auth client
+# (@questionablefocus/auth-client) from GitHub Packages.
 permissions:
   contents: read
+  packages: read
 
 env:
   PRODUCTION_URL: https://dailies.questionablefocus.com
@@ -26,6 +29,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm typecheck
@@ -39,6 +44,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: pnpm test
 
   e2e:
@@ -50,6 +57,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm e2e
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -79,6 +88,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       - uses: ./.github/actions/setup
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: pnpm db:migrate:production
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

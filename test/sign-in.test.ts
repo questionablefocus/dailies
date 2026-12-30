@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, inject, it } from "vitest";
 import { Browser, onTheRealClock, pastTheSessionCheck, redirectFrom, SESSION_COOKIE, signInPath } from "./browser";
 import { visibleText } from "./support";
 
-const AUTH_SERVICE = inject("fakeIssuerUrl");
+const AUTH_SERVICE = inject("fakeIssuer").url;
 const SIGN_OUT_OF_ALL_APPS_PAGE = `${AUTH_SERVICE}/sign-out?client_id=dailies&post_logout_redirect_uri=https%3A%2F%2Fdailies.test%2F`;
 const CLEARED_SESSION = expect.stringMatching(new RegExp(`^${SESSION_COOKIE}=;.*Max-Age=0`));
 
@@ -58,6 +58,12 @@ describe("signing in", () => {
     expect(elsewhere.status).toBe(400);
     expect(visibleText(await elsewhere.text())).toContain("That sign-in didn't finish Try again");
   });
+
+  it("goes home after signing in again from a sign-in that didn't finish", async () => {
+    const html = await new Browser().page("/auth/callback?code=old&state=old");
+
+    expect(html).toContain(`href="${signInPath("/")}"`);
+  });
 });
 
 describe("signing out", () => {
@@ -82,6 +88,16 @@ describe("signing out", () => {
     expect(signedOut.headers.getSetCookie()).toContainEqual(CLEARED_SESSION);
     expect(signOutPage.origin + signOutPage.pathname).toBe(`${AUTH_SERVICE}/sign-out`);
     expect(signOutPage.searchParams.get("post_logout_redirect_uri")).toBe("https://dailies.test/");
+  });
+
+  it("only signs out from the account menu's POST", async () => {
+    const browser = new Browser();
+    await browser.signIn();
+
+    const visited = await browser.request("/auth/sign-out");
+
+    expect(visited.status).toBe(405);
+    expect(await headerText(browser)).toContain("Test Person");
   });
 
   it("refuses a sign-out posted from another site", async () => {

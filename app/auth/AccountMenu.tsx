@@ -9,10 +9,14 @@ export function AccountMenu({ account }: { account: AccountState }) {
   return <SignedInMenu name={account.name} picture={account.picture} />;
 }
 
-/** Signs in, coming back to this page. A document link: signing in leaves the app for the auth service. */
+/**
+ * Signs in, coming back to this page (or home from a sign-in page, such as a failed callback, which can't be gone back
+ * to). A document link: signing in leaves the app for the auth service.
+ */
 function SignInLink() {
   const { pathname, search } = useLocation();
-  const href = `/auth/sign-in?return_to=${encodeURIComponent(pathname + search)}`;
+  const returnTo = pathname.startsWith("/auth/") ? "/" : pathname + search;
+  const href = `/auth/sign-in?return_to=${encodeURIComponent(returnTo)}`;
   return (
     <a href={href} className="text-sm font-medium text-stone-700 hover:text-stone-950">
       Sign in

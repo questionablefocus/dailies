@@ -1,8 +1,6 @@
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
-import { fakeDailiesApp, WORKER_TESTS_ORIGIN } from "./test/fake-dailies-app";
-
 /** Tests of Dailies where signing in isn't set up, as in production until it goes live. */
 const WITHOUT_SIGN_IN_TESTS = "test/without-sign-in/**/*.test.ts";
 
@@ -20,12 +18,7 @@ function workerTests({ name, include, exclude = [], signIn }: WorkerTests) {
           bindings: {
             TEST_MIGRATIONS: await readD1Migrations("./migrations"),
             PUZZLE_SEED_SECRET: "test-seed-secret",
-            ...(signIn
-              ? {
-                  AUTH_ISSUER: inject("fakeIssuerUrl"),
-                  DAILIES_CLIENT_SECRET: fakeDailiesApp(WORKER_TESTS_ORIGIN).clientSecret,
-                }
-              : {}),
+            ...signInBindings(signIn ? inject("fakeIssuer") : undefined),
           },
         },
       })),
@@ -38,6 +31,14 @@ function workerTests({ name, include, exclude = [], signIn }: WorkerTests) {
       globalSetup: signIn ? ["./test/fake-issuer-setup.ts"] : [],
     },
   };
+}
+
+/**
+ * Sign-in through the fake auth service, or (without it) explicitly unset, so the tests don't depend on a build that
+ * `pnpm e2e` left pointing at its own fake.
+ */
+function signInBindings(fakeIssuer: { url: string; clientSecret: string } | undefined) {
+  return { AUTH_ISSUER: fakeIssuer?.url ?? "", DAILIES_CLIENT_SECRET: fakeIssuer?.clientSecret ?? "" };
 }
 
 interface WorkerTests {

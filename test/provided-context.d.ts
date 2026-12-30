@@ -3,7 +3,7 @@ import "vitest";
 
 declare module "vitest" {
   export interface ProvidedContext {
-    /** The fake auth service's origin, from test/fake-issuer-setup.ts. */
-    fakeIssuerUrl: string;
+    /** The fake auth service's origin and the secret it has for Dailies, from test/fake-issuer-setup.ts. */
+    fakeIssuer: { url: string; clientSecret: string };
   }
 }
