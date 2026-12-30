@@ -1,2 +1,7 @@
 # Copy to .dev.vars for local development. Any value works locally; production uses its own secret.
 PUZZLE_SEED_SECRET=local-development-only
+
+# Signing in for `pnpm dev`, through a fake or local auth service on localhost (see README.md, "Development"). Leave
+# AUTH_ISSUER empty for no sign-in. (`pnpm e2e` sets its own, through the environment.)
+AUTH_ISSUER=
+LOCAL_DAILIES_CLIENT_SECRET=dailies-secret-for-the-tests-only-0123456789

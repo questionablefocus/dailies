@@ -83,7 +83,7 @@ describe("signing out", () => {
     await browser.signIn();
 
     const signedOut = await browser.signOut({ ofAllApps: true });
-    const signOutPage = new URL(redirectFrom(await browser.request(redirectFrom(signedOut))));
+    const signOutPage = new URL(redirectFrom(signedOut));
 
     expect(signedOut.headers.getSetCookie()).toContainEqual(CLEARED_SESSION);
     expect(signOutPage.origin + signOutPage.pathname).toBe(`${AUTH_SERVICE}/sign-out`);
