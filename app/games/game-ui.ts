@@ -3,8 +3,6 @@ import type { ComponentType } from "react";
 import type { GameSlug } from "../../games/catalog";
 import type { OutcomeOf } from "../../games/rules";
 import type { PlayerGameStatsOf, PuzzleStatsOf } from "../../server/stats/stats";
-import type { PlaySoFar } from "../../server/today/todays-games";
-import type { PlayStatus } from "./play-status";
 
 /** A game's colours, as Tailwind classes. */
 export interface GameTheme {
@@ -24,7 +22,6 @@ export interface GameTheme {
  */
 export interface GameUi<G extends GameSlug> {
   theme: GameTheme;
-  describePlay(play: PlaySoFar<G> | null): PlayStatus;
   /** How to play the game, shown in the game's help panel. */
   Rules: ComponentType;
   /**

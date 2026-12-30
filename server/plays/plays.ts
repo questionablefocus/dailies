@@ -3,11 +3,11 @@ import { gameRules, type OutcomeOf } from "../../games/rules";
 import { adapterFor, CorruptStoredDataError, type ProgressRejection, type ProgressState } from "../game-adapters";
 import type { CalendarDate } from "../shared/calendar-date";
 import { newUlid } from "../shared/ulid";
-import { createPlayRepository, type PlayRecord, type StoredPlaySummary } from "./play-repository";
+import { createPlayRepository, type PlayRecord, type PlayStatus, type StoredPlaySummary } from "./play-repository";
 
 export type Play = PlayRecord;
 
-/** A stored play summary of game `G`, with its outcome read by that game's rules. */
+/** A stored play summary of game `G`, with its outcome and status read by that game's rules. */
 export type PlaySummaryOf<G extends GameSlug> = Omit<StoredPlaySummary, "game" | "outcome"> & {
   game: G;
   outcome: OutcomeOf<G>;
@@ -100,11 +100,16 @@ export function createPlays(db: D1Database) {
   };
 }
 
-/** A stored play summary with its outcome read by its game's rules. */
+/**
+ * A stored play summary with its outcome read by its game's rules, and its status from whether those rules call the
+ * outcome finished, so every reader gets the rules' answer even for plays saved under older rules.
+ */
 function withOutcomeOf<G extends GameSlug>(game: G, play: StoredPlaySummary): PlaySummaryOf<G> {
-  const outcome = gameRules[game].parseOutcome(play.outcome);
+  const rules = gameRules[game];
+  const outcome = rules.parseOutcome(play.outcome);
   if (outcome === undefined) throw new CorruptStoredDataError("A saved play's outcome no longer parses");
-  return { game, puzzleDate: play.puzzleDate, status: play.status, outcome, onTheDay: play.onTheDay };
+  const status: PlayStatus = rules.isFinished(outcome) ? "finished" : "in_progress";
+  return { game, puzzleDate: play.puzzleDate, status, outcome, onTheDay: play.onTheDay };
 }
 
 /** True when `advanced` has the same progress and on-the-day flag as `stored`, so writing it would change nothing. */

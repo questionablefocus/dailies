@@ -16,7 +16,7 @@ A collection of free daily word and number puzzles at [dailies.questionablefocus
 Built:
 
 - App shell on Cloudflare Workers: header and footer
-- Home page: a card per game in its own colours with today's puzzle number and date and how you're doing with it ("Play", "In progress · 3 of 6 guesses", "Done · Solved in 4"), plus your current streak. Cards still open the game when today's puzzle hasn't been published. On a first visit the page switches to the player's own date once the browser has told the server its time zone. Below them, "Recent puzzles" lists each game's puzzles from the last 7 days (newest first, linking to `/<game>/<date>`) with how you did on each, and a teaser for the archive.
+- Home page: a card per game in its own colours with today's date and how far you've got with it as a badge ("Play", "In progress" or "Done", read from the game's rules), plus your current streak. Cards still open the game when today's puzzle hasn't been published. On a first visit the page switches to the player's own date once the browser has told the server its time zone. Below them, "Recent puzzles" lists each game's puzzles from the last 7 days (newest first, by date, linking to `/<game>/<date>`) with the same badge for each, and a teaser for the archive.
 - `GET /api/health` reports `{ "status": "ok", "commit": "<sha>" }` plus the deployed Worker version
 - Guesswork rules (`games/word-guess/`): guess feedback with the duplicate-letter rule, guess submission and rejection, win/loss and streak qualification, keyboard state, re-validation of saved progress, and share text.
 - Guesswork UI (`app/games/word-guess/`): a mobile-first 6×5 board with a staggered tile reveal (off when the player prefers reduced motion), an on-screen keyboard coloured by what you've learned, physical keyboard support, rejection messages with a shake, and a result panel with a Share button (Web Share, or copy to the clipboard). Green = correct, yellow = present, slate grey = absent, and every tile and key also has a text label. `/word-guess` is today's puzzle in your time zone and `/word-guess/YYYY-MM-DD` the puzzle for a date, with your guesses saved; the valid-guess list (about 29 kB gzipped) loads as its own chunk after the page while the puzzle is unfinished, so the board is ready straight away and a guess made before it arrives is asked to wait. If two tabs guess differently, online or offline, the guesses made first win and the other tab shows them.
@@ -68,7 +68,7 @@ The code is organised by domain (see [PLAN.md](PLAN.md) §1.4–1.5):
 | `data/words/` | Word lists (Guesswork answers and guesses, Wordsmith dictionary) with their sources and licences, and the Wordsmith puzzle pool built from the dictionary |
 | `data/target/` | The Target puzzle pool, built by the solver |
 | `data/sum-strike/` | The Strikeout puzzle pool, built by the solver |
-| `app/` | React Router routes and components; each game's UI lives in `app/games/<game>/`, with a `ui.tsx` (theme, play descriptions, the game's stats) that pages outside the game use through `app/games/index.ts` |
+| `app/` | React Router routes and components; each game's UI lives in `app/games/<game>/`, with a `ui.tsx` (theme, rules for How to play, the game's stats) that pages outside the game use through `app/games/index.ts` |
 | `workers/app.ts` | Worker entry point |
 | `migrations/` | D1 migrations (database `dailies`, binding `DB`) |
 | `test/` | Worker tests: the built Worker, exercised through HTTP in `workerd` |
