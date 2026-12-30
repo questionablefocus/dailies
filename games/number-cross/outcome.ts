@@ -1,5 +1,5 @@
 import { type LivesOutcome, parseLivesOutcome } from "../lives";
-import { livesOutcomeOf, type NumberCrossProgress } from "./progress";
+import { outcomeOf as livesOutcomeOf, type NumberCrossProgress } from "./progress";
 import { type NumberCrossPuzzle, type Size, SIZES } from "./puzzle";
 
 export { isMistakeFree } from "../lives";
@@ -27,7 +27,8 @@ export function countsTowardStreak(outcome: NumberCrossOutcome): boolean {
 /** An outcome stored earlier, if it has the shape of a Number Cross outcome. */
 export function parseOutcome(stored: unknown): NumberCrossOutcome | undefined {
   const lives = parseLivesOutcome(stored);
-  const { size } = (stored ?? {}) as Record<string, unknown>;
-  if (!lives || !SIZES.includes(size as Size)) return undefined;
+  if (!lives) return undefined;
+  const { size } = stored as Record<string, unknown>;
+  if (!SIZES.includes(size as Size)) return undefined;
   return { ...lives, size: size as Size };
 }

@@ -1,4 +1,4 @@
-import { createLives, type LivesPhase } from "../lives";
+import { createLives } from "../lives";
 import { createMoveLog, type MoveLogProgress, type SubmitMoveRefusal as MoveLogRefusal } from "../move-log";
 import { isSolved, type Move, type MoveRefusal, numberCrossMoves } from "./board";
 import { GAME_NAME } from "./puzzle";
@@ -21,11 +21,5 @@ const moveLog = createMoveLog({ name: GAME_NAME, maxMoves: MAX_MOVES, ...numberC
 
 export const { startProgress, hasStarted, boardOf, submitMove, replayProgress, extendsProgress } = moveLog;
 
-/**
- * Where a play stands: still playing, locked until a restart, out of moves for good (even when out of lives too, since
- * a restart is a move), or solved.
- */
-export type NumberCrossPhase = LivesPhase;
-
-/** Where a play stands, and its solve, mistakes and restarts (the outcome without the size). */
-export const { phaseOf, outcomeOf: livesOutcomeOf } = createLives({ boardOf, isFull: moveLog.isFull, isSolved });
+/** Where a play stands, and its solve, this attempt's mistakes and the restarts. */
+export const { phaseOf, outcomeOf } = createLives({ boardOf, isFull: moveLog.isFull, isSolved });

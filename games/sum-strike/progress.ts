@@ -1,5 +1,5 @@
 import { gameBySlug } from "../catalog";
-import { createLives, type LivesPhase } from "../lives";
+import { createLives } from "../lives";
 import { createMoveLog, type MoveLogProgress, type SubmitMoveRefusal as MoveLogRefusal } from "../move-log";
 import { isSolved, type Move, type MoveRefusal, sumStrikeMoves } from "./board";
 
@@ -18,8 +18,5 @@ const moveLog = createMoveLog({ name: gameBySlug["sum-strike"].name, maxMoves: M
 
 export const { startProgress, hasStarted, boardOf, submitMove, replayProgress, extendsProgress } = moveLog;
 
-/** Where a play stands: still playing, locked until a restart, out of moves for good, or solved. */
-export type SumStrikePhase = LivesPhase;
-
-/** Where a play stands, and its solve, mistakes and restarts (Sum Strike's outcome). */
-export const { phaseOf, outcomeOf: livesOutcomeOf } = createLives({ boardOf, isFull: moveLog.isFull, isSolved });
+/** Where a play stands, and its solve, this attempt's mistakes and the restarts. */
+export const { phaseOf, outcomeOf } = createLives({ boardOf, isFull: moveLog.isFull, isSolved });

@@ -9,8 +9,8 @@ import type { MoveLogProgress } from "./move-log";
 
 export const LIVES = 3;
 
-/** A restart, which every lives game's move log has alongside its own moves. */
-interface RestartMove {
+/** A move in a lives game's log, where a restart is `{ action: "restart" }`. */
+interface MoveWithAction {
   action: string;
 }
 
@@ -31,7 +31,7 @@ export interface LivesOutcome {
 }
 
 /** What a lives game gives: its move log's `boardOf` and `isFull`, and how to tell its board is solved. */
-export interface LivesGame<Puzzle, Move extends RestartMove, Board extends BoardWithMistakes> {
+export interface LivesGame<Puzzle, Move extends MoveWithAction, Board extends BoardWithMistakes> {
   boardOf(puzzle: Puzzle, progress: MoveLogProgress<Move>): Board;
   isFull(progress: MoveLogProgress<Move>): boolean;
   isSolved(board: Board): boolean;
@@ -43,7 +43,7 @@ export function livesLeft(mistakes: number): number {
 }
 
 /** How many times the player has restarted. */
-export function restartsIn(progress: MoveLogProgress<RestartMove>): number {
+export function restartsIn(progress: MoveLogProgress<MoveWithAction>): number {
   return progress.moves.filter((move) => move.action === "restart").length;
 }
 
@@ -62,7 +62,7 @@ export function parseLivesOutcome(stored: unknown): LivesOutcome | undefined {
 
 /** The lives left then lost in the solving attempt, such as "💜💜🤍" for `heart` 💜 after one mistake. */
 export function livesAsHearts(mistakes: number, heart: string): string {
-  return heart.repeat(livesLeft(mistakes)) + "🤍".repeat(LIVES - livesLeft(mistakes));
+  return heart.repeat(LIVES - mistakes) + "🤍".repeat(mistakes);
 }
 
 /** What a share text adds for restarts: nothing, " · 1 restart" or " · 3 restarts". */
@@ -71,7 +71,7 @@ export function restartsSuffix(restarts: number): string {
   return ` · ${restarts} ${restarts === 1 ? "restart" : "restarts"}`;
 }
 
-export function createLives<Puzzle, Move extends RestartMove, Board extends BoardWithMistakes>(
+export function createLives<Puzzle, Move extends MoveWithAction, Board extends BoardWithMistakes>(
   game: LivesGame<Puzzle, Move, Board>,
 ) {
   /** Where a play stands. A play at the move cap is out of moves even when out of lives too, since a restart is a move. */
