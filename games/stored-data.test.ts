@@ -6,7 +6,7 @@ import { gameRules, publicDefinitionFor } from "./rules";
 /**
  * Rows as the code before the shared rules contract stored them (puzzles from `word-guess@1` and `anagram@1`, plays
  * saved through the API), copied verbatim from a database it wrote. Production holds rows of exactly these shapes, so
- * every one must still read back the same. Target's, Strikeout's and Sudoku's rows are the shapes they launched with, so
+ * every one must still read back the same. Target's, Sum Strike's and Sudoku's rows are the shapes they launched with, so
  * they stay readable too.
  * Target's plays from before banking was removed read as the rules read them now (`readsAs`): solved by their last try,
  * or not yet solved. Wordsmith's plays from before goal words read with their goal progress (none of these found a goal

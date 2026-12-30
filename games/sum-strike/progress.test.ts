@@ -35,7 +35,7 @@ const board = (...moves: Move[]) => boardOf(strikePuzzle, play(...moves));
 const struckCell = STRUCK_CELLS[0]!;
 const keptCell = KEPT_CELLS[0]!;
 
-describe("Striking out a cell in Strikeout", () => {
+describe("Striking out a cell in Sum Strike", () => {
   it("strikes out a cell the solution strikes out", () => {
     const submission = submitMove(strikePuzzle, startProgress(), strike(struckCell));
 
@@ -91,7 +91,7 @@ describe("Striking out a cell in Strikeout", () => {
   });
 });
 
-describe("Circling a cell in Strikeout", () => {
+describe("Circling a cell in Sum Strike", () => {
   it("circles an open cell as a note, and uncircles it again", () => {
     expect(cellState(board(circle(keptCell)), keptCell)).toBe("circled");
     expect(cellState(board(circle(keptCell), uncircle(keptCell)), keptCell)).toBe("open");
@@ -115,7 +115,7 @@ describe("Circling a cell in Strikeout", () => {
   });
 });
 
-describe("Running out of lives in Strikeout", () => {
+describe("Running out of lives in Sum Strike", () => {
   it("locks the board after the third mistake: only a restart is allowed", () => {
     const outOfLives = play(...threeMistakes);
 
@@ -147,7 +147,7 @@ describe("Running out of lives in Strikeout", () => {
   });
 });
 
-describe("Row and column sums in Strikeout", () => {
+describe("Row and column sums in Sum Strike", () => {
   it("add up the digits not struck out so far, complete only once a line meets its target", () => {
     const [row, column] = struckCell;
     const { rows, columns } = lineSums(strikePuzzle, board(strike(struckCell)));
@@ -159,7 +159,7 @@ describe("Row and column sums in Strikeout", () => {
   });
 });
 
-describe("Where a Strikeout play stands", () => {
+describe("Where a Sum Strike play stands", () => {
   it("is playing, out of lives, solved, or out of moves once the log is full", () => {
     const fullLog = {
       moves: Array.from({ length: MAX_MOVES }, (_, index) => (index % 2 === 0 ? circle(keptCell) : uncircle(keptCell))),
@@ -172,14 +172,14 @@ describe("Where a Strikeout play stands", () => {
   });
 });
 
-describe("Starting a Strikeout play", () => {
+describe("Starting a Sum Strike play", () => {
   it("has started once a move is made", () => {
     expect(hasStarted(startProgress())).toBe(false);
     expect(hasStarted(play(circle(keptCell)))).toBe(true);
   });
 });
 
-describe("Re-checking saved Strikeout progress", () => {
+describe("Re-checking saved Sum Strike progress", () => {
   it("accepts progress made with the rules, keeping only the moves' own fields", () => {
     const progress = play(strike(struckCell), circle(keptCell), ...threeMistakes.slice(1));
     const snapshot = { moves: progress.moves.map((move) => ({ ...move, note: "extra" })) };
@@ -214,7 +214,7 @@ describe("Re-checking saved Strikeout progress", () => {
   });
 });
 
-describe("Moving saved Strikeout progress forward", () => {
+describe("Moving saved Sum Strike progress forward", () => {
   it("allows adding moves, and refuses dropping or changing one", () => {
     const saved = play(strike(struckCell), circle(keptCell));
 

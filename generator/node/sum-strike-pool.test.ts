@@ -14,7 +14,7 @@ beforeAll(async () => {
   puzzles = pool.repeatKeys.map((repeatKey) => pool.puzzleFor(repeatKey)!);
 });
 
-describe("the Strikeout puzzle pool", () => {
+describe("the Sum Strike puzzle pool", () => {
   it("is exactly what the builder makes from its seed, else run `pnpm puzzles:build-sum-strike-pool`", () => {
     // Compared as a boolean: a diff of the whole 215 kB pool would drown the test output.
     expect(formatSumStrikePool(buildSumStrikePool()) === poolFile).toBe(true);
@@ -46,6 +46,6 @@ describe("reading the pool file", () => {
   it("refuses a malformed line once its puzzle is asked for", () => {
     const pool = readSumStrikePool(`${"1".repeat(48)}0 ${"1".repeat(49)}\n`);
 
-    expect(() => pool.puzzleFor(pool.repeatKeys[0]!)).toThrow("Not a Strikeout repeat key");
+    expect(() => pool.puzzleFor(pool.repeatKeys[0]!)).toThrow("Not a Sum Strike repeat key");
   });
 });

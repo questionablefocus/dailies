@@ -5,17 +5,17 @@ import { shareText } from "./share";
 
 const solvedOutcome: SumStrikeOutcome = { solved: true, mistakes: 1, restarts: 0 };
 
-describe("Sharing a Strikeout result", () => {
+describe("Sharing a Sum Strike result", () => {
   it("shows the lives left in the solving attempt", () => {
-    expect(shareText(12, solvedOutcome)).toBe("Strikeout #12 ✅ solved · ❤️❤️🤍");
+    expect(shareText(12, solvedOutcome)).toBe("Sum Strike #12 ✅ solved · 💜💜🤍");
   });
 
   it("adds the restarts, if any", () => {
     expect(shareText(12, { solved: true, mistakes: 0, restarts: 1 })).toBe(
-      "Strikeout #12 ✅ solved · ❤️❤️❤️ · 1 restart",
+      "Sum Strike #12 ✅ solved · 💜💜💜 · 1 restart",
     );
     expect(shareText(12, { solved: true, mistakes: 2, restarts: 3 })).toBe(
-      "Strikeout #12 ✅ solved · ❤️🤍🤍 · 3 restarts",
+      "Sum Strike #12 ✅ solved · 💜🤍🤍 · 3 restarts",
     );
   });
 

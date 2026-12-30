@@ -20,7 +20,7 @@ beforeEach(async () => {
   await publishFixturePuzzle("sum-strike", today());
 });
 
-/** Strikeout progress after `count` moves, each circling or uncircling one kept cell: every save moves the play on. */
+/** Sum Strike progress after `count` moves, each circling or uncircling one kept cell: every save moves the play on. */
 function progressAfterMoves(count: number) {
   return {
     moves: Array.from({ length: count }, (_, index) =>
@@ -29,7 +29,7 @@ function progressAfterMoves(count: number) {
   };
 }
 
-/** A save of today's Strikeout puzzle by the browser with `cookies` (a new visitor without them), from `address`. */
+/** A save of today's Sum Strike puzzle by the browser with `cookies` (a new visitor without them), from `address`. */
 function saveFrom(address: string, moves: number, cookies = playerCookies()) {
   return requestAsPlayer(
     `/api/v1/games/sum-strike/puzzles/${today()}/play`,

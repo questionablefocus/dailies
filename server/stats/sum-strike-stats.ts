@@ -5,7 +5,7 @@ import { average, percentage } from "./numbers";
 
 export interface SumStrikePlayerStats {
   solved: number;
-  /** Whole percentage of started puzzles that were solved: Strikeout only finishes when solved. */
+  /** Whole percentage of started puzzles that were solved: Sum Strike only finishes when solved. */
   solveRate: number;
   /** Puzzles solved without a single mistake, so with no restart either. */
   mistakeFreeSolves: number;

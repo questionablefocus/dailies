@@ -4,7 +4,7 @@ import { extendsProgress, hasStarted, replayProgress, startProgress, type SumStr
 import { parsePuzzle, repeatKeyOf, type SumStrikePuzzle } from "./puzzle";
 
 /**
- * Strikeout's rules. A puzzle carries its solution, so new and saved progress are both replayed against the puzzle
+ * Sum Strike's rules. A puzzle carries its solution, so new and saved progress are both replayed against the puzzle
  * alone. Moves are made in order, so progress from two places isn't merged. A play finishes, and counts toward the
  * streak, only once it's solved.
  */

@@ -3,7 +3,7 @@
  * test checks the two agree). See PLAN.md's decisions log (2026-12-30) for why these numbers.
  */
 export const RATE_LIMITS = {
-  /** Saves by one player: a fast Strikeout player strikes two or three cells a second, a save each. */
+  /** Saves by one player: a fast Sum Strike player strikes two or three cells a second, a save each. */
   SAVES_PER_PLAYER: { limit: 30, periodSeconds: 10 },
   /** Saves from one address (an IPv6 /64): room for a classroom behind one NAT. */
   SAVES_PER_ADDRESS: { limit: 150, periodSeconds: 10 },

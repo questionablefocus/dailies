@@ -33,8 +33,8 @@ export const gameBySlug: { [G in GameSlug]: Game & { slug: G } } = {
   },
   "sum-strike": {
     slug: "sum-strike",
-    name: "Strikeout",
-    tagline: "Strike out digits until every row and column hits its target.",
+    name: "Sum Strike",
+    tagline: "Strike out numbers until every row and column hits its target.",
     firstPuzzleDate: "2026-12-29",
   },
   sudoku: {

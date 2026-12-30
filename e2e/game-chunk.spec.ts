@@ -58,7 +58,7 @@ test("once a game's code loads, the page forgets it reloaded for a missing chunk
   await page.evaluate((flag) => sessionStorage.setItem(flag, "1"), RELOADED_FOR_MISSING_CHUNK);
 
   await page
-    .getByRole("link", { name: /Strikeout/ })
+    .getByRole("link", { name: /Sum Strike/ })
     .first()
     .click();
   await expect(page.getByRole("table", { name: "Grid" })).toBeVisible();

@@ -1,6 +1,6 @@
-# Strikeout puzzle pool
+# Sum Strike puzzle pool
 
-`pool.txt` holds every Strikeout puzzle the game can publish, built by `pnpm puzzles:build-sum-strike-pool`
+`pool.txt` holds every Sum Strike puzzle the game can publish, built by `pnpm puzzles:build-sum-strike-pool`
 (`generator/sum-strike/build-pool.ts`) from a fixed seed. Don't edit it by hand: a test rebuilds it and re-solves
 every puzzle.
 

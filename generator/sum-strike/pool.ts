@@ -5,7 +5,7 @@ import { type PuzzlePool, readLinePool } from "../puzzle-pool";
 export const SUM_STRIKE_POOL_PATH = "sum-strike/pool.txt";
 
 /**
- * Playable Strikeout puzzles, each with one solution that can be found without guessing, worked out ahead of time
+ * Playable Sum Strike puzzles, each with one solution that can be found without guessing, worked out ahead of time
  * (`pnpm puzzles:build-sum-strike-pool`, see `build-pool.ts`). This module is what the Worker needs: reading the pool.
  */
 export type SumStrikePool = PuzzlePool<SumStrikePuzzle>;

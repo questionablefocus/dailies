@@ -2,7 +2,7 @@ import { linesOf, parsePuzzle, repeatKeyOf, type SumStrikePuzzle, targetsOf } fr
 import type { SumStrikePool } from "./pool";
 
 /**
- * Strikeout's difficulty band: how many of its 49 cells a puzzle strikes out, how large a row or column target may be
+ * Sum Strike's difficulty band: how many of its 49 cells a puzzle strikes out, how large a row or column target may be
  * (smaller sums are easier to add up), and how many sweeps of line-by-line deduction it may need (see
  * `lineDeductionSweeps`). Publishing checks the first two; the pool's builder and CI check all three.
  */
@@ -19,7 +19,7 @@ export interface SumStrikeValidationContext {
 }
 
 /**
- * Lists everything wrong with a Strikeout puzzle definition for publishing, cheaply enough for a publishing run: its
+ * Lists everything wrong with a Sum Strike puzzle definition for publishing, cheaply enough for a publishing run: its
  * shape, its difficulty, a grid and solution not used before, and that it is in the pool, whose every puzzle CI has
  * proven has one solution. A pool line spells out the whole puzzle, so being in the pool means being its puzzle.
  */

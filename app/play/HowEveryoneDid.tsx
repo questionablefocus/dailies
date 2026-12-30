@@ -20,7 +20,7 @@ interface HowEveryoneDidProps<Puzzle, Progress> {
 
 /**
  * Everyone's stats for the puzzle, shown once the player's own confirmed play counts toward the streak (a finished
- * Guesswork, a solved Target or Strikeout, or a done Wordsmith). Loaded only once the server has that play, with the player's result, as
+ * Guesswork, a solved Target or Sum Strike, or a done Wordsmith). Loaded only once the server has that play, with the player's result, as
  * the server counted it, picked out by each game's UI.
  */
 export function HowEveryoneDid<Puzzle, Progress>({

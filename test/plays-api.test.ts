@@ -325,8 +325,8 @@ function togglingCircle(count: number) {
   );
 }
 
-/** Today's Strikeout fixture is `strikePuzzle`: striking its `STRUCK_CELLS` solves it, striking a kept cell is a mistake. */
-describe("saving Strikeout progress", () => {
+/** Today's Sum Strike fixture is `strikePuzzle`: striking its `STRUCK_CELLS` solves it, striking a kept cell is a mistake. */
+describe("saving Sum Strike progress", () => {
   it("saves strikes and mistakes, and finishes the play once every struck cell is struck", async () => {
     const player = await newPlayer();
 
@@ -370,7 +370,7 @@ describe("saving Strikeout progress", () => {
     ["a move after the solve", { moves: [...STRUCK_CELLS.map(strike), circle(KEPT_CELLS[0]!)] }],
     ["a cell off the grid", { moves: [{ action: "strike", cell: [7, 0] }] }],
     ["one move more than the cap", { moves: togglingCircle(MAX_MOVES + 1) }],
-  ])("rejects tampered Strikeout progress: %s", async (_, progress) => {
+  ])("rejects tampered Sum Strike progress: %s", async (_, progress) => {
     const player = await newPlayer();
 
     const response = await player.saveProgress("sum-strike", today(), progress);

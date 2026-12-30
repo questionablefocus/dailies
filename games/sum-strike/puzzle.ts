@@ -1,4 +1,4 @@
-/** A published Strikeout puzzle. Stored as JSON in `puzzles.definition`. */
+/** A published Sum Strike puzzle. Stored as JSON in `puzzles.definition`. */
 export interface SumStrikePuzzle {
   /** 7 rows of 7 digits, 1–9. */
   grid: number[][];
@@ -18,7 +18,7 @@ export interface ByLine<T> {
   columns: T[];
 }
 
-/** Reads a stored or submitted definition, returning it only if it has the shape of a Strikeout puzzle. */
+/** Reads a stored or submitted definition, returning it only if it has the shape of a Sum Strike puzzle. */
 export function parsePuzzle(definition: unknown): SumStrikePuzzle | undefined {
   if (typeof definition !== "object" || definition === null) return undefined;
   const { grid, solution } = definition as Record<string, unknown>;
@@ -58,7 +58,7 @@ export function sumKept(digits: readonly number[], kept: readonly boolean[]): nu
 }
 
 /**
- * What may never repeat across Strikeout puzzles: the grid's 49 digits, row by row, then the solution as 49 characters
+ * What may never repeat across Sum Strike puzzles: the grid's 49 digits, row by row, then the solution as 49 characters
  * (1 kept, 0 struck), such as "3817264… 1011010…". It holds the whole puzzle, so a line of the pool is just this.
  */
 export function repeatKeyOf(puzzle: SumStrikePuzzle): string {
@@ -75,7 +75,7 @@ const REPEAT_KEY = new RegExp(`^([1-9]{${CELL_COUNT}}) ([01]{${CELL_COUNT}})$`);
 /** The puzzle a repeat key spells out. Throws if the key is malformed. */
 export function puzzleFromRepeatKey(repeatKey: string): SumStrikePuzzle {
   const match = REPEAT_KEY.exec(repeatKey);
-  if (!match) throw new Error(`Not a Strikeout repeat key: "${repeatKey}"`);
+  if (!match) throw new Error(`Not a Sum Strike repeat key: "${repeatKey}"`);
   const digits = [...match[1]!].map(Number);
   const keeps = [...match[2]!].map((character) => character === "1");
   return { grid: intoRows(digits), solution: intoRows(keeps) };

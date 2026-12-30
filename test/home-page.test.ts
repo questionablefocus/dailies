@@ -21,7 +21,7 @@ import {
   visibleText,
 } from "./support";
 
-/** Worker tests run on Wed 10 Mar 2027: puzzle #73 of Guesswork and Wordsmith, and #72 of Target and Strikeout. */
+/** Worker tests run on Wed 10 Mar 2027: puzzle #73 of Guesswork and Wordsmith, and #72 of Target and Sum Strike. */
 const today = () => daysFromToday(0);
 
 /** Today's fixture Guesswork answer is "crane"; the fixture Wordsmith puzzle reaches "Wordy" with its pangram. */
@@ -110,7 +110,7 @@ describe("home page", () => {
     expect(cardText(html, "anagram")).toBe("Wordsmith Find seven goal words from seven letters, then keep going. Play");
     expect(cardText(html, "target")).toBe("Target Combine six numbers to hit a target from 101 to 999. Play");
     expect(cardText(html, "sum-strike")).toBe(
-      "Strikeout Strike out digits until every row and column hits its target. Play",
+      "Sum Strike Strike out numbers until every row and column hits its target. Play",
     );
     expect(cardText(html, "sudoku")).toBe("Sudoku Fill the grid so every row, column and box holds 1 to 9. Play");
   });
@@ -151,7 +151,7 @@ describe("home page", () => {
     expect(cardWithoutStreak(html, "target")).toMatch(/\. In progress$/);
   });
 
-  it("shows a Strikeout play in progress until it is solved", async () => {
+  it("shows a Sum Strike play in progress until it is solved", async () => {
     await publishTodaysPuzzles();
     const playing = await newPlayer();
     const solver = await newPlayer();

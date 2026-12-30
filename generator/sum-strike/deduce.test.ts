@@ -7,7 +7,7 @@ import { countSolutions } from "./solver";
 import { NEEDS_A_GUESS, NEEDS_FOUR_SWEEPS } from "./test-fixtures";
 import { MAX_DEDUCTION_SWEEPS } from "./validate";
 
-describe("Solving a Strikeout puzzle line by line, without guessing", () => {
+describe("Solving a Sum Strike puzzle line by line, without guessing", () => {
   it("settles every cell of a pool puzzle", () => {
     const [puzzle] = buildSumStrikePool(1);
 
