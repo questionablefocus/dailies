@@ -6,6 +6,7 @@ import {
   daysFromToday,
   fixtureAnagramPuzzleOn,
   fixtureAnswerOn,
+  fixtureGoalWordsOn,
   newPlayer,
   playerIdFrom,
   publishFixturePuzzle,
@@ -94,6 +95,14 @@ describe("home page", () => {
     await solver.saveProgress("target", today(), solvedOnPar);
 
     expect(cardText(await solver.page("/"), "target")).toContain("Done Solved in 1 try · On par");
+  });
+
+  it("shows a Wordsmith puzzle as done once every goal word is found", async () => {
+    await publishTodaysPuzzles();
+    const player = await newPlayer();
+    await player.saveProgress("anagram", today(), { foundWords: fixtureGoalWordsOn(today()) });
+
+    expect(cardText(await player.page("/"), "anagram")).toContain("Done Lexicon · 7 words");
   });
 
   it("shows a finished Guesswork puzzle as done, solved or missed", async () => {

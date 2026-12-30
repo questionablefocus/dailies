@@ -2,6 +2,7 @@ import { createPuzzleSeeder } from "../../generator/seeded-random";
 import { createServices } from "../services";
 import { toCalendarDate } from "../shared/calendar-date";
 import { MAX_PUZZLES_PER_GAME_PER_RUN, publishingWindow } from "../shared/publishing-pace";
+import { upgradeWordsmithPlaysWithoutGoalWords } from "../upgrades/wordsmith-goal-words";
 import type { PublishingRun } from "./puzzle-publishing";
 
 /**
@@ -10,23 +11,30 @@ import type { PublishingRun } from "./puzzle-publishing";
  * one new puzzle; an empty window fills up over a few hourly runs. A run with nothing missing only reads the
  * published dates.
  *
- * It throws when the seed secret is missing, a game fails or any puzzle is skipped, so the run shows as failed
- * in Cloudflare's cron history; the next hourly run tries again.
+ * Then it upgrades a few Wordsmith plays saved before goal words (see `upgradeWordsmithPlaysWithoutGoalWords`).
+ *
+ * It throws when the seed secret is missing, a game fails, any puzzle is skipped or the upgrade fails, so the run
+ * shows as failed in Cloudflare's cron history; the next hourly run tries again.
  */
 export const publishPuzzlesOnSchedule: ExportedHandlerScheduledHandler<Env> = async (controller, env) => {
   const seeder = await createPuzzleSeeder(env.PUZZLE_SEED_SECRET);
   const today = toCalendarDate(new Date(controller.scheduledTime));
-  const run = await createServices(env).publishing.publishMissing(
-    publishingWindow(today),
-    seeder,
-    MAX_PUZZLES_PER_GAME_PER_RUN,
+  const services = createServices(env);
+  const run = await services.publishing.publishMissing(publishingWindow(today), seeder, MAX_PUZZLES_PER_GAME_PER_RUN);
+  const upgradeErrors = await upgradeWordsmithPlaysWithoutGoalWords(services.plays, services.puzzles).then(
+    (upgraded) => {
+      console.log(`Upgraded ${upgraded} Wordsmith plays to goal words`);
+      return [];
+    },
+    (error: unknown) => [error],
   );
   const summary = logSummary(run);
-  // The AggregateError's message is only the summary, so log each failed game's error, cause included.
-  for (const error of run.errors) console.error(error);
+  const errors = [...run.errors, ...upgradeErrors];
+  // The AggregateError's message is only the summary, so log each error, cause included.
+  for (const error of errors) console.error(error);
   const skipped = run.outcomes.filter((outcome) => outcome.status === "skipped");
   // Generation is deterministic, so an invalid puzzle fails again every hour until the generator changes.
-  if (run.errors.length > 0 || skipped.length > 0) throw new AggregateError(run.errors, summary);
+  if (errors.length > 0 || skipped.length > 0) throw new AggregateError(errors, summary);
 };
 
 /** Logs what the run did, every outcome included, and returns the one-line summary. */

@@ -77,6 +77,17 @@ export function createPlayRepository(db: D1Database) {
       return results.map(summaryFromRow);
     },
 
+    /** Wordsmith plays saved before goal words, whose outcomes have no goal progress (migration 0003's index). */
+    async listWordsmithWithoutGoalWords(limit: number): Promise<PlayRecord[]> {
+      const { results } = await db
+        .prepare(
+          `SELECT ${PLAY_COLUMNS} FROM plays WHERE game = 'anagram' AND json_extract(outcome, '$.done') IS NULL LIMIT ?`,
+        )
+        .bind(limit)
+        .all<PlayRow>();
+      return results.map(fromRow);
+    },
+
     /** Inserts a new play. Returns false if the player already has a play for this puzzle. */
     async insert(play: PlayRecord): Promise<boolean> {
       const result = await db

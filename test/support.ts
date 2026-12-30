@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { vi } from "vitest";
 
+import { goalWordsOf } from "../games/anagram/goal-words";
 import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import { centralPuzzle, puzzleWith } from "../games/anagram/test-puzzles";
 import type { GameSlug } from "../games/catalog";
@@ -83,6 +84,11 @@ export function fixtureAnagramPuzzleOn(date: string): AnagramPuzzle {
   const swapLetters = (word: string) => word.replace(/[lnt]/g, (letter) => swap["lnt".indexOf(letter)]!);
   const letters = [...swapLetters(centralPuzzle.letters.join(""))].toSorted().join("");
   return puzzleWith(letters, centralPuzzle.words.map(swapLetters).toSorted());
+}
+
+/** The fixture Wordsmith puzzle's goal words on a date: every word but two of its four-letter words. */
+export function fixtureGoalWordsOn(date: string): string[] {
+  return goalWordsOf(fixtureAnagramPuzzleOn(date));
 }
 
 /**

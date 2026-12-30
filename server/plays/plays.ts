@@ -93,6 +93,32 @@ export function createPlays(db: D1Database) {
       const written = stored ? await repository.update(play, stored.progress) : await repository.insert(play);
       return written ? { saved: true, play } : { saved: false, reason: "conflict" };
     },
+
+    /** Wordsmith plays saved before goal words, up to `limit` of them, for the one-off upgrade. */
+    listWordsmithWithoutGoalWords(limit: number): Promise<Play[]> {
+      return repository.listWordsmithWithoutGoalWords(limit);
+    },
+
+    /**
+     * Works a saved play's outcome out again from its progress, with the game's current rules, and saves it unless
+     * the play changed meanwhile (a save works the outcome out anyway). Whether it counted on the day stays as it was.
+     */
+    async refreshOutcome(play: Play, definition: unknown, now: Date = new Date()): Promise<boolean> {
+      const check = adapterFor(play.game).checkProgress(definition, play.progress, play.progress);
+      if (!check.accepted) throw new CorruptStoredDataError("A saved play's progress no longer checks");
+      const timestamp = now.toISOString();
+      const { finished, outcome } = check.state;
+      return repository.update(
+        {
+          ...play,
+          status: finished ? "finished" : "in_progress",
+          outcome,
+          updatedAt: timestamp,
+          finishedAt: play.finishedAt ?? (finished ? timestamp : null),
+        },
+        play.progress,
+      );
+    },
   };
 }
 

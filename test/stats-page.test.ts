@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { GameSlug } from "../games/catalog";
 import {
   daysFromToday,
-  fixtureAnagramPuzzleOn,
+  fixtureGoalWordsOn,
   fixtureAnswerOn,
   newPlayer,
   publishFixturePuzzle,
@@ -18,8 +18,8 @@ const solvedInTwo: ProgressOn = (date) => ({ guesses: ["slate", fixtureAnswerOn(
 const solvedInFour: ProgressOn = (date) => ({ guesses: ["slate", "pious", "house", fixtureAnswerOn(date)] });
 const lost: ProgressOn = () => ({ guesses: ["slate", "pious", "house", "plant", "mouse", "light"] });
 
-/** Fixture Wordsmith puzzles: the pangram alone reaches "Wordy" (14 points); two short words reach "Getting going". */
-const pangramOnly: ProgressOn = (date) => ({ foundWords: fixtureAnagramPuzzleOn(date).pangrams });
+/** Fixture Wordsmith puzzles: the goal words reach "Lexicon" (37 points); two short words reach "Getting going". */
+const goalWordsOnly: ProgressOn = (date) => ({ foundWords: fixtureGoalWordsOn(date) });
 const twoShortWords: ProgressOn = () => ({ foundWords: ["acre", "care"] });
 
 type Player = Awaited<ReturnType<typeof newPlayer>>;
@@ -72,14 +72,14 @@ describe("stats page", () => {
 
   it("shows Wordsmith words, pangrams, best score and milestones reached", async () => {
     const player = await newPlayer();
-    await playDailyUpToToday(player, "anagram", [pangramOnly, twoShortWords]);
+    await playDailyUpToToday(player, "anagram", [goalWordsOnly, twoShortWords]);
 
     const text = sectionText(await player.page("/stats"), "anagram");
 
-    expect(text).toContain("Played 2 Current streak 2 Best streak 2");
-    expect(text).toContain("Words found 3 Pangrams 1 Best score 14");
+    expect(text).toContain("Played 2 Current streak 1 Best streak 1");
+    expect(text).toContain("Words found 9 Pangrams 1 Best score 37");
     expect(text).toContain(
-      "Puzzles reaching each milestone Getting going 2 On a roll 1 Wordy 1 Wordsmith 0 Lexicon 0 Every word 0",
+      "Puzzles reaching each milestone Getting going 2 On a roll 1 Wordy 1 Wordsmith 1 Lexicon 1 Every word 0",
     );
   });
 

@@ -7,10 +7,12 @@ import { gameRules, publicDefinitionFor } from "./rules";
  * Rows as the code before the shared rules contract stored them (puzzles from `word-guess@1` and `anagram@1`, plays
  * saved through the API), copied verbatim from a database it wrote. Production holds rows of exactly these shapes, so
  * every one must still read back the same. Target's and Strikeout's rows are the shapes they launched with, so they stay readable too.
+ * A play's `outcomeNow` is how the rules read and work out its outcome today, when they have added to it since
+ * (Wordsmith's goal progress, none of these plays having found a goal word).
  */
 const storedRows: Record<
   GameSlug,
-  { definition: string; repeatKey: string; plays: { progress: string; outcome: string }[] }
+  { definition: string; repeatKey: string; plays: { progress: string; outcome: string; outcomeNow?: object }[] }
 > = {
   "word-guess": {
     definition: '{"answer":"dorky"}',
@@ -36,10 +38,19 @@ const storedRows: Record<
       {
         progress: '{"foundWords":["alto"]}',
         outcome: '{"words":1,"score":1,"milestone":"warming-up","pangramsFound":0}',
+        outcomeNow: { words: 1, score: 1, milestone: "warming-up", pangramsFound: 0, goalWordsFound: 0, done: false },
       },
       {
         progress: '{"foundWords":["alto","anon","aunt","auto","loan","loll","loon","loop","loot"]}',
         outcome: '{"words":9,"score":9,"milestone":"getting-going","pangramsFound":0}',
+        outcomeNow: {
+          words: 9,
+          score: 9,
+          milestone: "getting-going",
+          pangramsFound: 0,
+          goalWordsFound: 0,
+          done: false,
+        },
       },
     ],
   },
@@ -126,7 +137,7 @@ describe.each(games.map((game) => game.slug))("%s data stored by earlier code", 
   });
 
   it.each(rows.plays)("reads saved progress $progress and its outcome, which the rules work out the same", (play) => {
-    const outcome = JSON.parse(play.outcome);
+    const outcome = play.outcomeNow ?? JSON.parse(play.outcome);
     expect(readStoredPlay(game, rows.definition, play)).toEqual({
       progress: JSON.parse(play.progress),
       outcome,

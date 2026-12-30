@@ -14,7 +14,14 @@ import {
 import { MAX_TRIES } from "../games/target/progress";
 import { puzzle803, step } from "../games/target/test-puzzles";
 import { createPlayRepository } from "../server/plays/play-repository";
-import { daysFromToday, fixtureAnswerOn, newPlayer, publishFixturePuzzle } from "./support";
+import {
+  daysFromToday,
+  fixtureAnagramPuzzleOn,
+  fixtureAnswerOn,
+  fixtureGoalWordsOn,
+  newPlayer,
+  publishFixturePuzzle,
+} from "./support";
 
 const today = () => daysFromToday(0);
 
@@ -132,6 +139,22 @@ describe("saving progress", () => {
     const play = await playFrom(await player.saveProgress("anagram", today(), { foundWords: ["race", "acre"] }));
 
     expect(play.progress).toEqual({ foundWords: ["acre", "care", "race"] });
+  });
+
+  it("finishes a Wordsmith play once every goal word is found, and keeps taking words after", async () => {
+    const player = await newPlayer();
+    const goalWords = fixtureGoalWordsOn(today());
+    const almostDone = await playFrom(
+      await player.saveProgress("anagram", today(), { foundWords: goalWords.slice(1) }),
+    );
+    const done = await playFrom(await player.saveProgress("anagram", today(), { foundWords: goalWords }));
+
+    const everyWord = fixtureAnagramPuzzleOn(today()).words;
+    const after = await playFrom(await player.saveProgress("anagram", today(), { foundWords: everyWord }));
+
+    expect(almostDone).toMatchObject({ status: "in_progress", onTheDay: false, outcome: { goalWordsFound: 6 } });
+    expect(done).toMatchObject({ status: "finished", onTheDay: true, outcome: { goalWordsFound: 7, done: true } });
+    expect(after).toMatchObject({ status: "finished", outcome: { words: 9, milestone: "every-word", done: true } });
   });
 
   it("refuses to save progress on a locked or unpublished puzzle", async () => {
@@ -318,19 +341,21 @@ describe("the daily streak flag", () => {
 
   it("stays set once earned, even when the player carries on the next day", async () => {
     const player = await newPlayer();
-    await player.saveProgress("anagram", today(), { foundWords: ["acre", "care"] });
+    const goalWords = fixtureGoalWordsOn(today());
+    await player.saveProgress("anagram", today(), { foundWords: goalWords });
 
     const nextDay = daysFromToday(1);
+    const wordOutsideGoal = fixtureAnagramPuzzleOn(today()).words.find((word) => !goalWords.includes(word));
     const play = await playFrom(
-      await player.saveProgress("anagram", today(), { foundWords: ["acre", "care", "crane"] }, nextDay),
+      await player.saveProgress("anagram", today(), { foundWords: [...goalWords, wordOutsideGoal] }, nextDay),
     );
 
-    expect(play).toMatchObject({ onTheDay: true, outcome: { words: 3 } });
+    expect(play).toMatchObject({ onTheDay: true, outcome: { words: 8 } });
   });
 
   it("is never cleared by a save that read the play before it was earned", async () => {
     const player = await newPlayer();
-    await playFrom(await player.saveProgress("anagram", today(), { foundWords: ["acre", "care"] }));
+    await playFrom(await player.saveProgress("anagram", today(), { foundWords: fixtureGoalWordsOn(today()) }));
     // As if a save from the next day had read the play just before the flag was set, and landed after.
     const repository = createPlayRepository(env.DB);
     const row = await env.DB.prepare("SELECT puzzle_id FROM plays WHERE player_id = ? AND game = 'anagram'")

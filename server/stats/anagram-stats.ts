@@ -4,6 +4,8 @@ import type { GameStats } from "./game-stats";
 import { average, percentage, sum } from "./numbers";
 
 export interface AnagramPlayerStats {
+  /** Puzzles with every goal word found. */
+  puzzlesDone: number;
   totalWordsFound: number;
   pangramsFound: number;
   bestScore: number;
@@ -12,6 +14,8 @@ export interface AnagramPlayerStats {
 }
 
 export interface AnagramPuzzleStats {
+  /** The whole percentage of players who found every goal word. */
+  shareDone: number;
   averageScore: number;
   averageWords: number;
   /** For each milestone, the whole percentage of players who got at least that far. */
@@ -22,6 +26,7 @@ export const anagramStats: GameStats<"anagram", AnagramPlayerStats, AnagramPuzzl
   playerStats(plays) {
     const outcomes = plays.map((play) => play.outcome);
     return {
+      puzzlesDone: outcomes.filter((outcome) => outcome.done).length,
       totalWordsFound: sum(outcomes.map((outcome) => outcome.words)),
       pangramsFound: sum(outcomes.map((outcome) => outcome.pangramsFound)),
       bestScore: Math.max(0, ...outcomes.map((outcome) => outcome.score)),
@@ -33,6 +38,7 @@ export const anagramStats: GameStats<"anagram", AnagramPlayerStats, AnagramPuzzl
     const outcomes = plays.map((play) => play.outcome);
     const reaching = countReachingEachMilestone(outcomes);
     return {
+      shareDone: percentage(outcomes.filter((outcome) => outcome.done).length, outcomes.length),
       averageScore: average(outcomes.map((outcome) => outcome.score)),
       averageWords: average(outcomes.map((outcome) => outcome.words)),
       shareReachingMilestone: Object.fromEntries(

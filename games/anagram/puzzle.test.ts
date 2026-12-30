@@ -14,6 +14,7 @@ describe("parsing a Wordsmith puzzle definition", () => {
     ["repeats a letter", { ...centralPuzzle, letters: ["a", "a", "e", "l", "n", "r", "t"] }],
     ["has letters out of alphabetical order", { ...centralPuzzle, letters: ["c", "a", "e", "l", "n", "r", "t"] }],
     ["has a non-string word", { ...centralPuzzle, words: [...centralPuzzle.words, 7] }],
+    ["has fewer words than goal words", { ...centralPuzzle, words: centralPuzzle.words.slice(0, 6) }],
     ["has no pangram", { ...centralPuzzle, pangrams: [] }],
     ["has a pangram that is not a word", { ...centralPuzzle, pangrams: ["centrals"] }],
     ["has no max score", { ...centralPuzzle, maxScore: undefined }],

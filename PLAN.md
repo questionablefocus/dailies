@@ -24,7 +24,7 @@ How we get from an empty repo to a collection of free daily puzzles at `dailies.
 | Game | Slug | Summary |
 |---|---|---|
 | **Guesswork** | `word-guess` | Guess the hidden 5-letter word in 6 tries. Each guess marks letters as correct, present elsewhere, or absent. |
-| **Wordsmith** | `anagram` | 7 letters. Find as many words (4+ letters) as possible. Letters may be reused. No time limit. Milestones mark progress. |
+| **Wordsmith** | `anagram` | 7 letters. Find the 7 goal words to finish the day, then as many more words (4+ letters) as you like. Letters may be reused. No time limit. Milestones mark progress. |
 
 Number games (for example "reach the target using these numbers") come after launch. The game catalog is designed so a new game is a new folder plus a registry entry.
 
@@ -54,6 +54,10 @@ Guesswork has its own layout and naming, with the green/yellow/grey palette the 
   | Wordsmith | 50% |
   | Lexicon | 75% |
   | Every word | 100% |
+
+- **Goal words** (the user's design, 2026-12-30): every puzzle has **7 goal words** from its word list, shown as empty letter boxes (one per letter, sorted by length) and filled in as they're found. Finding all 7 makes the play **done**: that finishes the day (the home card shows done, the result and how everyone did appear) and counts toward the streak. The player can keep finding words afterwards; every word scores and counts toward milestones and stats, goal word or not.
+- Goal words are chosen by a pure function of the puzzle (`goalWordsOf` in `games/anagram/goal-words.ts`), so published puzzles get them without being republished and the server, browser and stats always agree. Their lengths are spread evenly from the shortest word to the longest (for example 4, 5, 6, 7, 7, 8, 9), using the nearest length the list has when it lacks one, and one of them is a pangram. Within a length, words that aren't another listed word plus an ending (`-s`, `-es`, `-d`, `-ed`, `-ing`, `-r`, `-er`, `-st`, `-est`, `-ly`) come first, then words with fewer repeated letters, then an FNV-1a hash of the letters and the word. A puzzle needs at least 7 words (every pool puzzle has 20–80).
+- Outcome: `{ words, score, milestone, pangramsFound, goalWordsFound, done }`, where `done` is `goalWordsFound === 7`. Share: `Wordsmith #12 ✅ 7/7 · Wordy · 23 words` once done, `Wordsmith #12 · 4/7 · Wordy · 23 words` before, then the milestone bar.
 
 #### Target rules (first number game, after launch)
 
@@ -219,7 +223,7 @@ One row per player per puzzle. It holds the player's progress and the outcome wh
 Unique `(player_id, puzzle_id)`. Each game's rules decide when progress is valid (re-checked on the server) and when a play counts for the streak:
 
 - Guesswork: counts when finished (win or lose).
-- Wordsmith: never "finishes" (no time limit); counts once the player reaches the first scoring milestone ("Getting going").
+- Wordsmith: finishes and counts once every goal word is found ("done"); the player can keep finding words after. (Before goal words, on 2026-12-30, it never finished and counted at "Getting going"; plays that counted then keep their `on_the_day`.)
 
 #### Stats (read models, no tables at launch)
 
@@ -227,8 +231,8 @@ Computed from Plays when requested, cached at the edge for global aggregates. A 
 
 - Per player, per game: current streak, best streak, puzzles played.
   - Guesswork: wins, win %, guess distribution (1–6, X), current and best win streak.
-  - Wordsmith: total words found, pangrams found, best milestone per puzzle and how often each milestone was reached.
-- Global, per puzzle: players, completions, and game-specific aggregates (Guesswork: solve rate, guess distribution; Wordsmith: average score, share reaching each milestone).
+  - Wordsmith: puzzles done (every goal word found), total words found, pangrams found, best milestone per puzzle and how often each milestone was reached.
+- Global, per puzzle: players, completions, and game-specific aggregates (Guesswork: solve rate, guess distribution; Wordsmith: share done, average score, share reaching each milestone).
 
 #### Friends (after Accounts; asked for by the user on 2026-12-29)
 
@@ -306,6 +310,9 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
   - [x] Server adapter, stats and catalog entry; publishing picks Target puzzles
   - [x] UI (`app/games/target`), routes `/target` and `/target/:date`, How to play
 - [x] Target: remove Reveal a solution (user request)
+- [ ] **Wordsmith goal words** (user request): seven goal words per puzzle; finding them all finishes the day
+  - [x] Rules, outcome (`goalWordsFound`, `done`), share text, stats (share done, puzzles done) and the one-off upgrade of plays saved before goal words
+  - [ ] UI: goal word skeletons, result panel and How to play
 - [ ] Target: bring back Reveal a solution as a later feature (user request). The solution no longer reaches the browser, so a reveal must fetch it from the server once the player gives up (and record the give-up first, so it can't be used to peek and then solve).
 - [x] **Second number game: Strikeout** (rules in §1.2)
   - [x] Rules (`games/sum-strike`): move log, grid state, mistakes and three lives, restart, row and column completion, solved, outcome, share text
@@ -407,3 +414,4 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-29 | Friends added to the roadmap after Accounts (asked for by the user): every account gets a unique 5-character uppercase-letter-and-digit friend code; players add friends by code and see friends' results for the day's puzzle (outcome summaries only, after finishing it themselves, to avoid spoilers). A separate Social context with its own tables. Leaderboards, invite links and share prompts follow later as growth tactics. |
 | 2026-12-29 | Friends are mutual (decided by the user): adding a friend sends a request that the other player accepts; there is no one-way follow. |
 | 2026-12-29 | Target has no Reveal a solution any more (the user's request): the puzzle finishes only when solved, and only a solve counts toward the streak, like Strikeout; banking and the 50-try cap stay, with no time limit. No legacy reveal path (the coordinator's decision): production held one Target play, not revealed, on launch day. `revealed` stays in progress and outcomes, typed as the literal `false`, so stored rows keep their shape; anything else is malformed, so a save with `revealed: true` gets 422 `invalid_progress`. Since only a solve finishes a play, Target's solve % is of every play (player and puzzle), on par % is of solves, and player stats drop `finished` (it equalled `solved`), `revealed` and the puzzle's `shareRevealed`. The solution stays in the stored definition (the validator replays it) but no longer reaches the browser: every game's `GameRules` has a required `publicDefinition(puzzle)`, and both the daily puzzle loader and `GET /api/v1/games/:game/puzzles/:date` send only that (through `publicDefinitionFor(game, definition)`, so the loader never holds the solution). Everything the browser calls, and the server's reading of progress and outcomes, takes the public puzzle (`PublicPuzzleOf<G>`, `publicDefinition`'s return type; Target's is `PublicTargetPuzzle`, without `solution`). Guesswork and Wordsmith send their whole puzzle (a one-line identity, so sending the answer for offline play is an explicit choice), as Strikeout will. The e2e tests work out Target solutions with the generator's `solveTarget`. The puzzle stats cache key moved to `/puzzle-stats-cache/v4/<id>`, since Target's cached stats changed shape and `solveRate` its meaning. Reveal a solution stays on the roadmap as a later feature (the user's wish); it will have to fetch the solution from the server once the player gives up. |
+| 2026-12-30 | Wordsmith goal words (the user's design): every puzzle has 7 goal words, worked out from the puzzle by a pure function (`goalWordsOf`) rather than stored in the definition, so the 1,900 pool puzzles and every published puzzle get them without republishing or a pool rebuild, and the server, browser and stats can't disagree (they all read the same definition). The definition has no word frequencies, so "common" is approximated: words that aren't another listed word plus an ending first, then fewer repeated letters, then a hash. Finding all 7 makes a play `done`, which finishes it (`isFinished`, so `status` becomes `finished`) and counts toward the streak instead of "Getting going"; saves after that still score and still merge. `parsePuzzle` now needs at least 7 words (every stored puzzle has 20 or more). Outcomes saved before goal words read as `goalWordsFound: 0, done: false`, or 7 and done with every word found, and a one-off upgrade in the hourly run works them out again from their progress, 5 plays a run (one D1 query to find them, one per puzzle and one update per play), so plays that already hold every goal word count as done: migration 0003 adds a partial index holding only Wordsmith plays whose outcome has no `done`, so finding them reads nothing once they're upgraded. `on_the_day` stays as it was (a play that counted at "Getting going" before keeps its day in the streak). The puzzle stats cache key moved to `/puzzle-stats-cache/v5/<id>` (Wordsmith stats gained `shareDone`). FNV-1a moved to `games/fnv1a.ts`, shared with the generator's seeded random. |
