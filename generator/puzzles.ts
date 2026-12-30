@@ -1,9 +1,10 @@
 import type { GameSlug } from "../games/catalog";
 import { repeatKeyOf } from "../games/rules";
-import type { CalendarDate } from "../server/shared/calendar-date";
+import { type CalendarDate, isCalendarDate } from "../server/shared/calendar-date";
 import { createWordsmithMaker } from "./anagram/maker";
 import type { DataFiles } from "./data-files";
 import type { PuzzleSeeder } from "./seeded-random";
+import { createSudokuMaker } from "./sudoku/maker";
 import { createSumStrikeMaker } from "./sum-strike/maker";
 import { createTargetMaker } from "./target/maker";
 import { createGuessworkMaker } from "./word-guess/maker";
@@ -41,6 +42,7 @@ export function createPuzzleMakers(files: DataFiles): PuzzleMakers {
     anagram: createWordsmithMaker(files),
     target: createTargetMaker(files),
     "sum-strike": createSumStrikeMaker(files),
+    sudoku: createSudokuMaker(files),
   };
 }
 
@@ -88,7 +90,7 @@ export function validPuzzlesOf(schedule: readonly GeneratedPuzzle[]): ScheduledP
 }
 
 /**
- * Lists the problems in a schedule, in date order per game. Each puzzle is also checked
+ * Lists the problems in a schedule, in date order per game, such as a date that isn't one. Each puzzle is also checked
  * against the earlier puzzles of its game, so repeats are caught.
  */
 export async function findScheduleProblems(
@@ -103,6 +105,11 @@ export async function findScheduleProblems(
     const maker = makers[puzzle.game];
     if (!maker) {
       problems.push(`${puzzle.date} ${String(puzzle.game)}: unknown game`);
+      continue;
+    }
+    // Some makers read the date (such as Sudoku's difficulty by weekday), and a file can hold any string.
+    if (!isCalendarDate(puzzle.date)) {
+      problems.push(`${String(puzzle.date)} ${puzzle.game}: not a date`);
       continue;
     }
     const usedKeys = usedKeysByGame.get(puzzle.game) ?? new Set<string>();

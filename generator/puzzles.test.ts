@@ -179,6 +179,19 @@ describe("validating Guesswork puzzles", () => {
       '2027-01-02 word-guess: answer "crane" has been used before',
     ]);
   });
+
+  it("reports a date that isn't one as a problem, even for a game whose puzzles depend on the date", async () => {
+    const [puzzle] = await generateDays("sudoku", "2027-01-01", 1);
+    const schedule: ScheduledPuzzle[] = [
+      { ...puzzle!, date: "2027-02-30" },
+      { ...puzzle!, date: "tomorrow" },
+    ];
+
+    expect(await findScheduleProblems(makers, schedule)).toEqual([
+      "2027-02-30 sudoku: not a date",
+      "tomorrow sudoku: not a date",
+    ]);
+  });
 });
 
 describe("validating Wordsmith puzzles for publishing", () => {

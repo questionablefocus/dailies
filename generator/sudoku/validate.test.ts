@@ -75,9 +75,9 @@ describe("Sudoku's maker", () => {
     expect(await maker.validate(expert, new Set(), SATURDAY)).toEqual([]);
   });
 
-  it("fails once every puzzle of the day's difficulty has been used", async () => {
+  it("fails, naming the difficulty, once every puzzle of the day's difficulty has been used", async () => {
     await expect(maker.generate("seed", new Set([medium.givens]), MONDAY)).rejects.toThrow(
-      "Every Sudoku puzzle in the pool has been used",
+      "Every medium Sudoku puzzle in the pool has been used",
     );
   });
 });

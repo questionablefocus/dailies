@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   daysFromToday,
   fixtureDefinitionOn,
+  fixtureSudokuPuzzleOn,
   fixtureTargetPuzzleOn,
   newPlayer,
   playerCookies,
@@ -44,6 +45,13 @@ describe("GET /api/v1/games", () => {
         expect.objectContaining({
           slug: "sum-strike",
           name: "Strikeout",
+          today: { date: today, puzzle: null },
+          recent: [],
+          currentStreak: 0,
+        }),
+        expect.objectContaining({
+          slug: "sudoku",
+          name: "Sudoku",
           today: { date: today, puzzle: null },
           recent: [],
           currentStreak: 0,
@@ -103,6 +111,18 @@ describe("GET /api/v1/games/:game/puzzles/:date", () => {
 
     const { puzzle } = await response.json<{ puzzle: { definition: object } }>();
     expect(puzzle.definition).toEqual({ numbers, target, par });
+    expect(puzzle.definition).not.toHaveProperty("solution");
+  });
+
+  it("gives players a Sudoku puzzle's givens and difficulty, but never its solution", async () => {
+    const today = daysFromToday(0);
+    await publishFixturePuzzle("sudoku", today);
+    const { givens, difficulty } = fixtureSudokuPuzzleOn(today);
+
+    const response = await requestAsPlayer(`/api/v1/games/sudoku/puzzles/${today}`);
+
+    const { puzzle } = await response.json<{ puzzle: { definition: object } }>();
+    expect(puzzle.definition).toEqual({ givens, difficulty });
     expect(puzzle.definition).not.toHaveProperty("solution");
   });
 

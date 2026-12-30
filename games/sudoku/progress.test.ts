@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canUndo, clashingCells, isSolved, type Move, notesAt } from "./board";
+import { canUndo, clashingCells, clashingUnitsOf, isFullWithClashes, isSolved, type Move, notesAt } from "./board";
 import {
   boardOf,
   extendsProgress,
@@ -153,6 +153,14 @@ describe("Clashes in Sudoku", () => {
     expect(clashingCells(wrongButNoClash).some(Boolean)).toBe(false);
   });
 
+  it("says which of a cell's row, column and box already hold its digit", () => {
+    // The top-left box's first row has a given 5, and its column has a given 8 further down.
+    expect(clashingUnitsOf(board(place(EMPTY_CELL, 5)), EMPTY_CELL)).toEqual(["row", "box"]);
+    expect(clashingUnitsOf(board(place(EMPTY_CELL, 8)), EMPTY_CELL)).toEqual(["column", "box"]);
+    expect(clashingUnitsOf(board(place(EMPTY_CELL, solutionAt(EMPTY_CELL))), EMPTY_CELL)).toEqual([]);
+    expect(clashingUnitsOf(board(), EMPTY_CELL)).toEqual([]);
+  });
+
   it("clears the clash when either digit goes", () => {
     expect(clashingCells(board(place(EMPTY_CELL, 5), clear(EMPTY_CELL))).some(Boolean)).toBe(false);
     expect(clashingCells(board(place(EMPTY_CELL, 5), undo)).some(Boolean)).toBe(false);
@@ -180,7 +188,10 @@ describe("Solving a Sudoku", () => {
     const fixed = [...wrongLast, place(lastCell, solutionAt(lastCell))];
 
     expect(isSolved(board(...wrongLast))).toBe(false);
+    expect(isFullWithClashes(board(...wrongLast))).toBe(true);
     expect(isSolved(board(...fixed))).toBe(true);
+    expect(isFullWithClashes(board(...fixed))).toBe(false);
+    expect(isFullWithClashes(board(place(EMPTY_CELL, 5)))).toBe(false);
   });
 });
 

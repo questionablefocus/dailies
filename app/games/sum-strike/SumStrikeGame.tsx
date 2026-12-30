@@ -1,14 +1,15 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 
 import { ControlButton } from "~/components/ControlButton";
 import { FeedbackMessage } from "~/components/feedback";
+import { useFocusOnPhaseChange } from "~/components/focus-on-phase-change";
+import { MoveLimitNotice } from "~/components/move-log";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import { ShareButton } from "~/components/ShareButton";
 
-import type { SumStrikePhase, SumStrikeProgress } from "../../../games/sum-strike/progress";
+import type { SumStrikeProgress } from "../../../games/sum-strike/progress";
 import type { SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
 import { shareText } from "../../../games/sum-strike/share";
-import { MOVE_LIMIT_MESSAGE } from "./feedback";
 import { Grid, type GridHandle } from "./Grid";
 import { Lives } from "./Lives";
 import { ModeToggle } from "./ModeToggle";
@@ -31,7 +32,15 @@ export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
   const game = useSumStrikeGame({ puzzle, progress, onProgress });
   const { phase, outcome } = game;
   const share = shareText(puzzleNumber, outcome);
-  const focusTargets = useFocusOnPhaseChange(phase);
+  const focusTargets = useFocusTargets();
+  // Focus goes to the result heading on a solve, to Restart when lives run out, back to the grid after a restart, and
+  // to the move-limit notice at the cap.
+  useFocusOnPhaseChange(phase, {
+    solved: focusTargets.resultHeading,
+    "out-of-lives": focusTargets.restart,
+    playing: focusTargets.grid,
+    "out-of-moves": focusTargets.moveLimit,
+  });
 
   // On a physical keyboard: X switches to striking out and O to circling; arrow keys move between cells, and Enter or
   // Space taps the focused one.
@@ -71,34 +80,18 @@ export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
           Restart
         </ControlButton>
       )}
-      {phase === "out-of-moves" && (
-        <p ref={focusTargets.moveLimit} tabIndex={-1} className="text-center text-stone-700 outline-none">
-          {MOVE_LIMIT_MESSAGE}.
-        </p>
-      )}
+      {phase === "out-of-moves" && <MoveLimitNotice ref={focusTargets.moveLimit} />}
       {share && <ShareButton result={share} url={puzzleUrl} />}
     </div>
   );
 }
 
-/**
- * Moves focus as the play changes phase, since what had it may be disabled or gone: to the result heading on a solve
- * (so it is announced), to Restart when lives run out, back to the grid after a restart, and to the move-limit message
- * at the cap. Nothing moves on the first render, so a reloaded puzzle keeps focus where the browser put it.
- */
-function useFocusOnPhaseChange(phase: SumStrikePhase) {
-  const resultHeading = useRef<HTMLHeadingElement>(null);
-  const restart = useRef<HTMLButtonElement>(null);
-  const grid = useRef<GridHandle>(null);
-  const moveLimit = useRef<HTMLParagraphElement>(null);
-  const shownPhase = useRef(phase);
-
-  useEffect(() => {
-    if (shownPhase.current === phase) return;
-    shownPhase.current = phase;
-    const target = { solved: resultHeading, "out-of-lives": restart, playing: grid, "out-of-moves": moveLimit }[phase];
-    target.current?.focus();
-  }, [phase]);
-
-  return { resultHeading, restart, grid, moveLimit };
+/** What focus moves to as the play changes phase. */
+function useFocusTargets() {
+  return {
+    resultHeading: useRef<HTMLHeadingElement>(null),
+    restart: useRef<HTMLButtonElement>(null),
+    grid: useRef<GridHandle>(null),
+    moveLimit: useRef<HTMLParagraphElement>(null),
+  };
 }

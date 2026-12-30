@@ -14,6 +14,9 @@ export const createSudokuMaker = createPoolMaker({
   gameName: "Sudoku",
   poolPath: SUDOKU_POOL_PATH,
   readPool: readSudokuPool,
-  repeatKeysOn: (pool, date) => pool.repeatKeysOf(difficultyOn(date)),
+  choicesOn: (pool, date) => {
+    const difficulty = difficultyOn(date);
+    return { repeatKeys: pool.repeatKeysOf(difficulty), name: `${difficulty} Sudoku` };
+  },
   validate: validateSudokuPuzzleFromPool,
 });

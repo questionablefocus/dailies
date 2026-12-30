@@ -106,6 +106,23 @@ export function clashingCells(board: Board): boolean[] {
   );
 }
 
+/** The three kinds of unit a cell is in, in the order of `UNITS_OF_CELL`. */
+export const UNIT_KINDS = ["row", "column", "box"] as const;
+
+export type UnitKind = (typeof UNIT_KINDS)[number];
+
+/** Which of a cell's row, column and box hold its digit somewhere else; none for an empty cell. */
+export function clashingUnitsOf(board: Board, cell: Cell): UnitKind[] {
+  const digit = board.digits[cell]!;
+  if (digit === 0) return [];
+  return UNIT_KINDS.filter((_, index) => board.digitCounts[countIndex(UNITS_OF_CELL[cell]![index]!, digit)]! > 1);
+}
+
+/** Every cell is filled but something clashes, so the grid isn't solved yet. */
+export function isFullWithClashes(board: Board): boolean {
+  return board.filled === CELL_COUNT && board.clashes > 0;
+}
+
 function copyToPlay(board: Board): BoardInPlay {
   return { ...board, digits: [...board.digits], notes: [...board.notes], digitCounts: [...board.digitCounts] };
 }

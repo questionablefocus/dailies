@@ -37,6 +37,12 @@ export const gameBySlug: { [G in GameSlug]: Game & { slug: G } } = {
     tagline: "Strike out digits until every row and column hits its target.",
     firstPuzzleDate: "2026-12-29",
   },
+  sudoku: {
+    slug: "sudoku",
+    name: "Sudoku",
+    tagline: "Fill the grid so every row, column and box holds 1 to 9.",
+    firstPuzzleDate: "2026-12-30",
+  },
 };
 
 /** Every game, in the order they're shown. */

@@ -1,6 +1,7 @@
-import { type Ref, type RefObject, useImperativeHandle, useRef, useState } from "react";
+import { type Ref, useImperativeHandle, useState } from "react";
 
 import { GameButton } from "~/components/GameButton";
+import { type RovingCellProps, useRovingGrid } from "~/components/roving-grid";
 
 import { type Board, cellState, type CellState, type LineSum } from "../../../games/sum-strike/board";
 import { type ByLine, type Cell, GRID_SIZE, type SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
@@ -30,11 +31,15 @@ export function Grid({
   locked: boolean;
   onTap: (cell: Cell) => void;
 }) {
-  const table = useRef<HTMLTableElement>(null);
-  const { tabStop, setTabStop, moveFocus, focusTabStop } = useRovingFocus(table);
-  useImperativeHandle(ref, () => ({ focus: focusTabStop }));
+  const [tabStop, setTabStop] = useState<Cell>([0, 0]);
+  const { container, cellProps, focusSelected } = useRovingGrid<HTMLTableElement>({
+    size: GRID_SIZE,
+    selected: tabStop,
+    onSelect: setTabStop,
+  });
+  useImperativeHandle(ref, () => ({ focus: focusSelected }));
   return (
-    <table ref={table} aria-label="Grid" className="mx-auto border-separate border-spacing-1">
+    <table ref={container} aria-label="Grid" className="mx-auto border-separate border-spacing-1">
       <thead>
         <tr>
           {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- the empty corner above the row targets */}
@@ -57,11 +62,9 @@ export function Grid({
                   digit={digit}
                   cell={[row, column]}
                   state={cellState(board, [row, column])}
-                  isTabStop={tabStop[0] === row && tabStop[1] === column}
+                  rovingProps={cellProps([row, column])}
                   locked={locked}
                   onTap={onTap}
-                  onFocus={setTabStop}
-                  onArrow={moveFocus}
                 />
               </td>
             ))}
@@ -70,33 +73,6 @@ export function Grid({
       </tbody>
     </table>
   );
-}
-
-const ARROW_STEPS: Record<string, Cell> = {
-  ArrowUp: [-1, 0],
-  ArrowDown: [1, 0],
-  ArrowLeft: [0, -1],
-  ArrowRight: [0, 1],
-};
-
-/** One cell takes Tab focus (the last one focused); arrow keys move focus between cells, stopping at the edges. */
-function useRovingFocus(table: RefObject<HTMLTableElement | null>) {
-  const [tabStop, setTabStop] = useState<Cell>([0, 0]);
-
-  function focusCell([row, column]: Cell) {
-    table.current?.querySelector<HTMLButtonElement>(`[data-cell="${row},${column}"]`)?.focus();
-  }
-
-  function moveFocus([row, column]: Cell, key: string): boolean {
-    const step = ARROW_STEPS[key];
-    if (!step) return false;
-    const next: Cell = [clamp(row + step[0]), clamp(column + step[1])];
-    setTabStop(next);
-    focusCell(next);
-    return true;
-  }
-
-  return { tabStop, setTabStop, moveFocus, focusTabStop: () => focusCell(tabStop) };
 }
 
 /** Every cell and target is the same square, so the grid's columns and rows line up. */
@@ -121,33 +97,24 @@ function CellButton({
   digit,
   cell,
   state,
-  isTabStop,
+  rovingProps,
   locked,
   onTap,
-  onFocus,
-  onArrow,
 }: {
   digit: number;
   cell: Cell;
   state: CellState;
-  isTabStop: boolean;
+  /** The grid's tab stop and arrow keys, from `useRovingGrid`. */
+  rovingProps: RovingCellProps;
   locked: boolean;
   onTap: (cell: Cell) => void;
-  onFocus: (cell: Cell) => void;
-  /** Moves focus for an arrow key, returning whether the key was one. */
-  onArrow: (cell: Cell, key: string) => boolean;
 }) {
   return (
     <GameButton
-      data-cell={`${cell[0]},${cell[1]}`}
-      tabIndex={isTabStop ? 0 : -1}
+      {...rovingProps}
       aria-label={cellLabel(digit, cell, state)}
       disabled={locked}
       onClick={() => onTap(cell)}
-      onFocus={() => onFocus(cell)}
-      onKeyDown={(event) => {
-        if (onArrow(cell, event.key)) event.preventDefault();
-      }}
       className={`${SQUARE_SIZE} text-xl font-semibold tabular-nums ${CELL_STYLES[state]}`}
     >
       {digit}
@@ -182,8 +149,4 @@ function LineTarget({ scope, label, line }: { scope: "row" | "col"; label: strin
 function cellLabel(digit: number, [row, column]: Cell, state: CellState): string {
   const position = `row ${row + 1}, column ${column + 1}`;
   return [String(digit), position, CELL_STATE_LABELS[state]].filter(Boolean).join(", ");
-}
-
-function clamp(index: number): number {
-  return Math.min(GRID_SIZE - 1, Math.max(0, index));
 }

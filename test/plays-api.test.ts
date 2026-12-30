@@ -1,6 +1,17 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MAX_MOVES as SUDOKU_MAX_MOVES } from "../games/sudoku/progress";
+import {
+  clear as clearSudokuCell,
+  EMPTY_CELL,
+  GIVEN_CELL,
+  note,
+  place,
+  solutionAt,
+  solvingMoves,
+  undo,
+} from "../games/sudoku/test-puzzles";
 import { MAX_MOVES } from "../games/sum-strike/progress";
 import {
   circle,
@@ -45,6 +56,7 @@ beforeEach(async () => {
     publishFixturePuzzle("anagram", today()),
     publishFixturePuzzle("target", today()),
     publishFixturePuzzle("sum-strike", today()),
+    publishFixturePuzzle("sudoku", today()),
     publishFixturePuzzle("word-guess", daysFromToday(-1)),
     publishFixturePuzzle("word-guess", daysFromToday(-8)),
   ]);
@@ -103,6 +115,7 @@ describe("saving progress", () => {
     ["anagram", { foundWords: [] }],
     ["target", { started: false, steps: [] }],
     ["sum-strike", { moves: [] }],
+    ["sudoku", { moves: [] }],
   ] as const)("refuses to start a %s play with no moves", async (game, progress) => {
     const player = await newPlayer();
 
@@ -361,6 +374,78 @@ describe("saving Strikeout progress", () => {
     const player = await newPlayer();
 
     const response = await player.saveProgress("sum-strike", today(), progress);
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "invalid_progress" });
+  });
+});
+
+/** Notes that are each allowed: noting and unnoting one digit in an empty cell in turn, so only the cap can refuse them. */
+function togglingNote(count: number) {
+  return Array.from({ length: count }, () => note(EMPTY_CELL, 1));
+}
+
+/** A digit that isn't the solution's in the empty cell, and clashes with nothing in the grid when it's otherwise solved. */
+const wrongDigit = solutionAt(EMPTY_CELL) === 9 ? 1 : solutionAt(EMPTY_CELL) + 1;
+
+/** Today's Sudoku fixture is `sudokuPuzzle`, a hard one: filling its empty cells with its solution solves it. */
+describe("saving Sudoku progress", () => {
+  it("saves placed digits, and finishes the play once the grid is solved", async () => {
+    const player = await newPlayer();
+
+    const started = await playFrom(await player.saveProgress("sudoku", today(), { moves: solvingMoves.slice(0, 1) }));
+    const solved = await playFrom(await player.saveProgress("sudoku", today(), { moves: solvingMoves }));
+
+    expect(started).toMatchObject({ status: "in_progress", outcome: { solved: false, difficulty: "hard" } });
+    expect(solved).toMatchObject({ status: "finished", onTheDay: true, outcome: { solved: true, difficulty: "hard" } });
+  });
+
+  it("keeps a full grid with a clash going until the clash is put right", async () => {
+    const player = await newPlayer();
+    const lastCellWrong = solvingMoves.map((move) =>
+      move.action === "place" && move.cell === EMPTY_CELL ? place(EMPTY_CELL, wrongDigit) : move,
+    );
+
+    const full = await playFrom(await player.saveProgress("sudoku", today(), { moves: lastCellWrong }));
+    const putRight = await playFrom(
+      await player.saveProgress("sudoku", today(), {
+        moves: [...lastCellWrong, clearSudokuCell(EMPTY_CELL), place(EMPTY_CELL, solutionAt(EMPTY_CELL))],
+      }),
+    );
+
+    expect(full).toMatchObject({ status: "in_progress", outcome: { solved: false } });
+    expect(putRight).toMatchObject({ status: "finished", outcome: { solved: true } });
+  });
+
+  it("saves notes, clears and undos, and a log of exactly the most moves a play can take", async () => {
+    const player = await newPlayer();
+
+    const edited = await playFrom(
+      await player.saveProgress("sudoku", today(), {
+        moves: [note(EMPTY_CELL, 4), place(EMPTY_CELL, 4), clearSudokuCell(EMPTY_CELL), undo],
+      }),
+    );
+    const capped = await playFrom(
+      await (await newPlayer()).saveProgress("sudoku", today(), { moves: togglingNote(SUDOKU_MAX_MOVES) }),
+    );
+
+    expect((edited.progress as { moves: unknown[] }).moves).toHaveLength(4);
+    expect((capped.progress as { moves: unknown[] }).moves).toHaveLength(SUDOKU_MAX_MOVES);
+  });
+
+  it.each([
+    ["a digit placed on a given", { moves: [place(GIVEN_CELL, 1)] }],
+    ["an empty cell cleared", { moves: [clearSudokuCell(EMPTY_CELL)] }],
+    ["a note in a filled cell", { moves: [place(EMPTY_CELL, 4), note(EMPTY_CELL, 1)] }],
+    ["an undo with nothing to undo", { moves: [undo] }],
+    ["a move after the solve", { moves: [...solvingMoves, undo] }],
+    ["a cell off the grid", { moves: [{ action: "place", cell: 81, digit: 1 }] }],
+    ["a digit that isn't 1 to 9", { moves: [{ action: "place", cell: EMPTY_CELL, digit: 0 }] }],
+    ["one move more than the cap", { moves: togglingNote(SUDOKU_MAX_MOVES + 1) }],
+  ])("rejects tampered Sudoku progress: %s", async (_, progress) => {
+    const player = await newPlayer();
+
+    const response = await player.saveProgress("sudoku", today(), progress);
 
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({ error: "invalid_progress" });
