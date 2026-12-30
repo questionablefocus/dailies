@@ -16,6 +16,7 @@ import { TIME_ZONE_COOKIE } from "../server/players/local-date";
 import { PLAYER_COOKIE } from "../server/players/player-cookie";
 import { createPuzzleCatalog } from "../server/puzzles/puzzle-catalog";
 import { addDays, daysBetween, toCalendarDate } from "../server/shared/calendar-date";
+import { WORKER_TESTS_ORIGIN } from "./fake-dailies-app";
 import { randomClientNetwork } from "./random-client-network";
 import { TEST_NOW } from "./test-clock";
 
@@ -218,19 +219,22 @@ export function newClientAddress(): string {
   return `${randomClientNetwork()}::1`;
 }
 
+/** How to make a request, with headers given as a plain object so cookies and the client address can be added. */
+export type RequestOptions = Omit<RequestInit, "headers"> & { headers?: Record<string, string> };
+
 /** A request from a browser with `cookies`, from its own client address unless `address` is given. */
 export function requestAsPlayer(
   path: string,
   cookies: Record<string, string> = playerCookies(),
-  init: RequestInit = {},
+  init: RequestOptions = {},
   address = newClientAddress(),
 ) {
   const cookie = Object.entries(cookies)
     .map(([name, value]) => `${name}=${value}`)
     .join("; ");
-  return exports.default.fetch(`https://dailies.test${path}`, {
+  return exports.default.fetch(`${WORKER_TESTS_ORIGIN}${path}`, {
     ...init,
-    headers: { cookie, "CF-Connecting-IP": address },
+    headers: { ...init.headers, cookie, "CF-Connecting-IP": address },
   });
 }
 
@@ -245,7 +249,8 @@ export function playerIdFrom(response: Response): string | undefined {
 export async function newPlayer({ timeZone = "UTC", address = newClientAddress() } = {}) {
   const playerId = playerIdFrom(await requestAsPlayer("/api/v1/games", playerCookies(), {}, address))!;
   const cookies = playerCookies({ playerId, timeZone });
-  const requestAsThisPlayer = (path: string, init: RequestInit = {}) => requestAsPlayer(path, cookies, init, address);
+  const requestAsThisPlayer = (path: string, init: RequestOptions = {}) =>
+    requestAsPlayer(path, cookies, init, address);
   const saveProgress = (game: GameSlug, date: string, progress: unknown, localDate = daysFromToday(0)) =>
     requestAsThisPlayer(`/api/v1/games/${game}/puzzles/${date}/play`, {
       method: "PUT",

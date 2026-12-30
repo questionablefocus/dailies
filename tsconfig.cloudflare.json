@@ -10,8 +10,9 @@
     ".react-router/types/**/*",
     "worker-configuration.d.ts"
   ],
-  // Node-only generator code (CLI, word-list files) and the generator's Node tests belong to tsconfig.node.json.
-  "exclude": ["generator/node/**", "generator/**/*.test.ts"],
+  // Node-only code (the generator CLI and word-list files, the generator's Node tests and the fake auth service's
+  // startup) belongs to tsconfig.node.json.
+  "exclude": ["generator/node/**", "generator/**/*.test.ts", "test/fake-issuer-setup.ts"],
   "compilerOptions": {
     "composite": true,
     "tsBuildInfoFile": "./node_modules/.cache/tsconfig.cloudflare.tsbuildinfo",

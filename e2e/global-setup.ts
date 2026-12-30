@@ -13,8 +13,8 @@ import { targetFixtureSql } from "./support/target-fixture";
  * so a dev server reused on the test port gets the puzzles too.
  */
 export default function prepareLocalDatabase(config: FullConfig) {
-  const serverUrl = config.webServer?.url;
-  if (!serverUrl) throw new Error("playwright.config.ts must configure webServer.url");
+  const serverUrl = config.projects[0]?.use.baseURL;
+  if (!serverUrl) throw new Error("playwright.config.ts must configure use.baseURL");
   const firstPuzzleDay = earliestFirstPuzzleDate();
   const today = toCalendarDate(new Date());
 

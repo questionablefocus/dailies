@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 import { howToPlaySeen } from "./e2e/support/how-to-play";
+import { fakeDailiesApp } from "./test/fake-dailies-app";
 
 // Not Vite's default preview port, so it doesn't collide with sibling projects running locally. Set PLAYWRIGHT_PORT
 // to run each worktree's tests against its own server, since a server already on the port is reused.
@@ -11,6 +12,8 @@ const BASE_URL = `http://localhost:${PORT}`;
 const isCI = Boolean(process.env.CI);
 // The server's request.cf, with its time zone pinned to UTC (see e2e/support/utc-request-cf.mjs).
 const REQUEST_CF_PATH = resolve(".wrangler/e2e/cf.json");
+// The fake auth service the tests sign in with, on the next port.
+const AUTH_SERVICE_URL = `http://localhost:${PORT + 1}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -28,15 +31,25 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
   ],
-  webServer: {
-    command: `node e2e/support/utc-request-cf.mjs "${REQUEST_CF_PATH}" && pnpm preview --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}/api/health`,
-    reuseExistingServer: !isCI,
-    timeout: 120_000,
-    // Seeds the puzzles e2e/global-setup.ts publishes: a test-only value, never the production secret.
-    env: {
-      PUZZLE_SEED_SECRET: process.env.PUZZLE_SEED_SECRET ?? "end-to-end-tests-only",
-      CLOUDFLARE_CF_FETCH_PATH: REQUEST_CF_PATH,
+  webServer: [
+    {
+      command: `node e2e/support/utc-request-cf.mjs "${REQUEST_CF_PATH}" && pnpm preview --port ${PORT} --strictPort`,
+      url: `${BASE_URL}/api/health`,
+      reuseExistingServer: !isCI,
+      timeout: 120_000,
+      env: {
+        // Seeds the puzzles e2e/global-setup.ts publishes: a test-only value, never the production secret.
+        PUZZLE_SEED_SECRET: process.env.PUZZLE_SEED_SECRET ?? "end-to-end-tests-only",
+        CLOUDFLARE_CF_FETCH_PATH: REQUEST_CF_PATH,
+        // Signing in through the fake auth service below (see vite.config.ts).
+        LOCAL_AUTH_ISSUER: AUTH_SERVICE_URL,
+        DAILIES_CLIENT_SECRET: fakeDailiesApp(BASE_URL).clientSecret,
+      },
     },
-  },
+    {
+      command: `node --import ./generator/node/resolve-extensionless-imports.ts e2e/support/start-fake-auth-service.ts ${BASE_URL} ${AUTH_SERVICE_URL}`,
+      url: `${AUTH_SERVICE_URL}/.well-known/jwks.json`,
+      reuseExistingServer: !isCI,
+    },
+  ],
 });

@@ -1,9 +1,45 @@
-import { isRouteErrorResponse, Link, Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
+import { addSessionCookies } from "@questionablefocus/auth-client";
+import {
+  isRouteErrorResponse,
+  Link,
+  Links,
+  Meta,
+  Outlet,
+  Scripts,
+  ScrollRestoration,
+  useRouteLoaderData,
+} from "react-router";
 
 import { timeZoneCookieScript } from "../server/players/local-date";
 import type { Route } from "./+types/root";
+import { accountState } from "./auth/account";
+import { AccountMenu } from "./auth/AccountMenu";
+import { authClient } from "./auth/auth.server";
+import { sessionContext } from "./auth/session-context";
 
 import "./app.css";
+
+/**
+ * Reads who's signed in for every request, pages and API alike, and sends any cookie the check sets (a refreshed or
+ * cleared session) with every response, unless the response sets that cookie itself (signing in or out).
+ */
+export const middleware: Route.MiddlewareFunction[] = [
+  async ({ request, context }, next) => {
+    const check = await authClient()?.getSession(request);
+    context.set(sessionContext, check?.session ?? null);
+    const response = await next();
+    return check ? addSessionCookies(response, check.headers) : response;
+  },
+];
+
+export function loader({ context }: Route.LoaderArgs) {
+  return { account: accountState(context.get(sessionContext), authClient() !== null) };
+}
+
+/** Signing in and out load whole pages, so the root's data never needs loading again in the browser. */
+export function shouldRevalidate() {
+  return false;
+}
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
@@ -26,15 +62,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 function SiteHeader() {
+  const account = useRouteLoaderData<typeof loader>("root")?.account;
   return (
     <header className="border-b border-stone-200 bg-white">
       <nav className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
         <Link to="/" className="text-xl font-bold tracking-tight">
           Dailies
         </Link>
-        <Link to="/stats" className="font-medium text-stone-700 hover:text-stone-950">
-          Stats
-        </Link>
+        <div className="flex items-center gap-4">
+          <Link to="/stats" className="font-medium text-stone-700 hover:text-stone-950">
+            Stats
+          </Link>
+          {account && <AccountMenu account={account} />}
+        </div>
       </nav>
     </header>
   );
