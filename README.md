@@ -86,14 +86,15 @@ Requirements: Node 24 (see `.nvmrc`) and pnpm.
 The auth client, `@questionablefocus/auth-client`, comes from GitHub Packages (`.npmrc`), which needs a GitHub token that can read packages, even to install:
 
 ```sh
-gh auth refresh -s read:packages          # once
-export NODE_AUTH_TOKEN=$(gh auth token)   # in each shell that installs, or in your shell profile
+gh auth refresh -s read:packages                  # once
+NODE_AUTH_TOKEN=$(gh auth token) pnpm install     # each time, inline, so the token is never a stale one
+NODE_AUTH_TOKEN=$(gh auth token) pnpm add <package>
 ```
 
 CI uses the workflow's own token (`packages: read`), which the package must grant Read to this repo under "Manage Actions access".
 
 ```sh
-pnpm install
+NODE_AUTH_TOKEN=$(gh auth token) pnpm install
 cp .dev.vars.example .dev.vars  # local secrets (PUZZLE_SEED_SECRET)
 pnpm db:migrate:local   # apply D1 migrations to the local database
 pnpm puzzles:publish:local  # publish today's puzzles and 14 days ahead locally, via the Worker's scheduled handler
