@@ -121,5 +121,5 @@ test("without the Web Share API, sharing copies the result with the puzzle's num
   await expect(page.getByText("Copied")).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain(`Wordsmith #${today.number} · `);
-  expect(copied).toContain(" · 1 word · ");
+  expect(copied).toContain(" · 1 word\n");
 });
