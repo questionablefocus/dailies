@@ -75,7 +75,10 @@ export function createPlays(db: D1Database) {
       return stored.map((play) => withOutcomeOf(puzzle.game, play));
     },
 
-    /** Saves progress after re-checking it with the game's rules. Progress may only move forward. */
+    /**
+     * Saves progress after re-checking it with the game's rules. Progress may only move forward. Progress that changes
+     * nothing (the same save again, from a retry or another tab) is answered as saved without writing.
+     */
     async saveProgress(request: ProgressToSave, now: Date = new Date()): Promise<SaveResult> {
       const stored = await repository.find(request.playerId, request.puzzle.id);
       const check = adapterFor(request.puzzle.game).checkProgress(
@@ -90,6 +93,7 @@ export function createPlays(db: D1Database) {
       }
 
       const play = advancePlay(stored, request, check.state, now);
+      if (stored && changesNothing(stored, play)) return { saved: true, play: stored };
       const written = stored ? await repository.update(play, stored.progress) : await repository.insert(play);
       return written ? { saved: true, play } : { saved: false, reason: "conflict" };
     },
@@ -101,6 +105,11 @@ function withOutcomeOf<G extends GameSlug>(game: G, play: StoredPlaySummary): Pl
   const outcome = gameRules[game].parseOutcome(play.outcome);
   if (outcome === undefined) throw new CorruptStoredDataError("A saved play's outcome no longer parses");
   return { game, puzzleDate: play.puzzleDate, status: play.status, outcome, onTheDay: play.onTheDay };
+}
+
+/** True when `advanced` has the same progress and on-the-day flag as `stored`, so writing it would change nothing. */
+function changesNothing(stored: Play, advanced: Play): boolean {
+  return advanced.onTheDay === stored.onTheDay && JSON.stringify(advanced.progress) === JSON.stringify(stored.progress);
 }
 
 function advancePlay(stored: Play | undefined, request: ProgressToSave, state: ProgressState, now: Date): Play {

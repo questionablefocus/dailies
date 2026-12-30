@@ -1,9 +1,10 @@
-import { type BrowserContext, expect, test as base } from "@playwright/test";
+import { type BrowserContext, expect } from "@playwright/test";
 
 import { scoreWord } from "../games/anagram/scoring";
 import { earliestFirstPuzzleDate } from "../games/catalog";
 import { addDays } from "../server/shared/calendar-date";
 import { PLAYER_COOKIE, progressSaved, todaysDate } from "./support/daily-puzzle";
+import { test as base } from "./support/test";
 import {
   enterWord,
   expectFoundWords,

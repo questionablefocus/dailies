@@ -1,4 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+
+import { test } from "./support/test";
 
 /** Makes the browser fail to load Wordsmith's game chunk, as it would after a deploy replaced it, `times` times. */
 async function failGameChunk(page: Page, times: number) {

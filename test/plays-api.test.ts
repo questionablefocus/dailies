@@ -51,6 +51,17 @@ beforeEach(async () => {
 });
 
 describe("saving progress", () => {
+  it("saving the same progress again changes nothing, so the play isn't rewritten", async () => {
+    const player = await newPlayer();
+    const first = await playFrom(await player.saveProgress("word-guess", today(), { guesses: ["slate"] }));
+
+    vi.setSystemTime(new Date(Date.now() + 60_000));
+    const again = await playFrom(await player.saveProgress("word-guess", today(), { guesses: ["slate"] }));
+
+    expect(again).toEqual(first);
+    expect(again.updatedAt).toBe(first.updatedAt);
+  });
+
   it("today's puzzle is returned with no play before the player starts", async () => {
     const player = await newPlayer();
 

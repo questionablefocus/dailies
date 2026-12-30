@@ -1,9 +1,10 @@
-import { type Locator, type Page, test as base } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
 
 import { LIVES } from "../../games/sum-strike/board";
 import type { SumStrikeProgress } from "../../games/sum-strike/progress";
 import type { Cell, SumStrikePuzzle } from "../../games/sum-strike/puzzle";
 import { type DailyPuzzle, puzzleFor, savedProgress, todaysDate } from "./daily-puzzle";
+import { test as base } from "./test";
 
 export type DailySumStrike = DailyPuzzle<SumStrikePuzzle>;
 

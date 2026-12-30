@@ -7,6 +7,8 @@
     "server/shared/**/*.ts",
     // The How to play storage key, shared with the end-to-end tests.
     "app/play/seen-how-to-play.ts",
+    // The random client addresses the Worker tests and end-to-end tests play from.
+    "test/random-client-network.ts",
     "e2e/**/*.ts",
     "vite.config.ts",
     "vitest.config.ts",

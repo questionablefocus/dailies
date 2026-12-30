@@ -14,6 +14,7 @@ import { TIME_ZONE_COOKIE } from "../server/players/local-date";
 import { PLAYER_COOKIE } from "../server/players/player-cookie";
 import { createPuzzleCatalog } from "../server/puzzles/puzzle-catalog";
 import { addDays, daysBetween, toCalendarDate } from "../server/shared/calendar-date";
+import { randomClientNetwork } from "./random-client-network";
 import { TEST_NOW } from "./test-clock";
 
 /** Guesswork fixture answers, one per day: answers never repeat. None is a guess the tests make to miss. */
@@ -181,27 +182,41 @@ export function playerCookies({ playerId, timeZone = "UTC" }: { playerId?: strin
   return { ...(playerId === undefined ? {} : { [PLAYER_COOKIE]: playerId }), [TIME_ZONE_COOKIE]: timeZone };
 }
 
+/** A client address no other test in the run has used, so rate limits don't carry over from one test to another. */
+export function newClientAddress(): string {
+  return `${randomClientNetwork()}::1`;
+}
+
+/** A request from a browser with `cookies`, from its own client address unless `address` is given. */
 export function requestAsPlayer(
   path: string,
   cookies: Record<string, string> = playerCookies(),
   init: RequestInit = {},
+  address = newClientAddress(),
 ) {
   const cookie = Object.entries(cookies)
     .map(([name, value]) => `${name}=${value}`)
     .join("; ");
-  return exports.default.fetch(`https://dailies.test${path}`, { ...init, headers: { cookie } });
+  return exports.default.fetch(`https://dailies.test${path}`, {
+    ...init,
+    headers: { cookie, "CF-Connecting-IP": address },
+  });
 }
 
 export function playerIdFrom(response: Response): string | undefined {
   return response.headers.get("set-cookie")?.match(new RegExp(`${PLAYER_COOKIE}=([0-9A-Z]{26})`))?.[1];
 }
 
-/** A visitor with the identity cookie from their first visit, who plays puzzles through the API. */
-export async function newPlayer({ timeZone = "UTC" } = {}) {
-  const playerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
+/**
+ * A visitor with the identity cookie from their first visit, who plays puzzles through the API from one client address
+ * (their own unless `address` is given).
+ */
+export async function newPlayer({ timeZone = "UTC", address = newClientAddress() } = {}) {
+  const playerId = playerIdFrom(await requestAsPlayer("/api/v1/games", playerCookies(), {}, address))!;
   const cookies = playerCookies({ playerId, timeZone });
+  const requestAsThisPlayer = (path: string, init: RequestInit = {}) => requestAsPlayer(path, cookies, init, address);
   const saveProgress = (game: GameSlug, date: string, progress: unknown, localDate = daysFromToday(0)) =>
-    requestAsPlayer(`/api/v1/games/${game}/puzzles/${date}/play`, cookies, {
+    requestAsThisPlayer(`/api/v1/games/${game}/puzzles/${date}/play`, {
       method: "PUT",
       body: JSON.stringify({ progress, localDate }),
     });
@@ -209,8 +224,9 @@ export async function newPlayer({ timeZone = "UTC" } = {}) {
     atNoonOn(date, () => saveProgress(game, date, progress, date));
   return {
     playerId,
-    request: (path: string) => requestAsPlayer(path, cookies),
-    loadPuzzle: (game: GameSlug, date: string) => requestAsPlayer(`/api/v1/games/${game}/puzzles/${date}`, cookies),
+    address,
+    request: (path: string) => requestAsThisPlayer(path),
+    loadPuzzle: (game: GameSlug, date: string) => requestAsThisPlayer(`/api/v1/games/${game}/puzzles/${date}`),
     saveProgress,
     /** Saves progress at noon (UTC) on the puzzle's own date, so it counts as played on the day. */
     saveProgressOnTheDay,
@@ -222,11 +238,10 @@ export async function newPlayer({ timeZone = "UTC" } = {}) {
         if (response.status !== 200) throw new Error(`Could not save ${game} ${date}: HTTP ${response.status}`);
       }
     },
-    stats: () => requestAsPlayer("/api/v1/me/stats", cookies),
-    puzzleStats: (game: GameSlug, date: string) =>
-      requestAsPlayer(`/api/v1/games/${game}/puzzles/${date}/stats`, cookies),
+    stats: () => requestAsThisPlayer("/api/v1/me/stats"),
+    puzzleStats: (game: GameSlug, date: string) => requestAsThisPlayer(`/api/v1/games/${game}/puzzles/${date}/stats`),
     /** Fetches a page as this player and returns its HTML. */
-    page: async (path: string) => (await requestAsPlayer(path, cookies)).text(),
+    page: async (path: string) => (await requestAsThisPlayer(path)).text(),
   };
 }
 
