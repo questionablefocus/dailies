@@ -8,6 +8,8 @@ One puzzle per line, written as its repeat key, which holds the whole puzzle: th
 space, then the solution as 49 characters, `1` for a kept cell and `0` for a struck one. Row and column targets are
 worked out from the two.
 
-Each puzzle is a grid of random digits 1–9 with a random keep/strike pattern of 15–21 struck cells, in which every row
-and column strikes at least one cell and keeps at least one, kept only when the solver proves that pattern is the only
-one meeting its targets and it can be found line by line, without guessing. The build prints the pool's size and how many cells its puzzles strike.
+Each puzzle is a grid of random digits 1–9 with a random keep/strike pattern of 20–26 struck cells, in which every row
+and column strikes at least one cell and keeps at least one and no row or column target is over 28, kept only when it
+can be found line by line, without guessing, in at most three sweeps, and the solver proves that pattern is the only one
+meeting its targets. The build prints the pool's size, how many cells its puzzles strike, how large their targets are
+and how many sweeps of deduction they need.

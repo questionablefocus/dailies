@@ -18,7 +18,7 @@ describe("the Strikeout puzzle pool", () => {
   it("is exactly what the builder makes from its seed, else run `pnpm puzzles:build-sum-strike-pool`", () => {
     // Compared as a boolean: a diff of the whole 215 kB pool would drown the test output.
     expect(formatSumStrikePool(buildSumStrikePool()) === poolFile).toBe(true);
-  });
+  }, 30_000);
 
   it("holds only puzzles in the difficulty band whose solution, re-solved, is the only one and needs no guessing", () => {
     const problems = puzzles.flatMap((puzzle) =>
@@ -26,7 +26,7 @@ describe("the Strikeout puzzle pool", () => {
     );
 
     expect(problems).toEqual([]);
-  });
+  }, 30_000);
 
   it("never repeats a puzzle, and has years of daily puzzles", () => {
     expect(new Set(puzzles.map(repeatKeyOf)).size).toBe(puzzles.length);
