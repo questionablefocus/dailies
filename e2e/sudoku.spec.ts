@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 
 import { MAX_MOVES } from "../games/sudoku/progress";
 import { difficultyName } from "../games/sudoku/share";
-import { boxOf, progressSaved } from "./support/daily-puzzle";
+import { boxOf, progressSaved, UNTIL_SAVED } from "./support/daily-puzzle";
 import {
   cell,
   clashingDigit,
@@ -30,7 +30,7 @@ test("filling in cells with the number pad saves them, and the last one solves t
   await enter(page, first!.cell, first!.digit);
   await enter(page, second!.cell, second!.digit);
   await expect(cell(page, second!.cell)).toHaveAccessibleName(new RegExp(`^${second!.digit}, row `));
-  await expect.poll(async () => (await savedMoves(page, today.date))?.length).toBe(2);
+  await expect.poll(async () => (await savedMoves(page, today.date))?.length, UNTIL_SAVED).toBe(2);
 
   await recordWebShares(page);
   await playElsewhereAndReload(page, today, moves.slice(0, -1));
@@ -104,7 +104,7 @@ test("undo takes back the last move, one at a time", async ({ page, today }) => 
   await undo.click();
   await expect(cell(page, first!.cell)).toHaveAccessibleName(/^empty, /);
   await expect(undo).toBeDisabled();
-  await expect.poll(async () => (await savedMoves(page, today.date))?.at(-1)).toEqual({ action: "undo" });
+  await expect.poll(async () => (await savedMoves(page, today.date))?.at(-1), UNTIL_SAVED).toEqual({ action: "undo" });
 });
 
 test("on a keyboard, arrows move between cells, digits fill them in, N toggles notes and Backspace clears", async ({

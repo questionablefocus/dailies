@@ -3,7 +3,7 @@ import { expect } from "@playwright/test";
 import { goalWordsOf } from "../games/anagram/goal-words";
 import { milestoneThresholds } from "../games/anagram/milestones";
 import { scoreWord } from "../games/anagram/scoring";
-import { progressSaved, shortDate } from "./support/daily-puzzle";
+import { progressSaved, shortDate, UNTIL_SAVED } from "./support/daily-puzzle";
 import {
   currentWord,
   enterWord,
@@ -75,7 +75,7 @@ test("finding every goal word fills in its boxes and finishes the day, and play 
   await enterWord(page, otherWord);
   await expect(feedback(page)).toContainText(`+${scoreWord(otherWord)}`);
   await expectFoundWords(page, true, [...goalWords, otherWord]);
-  await expect.poll(() => savedFoundWords(page, today.date)).toContain(otherWord);
+  await expect.poll(() => savedFoundWords(page, today.date), UNTIL_SAVED).toContain(otherWord);
   await page.goto("/");
   await expect(page.getByRole("link", { name: /Wordsmith/ }).first()).toContainText("Done");
 });

@@ -1,7 +1,8 @@
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 
 import type { ProgressRules } from "../../games/game-rules";
 import type { CalendarDate } from "../../server/shared/calendar-date";
+import { playCounts } from "./play-counts";
 import { createProgressSaver, type ProgressSaver } from "./progress-saver";
 import {
   datesWithUnsentProgress,
@@ -30,7 +31,8 @@ interface SavedProgressProps<Puzzle, Progress> {
 }
 
 /**
- * Saves a player's progress on a puzzle as they play: in this browser straight away, then to the server. Starts from
+ * Saves a player's progress on a puzzle as they play: in this browser straight away, then to the server once they stop
+ * for a few seconds, or at once when the play starts to count or the page is hidden. Starts from
  * the server's progress, or this browser's unsent progress when it carries on from the server's, and shows the
  * server's progress whenever a save comes back with more (from another tab or device). Also sends progress left
  * unsent on other days.
@@ -67,14 +69,22 @@ function SavedProgressOnPuzzle<Puzzle, Progress>({
     [rules, date, puzzle, serverProgress, saver],
   );
 
+  // Worked out once per confirmed save rather than on every move: Sudoku replays its whole move log for an outcome.
+  const confirmedPlayCounts = useMemo(
+    () => playCounts(rules, puzzle, confirmedProgress),
+    [rules, puzzle, confirmedProgress],
+  );
+
   const onProgress = useCallback(
     (next: Progress) => {
       const where = { game: rules.game, date };
       const withOtherTabs = withUnsentProgressFromOtherTabs(rules, puzzle, where, progress, next);
       setProgress(withOtherTabs);
       saver.save(withOtherTabs);
+      // How everyone did waits for the server to have the play that counts.
+      if (!confirmedPlayCounts && playCounts(rules, puzzle, withOtherTabs)) saver.sendNow();
     },
-    [rules, puzzle, date, saver, progress],
+    [rules, puzzle, date, saver, progress, confirmedPlayCounts],
   );
 
   return children({ progress, onProgress, confirmedProgress });
@@ -91,7 +101,8 @@ interface SavingStart<Puzzle, Progress> {
 
 /**
  * Resumes from this browser's unsent progress if it carries on from the server's, sends it (and other days' unsent
- * progress), and sends again whenever the browser comes back online.
+ * progress), sends again whenever the browser comes back online, and sends progress waiting for the player to stop
+ * at once when the page is hidden or closed (a keepalive request, so it outlives the page).
  */
 function startSaving<Puzzle, Progress>({
   rules,
@@ -113,10 +124,18 @@ function startSaving<Puzzle, Progress>({
     .map((otherDate) => createProgressSaver({ game: rules.game, date: otherDate }));
   const savers = [saver, ...otherDays];
   const resumeSaving = () => savers.forEach((each) => each.resume());
+  const sendNow = () => savers.forEach((each) => each.sendNow());
+  const sendNowIfHidden = () => {
+    if (document.visibilityState === "hidden") sendNow();
+  };
   resumeSaving();
   window.addEventListener("online", resumeSaving);
+  document.addEventListener("visibilitychange", sendNowIfHidden);
+  window.addEventListener("pagehide", sendNow);
   return () => {
     window.removeEventListener("online", resumeSaving);
+    document.removeEventListener("visibilitychange", sendNowIfHidden);
+    window.removeEventListener("pagehide", sendNow);
     savers.forEach((each) => each.pause());
   };
 }

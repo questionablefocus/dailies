@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { ProgressRules } from "../../games/game-rules";
 import type { GameSlug } from "../../games/rules";
 import type { PuzzleStatsAnswerOf } from "../../server/api/stats";
 import type { CalendarDate } from "../../server/shared/calendar-date";
 import { gameUis } from "../games";
+import { playCounts } from "./play-counts";
 import { fetchPuzzleStats } from "./puzzle-stats-client";
 
 /** How long to wait before asking again while the player's own play isn't counted yet (the server's recount limit). */
@@ -29,7 +30,8 @@ export function HowEveryoneDid<Puzzle, Progress>({
   date,
   confirmedProgress,
 }: HowEveryoneDidProps<Puzzle, Progress>) {
-  if (!rules.countsTowardStreak(rules.outcomeOf(puzzle, confirmedProgress))) return null;
+  const counts = useMemo(() => playCounts(rules, puzzle, confirmedProgress), [rules, puzzle, confirmedProgress]);
+  if (!counts) return null;
   return <PuzzleStatsPanel game={rules.game} date={date} />;
 }
 

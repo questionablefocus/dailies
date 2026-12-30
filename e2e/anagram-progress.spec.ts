@@ -3,7 +3,14 @@ import { expect } from "@playwright/test";
 import { scoreWord } from "../games/anagram/scoring";
 import { earliestFirstPuzzleDate } from "../games/catalog";
 import { addDays, calendarDateIn, toCalendarDate } from "../server/shared/calendar-date";
-import { progressSaved, shortDate, timeZoneCookie, timeZoneOnAnotherDate, todaysDate } from "./support/daily-puzzle";
+import {
+  progressSaved,
+  shortDate,
+  timeZoneCookie,
+  timeZoneOnAnotherDate,
+  todaysDate,
+  UNTIL_SAVED,
+} from "./support/daily-puzzle";
 import {
   enterWord,
   expectFoundWords,
@@ -119,7 +126,7 @@ test("progress is still saved when the browser's storage is full", async ({ page
   await enterWord(page, word);
   await expect(feedback(page)).toContainText(`+${scoreWord(word)}`);
 
-  await expect.poll(() => savedFoundWords(page, today.date)).toEqual([word]);
+  await expect.poll(() => savedFoundWords(page, today.date), UNTIL_SAVED).toEqual([word]);
   await expectFoundWords(page, isMobile, [word]);
 });
 
