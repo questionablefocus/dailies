@@ -1,12 +1,12 @@
 import { boxOf, type Cell, columnOf, GRID_SIZE, rowOf } from "../../games/sudoku/puzzle";
 import {
   BOXES,
-  type CandidateGrid,
   COLUMNS,
   digitBit,
   digitsIn,
   type DigitSet,
   PEERS,
+  type ReadonlyCandidateGrid,
   ROWS,
   sees,
   sizeOf,
@@ -23,7 +23,7 @@ export type Step =
  * grid, or undefined if it finds nothing. A step always changes the grid: it places a digit or takes out at least one
  * candidate a cell still has.
  */
-export type FindStep = (grid: Readonly<CandidateGrid>) => Step | undefined;
+export type FindStep = (grid: ReadonlyCandidateGrid) => Step | undefined;
 
 /** An empty cell with only one candidate takes it. */
 export const nakedSingle: FindStep = (grid) => {
@@ -120,7 +120,7 @@ export const boxLineReduction: FindStep = (grid) => confinedToOneLine(grid, [...
  * the overlap, so it comes out of the rest of that line.
  */
 function confinedToOneLine(
-  grid: Readonly<CandidateGrid>,
+  grid: ReadonlyCandidateGrid,
   units: readonly (readonly Cell[])[],
   others: readonly LineKind[],
 ): Step | undefined {
@@ -183,7 +183,7 @@ export const xyWing: FindStep = (grid) => {
   for (const pivot of pairCells) {
     const pivotDigits = grid.candidates[pivot]!;
     const wings = pairCells.filter((cell) => sees(pivot, cell) && sizeOf(grid.candidates[cell]! & pivotDigits) === 1);
-    for (const [first, second] of combinations(wings, 2)) {
+    for (const [first, second] of pairsOf(wings)) {
       const shared = grid.candidates[first]! & grid.candidates[second]!;
       // Each wing shares one digit with the pivot; they share z, which the pivot hasn't, so they share different ones.
       if (sizeOf(shared) !== 1 || shared & pivotDigits) continue;
@@ -245,7 +245,7 @@ interface ColouredChain {
 }
 
 /** Each chain of a digit's conjugate pairs (units where it has exactly two places), with its cells' colours. */
-function colouredChains(grid: Readonly<CandidateGrid>, digit: number): ColouredChain[] {
+function colouredChains(grid: ReadonlyCandidateGrid, digit: number): ColouredChain[] {
   const links = new Map<Cell, Cell[]>();
   for (const unit of UNITS) {
     const places = placesOf(grid, unit, digit);
@@ -277,34 +277,30 @@ function colouredChains(grid: Readonly<CandidateGrid>, digit: number): ColouredC
   return chains;
 }
 
-function placesOf(grid: Readonly<CandidateGrid>, cells: readonly Cell[], digit: number): Cell[] {
+function placesOf(grid: ReadonlyCandidateGrid, cells: readonly Cell[], digit: number): Cell[] {
   return cells.filter((cell) => grid.candidates[cell]! & digitBit(digit));
 }
 
 /** The step taking digits out of the cells that still have any of them, or undefined if none do. */
-function eliminating(grid: Readonly<CandidateGrid>, cells: readonly Cell[], digits: DigitSet): Step | undefined {
+function eliminating(grid: ReadonlyCandidateGrid, cells: readonly Cell[], digits: DigitSet): Step | undefined {
   const eliminations = cells
     .map((cell) => ({ cell, digits: grid.candidates[cell]! & digits }))
     .filter((elimination) => elimination.digits !== 0);
   return eliminations.length > 0 ? { kind: "eliminate", eliminations } : undefined;
 }
 
-/** N items of type T as a tuple, such as `[T, T]`, when N is a known number. */
-type Tuple<T, N extends number, Built extends T[] = []> = number extends N
-  ? T[]
-  : Built["length"] extends N
-    ? Built
-    : Tuple<T, N, [...Built, T]>;
-
 /** Every way to choose `size` of the items, in order. */
-function* combinations<T, N extends number>(items: readonly T[], size: N, start = 0): Generator<Tuple<T, N>> {
+function* combinations<T>(items: readonly T[], size: number, start = 0): Generator<T[]> {
   if (size === 0) {
-    yield [] as unknown as Tuple<T, N>;
+    yield [];
     return;
   }
   for (let index = start; index <= items.length - size; index++) {
-    for (const rest of combinations(items, size - 1, index + 1)) {
-      yield [items[index]!, ...(rest as T[])] as unknown as Tuple<T, N>;
-    }
+    for (const rest of combinations(items, size - 1, index + 1)) yield [items[index]!, ...rest];
   }
+}
+
+/** Every pair of the items, in order. */
+function pairsOf<T>(items: readonly T[]): [T, T][] {
+  return items.flatMap((first, index) => items.slice(index + 1).map((second): [T, T] => [first, second]));
 }

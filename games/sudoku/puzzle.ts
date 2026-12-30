@@ -61,12 +61,12 @@ export function parsePuzzle(definition: unknown): SudokuPuzzle | undefined {
 
 /** Every row, column and box holds each digit 1–9 exactly once. */
 function isCompleteGrid(digits: string): boolean {
-  const seen = new Set<string>();
+  const digitsSeenByUnit = Array<number>(UNIT_COUNT).fill(0);
   for (let cell = 0; cell < CELL_COUNT; cell++) {
+    const digitBit = 1 << Number(digits[cell]);
     for (const unit of UNITS_OF_CELL[cell]!) {
-      const key = `${unit}:${digits[cell]}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
+      if (digitsSeenByUnit[unit]! & digitBit) return false;
+      digitsSeenByUnit[unit]! |= digitBit;
     }
   }
   return true;

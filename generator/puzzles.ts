@@ -18,14 +18,15 @@ export interface ScheduledPuzzle {
 
 /**
  * One game's generator and validator. A puzzle may not repeat an earlier one: callers pass the repeat keys already
- * used (the game's rules say what a puzzle's key is). Async, because a maker reads its data files the first time it
- * needs them.
+ * used (the game's rules say what a puzzle's key is), and the date the puzzle is for, for games whose puzzles depend
+ * on it (such as Sudoku's difficulty by weekday). Async, because a maker reads its data files the first time it needs
+ * them.
  */
 export interface PuzzleMaker {
   generatorVersion: string;
-  generate(seed: string, usedKeys: ReadonlySet<string>): Promise<unknown>;
-  /** Everything wrong with a definition. No problems means it can be published. */
-  validate(definition: unknown, usedKeys: ReadonlySet<string>): Promise<string[]>;
+  generate(seed: string, usedKeys: ReadonlySet<string>, date: CalendarDate): Promise<unknown>;
+  /** Everything wrong with a definition for the date. No problems means it can be published. */
+  validate(definition: unknown, usedKeys: ReadonlySet<string>, date: CalendarDate): Promise<string[]>;
 }
 
 export type PuzzleMakers = Record<GameSlug, PuzzleMaker>;
@@ -68,9 +69,9 @@ export async function generateSchedule(
   const schedule: GeneratedPuzzle[] = [];
   for (const date of dates) {
     // oxlint-disable-next-line no-await-in-loop -- each puzzle must not repeat the ones before it
-    const definition = await maker.generate(await seeder(game, date), usedKeys);
+    const definition = await maker.generate(await seeder(game, date), usedKeys, date);
     // oxlint-disable-next-line no-await-in-loop -- each puzzle must not repeat the ones before it
-    const problems = await maker.validate(definition, usedKeys);
+    const problems = await maker.validate(definition, usedKeys, date);
     if (problems.length > 0) {
       schedule.push({ status: "invalid", game, date, problems });
       continue;
@@ -107,7 +108,7 @@ export async function findScheduleProblems(
     const usedKeys = usedKeysByGame.get(puzzle.game) ?? new Set<string>();
     usedKeysByGame.set(puzzle.game, usedKeys);
     // oxlint-disable-next-line no-await-in-loop -- each puzzle is checked against the ones before it
-    const puzzleProblems = await maker.validate(puzzle.definition, usedKeys);
+    const puzzleProblems = await maker.validate(puzzle.definition, usedKeys, puzzle.date);
     rememberRepeatKey(puzzle.game, puzzle.definition, usedKeys);
     problems.push(...puzzleProblems.map((problem) => `${puzzle.date} ${puzzle.game}: ${problem}`));
   }

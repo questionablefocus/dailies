@@ -1,6 +1,7 @@
 /**
- * 100 random puzzles with one solution, made like the pool's (a random solution with givens taken away while it stays
- * unique), of every grade: 25 easy, 20 medium, 10 hard, 35 expert and 10 that need more than the solver's techniques.
+ * 99 random puzzles with one solution, made like the pool's (a random solution with givens taken away while it stays
+ * unique), of every grade: 25 easy, 20 medium, 10 hard, 34 expert and 10 that need more than the solver's techniques
+ * (the colour trap test puzzle, found the same way, isn't repeated here).
  * The tests replay the solver on each and check every step against the solution.
  */
 export const RANDOM_PUZZLES: readonly string[] = [
@@ -70,7 +71,6 @@ export const RANDOM_PUZZLES: readonly string[] = [
   "600000000800270006007500000080000900001008023504301008010000060000002310205100840",
   "000003120070060000053090006034005900709200000000400060080004000600000200340000070",
   "200000059405000100080030000040000920300000007006020040030400000000600508900010060",
-  "001500300000000000006014080040830002900007400072000500000000040003080600020900703",
   "405006000003008002000000600040300200801000004009000300908250001000000000020901703",
   "000000006010806000000900000203050008700000060060090027001000680080001900002005030",
   "003000047400903000000000102074800000000400005500100060802005300000010000090004080",
