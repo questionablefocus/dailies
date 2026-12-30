@@ -3,7 +3,7 @@ import { data } from "react-router";
 
 import type { GameSlug } from "../../games/catalog";
 import { gameRules, type ProgressOf, publicDefinitionFor, type PublicPuzzleOf } from "../../games/rules";
-import { recognisePlayer } from "../../server/api/player-request";
+import { type PlayerRequest, recognisePlayer } from "../../server/api/player-request";
 import { openPuzzle, type PuzzleRefusal } from "../../server/open-puzzle";
 import { createServices } from "../../server/services";
 import { type CalendarDate, isCalendarDate } from "../../server/shared/calendar-date";
@@ -37,13 +37,13 @@ type DailyPuzzlePageFor<G extends GameSlug> = { [K in G]: DailyPuzzlePage<K> }[G
  * `UnavailablePuzzle` response for a puzzle the player can't open.
  */
 export async function loadDailyPuzzle<G extends GameSlug>(
-  request: Request,
+  playerRequest: PlayerRequest,
   game: G,
   requestedDate: string | undefined,
 ) {
   const rules = gameRules[game];
   const services = createServices(env);
-  const { player, headers } = await recognisePlayer(request, services, new Date());
+  const { player, headers } = await recognisePlayer(playerRequest, services, new Date());
   headers.set("Cache-Control", "private, no-store");
 
   const date = requestedDate ?? player.today;
@@ -67,8 +67,8 @@ export async function loadDailyPuzzle<G extends GameSlug>(
     progress,
     number: opened.puzzle.number,
     date,
-    puzzleUrl: new URL(`/${game}/${date}`, request.url).href,
-    pageUrl: new URL(requestedDate === undefined ? `/${game}` : `/${game}/${date}`, request.url).href,
+    puzzleUrl: new URL(`/${game}/${date}`, playerRequest.request.url).href,
+    pageUrl: new URL(requestedDate === undefined ? `/${game}` : `/${game}/${date}`, playerRequest.request.url).href,
     isTodayPage: requestedDate === undefined,
   };
   return data(page, { headers });

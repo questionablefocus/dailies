@@ -9,6 +9,7 @@ import { PuzzleUnavailable } from "~/play/PuzzleUnavailable";
 
 import { findGame, type GameSlug } from "../../games/catalog";
 import { isCalendarDate } from "../../server/shared/calendar-date";
+import { playerRequest } from "../auth/session-context";
 import type { Route } from "./+types/game";
 
 /** The game a page's path names. Paths are case-insensitive, as they were with a route per game: `/Target` is Target. */
@@ -20,10 +21,10 @@ function gameNamedBy(slug: string | undefined) {
  * Every game's pages, from the catalog: `/<game>` is today's puzzle in the player's time zone, and `/<game>/:date` the
  * puzzle for a date. A path that isn't a game's slug gets the site's 404.
  */
-export function loader({ request, params }: Route.LoaderArgs) {
+export function loader({ request, params, context }: Route.LoaderArgs) {
   const game = gameNamedBy(params.game);
   if (!game) throw data("Not a game", { status: 404 });
-  return loadDailyPuzzle(request, game.slug, params.date);
+  return loadDailyPuzzle(playerRequest(request, context), game.slug, params.date);
 }
 
 // On a first page load, this module runs before the page hydrates: start loading the page's game now, rather than when

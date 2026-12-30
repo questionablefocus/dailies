@@ -3,7 +3,14 @@ import { gameRules, type OutcomeOf } from "../../games/rules";
 import { adapterFor, CorruptStoredDataError, type ProgressRejection, type ProgressState } from "../game-adapters";
 import type { CalendarDate } from "../shared/calendar-date";
 import { newUlid } from "../shared/ulid";
-import { createPlayRepository, type PlayRecord, type PlayStatus, type StoredPlaySummary } from "./play-repository";
+import {
+  createPlayRepository,
+  type PlayRecord,
+  type PlayRef,
+  type PlayStatus,
+  type PlaySwap,
+  type StoredPlaySummary,
+} from "./play-repository";
 
 export type Play = PlayRecord;
 
@@ -92,6 +99,26 @@ export function createPlays(db: D1Database, { writeOnOutcomeChange }: { writeOnO
       return repository.hasAnyStartedBefore(playerId, instant);
     },
 
+    /**
+     * Gives `intoPlayerId` the plays of `fromPlayerId` (an account's player taking over a player it claimed):
+     * every play of a puzzle it hasn't played, and, of two plays of one puzzle, the one that counts (see
+     * `countsBefore`). The other play stays with `fromPlayerId`: it still counts in everyone's puzzle stats but isn't
+     * the account's.
+     */
+    async adoptPlays(fromPlayerId: string, intoPlayerId: string): Promise<void> {
+      const [theirs, ours] = await Promise.all([
+        repository.listRefsByPlayer(fromPlayerId),
+        repository.listRefsByPlayer(intoPlayerId),
+      ]);
+      if (theirs.length === 0) return;
+      const oursByPuzzle = new Map(ours.map((play) => [play.puzzleId, play]));
+      const swaps = theirs.flatMap((theirPlay): PlaySwap[] => {
+        const ourPlay = oursByPuzzle.get(theirPlay.puzzleId);
+        return ourPlay && countsBefore(theirPlay, ourPlay) ? [{ adopted: theirPlay.id, givenBack: ourPlay.id }] : [];
+      });
+      await repository.adopt(fromPlayerId, intoPlayerId, swaps);
+    },
+
     /** Every play of one game by a player, oldest puzzle first. */
     async listByPlayer<G extends GameSlug>(playerId: string, game: G): Promise<PlaySummaryOf<G>[]> {
       const stored = await repository.listSummariesByPlayer(playerId, game);
@@ -147,6 +174,15 @@ function outcomeChangeOf<G extends GameSlug>(
     after: outcomeOf(game, saved.outcome),
     savedAt: saved.updatedAt,
   };
+}
+
+/**
+ * Whether `play` is the one an account keeps over `other`, its play of the same puzzle on another device: the one that
+ * counts toward the streak (played on the day), otherwise the more recently updated one (PLAN.md decisions log).
+ */
+function countsBefore(play: PlayRef, other: PlayRef): boolean {
+  if (play.onTheDay !== other.onTheDay) return play.onTheDay;
+  return play.updatedAt > other.updatedAt;
 }
 
 /**

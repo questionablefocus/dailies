@@ -16,7 +16,7 @@ export function createServices(env: Env) {
   const puzzles = createPuzzleCatalog(env.DB);
   return {
     puzzles,
-    players: createPlayers(env.DB, { hasPlayedBefore: plays.hasPlayedBefore }),
+    players: createPlayers(env.DB, plays),
     access: createAccess(),
     plays,
     stats: createStats(plays, puzzleStats),

@@ -1,7 +1,8 @@
 import { vi } from "vitest";
 
+import type { GameSlug } from "../games/catalog";
 import { TIME_ZONE_COOKIE } from "../server/players/local-date";
-import { newClientAddress, requestAsPlayer, type RequestOptions } from "./support";
+import { daysFromToday, newClientAddress, requestAsPlayer, type RequestOptions } from "./support";
 
 /** The session cookie the auth client sets, spelled out so a rename fails the tests. */
 export const SESSION_COOKIE = "__Host-dailies_session";
@@ -29,6 +30,24 @@ export class Browser {
     const response = await requestAsPlayer(path, cookies, { ...init, redirect: "manual" }, this.#address);
     keepCookies(this.#appCookies, response);
     return response;
+  }
+
+  /** Saves progress on a puzzle through the API, made on `localDate` (today by default). */
+  saveProgress(game: GameSlug, date: string, progress: unknown, localDate = daysFromToday(0)): Promise<Response> {
+    return this.request(`/api/v1/games/${game}/puzzles/${date}/play`, {
+      method: "PUT",
+      body: JSON.stringify({ progress, localDate }),
+    });
+  }
+
+  /** This browser's saved progress on a puzzle, from the API, or null if it hasn't played it. */
+  async savedProgress(game: GameSlug, date: string): Promise<unknown> {
+    const { play } = await (
+      await this.request(`/api/v1/games/${game}/puzzles/${date}`)
+    ).json<{
+      play: { progress: unknown } | null;
+    }>();
+    return play?.progress ?? null;
   }
 
   /** Fetches a page as this browser and returns its HTML. */

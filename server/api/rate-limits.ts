@@ -39,18 +39,18 @@ export function puzzleStatsLimits(env: Env): RequestLimits {
 }
 
 /**
- * Responds with `respond()` unless the request's address or claimed player is over its limit, when the answer is a
+ * Responds with `respond()` unless the request's address or player is over its limit, when the answer is a
  * 429 and nothing else is done. Counting the address too means a new identity cookie for each request doesn't get
  * round the player limit; a request without a player ID has only its address counted.
  */
 export function withinRateLimits(
   request: Request,
   limits: RequestLimits,
-  claimedPlayerId: string | undefined,
+  playerId: string | undefined,
   respond: () => Promise<Response>,
 ): Promise<Response> {
   const address = { limiter: limits.perAddress, key: clientAddressKey(request) };
-  const player = claimedPlayerId === undefined ? [] : [{ limiter: limits.perPlayer, key: claimedPlayerId }];
+  const player = playerId === undefined ? [] : [{ limiter: limits.perPlayer, key: playerId }];
   return withinLimits([address, ...player], respond);
 }
 

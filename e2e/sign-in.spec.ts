@@ -8,11 +8,11 @@ test("a player signs in from the header and comes back to the page they were on"
   await signInsWillBeAs(page, email);
   await page.goto("/stats");
 
-  await page.getByRole("link", { name: "Sign in" }).click();
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
 
   await expect(page).toHaveURL("/stats");
   await expect(accountMenu(page, email)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveCount(0);
 });
 
 test("a signed-in player signs out of Dailies and is back on the home page", async ({ page }) => {

@@ -3,7 +3,7 @@ import type { PlayerContext } from "../players/player-identity";
 import type { Services } from "../services";
 import type { CalendarDate } from "../shared/calendar-date";
 import type { PuzzleStatsOf } from "../stats/stats";
-import { json, respondToPlayer } from "./player-request";
+import { json, type PlayerRequest, respondToPlayer } from "./player-request";
 import { openPuzzleForApi, type PuzzleParams } from "./puzzles";
 import { type RequestLimits, withinRateLimits } from "./rate-limits";
 
@@ -11,8 +11,8 @@ import { type RequestLimits, withinRateLimits } from "./rate-limits";
 const PUZZLE_STATS_MAX_AGE_SECONDS = 60;
 
 /** `GET /api/v1/me/stats`: the player's streaks and stats for every game. */
-export function getMyStats(request: Request, services: Services, now: Date): Promise<Response> {
-  return respondToPlayer(request, services, now, async (player) => {
+export function getMyStats(playerRequest: PlayerRequest, services: Services, now: Date): Promise<Response> {
+  return respondToPlayer(playerRequest, services, now, async (player) => {
     return json({ games: await services.stats.forPlayer(player.playerId, player.today) });
   });
 }
@@ -37,12 +37,13 @@ export interface PuzzleStatsAnswerOf<G extends GameSlug> {
  * Requests over the rate limits are refused with 429 before anything is read.
  */
 export function getPuzzleStats(
-  request: Request,
+  playerRequest: PlayerRequest,
   params: PuzzleParams,
   services: Services,
   limits: RequestLimits,
   now: Date,
 ): Promise<Response> {
+  const { request } = playerRequest;
   const answerForPlayer = async (player: PlayerContext) => {
     const opened = await openPuzzleForApi(params, player.playerId, player.today, services);
     if ("refusal" in opened) return opened.refusal;
@@ -60,7 +61,7 @@ export function getPuzzleStats(
     };
     return Response.json(answer, { headers: { "Cache-Control": `private, max-age=${PUZZLE_STATS_MAX_AGE_SECONDS}` } });
   };
-  return withinRateLimits(request, limits, services.players.claimedPlayerId(request), () =>
-    respondToPlayer(request, services, now, answerForPlayer),
+  return withinRateLimits(request, limits, services.players.rateLimitedPlayerId(playerRequest), () =>
+    respondToPlayer(playerRequest, services, now, answerForPlayer),
   );
 }

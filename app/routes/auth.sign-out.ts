@@ -1,9 +1,10 @@
 import { requireAuthClient } from "../auth/auth.server";
+import { withFreshAnonymousPlayer } from "../auth/players.server";
 import type { Route } from "./+types/auth.sign-out";
 
-/** Signs out of Dailies, from the account menu's "Sign out" button, and goes home. */
-export function action({ request }: Route.ActionArgs) {
-  return requireAuthClient().signOut(request, { redirectTo: "/" });
+/** Signs out of Dailies, from the account menu's "Sign out" button, and goes home as a fresh anonymous player. */
+export async function action({ request }: Route.ActionArgs) {
+  return withFreshAnonymousPlayer(await requireAuthClient().signOut(request, { redirectTo: "/" }));
 }
 
 /** Signing out is a POST: anything else is answered without an error in the logs. */

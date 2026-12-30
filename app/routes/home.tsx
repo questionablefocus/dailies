@@ -5,6 +5,7 @@ import type { GameSlug } from "../../games/catalog";
 import { recognisePlayer } from "../../server/api/player-request";
 import { createServices } from "../../server/services";
 import { todaysGames, type TodaysGameOf } from "../../server/today/todays-games";
+import { playerRequest } from "../auth/session-context";
 import { PlayStateBadge } from "../components/PlayStateBadge";
 import { formatLongDay } from "../components/puzzle-date";
 import { gameUis } from "../games";
@@ -26,9 +27,13 @@ export function headers(): HeadersInit {
   return { "Cache-Control": "private, no-store" };
 }
 
-export async function loader({ request }: Route.LoaderArgs) {
+export async function loader({ request, context }: Route.LoaderArgs) {
   const services = createServices(env);
-  const { player, headers: identityCookie } = await recognisePlayer(request, services, new Date());
+  const { player, headers: identityCookie } = await recognisePlayer(
+    playerRequest(request, context),
+    services,
+    new Date(),
+  );
   return data({ today: player.today, games: await todaysGames(services, player) }, { headers: identityCookie });
 }
 

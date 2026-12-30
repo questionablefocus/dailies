@@ -7,7 +7,7 @@ import type { Play, SaveRejection } from "../plays/plays";
 import type { PublishedPuzzle } from "../puzzles/puzzle-catalog";
 import type { Services } from "../services";
 import { type CalendarDate, isCalendarDate } from "../shared/calendar-date";
-import { json, respondToPlayer } from "./player-request";
+import { json, type PlayerRequest, respondToPlayer } from "./player-request";
 import { type SaveLimits, withinAddressLimit, withinRateLimits } from "./rate-limits";
 
 export interface PuzzleParams {
@@ -29,8 +29,13 @@ type OpenPuzzleResult = { puzzle: PublishedPuzzle } | { refusal: Response };
  * `GET /api/v1/games/:game/puzzles/:date`: the puzzle's definition as players get it (without anything play doesn't
  * need, such as Target's solution), if this player may open it, and their play.
  */
-export function getPuzzle(request: Request, params: PuzzleParams, services: Services, now: Date): Promise<Response> {
-  return respondToPlayer(request, services, now, async (player) => {
+export function getPuzzle(
+  playerRequest: PlayerRequest,
+  params: PuzzleParams,
+  services: Services,
+  now: Date,
+): Promise<Response> {
+  return respondToPlayer(playerRequest, services, now, async (player) => {
     const opened = await openPuzzleForApi(params, player.playerId, player.today, services);
     if ("refusal" in opened) return opened.refusal;
 
@@ -50,12 +55,13 @@ export function getPuzzle(request: Request, params: PuzzleParams, services: Serv
  * anything is written.
  */
 export function savePlay(
-  request: Request,
+  playerRequest: PlayerRequest,
   params: PuzzleParams,
   services: Services,
   limits: SaveLimits,
   now: Date,
 ): Promise<Response> {
+  const { request } = playerRequest;
   const saveForPlayer = async (player: PlayerContext) => {
     const body = await readSaveRequest(request, now);
     if (!body) return json({ error: "invalid_request" }, 400);
@@ -66,8 +72,8 @@ export function savePlay(
     if (storage !== "not_stored") return save();
     return withinAddressLimit(request, limits.firstSavesPerAddress, save);
   };
-  return withinRateLimits(request, limits, services.players.claimedPlayerId(request), () =>
-    respondToPlayer(request, services, now, saveForPlayer, { renew: true }),
+  return withinRateLimits(request, limits, services.players.rateLimitedPlayerId(playerRequest), () =>
+    respondToPlayer(playerRequest, services, now, saveForPlayer, { renew: true }),
   );
 }
 
