@@ -1,4 +1,4 @@
-import { expect, type Page, test as base } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { progressSaved, shortDate } from "./support/daily-puzzle";
 import {
@@ -10,6 +10,7 @@ import {
   savedGuesses,
   todaysGuesswork,
 } from "./support/guesswork";
+import { test as base } from "./support/test";
 
 /** Every test starts on today's Guesswork page, knowing today's puzzle as the player's browser sees it. */
 const test = base.extend<{ today: DailyGuesswork }>({

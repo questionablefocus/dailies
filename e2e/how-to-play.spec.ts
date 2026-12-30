@@ -1,8 +1,9 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import type { GameSlug } from "../games/catalog";
 import { puzzleFor, todaysDate } from "./support/daily-puzzle";
+import { test } from "./support/test";
 import { shortestWord } from "./support/wordsmith";
 
 const howToPlay = (page: Page, gameName: string) => page.getByRole("dialog", { name: `How to play ${gameName}` });

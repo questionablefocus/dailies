@@ -41,28 +41,43 @@ type LoadedStats<G extends GameSlug> =
 /** How many times to ask for stats that count the player's play before showing them as they are. */
 const MOST_ATTEMPTS = 3;
 
+/** How many times in a row to ask again after the server says there have been too many asks, before giving up. */
+const MOST_SLOW_DOWNS = 3;
+
 /**
  * Everyone's stats for a puzzle. While the server hasn't counted the player's play yet, each answer schedules the
- * next ask, once it will recount, up to `MOST_ATTEMPTS` asks in all.
+ * next ask, once it will recount, up to `MOST_ATTEMPTS` asks in all. When the server says there have been too many
+ * asks, the same ask is made again once it says to, up to `MOST_SLOW_DOWNS` times; after that it's given up like a
+ * failed ask.
  */
 function usePuzzleStats<G extends GameSlug>(game: G, date: CalendarDate) {
   const [loaded, setLoaded] = useState<LoadedStats<G>>({ status: "loading" });
+  const [askAgain, setAskAgain] = useState<{ attempt: number; slowDowns: number; afterMs: number }>();
 
   const load = useCallback(
-    (attempt: number) => {
-      fetchPuzzleStats(game, date).then(
-        (answer) => setLoaded({ status: "loaded", answer, attempt }),
-        // A failed ask again keeps the stats already shown, as they are, and stops asking.
-        () =>
-          setLoaded((current) =>
-            attempt > 1 && current.status === "loaded" ? { ...current, attempt: MOST_ATTEMPTS } : { status: "failed" },
-          ),
-      );
+    (attempt: number, slowDowns = 0) => {
+      // A failed ask again keeps the stats already shown, as they are, and stops asking.
+      const giveUp = () =>
+        setLoaded((current) =>
+          attempt > 1 && current.status === "loaded" ? { ...current, attempt: MOST_ATTEMPTS } : { status: "failed" },
+        );
+      fetchPuzzleStats(game, date).then((reply) => {
+        if ("answer" in reply) setLoaded({ status: "loaded", answer: reply.answer, attempt });
+        else if (slowDowns < MOST_SLOW_DOWNS)
+          setAskAgain({ attempt, slowDowns: slowDowns + 1, afterMs: reply.askAgainAfterMs });
+        else giveUp();
+      }, giveUp);
     },
     [game, date],
   );
 
   useEffect(() => load(1), [load]);
+
+  useEffect(() => {
+    if (askAgain === undefined) return undefined;
+    const timer = setTimeout(() => load(askAgain.attempt, askAgain.slowDowns), askAgain.afterMs);
+    return () => clearTimeout(timer);
+  }, [askAgain, load]);
 
   useEffect(() => {
     if (loaded.status !== "loaded" || loaded.answer.yourPlayCounted || loaded.attempt >= MOST_ATTEMPTS) {

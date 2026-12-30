@@ -1,4 +1,4 @@
-import { expect, type Page, test as base } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { goalWordsOf } from "../../games/anagram/goal-words";
 import { countsTowardStreak, outcomeOf } from "../../games/anagram/outcome";
@@ -6,6 +6,7 @@ import type { AnagramProgress } from "../../games/anagram/progress";
 import type { AnagramPuzzle } from "../../games/anagram/puzzle";
 import { isPangram } from "../../games/anagram/scoring";
 import { type DailyPuzzle, puzzleFor, savedProgress, todaysDate } from "./daily-puzzle";
+import { test as base } from "./test";
 
 export type DailyWordsmith = DailyPuzzle<AnagramPuzzle>;
 

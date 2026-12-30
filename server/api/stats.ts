@@ -1,10 +1,12 @@
 import type { GameSlug, OutcomeOf } from "../../games/rules";
+import type { PlayerContext } from "../players/player-identity";
 import type { PublishedPuzzle } from "../puzzles/puzzle-catalog";
 import type { Services } from "../services";
 import type { CalendarDate } from "../shared/calendar-date";
 import type { PuzzleStats, PuzzleStatsOf } from "../stats/stats";
 import { json, respondToPlayer } from "./player-request";
 import { openPuzzleForApi, type PuzzleParams } from "./puzzles";
+import { type RequestLimits, withinRateLimits } from "./rate-limits";
 
 /** Puzzle stats are the same for everyone, so the edge keeps them this long before working them out again. */
 const PUZZLE_STATS_MAX_AGE_SECONDS = 60;
@@ -41,14 +43,17 @@ const PLAY_WRITE_ALLOWANCE_MS = 1_000;
 /**
  * `GET /api/v1/games/:game/puzzles/:date/stats`: everyone's stats for a puzzle this player may open, with the
  * player's own outcome. Counts the player's latest play unless the stats were recounted in the last few seconds.
+ * Requests over the rate limits are refused with 429 before anything is read. (They don't bound recounts, which read
+ * every play of the puzzle: the recount interval per puzzle and location does.)
  */
 export function getPuzzleStats(
   request: Request,
   params: PuzzleParams,
   services: Services,
+  limits: RequestLimits,
   now: Date,
 ): Promise<Response> {
-  return respondToPlayer(request, services, now, async (player) => {
+  const answerForPlayer = async (player: PlayerContext) => {
     const opened = await openPuzzleForApi(params, player.playerId, player.today, services);
     if ("refusal" in opened) return opened.refusal;
 
@@ -68,7 +73,10 @@ export function getPuzzleStats(
     // An answer that doesn't count the player's play yet is asked for again shortly, so the browser mustn't keep it.
     const cacheControl = counted.yourPlayCounted ? `private, max-age=${PUZZLE_STATS_MAX_AGE_SECONDS}` : "no-store";
     return Response.json(answer, { headers: { "Cache-Control": cacheControl } });
-  });
+  };
+  return withinRateLimits(request, limits, services.players.claimedPlayerId(request), () =>
+    respondToPlayer(request, services, now, answerForPlayer),
+  );
 }
 
 interface CachedPuzzleStats {

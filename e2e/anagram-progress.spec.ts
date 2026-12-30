@@ -3,7 +3,7 @@ import { expect } from "@playwright/test";
 import { scoreWord } from "../games/anagram/scoring";
 import { earliestFirstPuzzleDate } from "../games/catalog";
 import { addDays, calendarDateIn, toCalendarDate } from "../server/shared/calendar-date";
-import { progressSaved, shortDate, timeZoneCookie, timeZoneOnAnotherDate } from "./support/daily-puzzle";
+import { progressSaved, shortDate, timeZoneCookie, timeZoneOnAnotherDate, todaysDate } from "./support/daily-puzzle";
 import {
   enterWord,
   expectFoundWords,
@@ -71,6 +71,40 @@ test("words the server couldn't take are kept in the browser and saved on the ne
 
   await expectFoundWords(nextVisit, isMobile, [word]);
   expect(await savedFoundWords(nextVisit, today.date)).toEqual([word]);
+});
+
+test("words found while the server says to slow down are kept, and saved together once it's ready", async ({
+  page,
+  isMobile,
+}) => {
+  await page.clock.install();
+  await openWordsmith(page);
+  const today = await wordsmithPuzzle(page, await todaysDate(page, "anagram"));
+  const [firstWord, secondWord] = shortWords(today.definition);
+  const saveRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && request.url().endsWith("/play")) saveRequests.push(request.url());
+  });
+  await page.route(SAVES, (route) =>
+    route.fulfill({ status: 429, headers: { "Retry-After": "10" }, json: { error: "rate_limited" } }),
+  );
+  const refusedSave = page.waitForResponse((response) => response.url().endsWith("/play"));
+  await enterWord(page, firstWord!);
+  await refusedSave;
+  await page.unroute(SAVES);
+  // Time stands still from here, so the second word is found well inside the wait however fast the test runs.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+
+  await enterWord(page, secondWord!);
+  await expect(feedback(page)).toContainText(`+${scoreWord(secondWord!)}`);
+  expect(saveRequests).toHaveLength(1);
+  const saved = progressSaved(page, today.date);
+  await page.clock.runFor(10_000);
+  await saved;
+
+  expect(saveRequests).toHaveLength(2);
+  expect(await savedFoundWords(page, today.date)).toEqual([firstWord, secondWord]);
+  await expectFoundWords(page, isMobile, [firstWord!, secondWord!]);
 });
 
 test("progress is still saved when the browser's storage is full", async ({ page, today, isMobile }) => {
@@ -151,6 +185,7 @@ test("words left unsaved on an earlier day are saved the next time the game is o
 test("words found offline before midnight are saved with their own date, and still count on the day", async ({
   browser,
   baseURL,
+  extraHTTPHeaders,
 }) => {
   // The day ending soonest anywhere on Earth: both it and the next day are "today" somewhere right now.
   const day = toCalendarDate(new Date(Date.now() - 12 * 3_600_000));
@@ -159,7 +194,7 @@ test("words found offline before midnight are saved with their own date, and sti
   // `day` stops being today anywhere at 12:00 UTC the next day, and the server checks with its real clock.
   const msUntilTheDayEndsEverywhere = Date.parse(`${nextDay}T12:00:00Z`) - Date.now();
   test.skip(msUntilTheDayEndsEverywhere < 2 * 60_000, "Too close to the end of the day everywhere");
-  const context = await browser.newContext({ baseURL, timezoneId: "UTC" });
+  const context = await browser.newContext({ baseURL, extraHTTPHeaders, timezoneId: "UTC" });
   const page = await context.newPage();
   await page.clock.install({ time: new Date(`${day}T23:58:00Z`) });
   const { definition } = await wordsmithPuzzle(page, day);
@@ -197,12 +232,13 @@ test("words found offline before midnight are saved with their own date, and sti
 test("a tab left open overnight shows the new day's puzzle when the player comes back to it", async ({
   browser,
   baseURL,
+  extraHTTPHeaders,
 }) => {
   const timeZone = "Etc/GMT+12";
   const day = calendarDateIn(timeZone, new Date())!;
   const nextDay = addDays(day, 1);
   test.skip(day < earliestFirstPuzzleDate(), "There is no puzzle before the first day");
-  const context = await browser.newContext({ baseURL, timezoneId: timeZone });
+  const context = await browser.newContext({ baseURL, extraHTTPHeaders, timezoneId: timeZone });
   const page = await context.newPage();
   await page.clock.install({ time: new Date(`${day}T23:58:00-12:00`) });
   await openWordsmith(page);
@@ -221,9 +257,10 @@ test.describe("a first visit, before the server knows the player's time zone", (
   test("shows and saves today's puzzle for the player's own date, not the date in UTC", async ({
     browser,
     baseURL,
+    extraHTTPHeaders,
   }) => {
     const { timeZone, localDate } = timeZoneOnAnotherDate();
-    const page = await (await browser.newContext({ baseURL, timezoneId: timeZone })).newPage();
+    const page = await (await browser.newContext({ baseURL, extraHTTPHeaders, timezoneId: timeZone })).newPage();
 
     await openWordsmith(page);
 
@@ -238,9 +275,10 @@ test.describe("a first visit, before the server knows the player's time zone", (
   test("a server error while loading the player's own date reaches the site's error page", async ({
     browser,
     baseURL,
+    extraHTTPHeaders,
   }) => {
     const { timeZone } = timeZoneOnAnotherDate();
-    const page = await (await browser.newContext({ baseURL, timezoneId: timeZone })).newPage();
+    const page = await (await browser.newContext({ baseURL, extraHTTPHeaders, timezoneId: timeZone })).newPage();
     await page.route("**/anagram.data*", (route) => route.fulfill({ status: 500, body: "Server error" }));
 
     await openWordsmith(page);
@@ -250,9 +288,13 @@ test.describe("a first visit, before the server knows the player's time zone", (
     await page.context().close();
   });
 
-  test("if loading the player's own date fails, offers to try again", async ({ browser, baseURL }) => {
+  test("if loading the player's own date fails, offers to try again", async ({
+    browser,
+    baseURL,
+    extraHTTPHeaders,
+  }) => {
     const { timeZone, localDate } = timeZoneOnAnotherDate();
-    const page = await (await browser.newContext({ baseURL, timezoneId: timeZone })).newPage();
+    const page = await (await browser.newContext({ baseURL, extraHTTPHeaders, timezoneId: timeZone })).newPage();
     const PAGE_DATA = "**/anagram.data*";
     await page.route(PAGE_DATA, (route) => route.abort("internetdisconnected"));
 

@@ -1,7 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { earliestFirstPuzzleDate, type GameSlug } from "../../games/catalog";
 import { calendarDateIn, toCalendarDate } from "../../server/shared/calendar-date";
+import { test } from "./test";
 
 export interface DailyPuzzle<Definition> {
   date: string;

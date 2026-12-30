@@ -1,10 +1,11 @@
-import { type Page, test as base } from "@playwright/test";
+import { type Page } from "@playwright/test";
 
 import type { TargetProgress } from "../../games/target/progress";
 import type { PublicTargetPuzzle, TargetPuzzle } from "../../games/target/puzzle";
 import { OPERATOR_NAMES, type Step, workThrough } from "../../games/target/steps";
 import { solveTarget } from "../../generator/target/solver";
 import { type DailyPuzzle, puzzleFor, savedProgress, todaysDate } from "./daily-puzzle";
+import { test as base } from "./test";
 
 export type DailyTarget = DailyPuzzle<TargetPuzzle>;
 

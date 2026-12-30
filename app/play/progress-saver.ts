@@ -1,5 +1,6 @@
 import { isTodaySomewhere } from "../../server/players/local-date";
 import { todayInThisBrowser } from "../dates/today-in-this-browser";
+import { retryAfterMs } from "./retry-after";
 import {
   type PuzzleRef,
   queueUnsentProgress,
@@ -28,7 +29,10 @@ interface ProgressSaverOptions {
 
 type SaveAttempt =
   | { result: "saved"; serverProgress: unknown }
+  /** Not saved this time (offline, a server error): send again later, or sooner once there's new progress. */
   | { result: "try_again_later" }
+  /** Too many saves: send nothing for `waitMs` (or the backoff, if longer), even as new progress is made. */
+  | { result: "slow_down"; waitMs: number }
   /** The server will never take this progress: forget it. */
   | { result: "refused" }
   /** The server can't take it now (the puzzle isn't out, say): keep it in this browser for the next visit. */
@@ -46,18 +50,32 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
   let paused = true;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let retryDelay = FIRST_RETRY_DELAY_MS;
+  /** Until when the server asked for nothing to be sent (a 429), as a `Date.now()` time. */
+  let waitingUntil = 0;
 
   async function sendNext() {
     const [next] = readUnsentProgress(puzzle);
     if (paused || sending || next === undefined) return;
-    clearTimeout(retryTimer);
+    const waitLeftMs = waitingUntil - Date.now();
+    if (waitLeftMs > 0) {
+      // New progress waits in this browser (only the latest is kept) until the server's pause is over.
+      if (retryTimer === undefined) sendAfter(waitLeftMs);
+      return;
+    }
+    cancelRetry();
 
     sending = true;
     const attempt = await putProgress(puzzle, next);
     sending = false;
 
     if (attempt.result === "try_again_later") {
-      retryLater();
+      retryAfter(retryDelay);
+      return;
+    }
+    if (attempt.result === "slow_down") {
+      const delay = Math.max(retryDelay, attempt.waitMs);
+      waitingUntil = Date.now() + delay;
+      retryAfter(delay);
       return;
     }
     retryDelay = FIRST_RETRY_DELAY_MS;
@@ -69,10 +87,22 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
     void sendNext();
   }
 
-  function retryLater() {
-    clearTimeout(retryTimer);
-    retryTimer = setTimeout(() => void sendNext(), retryDelay);
+  function retryAfter(delayMs: number) {
+    cancelRetry();
+    sendAfter(delayMs);
     retryDelay = Math.min(retryDelay * 2, LONGEST_RETRY_DELAY_MS);
+  }
+
+  function sendAfter(delayMs: number) {
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      void sendNext();
+    }, delayMs);
+  }
+
+  function cancelRetry() {
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
   }
 
   return {
@@ -86,7 +116,7 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
     },
     pause() {
       paused = true;
-      clearTimeout(retryTimer);
+      cancelRetry();
     },
   };
 }
@@ -107,14 +137,24 @@ async function putProgress(puzzle: PuzzleRef, { progress, localDate }: UnsentPro
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ progress, localDate: sentLocalDate }),
     });
-    const body = (await response.json().catch(() => ({}))) as { error?: string; play?: { progress: unknown } };
-    return attemptFrom(response.status, body);
+    const body = (await response.json().catch(() => ({}))) as SaveResponseBody;
+    return attemptFrom(response, body);
   } catch {
     return { result: "try_again_later" };
   }
 }
 
-function attemptFrom(status: number, { error, play }: { error?: string; play?: { progress: unknown } }): SaveAttempt {
+interface SaveResponseBody {
+  error?: string;
+  play?: { progress: unknown };
+}
+
+/** What a save's response means for the progress sent. */
+function attemptFrom({ status, headers }: Pick<Response, "status" | "headers">, body: SaveResponseBody): SaveAttempt {
+  const { error, play } = body;
+  if (status === 429) {
+    return { result: "slow_down", waitMs: Math.min(retryAfterMs(headers) ?? 0, LONGEST_RETRY_DELAY_MS) };
+  }
   // Refused as rewinding the saved play: carry on from the saved play instead.
   if (play && (status < 300 || error === "progress_rewound")) return { result: "saved", serverProgress: play.progress };
   if (status >= 500 || (status === 409 && error === "conflict")) return { result: "try_again_later" };

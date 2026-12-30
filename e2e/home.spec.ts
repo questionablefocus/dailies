@@ -1,7 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import { games } from "../games/catalog";
 import { shortDate, timeZoneOnAnotherDate } from "./support/daily-puzzle";
+import { test } from "./support/test";
 
 test("the home page shows a card for each game, and a card opens its game", async ({ page }) => {
   await page.goto("/");
@@ -52,9 +53,10 @@ for (const game of games) {
 test("on a first visit, the home page follows the player's own date once the browser has told the server its time zone", async ({
   browser,
   baseURL,
+  extraHTTPHeaders,
 }) => {
   const { timeZone, localDate } = timeZoneOnAnotherDate();
-  const context = await browser.newContext({ baseURL, timezoneId: timeZone });
+  const context = await browser.newContext({ baseURL, extraHTTPHeaders, timezoneId: timeZone });
   const page = await context.newPage();
 
   await page.goto("/");

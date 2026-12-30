@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PLAYER_COOKIE_CUTOVER } from "../server/players/legacy-cookies";
 import { PLAYER_COOKIE } from "../server/players/player-cookie";
@@ -166,7 +166,29 @@ describe("a returning player", () => {
 
     expect([playerIdFrom(first), playerIdFrom(second)]).toEqual([player.playerId, player.playerId]);
   });
+
+  it("is noted as seen on the first save of each day, not on every save", async () => {
+    const player = await savedPlayer();
+    const firstSeen = await lastSeenAt(player.playerId);
+
+    vi.setSystemTime(new Date(Date.now() + 60 * 60_000));
+    await player.saveProgress("word-guess", TODAY, { guesses: ["slate", "pious"] });
+    const laterThatDay = await lastSeenAt(player.playerId);
+    vi.setSystemTime(new Date(Date.now() + 24 * 60 * 60_000));
+    await player.saveProgress("word-guess", TODAY, { guesses: ["slate", "pious", "chunk"] });
+    const nextDay = await lastSeenAt(player.playerId);
+
+    expect(laterThatDay).toBe(firstSeen);
+    expect(nextDay?.slice(0, 10)).toBe("2027-03-11");
+  });
 });
+
+async function lastSeenAt(playerId: string): Promise<string | undefined> {
+  const row = await env.DB.prepare("SELECT last_seen_at FROM players WHERE id = ?")
+    .bind(playerId)
+    .first<{ last_seen_at: string }>();
+  return row?.last_seen_at;
+}
 
 describe("a player from before the identity cookie took the __Host- prefix", () => {
   it.each(["/", `/api/v1/games/word-guess/puzzles/${TODAY}`])(

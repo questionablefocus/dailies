@@ -8,6 +8,7 @@ import type { PublishedPuzzle } from "../puzzles/puzzle-catalog";
 import type { Services } from "../services";
 import { type CalendarDate, isCalendarDate } from "../shared/calendar-date";
 import { json, respondToPlayer } from "./player-request";
+import { type SaveLimits, withinAddressLimit, withinRateLimits } from "./rate-limits";
 
 export interface PuzzleParams {
   game: string;
@@ -44,29 +45,54 @@ export function getPuzzle(request: Request, params: PuzzleParams, services: Serv
 /**
  * `PUT /api/v1/games/:game/puzzles/:date/play` with `{ progress, localDate }`: saves the player's progress, storing
  * the player first if this is their first save. Every save reissues the identity cookie, so it never runs out on a
- * player who keeps playing.
+ * player who keeps playing. Saves over the rate limits are refused with 429: the limits per player and per address
+ * before anything is read, and the stricter limit on first saves (which store a new player) per address before
+ * anything is written.
  */
-export function savePlay(request: Request, params: PuzzleParams, services: Services, now: Date): Promise<Response> {
+export function savePlay(
+  request: Request,
+  params: PuzzleParams,
+  services: Services,
+  limits: SaveLimits,
+  now: Date,
+): Promise<Response> {
   const saveForPlayer = async (player: PlayerContext) => {
     const body = await readSaveRequest(request, now);
     if (!body) return json({ error: "invalid_request" }, 400);
 
-    const opened = await openPuzzleForApi(params, player.playerId, body.localDate, services);
-    if ("refusal" in opened) return opened.refusal;
-
-    await services.players.ensureStored(player.playerId, now);
-    const result = await services.plays.saveProgress(
-      { playerId: player.playerId, puzzle: opened.puzzle, snapshot: body.progress, localDate: body.localDate },
-      now,
-    );
-    if (!result.saved) {
-      // A save that would rewind the play comes back with the saved play, for the client to carry on from.
-      const savedPlay = result.reason === "progress_rewound" ? { play: playView(result.play) } : {};
-      return json({ error: result.reason, ...savedPlay }, SAVE_REJECTION_STATUS[result.reason]);
-    }
-    return json({ play: playView(result.play) });
+    // One read tells a first save, which has its own limit, and whether the player needs storing or noting today.
+    const storage = await services.players.storage(player.playerId, now);
+    const save = () => saveProgress(player, params, body, services, now, { storePlayer: storage !== "seen_today" });
+    if (storage !== "not_stored") return save();
+    return withinAddressLimit(request, limits.firstSavesPerAddress, save);
   };
-  return respondToPlayer(request, services, now, saveForPlayer, { renew: true });
+  return withinRateLimits(request, limits, services.players.claimedPlayerId(request), () =>
+    respondToPlayer(request, services, now, saveForPlayer, { renew: true }),
+  );
+}
+
+async function saveProgress(
+  player: PlayerContext,
+  params: PuzzleParams,
+  { progress, localDate }: SaveRequest,
+  services: Services,
+  now: Date,
+  { storePlayer }: { storePlayer: boolean },
+): Promise<Response> {
+  const opened = await openPuzzleForApi(params, player.playerId, localDate, services);
+  if ("refusal" in opened) return opened.refusal;
+
+  if (storePlayer) await services.players.ensureStored(player.playerId, now);
+  const result = await services.plays.saveProgress(
+    { playerId: player.playerId, puzzle: opened.puzzle, snapshot: progress, localDate },
+    now,
+  );
+  if (!result.saved) {
+    // A save that would rewind the play comes back with the saved play, for the client to carry on from.
+    const savedPlay = result.reason === "progress_rewound" ? { play: playView(result.play) } : {};
+    return json({ error: result.reason, ...savedPlay }, SAVE_REJECTION_STATUS[result.reason]);
+  }
+  return json({ play: playView(result.play) });
 }
 
 const REFUSAL_STATUS: Record<PuzzleRefusal, number> = { not_available: 404, locked: 403 };
@@ -87,7 +113,12 @@ export async function openPuzzleForApi(
   return { puzzle: opened.puzzle };
 }
 
-async function readSaveRequest(request: Request, now: Date) {
+interface SaveRequest {
+  progress: unknown;
+  localDate: CalendarDate;
+}
+
+async function readSaveRequest(request: Request, now: Date): Promise<SaveRequest | undefined> {
   const body = await request.json<{ progress?: unknown; localDate?: unknown }>().catch(() => undefined);
   if (typeof body !== "object" || body === null) return undefined;
   const { progress, localDate } = body;
