@@ -94,22 +94,19 @@ describe("Solving a Sudoku like a player", () => {
     expect(solveLikeAPlayer(TOO_HARD.random).solution).toBeUndefined();
   });
 
-  it("counts the steps each technique and each grade made, and the times it got stuck on singles", () => {
+  it("counts the times it got stuck on singles, by the grade of the hardest technique it needed then", () => {
     const solve = solveLikeAPlayer(PUZZLE_NEEDING["X-wing"]!);
-    const emptyCells = [...PUZZLE_NEEDING["X-wing"]!].filter((given) => given === "0").length;
-    const placements = (solve.stepsByTechnique["naked single"] ?? 0) + (solve.stepsByTechnique["hidden single"] ?? 0);
 
-    expect(placements).toBe(emptyCells);
-    expect(solve.stepsByGrade.easy).toBe(placements);
-    expect(solve.stepsByGrade.hard).toBeGreaterThanOrEqual(solve.stepsByTechnique["X-wing"]!);
-    expect(solve.stepsByGrade.expert).toBe(0);
+    expect(solve.grade).toBe("hard");
     expect(solve.stuckPointsByGrade).toMatchObject({ easy: 0, expert: 0 });
     expect(solve.stuckPointsByGrade.hard).toBeGreaterThanOrEqual(1);
-    expect(solve.stuckPointsByGrade.hard).toBeLessThanOrEqual(solve.stepsByGrade.hard);
-    expect(solve.stuckPointsByGrade.medium).toBeLessThanOrEqual(solve.stepsByGrade.medium);
-    expect(Object.values(solve.stepsByTechnique).reduce((sum, steps) => sum + steps)).toBe(
-      Object.values(solve.stepsByGrade).reduce((sum, steps) => sum + steps),
-    );
+    expect(solveLikeAPlayer(PUZZLE_NEEDING["naked pair"]!).stuckPointsByGrade).toMatchObject({ hard: 0, expert: 0 });
+    expect(solveLikeAPlayer(PUZZLE_NEEDING["naked single"]!).stuckPointsByGrade).toEqual({
+      easy: 0,
+      medium: 0,
+      hard: 0,
+      expert: 0,
+    });
   });
 });
 

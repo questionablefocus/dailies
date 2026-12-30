@@ -57,7 +57,7 @@ export function pickFromPool<Puzzle>(
   return puzzle;
 }
 
-export interface PoolMakerOptions<Puzzle, Pool extends PuzzlePool<Puzzle>> {
+export interface PoolMakerOptions<Pool extends PuzzlePool<unknown>> {
   generatorVersion: string;
   /** Shown in the error once every puzzle has been used, such as "Target". */
   gameName: string;
@@ -74,14 +74,14 @@ export interface PoolMakerOptions<Puzzle, Pool extends PuzzlePool<Puzzle>> {
 }
 
 /** A maker for a game whose puzzles come from a one-file pool: read the first time it's needed, then picked from. */
-export function createPoolMaker<Puzzle, Pool extends PuzzlePool<Puzzle>>({
+export function createPoolMaker<Pool extends PuzzlePool<unknown>>({
   generatorVersion,
   gameName,
   poolPath,
   readPool,
   repeatKeysOn,
   validate,
-}: PoolMakerOptions<Puzzle, Pool>): (files: DataFiles) => PuzzleMaker {
+}: PoolMakerOptions<Pool>): (files: DataFiles) => PuzzleMaker {
   return (files) => {
     const pool = loadOnce(async () => readPool(await files.read(poolPath)));
     return {

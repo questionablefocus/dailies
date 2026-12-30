@@ -2,7 +2,7 @@ import { CELL_COUNT, type Difficulty, DIFFICULTIES, parsePuzzle, type SudokuPuzz
 import { createSeededRandom, type Random } from "../seeded-random";
 import { BOXES } from "./candidates";
 import { countSolutions } from "./count-solutions";
-import { type Grade, type HumanSolve, solveLikeAPlayer } from "./grade";
+import { GRADES, solveLikeAPlayer } from "./grade";
 import { SHAPE_PROBLEM } from "./validate";
 
 /**
@@ -69,19 +69,13 @@ function digFor(difficulty: Difficulty, solution: string, random: Random): Sudok
     removed += 1;
     if (removed < REMOVALS_BEFORE_GRADING) continue;
     const solve = solveLikeAPlayer(cells.join(""));
-    const grade = gradeOf(solve);
+    const { grade } = solve;
     if (grade === undefined || GRADES.indexOf(grade) > GRADES.indexOf(difficulty)) return undefined;
     if (grade === difficulty && solve.stuckPointsByGrade[difficulty] >= MIN_STUCK_POINTS[difficulty]) {
       return { givens: cells.join(""), solution, difficulty };
     }
   }
   return undefined;
-}
-
-const GRADES: readonly Grade[] = ["easy", ...DIFFICULTIES];
-
-function gradeOf(solve: HumanSolve): Grade | undefined {
-  return solve.solution === undefined ? undefined : solve.hardest?.grade;
 }
 
 function shuffled<T>(items: T[], random: Random): T[] {
@@ -106,7 +100,7 @@ export function findPoolPuzzleProblems(definition: unknown): string[] {
   if (count !== 1) return [`has ${count === 0 ? "no" : "more than one"} solution`];
   if (first !== puzzle.solution) return ["solution isn't the puzzle's one solution"];
   const solve = solveLikeAPlayer(puzzle.givens);
-  const grade = gradeOf(solve);
+  const { grade } = solve;
   if (grade !== puzzle.difficulty)
     return [`graded ${grade ?? "beyond the solver's techniques"}, not ${puzzle.difficulty}`];
   const stuckPoints = solve.stuckPointsByGrade[puzzle.difficulty];
