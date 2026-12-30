@@ -1,15 +1,8 @@
-/** How far a player has got with a puzzle, in words, for cards and lists. */
-export type PlayStatus =
-  | { state: "not-started" }
-  | {
-      state: "in-progress" | "done";
-      /** Such as "3 of 6 guesses" or "Solved in 4". */
-      detail: string;
-    };
+import type { GameSlug } from "../../games/catalog";
+import type { PlaySoFar } from "../../server/today/todays-games";
 
-export type PlayState = PlayStatus["state"];
-
-export const NOT_STARTED: PlayStatus = { state: "not-started" };
+/** How far a player has got with a puzzle, for cards and lists. */
+export type PlayState = "not-started" | "in-progress" | "done";
 
 const PLAY_STATE_LABELS: Record<PlayState, string> = {
   "not-started": "Play",
@@ -17,8 +10,13 @@ const PLAY_STATE_LABELS: Record<PlayState, string> = {
   done: "Done",
 };
 
-export function playStatusLabel(status: PlayStatus): string {
-  return PLAY_STATE_LABELS[status.state];
+export function playStateOf(play: Pick<PlaySoFar<GameSlug>, "status"> | null): PlayState {
+  if (play === null) return "not-started";
+  return play.status === "finished" ? "done" : "in-progress";
+}
+
+export function playStateLabel(state: PlayState): string {
+  return PLAY_STATE_LABELS[state];
 }
 
 /** The badge colours for each state, in a game's theme: its full colour invites a first play. */

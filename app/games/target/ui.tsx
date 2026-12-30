@@ -1,8 +1,5 @@
-import { isOnPar } from "../../../games/target/outcome";
-import { pluralise } from "../../components/numbers";
 import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
-import { NOT_STARTED } from "../play-status";
 import { TargetRules } from "./Rules";
 
 /** Target's UI for pages outside the game: indigo. */
@@ -15,16 +12,6 @@ export const targetUi: GameUi<"target"> = {
   },
 
   Rules: TargetRules,
-
-  describePlay(play) {
-    if (!play) return NOT_STARTED;
-    const { outcome } = play;
-    if (!outcome.solved) return { state: "in-progress", detail: "Not solved yet" };
-    return {
-      state: "done",
-      detail: `Solved · ${isOnPar(outcome) ? "On par" : pluralise(outcome.numbersUsed, "number")}`,
-    };
-  },
 
   PuzzleStatsDetail({ stats }) {
     return (

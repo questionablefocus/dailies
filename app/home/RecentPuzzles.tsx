@@ -2,11 +2,12 @@ import { Link } from "react-router";
 
 import type { GameSlug } from "../../games/catalog";
 import type { TodaysGame, TodaysGameOf } from "../../server/today/todays-games";
-import { PlayStatusSummary } from "../components/PlayStatusSummary";
-import { puzzleLabel } from "../components/puzzle-label";
+import { PlayStateBadge } from "../components/PlayStateBadge";
+import { formatPuzzleDate } from "../components/puzzle-date";
 import { gameUis } from "../games";
+import { playStateOf } from "../games/play-status";
 
-/** The last week of puzzles for each game, with how the player did on each, and a teaser for the archive. */
+/** The last week of puzzles for each game, with how far the player got with each, and a teaser for the archive. */
 export function RecentPuzzles({ games }: { games: readonly TodaysGame[] }) {
   return (
     <section aria-labelledby="recent-puzzles" className="mt-8">
@@ -24,7 +25,7 @@ export function RecentPuzzles({ games }: { games: readonly TodaysGame[] }) {
 }
 
 function GameRecentPuzzles<G extends GameSlug>({ game }: { game: TodaysGameOf<G> }) {
-  const { theme, describePlay } = gameUis[game.slug];
+  const { theme } = gameUis[game.slug];
   return (
     <div>
       <h3 className={`mb-1 font-semibold ${theme.text}`}>{game.name}</h3>
@@ -41,8 +42,8 @@ function GameRecentPuzzles<G extends GameSlug>({ game }: { game: TodaysGameOf<G>
                 to={`/${game.slug}/${puzzle.date}`}
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm hover:bg-stone-50"
               >
-                <span className="flex-1">{puzzleLabel(puzzle)}</span>
-                <PlayStatusSummary status={describePlay(puzzle.play)} theme={theme} />
+                <span className="flex-1">{formatPuzzleDate(puzzle.date)}</span>
+                <PlayStateBadge state={playStateOf(puzzle.play)} theme={theme} />
               </Link>
             </li>
           ))}

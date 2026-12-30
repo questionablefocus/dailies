@@ -1,13 +1,13 @@
 import { gameBySlug, type GameSlug, games } from "../../games/catalog";
 import type { OutcomeOf } from "../../games/rules";
 import type { PlayerContext } from "../players/player-identity";
-import type { StoredPlaySummary } from "../plays/play-repository";
+import type { PlayStatus } from "../plays/play-repository";
 import type { Services } from "../services";
 import type { CalendarDate, DateRange } from "../shared/calendar-date";
 
-/** How far a player has got with a puzzle of game `G`. */
+/** How far a player has got with a puzzle of game `G`: finished or not, from the game's rules, and its outcome. */
 export interface PlaySoFar<G extends GameSlug> {
-  status: StoredPlaySummary["status"];
+  status: PlayStatus;
   outcome: OutcomeOf<G>;
 }
 

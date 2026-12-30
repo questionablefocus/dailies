@@ -10,8 +10,8 @@ test("the home page shows a card for each game, and a card opens its game", asyn
   await expect(page.getByRole("link", { name: "Dailies" })).toBeVisible();
   const guessworkCard = page.getByRole("link", { name: /Guesswork/ });
   await expect(guessworkCard).toBeVisible();
-  await expect(guessworkCard).toContainText(/#\d+ · \w{3} \d{1,2} \w{3}/);
-  await expect(guessworkCard).toContainText("Play");
+  await expect(guessworkCard).toContainText(/\w{3} \d{1,2} \w{3}\s*Play/);
+  await expect(guessworkCard).not.toContainText("#");
   await expect(page.getByRole("link", { name: /Wordsmith/ })).toBeVisible();
 
   await guessworkCard.click();
@@ -39,13 +39,12 @@ for (const game of games) {
       .getByRole("link")
       .last();
     const date = (await oldestRecent.getAttribute("href"))?.split("/").at(-1) ?? "";
-    const puzzleNumber = (await oldestRecent.textContent())?.match(/#(\d+)/)?.[1];
 
     await oldestRecent.click();
 
     await expect(page).toHaveURL(`/${game.slug}/${date}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      `${game.name} #${puzzleNumber} · ${shortDate(date)}`,
+      new RegExp(`^${game.name} #\\d+ · ${shortDate(date)}$`),
     );
   });
 }

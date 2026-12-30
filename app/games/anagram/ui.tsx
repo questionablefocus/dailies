@@ -1,12 +1,8 @@
-import { findMilestone, SCORING_MILESTONES } from "../../../games/anagram/milestones";
-import { isDone } from "../../../games/anagram/outcome";
-import { GOAL_WORD_COUNT } from "../../../games/anagram/puzzle";
+import { SCORING_MILESTONES } from "../../../games/anagram/milestones";
 import { percentage } from "../../../server/shared/percentage";
 import { BarChart } from "../../components/BarChart";
-import { pluralise } from "../../components/numbers";
 import { StatTiles } from "../../components/StatTiles";
 import type { GameTheme, GameUi } from "../game-ui";
-import { NOT_STARTED } from "../play-status";
 import { WordsmithRules } from "./Rules";
 
 const theme: GameTheme = {
@@ -21,14 +17,6 @@ export const wordsmithUi: GameUi<"anagram"> = {
   theme,
 
   Rules: WordsmithRules,
-
-  describePlay(play) {
-    if (!play) return NOT_STARTED;
-    const { milestone, words, goalWordsFound } = play.outcome;
-    const reached = `${findMilestone(milestone).name} · ${pluralise(words, "word")}`;
-    if (isDone(play.outcome)) return { state: "done", detail: reached };
-    return { state: "in-progress", detail: `${goalWordsFound} of ${GOAL_WORD_COUNT} goal words · ${reached}` };
-  },
 
   PuzzleStatsDetail({ stats, yourOutcome }) {
     return (
