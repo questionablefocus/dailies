@@ -25,11 +25,9 @@ function withLocalSignIn(config: WorkerConfig): void {
   const issuer = process.env.AUTH_ISSUER;
   if (!issuer) return;
   if (URL.parse(issuer)?.hostname !== "localhost") throw new Error("A build's AUTH_ISSUER must be on localhost");
-  config.vars = {
-    ...config.vars,
-    AUTH_ISSUER: issuer,
-    LOCAL_DAILIES_CLIENT_SECRET: process.env.LOCAL_DAILIES_CLIENT_SECRET ?? "",
-  };
+  const clientSecret = process.env.LOCAL_DAILIES_CLIENT_SECRET;
+  if (!clientSecret) throw new Error("A build's AUTH_ISSUER needs LOCAL_DAILIES_CLIENT_SECRET too");
+  config.vars = { ...config.vars, AUTH_ISSUER: issuer, LOCAL_DAILIES_CLIENT_SECRET: clientSecret };
 }
 
 export default defineConfig({

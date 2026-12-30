@@ -6,7 +6,7 @@
     "dev": "react-router dev",
     "build": "react-router build",
     "preview": "pnpm build && vite preview",
-    "typegen": "wrangler types && react-router typegen",
+    "typegen": "wrangler types --strict-vars=false && react-router typegen",
     "typecheck": "pnpm typegen && tsc -b",
     "lint": "oxlint --deny-warnings",
     "lint:fix": "oxlint --fix",
