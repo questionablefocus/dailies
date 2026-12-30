@@ -31,11 +31,8 @@ interface PuzzleStatsEveryGameHas {
 
 export type PuzzleStatsOf<G extends GameSlug> = { game: G } & PuzzleStatsEveryGameHas & GamePuzzleStats<G>;
 
-/** Everyone's stats for one puzzle, discriminated by `game`. */
 /** Everyone's stats for a puzzle of one of the games in `G`, discriminated by `game`. */
 export type PuzzleStatsFor<G extends GameSlug> = { [K in G]: PuzzleStatsOf<K> }[G];
-
-export type PuzzleStats = PuzzleStatsFor<GameSlug>;
 
 /**
  * Stats application service: read models over Plays. A player's stats are worked out from their plays when asked for;

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import type { GameSlug } from "../games/catalog";
 import { restart, strike, STRUCK_CELLS, threeMistakes } from "../games/sum-strike/test-puzzles";
@@ -436,15 +436,25 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
     });
   });
 
-  it("serves recently worked-out stats for a short while", async () => {
+  it("counts a play as soon as it is saved, for everyone who asks", async () => {
     await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne(today())));
     const first = await puzzleStats("word-guess", today());
-    await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne(today())));
+    const justFinished = await newPlayer();
+    await expectSaved(justFinished.saveProgress("word-guess", today(), solvedInTwo(today())));
 
-    const second = await puzzleStats("word-guess", today());
+    const [second, asked] = await Promise.all([
+      puzzleStats("word-guess", today()),
+      justFinished.puzzleStats("word-guess", today()),
+    ]);
 
     expect(first.headers.get("cache-control")).toBe("private, max-age=60");
-    expect(await second.json()).toMatchObject({ stats: { players: 1 } });
+    expect(await first.json()).toMatchObject({ stats: { players: 1 } });
+    expect(await second.json()).toMatchObject({ stats: { players: 2, guessDistribution: { 1: 1, 2: 1 } } });
+    expect(await asked.json()).toMatchObject({
+      stats: { players: 2 },
+      yourOutcome: { solved: true, guesses: 2 },
+      yourPlayCounted: true,
+    });
   });
 
   it("answers with the asking player's own outcome, counted in the stats", async () => {
@@ -460,47 +470,18 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
     });
   });
 
-  it("recounts for a player who has just played at most once every 10 seconds", async () => {
-    await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne(today())));
-    await puzzleStats("word-guess", today());
-    const justFinished = await newPlayer();
-    await expectSaved(justFinished.saveProgress("word-guess", today(), solvedInTwo(today())));
+  it("follows a play as it changes, taking its old outcome out of the stats", async () => {
+    const player = await newPlayer();
+    await expectSaved(player.saveProgress("word-guess", today(), stillGuessing(today())));
+    const whileGuessing = await puzzleStats("word-guess", today());
+    await expectSaved(player.saveProgress("word-guess", today(), solvedInTwo(today())));
 
-    const tooSoon = await justFinished.puzzleStats("word-guess", today());
-    vi.setSystemTime(Date.now() + 10_000);
-    const tenSecondsLater = await justFinished.puzzleStats("word-guess", today());
+    const afterSolving = await puzzleStats("word-guess", today());
 
-    expect(await tooSoon.json()).toMatchObject({ stats: { players: 1 }, yourPlayCounted: false });
-    expect(await tenSecondsLater.json()).toMatchObject({
-      stats: { players: 2, guessDistribution: { 1: 1, 2: 1 } },
-      yourOutcome: { solved: true, guesses: 2 },
-      yourPlayCounted: true,
+    expect(await whileGuessing.json()).toMatchObject({ stats: { players: 1, completions: 0, solveRate: 0 } });
+    expect(await afterSolving.json()).toMatchObject({
+      stats: { players: 1, completions: 1, solveRate: 100, guessDistribution: { 2: 1, X: 0 } },
     });
-  });
-
-  it("counts every player who asks at the same moment once the recount interval has passed", async () => {
-    await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne(today())));
-    await puzzleStats("word-guess", today());
-    const [first, second] = [await newPlayer(), await newPlayer()];
-    await expectSaved(first.saveProgress("word-guess", today(), solvedInTwo(today())));
-    await expectSaved(second.saveProgress("word-guess", today(), lost(today())));
-    vi.setSystemTime(Date.now() + 10_000);
-
-    const answers = await Promise.all([first, second].map((player) => player.puzzleStats("word-guess", today())));
-
-    const bodies = await Promise.all(answers.map((answer) => answer.json()));
-    for (const body of bodies) expect(body).toMatchObject({ stats: { players: 3 }, yourPlayCounted: true });
-  });
-
-  it("asks the browser not to keep an answer that doesn't count the player's play yet", async () => {
-    await expectSaved((await newPlayer()).saveProgress("word-guess", today(), solvedInOne(today())));
-    await puzzleStats("word-guess", today());
-    const justFinished = await newPlayer();
-    await expectSaved(justFinished.saveProgress("word-guess", today(), solvedInTwo(today())));
-
-    const response = await justFinished.puzzleStats("word-guess", today());
-
-    expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
   it("answers a player who hasn't played with no outcome of their own", async () => {
