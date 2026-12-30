@@ -20,12 +20,16 @@ export interface ProgressSaver {
   /**
    * Sends progress waiting for the player to stop straight away (or once the server's wait is over), as when the
    * page is hidden or closed. It reaches `fetch` synchronously, since a `pagehide` handler may get no further. With a
-   * save already on its way, the newest progress goes as soon as that one returns, if the page is still there.
+   * save already on its way, the newest progress goes as soon as that one is back (whatever its answer), if the page
+   * is still there.
    */
   sendNow(): void;
   /** Starts sending, or carries on after a pause: progress left unsent in this browser first. */
   resume(): void;
-  /** Sends progress still waiting, then stops sending (and retrying) until resumed. Progress stays in this browser. */
+  /**
+   * Sends progress still waiting (once a save on its way is back, if one is), then stops sending (and retrying) until
+   * resumed. Progress stays in this browser.
+   */
   pause(): void;
 }
 
@@ -68,68 +72,87 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
   let paused = true;
   /** The next send: once the player stops, a retry, or the end of the server's wait. */
   let sendTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The earliest send asked for while a save was on its way, as a `Date.now()` time, made once that save is back. */
+  let sendAskedForAt: number | undefined;
   /** When the first move not yet on its way was made, as a `Date.now()` time. */
   let firstWaitingMoveAt: number | undefined;
-  /** Whether `sendNow` was called while a save was on its way. */
-  let sendNowWhenBack = false;
   let retryDelay = FIRST_RETRY_DELAY_MS;
   /** Until when the server asked for nothing to be sent (a 429), as a `Date.now()` time. */
   let waitingUntil = 0;
 
-  /** The one place a send is scheduled: in `delayMs`, or once the server's wait is over if that's later. */
+  /**
+   * The one place a send is asked for: in `delayMs`, or once the server's wait is over if that's later. A send asked
+   * for replaces the one waiting, so a newer move starts the wait again. While a save is on its way nothing is
+   * scheduled: the earliest send asked for is kept, and `sendNext` makes it once that save is back. A send due now
+   * reaches `fetch` synchronously.
+   */
   function sendIn(delayMs: number) {
+    const now = Date.now();
+    const at = Math.max(now + delayMs, waitingUntil);
+    if (sending) {
+      sendAskedForAt = Math.min(sendAskedForAt ?? at, at);
+      return;
+    }
     clearTimeout(sendTimer);
     sendTimer = undefined;
-    const delay = Math.max(delayMs, waitingUntil - Date.now());
-    if (delay <= 0) {
+    if (at <= now) {
       void sendNext();
       return;
     }
     sendTimer = setTimeout(() => {
       sendTimer = undefined;
       void sendNext();
-    }, delay);
+    }, at - now);
   }
 
-  async function sendNext() {
+  async function sendNext({ evenIfPaused = false } = {}) {
     const [next] = readUnsentProgress(puzzle);
-    if (paused || sending || next === undefined) return;
+    if ((paused && !evenIfPaused) || sending || next === undefined) return;
     firstWaitingMoveAt = undefined;
 
     sending = true;
     const attempt = await putProgress(puzzle, next);
     sending = false;
-    const sendNowAsked = sendNowWhenBack;
-    sendNowWhenBack = false;
+    const askedForAt = sendAskedForAt;
+    sendAskedForAt = undefined;
+    const retryIn = retryDelay;
+    settle(attempt, next);
 
+    if (paused) {
+      // The page stopped saving while this save was on its way: a send it asked for then still goes, once.
+      if (askedForAt !== undefined && waitingUntil <= Date.now()) void sendNext({ evenIfPaused: true });
+      return;
+    }
+    const askedForIn = askedForAt === undefined ? undefined : askedForAt - Date.now();
+    if (attempt.result === "try_again_later") sendIn(Math.min(retryIn, askedForIn ?? retryIn));
+    // Kept progress stays queued for the next visit, and anything queued behind it, unless a send is asked for.
+    else if (attempt.result === "kept") {
+      if (askedForIn !== undefined) sendIn(askedForIn);
+    }
+    // After a 429, `sendIn` holds this until the server's wait is over; otherwise it sends the rest of the queue.
+    else sendIn(askedForIn ?? 0);
+  }
+
+  /** What a save's answer means for the queue and the next retry. */
+  function settle(attempt: SaveAttempt, sent: UnsentProgress) {
     if (attempt.result === "slow_down") {
       waitingUntil = Date.now() + Math.max(retryDelay, attempt.waitMs);
       backOff();
-      sendIn(0);
       return;
     }
     if (attempt.result === "try_again_later") {
-      sendIn(sendNowAsked ? 0 : retryDelay);
       backOff();
       return;
     }
     retryDelay = FIRST_RETRY_DELAY_MS;
-    // Kept progress stays queued for the next visit; anything queued behind it waits too.
     if (attempt.result === "kept") return;
-    settleUnsentProgress(puzzle, next);
+    settleUnsentProgress(puzzle, sent);
     const nothingNewer = readUnsentProgress(puzzle).length === 0;
     if (attempt.result === "saved" && nothingNewer) onServerProgress?.(attempt.serverProgress);
-    // Moves made while this save was on its way wait for the player to stop, as they would have, unless asked for now.
-    if (sendNowAsked || sendTimer === undefined) sendIn(0);
   }
 
   function backOff() {
     retryDelay = Math.min(retryDelay * 2, LONGEST_RETRY_DELAY_MS);
-  }
-
-  function sendNow() {
-    if (sending) sendNowWhenBack = true;
-    sendIn(0);
   }
 
   return {
@@ -140,13 +163,15 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
       // A newer move starts the wait again, in place of a retry, up to the longest wait.
       sendIn(Math.min(QUIET_BEFORE_SENDING_MS, firstWaitingMoveAt + LONGEST_WAIT_BEFORE_SENDING_MS - now));
     },
-    sendNow,
+    sendNow() {
+      sendIn(0);
+    },
     resume() {
       paused = false;
       sendIn(0);
     },
     pause() {
-      sendNow();
+      sendIn(0);
       paused = true;
       clearTimeout(sendTimer);
       sendTimer = undefined;

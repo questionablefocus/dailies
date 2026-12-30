@@ -1,38 +1,29 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import type { ProgressRules } from "../../games/game-rules";
 import type { GameSlug } from "../../games/rules";
 import type { PuzzleStatsAnswerOf } from "../../server/api/stats";
 import type { CalendarDate } from "../../server/shared/calendar-date";
 import { gameUis } from "../games";
-import { playCounts } from "./play-counts";
 import { fetchPuzzleStats } from "./puzzle-stats-client";
 
 /** How long to wait before asking again while the player's own play isn't counted yet (the server's recount limit). */
 const ASK_AGAIN_AFTER_MS = 10_000;
 
-interface HowEveryoneDidProps<Puzzle, Progress> {
-  rules: ProgressRules<Puzzle, Progress>;
-  puzzle: Puzzle;
+interface HowEveryoneDidProps<G extends GameSlug> {
+  game: G;
   date: CalendarDate;
-  /** The player's progress as the server has confirmed it, so the stats it sends back can count it. */
-  confirmedProgress: Progress;
+  /** True once the player's play, as the server has confirmed it, counts toward the streak, so the stats count it. */
+  confirmedPlayCounts: boolean;
 }
 
 /**
  * Everyone's stats for the puzzle, shown once the player's own confirmed play counts toward the streak (a finished
- * Guesswork, a solved Target or Sum Strike, or a done Wordsmith). Loaded only once the server has that play, with the player's result, as
- * the server counted it, picked out by each game's UI.
+ * Guesswork, a solved Target, Sum Strike or Sudoku, or a done Wordsmith). Loaded only once the server has that play,
+ * with the player's result, as the server counted it, picked out by each game's UI.
  */
-export function HowEveryoneDid<Puzzle, Progress>({
-  rules,
-  puzzle,
-  date,
-  confirmedProgress,
-}: HowEveryoneDidProps<Puzzle, Progress>) {
-  const counts = useMemo(() => playCounts(rules, puzzle, confirmedProgress), [rules, puzzle, confirmedProgress]);
-  if (!counts) return null;
-  return <PuzzleStatsPanel game={rules.game} date={date} />;
+export function HowEveryoneDid<G extends GameSlug>({ game, date, confirmedPlayCounts }: HowEveryoneDidProps<G>) {
+  if (!confirmedPlayCounts) return null;
+  return <PuzzleStatsPanel game={game} date={date} />;
 }
 
 type LoadedStats<G extends GameSlug> =

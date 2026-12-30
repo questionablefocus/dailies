@@ -32,7 +32,7 @@ export function DailyPuzzle<G extends GameSlug>({ page }: { page: DailyPuzzlePag
         <HowToPlay game={page.game} />
       </div>
       <SavedProgress rules={rules} date={page.date} puzzle={page.puzzle} serverProgress={page.progress}>
-        {({ progress, onProgress, confirmedProgress }) => (
+        {({ progress, onProgress, confirmedPlayCounts }) => (
           <>
             <Game
               puzzle={page.puzzle}
@@ -41,7 +41,7 @@ export function DailyPuzzle<G extends GameSlug>({ page }: { page: DailyPuzzlePag
               progress={progress}
               onProgress={onProgress}
             />
-            <HowEveryoneDid rules={rules} puzzle={page.puzzle} date={page.date} confirmedProgress={confirmedProgress} />
+            <HowEveryoneDid game={page.game} date={page.date} confirmedPlayCounts={confirmedPlayCounts} />
           </>
         )}
       </SavedProgress>

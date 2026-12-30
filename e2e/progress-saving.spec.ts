@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Route } from "@playwright/test";
 
 import { LONGEST_WAIT_BEFORE_SENDING_MS, QUIET_BEFORE_SENDING_MS } from "../app/play/save-timing";
 import { progressSaved } from "./support/daily-puzzle";
@@ -41,6 +41,28 @@ async function hideThePage(page: Page) {
     Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
     document.dispatchEvent(new Event("visibilitychange"));
   });
+}
+
+/** Holds the page's next save until `letThrough` is called, then answers it with `answer`. */
+async function holdTheNextSave(page: Page, answer: (route: Route) => Promise<void>) {
+  let letThrough: (() => void) | undefined;
+  let reachedTheServer: (() => void) | undefined;
+  const released = new Promise<void>((resolve) => {
+    letThrough = resolve;
+  });
+  const reached = new Promise<void>((resolve) => {
+    reachedTheServer = resolve;
+  });
+  await page.route(
+    SAVES,
+    async (route) => {
+      reachedTheServer?.();
+      await released;
+      await answer(route);
+    },
+    { times: 1 },
+  );
+  return { reached, letThrough: () => letThrough?.() };
 }
 
 test("quick moves are sent as one save, a few seconds after the last", async ({ page, today }) => {
@@ -107,32 +129,54 @@ test("progress is saved at once when the page is hidden", async ({ page, today }
   expect(await savedMoves(page, today.date)).toEqual([move]);
 });
 
+test("progress is saved at once on pagehide alone", async ({ page, today }) => {
+  await stopTheClock(page);
+  const [move] = solvingMoves(today);
+  await makeMove(page, move!);
+
+  const saved = progressSaved(page, today.date);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
+  await saved;
+  expect(await savedMoves(page, today.date)).toEqual([move]);
+});
+
 test("hiding the page while a save is on its way sends the newest move once that save is back, even if it failed", async ({
   page,
   today,
 }) => {
   await stopTheClock(page);
   const [first, second] = solvingMoves(today);
-  let letTheSaveThrough: (() => void) | undefined;
-  const held = new Promise<void>((resolve) => {
-    letTheSaveThrough = resolve;
-  });
-  await page.route(
-    SAVES,
-    async (route) => {
-      await held;
-      await route.abort("internetdisconnected");
-    },
-    { times: 1 },
-  );
+  const save = await holdTheNextSave(page, (route) => route.abort("internetdisconnected"));
   await makeMove(page, first!);
   await hideThePage(page);
+  await save.reached;
   await makeMove(page, second!);
 
   await hideThePage(page);
-  letTheSaveThrough?.();
+  save.letThrough();
 
   await expect.poll(() => savedMoves(page, today.date)).toEqual([first, second]);
+});
+
+test("a solve made while a save is on its way is saved, even once the player has gone to another page", async ({
+  page,
+  today,
+}) => {
+  const moves = solvingMoves(today);
+  await page.clock.install();
+  await playElsewhereAndReload(page, today, moves.slice(0, -2));
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+  const save = await holdTheNextSave(page, (route) => route.continue());
+  await makeMove(page, moves.at(-2)!);
+  await page.clock.runFor(QUIET_BEFORE_SENDING_MS);
+  await save.reached;
+
+  await makeMove(page, moves.at(-1)!);
+  await page.getByRole("link", { name: "Dailies", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  save.letThrough();
+
+  await expect.poll(() => savedMoves(page, today.date)).toEqual(moves);
 });
 
 test("going to another page in the app saves the latest move", async ({ page, today }) => {

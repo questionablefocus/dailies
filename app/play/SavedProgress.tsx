@@ -2,7 +2,6 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 
 import type { ProgressRules } from "../../games/game-rules";
 import type { CalendarDate } from "../../server/shared/calendar-date";
-import { playCounts } from "./play-counts";
 import { createProgressSaver, type ProgressSaver } from "./progress-saver";
 import {
   datesWithUnsentProgress,
@@ -14,7 +13,7 @@ import {
 export interface SavedPlay<Progress> {
   progress: Progress;
   onProgress: (progress: Progress) => void;
-  confirmedProgress: Progress;
+  confirmedPlayCounts: boolean;
 }
 
 interface SavedProgressProps<Puzzle, Progress> {
@@ -25,7 +24,8 @@ interface SavedProgressProps<Puzzle, Progress> {
   serverProgress: Progress;
   /**
    * Renders the game with the player's `progress`, calling `onProgress` whenever they make a move.
-   * `confirmedProgress` is the progress the server has confirmed, which trails `progress` while a save is on its way.
+   * `confirmedPlayCounts` is whether the progress the server has confirmed, which trails `progress` while a save is on
+   * its way, counts toward the streak.
    */
   children: (play: SavedPlay<Progress>) => ReactNode;
 }
@@ -69,7 +69,7 @@ function SavedProgressOnPuzzle<Puzzle, Progress>({
     [rules, date, puzzle, serverProgress, saver],
   );
 
-  // Worked out once per confirmed save rather than on every move: Sudoku replays its whole move log for an outcome.
+  // Worked out when the server confirms progress rather than on every render.
   const confirmedPlayCounts = useMemo(
     () => playCounts(rules, puzzle, confirmedProgress),
     [rules, puzzle, confirmedProgress],
@@ -87,7 +87,7 @@ function SavedProgressOnPuzzle<Puzzle, Progress>({
     [rules, puzzle, date, saver, progress, confirmedPlayCounts],
   );
 
-  return children({ progress, onProgress, confirmedProgress });
+  return children({ progress, onProgress, confirmedPlayCounts });
 }
 
 interface SavingStart<Puzzle, Progress> {
@@ -171,4 +171,9 @@ function withUnsentProgressFromOtherTabs<Puzzle, Progress>(
   if (rules.mergeProgress) return rules.mergeProgress(puzzle, next, unsent);
   const otherTabMovedFirst = rules.extendsProgress(previous, unsent) && !rules.extendsProgress(unsent, next);
   return otherTabMovedFirst ? unsent : next;
+}
+
+/** True once a play has done enough to count toward the daily streak, from which point how everyone did shows. */
+function playCounts<Puzzle, Progress>(rules: ProgressRules<Puzzle, Progress>, puzzle: Puzzle, progress: Progress) {
+  return rules.countsTowardStreak(rules.outcomeOf(puzzle, progress));
 }
