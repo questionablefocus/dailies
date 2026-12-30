@@ -134,7 +134,7 @@ export function createPlayRepository(db: D1Database) {
    * all. True when the play write changed a row.
    */
   async function writeChangedRow(write: D1PreparedStatement, alongside: D1PreparedStatement | undefined) {
-    const [result] = alongside ? await db.batch([write, alongside]) : [await write.run()];
+    const [result] = await db.batch(alongside ? [write, alongside] : [write]);
     return result !== undefined && result.meta.changes > 0;
   }
 }

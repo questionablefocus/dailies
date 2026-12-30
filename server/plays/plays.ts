@@ -35,8 +35,11 @@ export interface ProgressToSave {
 export type SaveRejection = ProgressRejection | "conflict";
 
 /** A save changing a play's outcome, as Plays tells other contexts about it. */
-export type PlayOutcomeChange = {
-  [G in GameSlug]: {
+export type PlayOutcomeChange = PlayOutcomeChangeOf<GameSlug>;
+
+/** A save changing the outcome of a play of one of the games in `G`, discriminated by `game`. */
+type PlayOutcomeChangeOf<Games extends GameSlug> = {
+  [G in Games]: {
     puzzleId: string;
     game: G;
     /** The outcome before the save, or undefined for a new play. */
@@ -45,15 +48,17 @@ export type PlayOutcomeChange = {
     /** When the save happened, as an ISO timestamp. */
     savedAt: string;
   };
-}[GameSlug];
+}[Games];
 
 /**
- * What another context writes when a save changes a play's outcome, if anything: one statement, run in the same D1
- * batch straight after the play write, so the two can't drift apart. The play write may change nothing (a concurrent
- * save got there first), so the statement must only take effect when the statement before it changed a row
- * (`WHERE changes() > 0`).
+ * A statement another context writes in the same D1 batch as a play, straight after the play write, so the two can't
+ * drift apart. The play write may change nothing (a concurrent save got there first), so the statement must only take
+ * effect when the statement before it changed a row (`WHERE changes() > 0`).
  */
-export type WriteOnOutcomeChange = (change: PlayOutcomeChange) => D1PreparedStatement | undefined;
+export type StatementAfterPlayWrite = D1PreparedStatement;
+
+/** What another context writes when a save changes a play's outcome, if anything. */
+export type WriteOnOutcomeChange = (change: PlayOutcomeChange) => StatementAfterPlayWrite | undefined;
 
 export type SaveResult =
   | { saved: true; play: Play }
@@ -65,10 +70,7 @@ export type SaveResult =
  * Plays application service: a player's progress and outcome on a puzzle. `writeOnOutcomeChange` lets another context
  * (Stats) write alongside a save that changes a play's outcome without Plays knowing about it.
  */
-export function createPlays(
-  db: D1Database,
-  { writeOnOutcomeChange }: { writeOnOutcomeChange?: WriteOnOutcomeChange } = {},
-) {
+export function createPlays(db: D1Database, { writeOnOutcomeChange }: { writeOnOutcomeChange: WriteOnOutcomeChange }) {
   const repository = createPlayRepository(db);
 
   return {
@@ -121,8 +123,8 @@ export function createPlays(
 
       const play = advancePlay(stored, request, check.state, now);
       if (stored && changesNothing(stored, play)) return { saved: true, play: stored };
-      const change = outcomeChangeOf(stored, play);
-      const alongside = change && writeOnOutcomeChange?.(change);
+      const change = outcomeChangeOf(play.game, stored, play);
+      const alongside = change && writeOnOutcomeChange(change);
       const written = stored
         ? await repository.update(play, stored.progress, alongside)
         : await repository.insert(play, alongside);
@@ -132,16 +134,19 @@ export function createPlays(
 }
 
 /** The outcome change a save makes, read by the game's rules, or none when the outcome stays the same. */
-function outcomeChangeOf(stored: Play | undefined, saved: Play): PlayOutcomeChange | undefined {
+function outcomeChangeOf<G extends GameSlug>(
+  game: G,
+  stored: Play | undefined,
+  saved: Play,
+): PlayOutcomeChangeOf<G> | undefined {
   if (stored && JSON.stringify(stored.outcome) === JSON.stringify(saved.outcome)) return undefined;
-  const change = {
+  return {
     puzzleId: saved.puzzleId,
-    game: saved.game,
-    before: stored && outcomeOf(saved.game, stored.outcome),
-    after: outcomeOf(saved.game, saved.outcome),
+    game,
+    before: stored && outcomeOf(game, stored.outcome),
+    after: outcomeOf(game, saved.outcome),
     savedAt: saved.updatedAt,
   };
-  return change as PlayOutcomeChange;
 }
 
 /**

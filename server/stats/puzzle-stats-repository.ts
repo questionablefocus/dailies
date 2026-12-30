@@ -16,29 +16,30 @@ interface PuzzleStatsRow {
 }
 
 /**
- * Adds a change to a puzzle's tally, key by key, only if the statement before it in the batch (the play write) changed
- * a row. A save on a puzzle without a tally starts one from the change alone, which can't be trusted until it is
- * rebuilt (`tally_version` NULL), and a change made under other tally rules than the stored tally's means it needs
- * rebuilding too.
+ * Adds a change to a puzzle's tally, only if the statement before it in the batch (the play write) changed a row:
+ * `tallyUpdate` sets each changed key (see `addToEachKey`). A save on a puzzle without a tally starts one from the
+ * change alone, which can't be trusted until it is rebuilt (`tally_version` NULL), and a change made under other tally
+ * rules than the stored tally's means it needs rebuilding too.
  */
-const ADD_TO_TALLY = `
-  INSERT INTO puzzle_stats (puzzle_id, game, tally, tally_version, revision, updated_at)
-  SELECT ?1, ?2, ?3, NULL, 1, ?5 WHERE changes() > 0
-  ON CONFLICT (puzzle_id) DO UPDATE SET
-    tally = (
-      SELECT json_group_object(key, total) FROM (
-        SELECT key, SUM(value) AS total FROM (
-          SELECT key, value FROM json_each(puzzle_stats.tally)
-          UNION ALL
-          SELECT key, value FROM json_each(excluded.tally)
-        )
-        GROUP BY key
-        HAVING total <> 0
-      )
-    ),
-    tally_version = CASE WHEN puzzle_stats.tally_version = ?4 THEN ?4 END,
-    revision = puzzle_stats.revision + 1,
-    updated_at = excluded.updated_at`;
+function addToTally(tallyUpdate: string): string {
+  return `
+    INSERT INTO puzzle_stats (puzzle_id, game, tally, tally_version, revision, updated_at)
+    SELECT ?1, ?2, ?3, NULL, 1, ?5 WHERE changes() > 0
+    ON CONFLICT (puzzle_id) DO UPDATE SET
+      tally = ${tallyUpdate},
+      tally_version = CASE WHEN puzzle_stats.tally_version = ?4 THEN ?4 END,
+      revision = puzzle_stats.revision + 1,
+      updated_at = excluded.updated_at`;
+}
+
+/** Each key's JSON path and amount, bound from `?6` on: D1 binds JS numbers as REAL, so each amount is cast back. */
+function addToEachKey(keyCount: number): string {
+  const additions = Array.from({ length: keyCount }, (_, index) => {
+    const [path, amount] = [6 + 2 * index, 7 + 2 * index];
+    return `?${path}, COALESCE(json_extract(puzzle_stats.tally, ?${path}), 0) + CAST(?${amount} AS INTEGER)`;
+  });
+  return `json_set(puzzle_stats.tally, ${additions.join(", ")})`;
+}
 
 /** Stores a tally rebuilt from every play, unless a save changed the stored one since `?6` was read (NULL: none). */
 const STORE_REBUILT_TALLY = `
@@ -71,7 +72,17 @@ export function createPuzzleStatsRepository(db: D1Database) {
       tallyVersion: number,
       at: string,
     ): D1PreparedStatement {
-      return db.prepare(ADD_TO_TALLY).bind(puzzle.id, puzzle.game, JSON.stringify(change), tallyVersion, at);
+      const changes = Object.entries(change);
+      return db
+        .prepare(addToTally(addToEachKey(changes.length)))
+        .bind(
+          puzzle.id,
+          puzzle.game,
+          JSON.stringify(change),
+          tallyVersion,
+          at,
+          ...changes.flatMap(([key, amount]) => [`$."${key}"`, amount]),
+        );
     },
 
     /** Stores a rebuilt tally if the stored one is still at `readRevision` (undefined: there was none). */

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { type GameSlug, games } from "../games/catalog";
 import { restart, strike, STRUCK_CELLS, threeMistakes } from "../games/sum-strike/test-puzzles";
 import { createServices } from "../server/services";
+import { createPuzzleStatsProjection } from "../server/stats/puzzle-stats";
 import {
   daysFromToday,
   fixtureAnagramPuzzleOn,
@@ -74,7 +75,7 @@ async function playRandomly(game: GameSlug, today: string, random: () => number)
       return { player: await newPlayer(), saves: path.slice(0, 1 + Math.floor(random() * path.length)) };
     }),
   );
-  const statuses: number[] = [];
+  const results: string[] = [];
   while (players.some(({ saves }) => saves.length > 0)) {
     const round = Array.from({ length: 3 }, () => {
       const playing = players.filter(({ saves }) => saves.length > 0);
@@ -86,9 +87,17 @@ async function playRandomly(game: GameSlug, today: string, random: () => number)
     const responses = await Promise.all(
       round.map(({ player, progress }) => player.saveProgress(game, today, progress)),
     );
-    statuses.push(...responses.map((response) => response.status));
+    // oxlint-disable-next-line no-await-in-loop
+    results.push(...(await Promise.all(responses.map(saveResultOf))));
   }
-  return statuses;
+  return results;
+}
+
+/** "saved", or why a save was refused ("conflict" when another save of the same play landed first). */
+async function saveResultOf(response: Response): Promise<string> {
+  if (response.status === 200) return "saved";
+  const { error } = await response.json<{ error?: string }>();
+  return `${response.status} ${error}`;
 }
 
 async function tallyVersionOf(puzzleId: string) {
@@ -99,6 +108,9 @@ async function tallyVersionOf(puzzleId: string) {
 }
 
 describe("puzzle stats projection", () => {
+  /** Saves that lost to another save of the same play, whose tally change the `changes()` gate must skip. */
+  let conflicts = 0;
+
   it.each(games.map(({ slug }) => slug))(
     "keeps %s puzzle stats equal to recounting every play, over random play sequences",
     async (game) => {
@@ -109,8 +121,10 @@ describe("puzzle stats projection", () => {
 
       for (const seed of [1, 2, 3]) {
         // oxlint-disable-next-line no-await-in-loop -- each sequence builds on the plays before it
-        const statuses = await playRandomly(game, today, randomFrom(seed * 7919 + game.length));
-        expect(statuses.filter((status) => status !== 200 && status !== 409)).toEqual([]);
+        const results = await playRandomly(game, today, randomFrom(seed * 7919 + game.length));
+        const refused = results.filter((result) => result !== "saved");
+        expect(refused.filter((result) => result !== "409 conflict" && result !== "409 progress_rewound")).toEqual([]);
+        conflicts += refused.filter((result) => result === "409 conflict").length;
 
         // oxlint-disable-next-line no-await-in-loop -- the saves kept a tally that is read as it is, not rebuilt
         expect(await tallyVersionOf(puzzle.id)).not.toBeNull();
@@ -126,4 +140,26 @@ describe("puzzle stats projection", () => {
       }
     },
   );
+
+  // Runs after the random plays above (a file's tests run in order), over every game's runs.
+  it("had saves lose a race in the random plays, so the gate on the play write was tested", () => {
+    expect(conflicts).toBeGreaterThan(0);
+  });
+
+  it("keeps a save that lands while the puzzle's tally is being rebuilt", async () => {
+    const today = daysFromToday(0);
+    const puzzle = await publishFixturePuzzle("word-guess", today);
+    const [first, second] = [await newPlayer(), await newPlayer()];
+    expect((await first.saveProgress("word-guess", today, { guesses: [fixtureAnswerOn(today)] })).status).toBe(200);
+    const { plays, stats } = createServices(env);
+
+    // The rebuild reads the stored tally (which the first save started), then the plays; the second save lands after.
+    await createPuzzleStatsProjection(env.DB).tallyOf(puzzle, async () => {
+      const playsBeforeTheSave = await plays.listByPuzzle(puzzle);
+      expect((await second.saveProgress("word-guess", today, { guesses: ["slate"] })).status).toBe(200);
+      return playsBeforeTheSave;
+    });
+
+    expect(await stats.forPuzzle(puzzle)).toMatchObject({ players: 2, completions: 1 });
+  });
 });

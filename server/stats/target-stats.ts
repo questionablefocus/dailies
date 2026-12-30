@@ -22,7 +22,7 @@ export interface TargetPuzzleStats {
 type TargetPlay = PlaySummaryOf<"target">;
 
 /** Every stored play has started (a play is saved from the player's first step), so rates are of every play. */
-export const targetStats: GameStats<"target", TargetPlayerStats, TargetPuzzleStats> = {
+export const targetStats: GameStats<"target", TargetPlayerStats, TargetPuzzleStats, "solved" | "onPar"> = {
   playerStats(plays) {
     const solved = solvedPlays(plays);
     return {
@@ -32,8 +32,10 @@ export const targetStats: GameStats<"target", TargetPlayerStats, TargetPuzzleSta
     };
   },
 
-  puzzleTally(outcome) {
-    return { solved: outcome.solved ? 1 : 0, onPar: outcome.solved && isOnPar(outcome) ? 1 : 0 };
+  countPlay(outcome, count) {
+    if (!outcome.solved) return;
+    count("solved", 1);
+    if (isOnPar(outcome)) count("onPar", 1);
   },
 
   puzzleStats(tally) {

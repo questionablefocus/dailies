@@ -20,7 +20,7 @@ export interface SudokuPuzzleStats {
 type SudokuPlay = PlaySummaryOf<"sudoku">;
 
 /** Every stored play has started (a play is saved from the player's first move), so rates are of every play. */
-export const sudokuStats: GameStats<"sudoku", SudokuPlayerStats, SudokuPuzzleStats> = {
+export const sudokuStats: GameStats<"sudoku", SudokuPlayerStats, SudokuPuzzleStats, "solved"> = {
   playerStats(plays) {
     return {
       solved: solvedCount(plays),
@@ -34,8 +34,8 @@ export const sudokuStats: GameStats<"sudoku", SudokuPlayerStats, SudokuPuzzleSta
     };
   },
 
-  puzzleTally(outcome) {
-    return { solved: outcome.solved ? 1 : 0 };
+  countPlay(outcome, count) {
+    if (outcome.solved) count("solved", 1);
   },
 
   puzzleStats(tally) {

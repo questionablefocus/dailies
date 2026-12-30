@@ -3,6 +3,7 @@ import type { Plays, StreakPlay } from "../plays/plays";
 import type { CalendarDate } from "../shared/calendar-date";
 import { type GamePlayerStats, type GamePuzzleStats, statsFor } from "./game-stats";
 import type { PuzzleStatsProjection } from "./puzzle-stats";
+import { countIn, type PuzzleTally } from "./puzzle-tally";
 import { streaksOver } from "./streaks";
 
 interface StatsEveryGameHas {
@@ -53,8 +54,9 @@ export function createStats(plays: Plays, puzzleStats: PuzzleStatsProjection) {
     },
 
     /** Everyone's stats for one puzzle. */
-    forPuzzle<G extends GameSlug>(puzzle: { id: string; game: G }): Promise<PuzzleStatsFor<G>> {
-      return puzzleStats.statsFor(puzzle, () => plays.listByPuzzle(puzzle));
+    async forPuzzle<G extends GameSlug>(puzzle: { id: string; game: G }): Promise<PuzzleStatsFor<G>> {
+      const tally = await puzzleStats.tallyOf(puzzle, () => plays.listByPuzzle(puzzle));
+      return puzzleStatsFrom(puzzle.game, tally);
     },
   };
 
@@ -74,6 +76,17 @@ export function createStats(plays: Plays, puzzleStats: PuzzleStatsProjection) {
     const gameSpecific: GamePlayerStats<G> = statsFor(game).playerStats(playsOfGame, today);
     return { ...tagged, ...everyGameHas, ...gameSpecific };
   }
+}
+
+/** Everyone's stats for a puzzle of `game`, worked out from its tally. */
+function puzzleStatsFrom<G extends GameSlug>(game: G, tally: PuzzleTally): PuzzleStatsFor<G> {
+  const tagged: { game: G } = { game };
+  const everyGameHas: PuzzleStatsEveryGameHas = {
+    players: countIn(tally, "players"),
+    completions: countIn(tally, "completions"),
+  };
+  const gameSpecific: GamePuzzleStats<G> = statsFor(game).puzzleStats(tally);
+  return { ...tagged, ...everyGameHas, ...gameSpecific };
 }
 
 /** Runs of consecutive puzzle dates whose play counted toward the streak on the day. */

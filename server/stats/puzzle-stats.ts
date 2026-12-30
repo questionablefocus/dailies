@@ -1,10 +1,9 @@
 import type { GameSlug } from "../../games/catalog";
 import { gameRules, type OutcomeOf } from "../../games/rules";
-import type { PlayOutcomeChange, PlaySummaryOf } from "../plays/plays";
+import type { PlayOutcomeChange, StatementAfterPlayWrite } from "../plays/plays";
 import { statsFor } from "./game-stats";
 import { createPuzzleStatsRepository } from "./puzzle-stats-repository";
-import { countIn, PUZZLE_TALLY_VERSION, type PuzzleTally, sumOfTallies, tallyChange } from "./puzzle-tally";
-import type { PuzzleStatsFor } from "./stats";
+import { type CountInto, PUZZLE_TALLY_VERSION, type PuzzleTally, tallyCountedBy } from "./puzzle-tally";
 
 /**
  * Everyone's stats for each puzzle, kept as a tally per puzzle (the `puzzle_stats` projection) so reading them reads
@@ -17,42 +16,42 @@ export function createPuzzleStatsProjection(db: D1Database) {
 
   return {
     /** The statement adding a play's outcome change to its puzzle's tally, or none if the tally stays the same. */
-    writeOnOutcomeChange(change: PlayOutcomeChange): D1PreparedStatement | undefined {
-      const before = change.before === undefined ? undefined : tallyOfPlay(change.game, change.before);
-      const difference = tallyChange(before, tallyOfPlay(change.game, change.after));
+    writeOnOutcomeChange(change: PlayOutcomeChange): StatementAfterPlayWrite | undefined {
+      const difference = tallyCountedBy((count) => {
+        if (change.before !== undefined) countPlay(change.game, change.before, (key, amount) => count(key, -amount));
+        countPlay(change.game, change.after, count);
+      });
       if (Object.keys(difference).length === 0) return undefined;
       const puzzle = { id: change.puzzleId, game: change.game };
       return repository.addStatement(puzzle, difference, PUZZLE_TALLY_VERSION, change.savedAt);
     },
 
-    /** Everyone's stats for one puzzle, from its tally, rebuilt from `playsOfPuzzle` first if it can't be trusted. */
-    async statsFor<G extends GameSlug>(
+    /** A puzzle's tally, rebuilt from `playsOfPuzzle` first if the stored one can't be trusted. */
+    async tallyOf<G extends GameSlug>(
       puzzle: { id: string; game: G },
-      playsOfPuzzle: () => Promise<readonly PlaySummaryOf<G>[]>,
+      playsOfPuzzle: () => Promise<readonly { outcome: OutcomeOf<G> }[]>,
       now: Date = new Date(),
-    ): Promise<PuzzleStatsFor<G>> {
+    ): Promise<PuzzleTally> {
       const stored = await repository.find(puzzle.id);
-      if (stored?.tallyVersion === PUZZLE_TALLY_VERSION) return puzzleStatsFrom(puzzle.game, stored.tally);
+      if (stored?.tallyVersion === PUZZLE_TALLY_VERSION) return stored.tally;
 
       // Read after the stored tally, so a save between the two reads is in the plays and also moves the revision.
       const plays = await playsOfPuzzle();
-      const tally = sumOfTallies(plays.map((play) => tallyOfPlay(puzzle.game, play.outcome)));
+      const tally = tallyCountedBy((count) => {
+        for (const play of plays) countPlay(puzzle.game, play.outcome, count);
+      });
       await repository.storeRebuilt(puzzle, tally, PUZZLE_TALLY_VERSION, stored?.revision, now.toISOString());
-      return puzzleStatsFrom(puzzle.game, tally);
+      return tally;
     },
   };
 }
 
-/** What one play adds to its puzzle's tally: a player, a completion if it counts toward the streak, and its game's counts. */
-function tallyOfPlay<G extends GameSlug>(game: G, outcome: OutcomeOf<G>): PuzzleTally {
-  const counts = gameRules[game].countsTowardStreak(outcome as never);
-  return { players: 1, completions: counts ? 1 : 0, ...statsFor(game).puzzleTally(outcome) };
-}
-
-function puzzleStatsFrom<G extends GameSlug>(game: G, tally: PuzzleTally): PuzzleStatsFor<G> {
-  const tagged: { game: G } = { game };
-  const everyGameHas = { players: countIn(tally, "players"), completions: countIn(tally, "completions") };
-  return { ...tagged, ...everyGameHas, ...statsFor(game).puzzleStats(tally) } as PuzzleStatsFor<G>;
+/** Counts what one play adds to its puzzle's tally: a player, a completion if it counts, and its game's own counts. */
+function countPlay<G extends GameSlug>(game: G, outcome: OutcomeOf<G>, count: CountInto<string>): void {
+  const rules = gameRules[game];
+  count("players", 1);
+  if (rules.countsTowardStreak(outcome)) count("completions", 1);
+  statsFor(game).countPlay(outcome, count);
 }
 
 export type PuzzleStatsProjection = ReturnType<typeof createPuzzleStatsProjection>;
