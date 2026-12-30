@@ -1,5 +1,14 @@
 import { CELL_COUNT } from "../../games/sudoku/puzzle";
-import { type CandidateGrid, candidateGridOf, digitBit, digitsIn, digitsString, PEERS, sizeOf } from "./candidates";
+import {
+  type CandidateGrid,
+  candidateGridOf,
+  copyOf,
+  digitsIn,
+  digitsString,
+  PEERS,
+  place,
+  sizeOf,
+} from "./candidates";
 
 /** How many solutions a grid has (stopping at `limit`), and the first one found, as 81 digits. */
 export interface SolutionCount {
@@ -53,13 +62,7 @@ function emptyCellWithFewestCandidates(grid: CandidateGrid): number | undefined 
 
 /** A copy of the grid with the digit placed, or undefined if that leaves a peer with nothing it can take. */
 function fill(grid: CandidateGrid, cell: number, digit: number): CandidateGrid | undefined {
-  const next: CandidateGrid = { digits: [...grid.digits], candidates: [...grid.candidates] };
-  next.digits[cell] = digit;
-  next.candidates[cell] = 0;
-  for (const peer of PEERS[cell]!) {
-    if (next.digits[peer] !== 0) continue;
-    next.candidates[peer]! &= ~digitBit(digit);
-    if (next.candidates[peer] === 0) return undefined;
-  }
-  return next;
+  const next = copyOf(grid);
+  place(next, cell, digit);
+  return PEERS[cell]!.some((peer) => next.digits[peer] === 0 && next.candidates[peer] === 0) ? undefined : next;
 }

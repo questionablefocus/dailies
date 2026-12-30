@@ -50,8 +50,11 @@ export interface CandidateGrid {
   candidates: DigitSet[];
 }
 
-/** The grid for 81 givens (0 = empty), or undefined if two givens clash. */
+const GIVENS = new RegExp(`^[0-9]{${CELL_COUNT}}$`);
+
+/** The grid for 81 givens (0 = empty), or undefined if they aren't 81 digits or two of them clash. */
 export function candidateGridOf(givens: string): CandidateGrid | undefined {
+  if (!GIVENS.test(givens)) return undefined;
   const grid: CandidateGrid = {
     digits: Array<number>(CELL_COUNT).fill(0),
     candidates: Array<DigitSet>(CELL_COUNT).fill(ALL_DIGITS),
@@ -63,6 +66,10 @@ export function candidateGridOf(givens: string): CandidateGrid | undefined {
     place(grid, cell, digit);
   }
   return grid;
+}
+
+export function copyOf(grid: Readonly<CandidateGrid>): CandidateGrid {
+  return { digits: [...grid.digits], candidates: [...grid.candidates] };
 }
 
 /** Fills a cell, taking its digit out of every peer's candidates. */

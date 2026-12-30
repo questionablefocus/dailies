@@ -19,6 +19,13 @@ export const PUZZLE_NEEDING: Readonly<Record<string, string>> = {
   "simple colouring": "690054000000020090004310200509100020000000040010000075020700310000000600035000000",
 };
 
+/**
+ * Simple colouring has two rules. The "simple colouring" puzzle above needs colour wrap (a colour twice in a unit);
+ * this one needs colour trap (a cell outside the chain seeing both colours).
+ */
+export const PUZZLE_NEEDING_COLOUR_TRAP =
+  "001500300000000000006014080040830002900007400072000500000000040003080600020900703";
+
 /** Puzzles with one solution that need more than the solver's techniques. */
 export const TOO_HARD = {
   /** Arto Inkala's puzzle, published in 2012 as the world's hardest. */
