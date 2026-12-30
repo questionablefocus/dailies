@@ -47,7 +47,7 @@ describe("How a Sum Strike play went", () => {
 
   it("counts the lives left and shows them as hearts", () => {
     expect(livesLeft(1)).toBe(2);
-    expect(heartsFor(2)).toBe("❤️❤️🤍");
+    expect(heartsFor(2)).toBe("💜💜🤍");
     expect(heartsFor(0)).toBe("🤍🤍🤍");
   });
 });
