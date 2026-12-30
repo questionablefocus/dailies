@@ -4,13 +4,9 @@
  */
 import { startFakeIssuer } from "@questionablefocus/auth-client/testing/node";
 
-import { fakeAuthService } from "./fake-auth-service";
+import { fakeDailiesApp } from "../../test/fake-dailies-app";
 
-const appUrl = process.argv[2];
-if (!appUrl) throw new Error("Pass Dailies' URL, such as http://localhost:4180");
-const { port, clientSecret } = fakeAuthService(appUrl);
+const [appUrl, authServiceUrl] = process.argv.slice(2);
+if (!appUrl || !authServiceUrl) throw new Error("Pass Dailies' URL and the fake auth service's URL");
 
-await startFakeIssuer({
-  port,
-  apps: [{ clientId: "dailies", clientSecret, redirectUris: [new URL("/auth/callback", appUrl).href] }],
-});
+await startFakeIssuer({ port: Number(new URL(authServiceUrl).port), apps: [fakeDailiesApp(appUrl)] });

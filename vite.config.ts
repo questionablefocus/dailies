@@ -25,7 +25,7 @@ function withLocalSignIn(config: WorkerConfig): void {
   if (!issuer) return;
   if (new URL(issuer).hostname !== "localhost") throw new Error("LOCAL_AUTH_ISSUER must be an origin on localhost");
   config.vars = { ...config.vars, AUTH_ISSUER: issuer };
-  config.secrets = { required: [...new Set([...(config.secrets?.required ?? []), "DAILIES_CLIENT_SECRET"])] };
+  config.secrets = { ...config.secrets, required: [...(config.secrets?.required ?? []), "DAILIES_CLIENT_SECRET"] };
 }
 
 export default defineConfig({

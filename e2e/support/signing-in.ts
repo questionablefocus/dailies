@@ -6,17 +6,25 @@ export function newEmail(): string {
 }
 
 /**
- * Makes the page's sign-ins sign in as `email`: the fake auth service signs in whoever the authorize request's
- * `login_hint` names, so this adds it to Dailies' redirect there. (Playwright only routes the first URL of a redirect
- * chain, so the fake's own `/authorize` can't be routed.)
+ * Makes the page's sign-ins, from now on, sign in as `email`: the fake auth service signs in whoever the authorize
+ * request's `login_hint` names, so this adds it to Dailies' redirect there. (Playwright only routes the first URL of a
+ * redirect chain, so the fake's own `/authorize` can't be routed.)
  */
-export async function signInAs(page: Page, email: string): Promise<void> {
+export async function signInsWillBeAs(page: Page, email: string): Promise<void> {
   await page.route(/\/auth\/sign-in/, async (route) => {
     const response = await route.fetch({ maxRedirects: 0 });
     const location = new URL(response.headers()["location"] ?? "");
     location.searchParams.set("login_hint", email);
     await route.fulfill({ response, headers: { ...response.headers(), location: location.href } });
   });
+}
+
+/** Opens `from` and signs in as `email` with the header's "Sign in" link, coming back to `from`. */
+export async function signInFromTheHeader(page: Page, email: string, { from = "/" } = {}): Promise<void> {
+  await signInsWillBeAs(page, email);
+  await page.goto(from);
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await expect(accountMenu(page, email)).toBeVisible();
 }
 
 /** The header's account menu, once someone is signed in. */

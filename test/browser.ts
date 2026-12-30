@@ -1,10 +1,7 @@
-import { exports } from "cloudflare:workers";
 import { vi } from "vitest";
 
 import { TIME_ZONE_COOKIE } from "../server/players/local-date";
-import { newClientAddress } from "./support";
-
-const APP_ORIGIN = "https://dailies.test";
+import { newClientAddress, requestAsPlayer, type RequestOptions } from "./support";
 
 /** The session cookie the auth client sets, spelled out so a rename fails the tests. */
 export const SESSION_COOKIE = "__Host-dailies_session";
@@ -27,12 +24,9 @@ export class Browser {
   }
 
   /** Requests a path on Dailies with this browser's cookies, keeping any cookies the response sets. */
-  async request(path: string, init: RequestInit & { headers?: Record<string, string> } = {}): Promise<Response> {
-    const response = await exports.default.fetch(`${APP_ORIGIN}${path}`, {
-      ...init,
-      redirect: "manual",
-      headers: { ...init.headers, cookie: cookieHeader(this.#appCookies), "CF-Connecting-IP": this.#address },
-    });
+  async request(path: string, init: RequestOptions = {}): Promise<Response> {
+    const cookies = Object.fromEntries(this.#appCookies);
+    const response = await requestAsPlayer(path, cookies, { ...init, redirect: "manual" }, this.#address);
     keepCookies(this.#appCookies, response);
     return response;
   }
@@ -50,14 +44,10 @@ export class Browser {
     return this.request(callback.pathname + callback.search);
   }
 
-  /** Posts the account menu's sign-out form, with "Sign out of all apps" when `scope` says so. */
-  signOut({ scope }: { scope?: string } = {}): Promise<Response> {
-    const body = new URLSearchParams(scope ? { scope } : {});
-    return this.request("/auth/sign-out", {
-      method: "POST",
-      body,
-      headers: { "Sec-Fetch-Site": "same-origin", "Content-Type": "application/x-www-form-urlencoded" },
-    });
+  /** Presses one of the account menu's sign-out buttons: "Sign out", or "Sign out of all apps" with `ofAllApps`. */
+  signOut({ ofAllApps = false } = {}): Promise<Response> {
+    const path = ofAllApps ? "/auth/sign-out-of-all-apps" : "/auth/sign-out";
+    return this.request(path, { method: "POST", headers: { "Sec-Fetch-Site": "same-origin" } });
   }
 
   /** Follows a link to the fake auth service with this browser's cookies there, without following its redirect. */

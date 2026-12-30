@@ -12,7 +12,7 @@
     // The random client addresses the Worker tests and end-to-end tests play from.
     "test/random-client-network.ts",
     // The fake auth service the Worker tests sign in with, started in Node.
-    "test/fake-issuer-app.ts",
+    "test/fake-dailies-app.ts",
     "test/fake-issuer-setup.ts",
     "test/provided-context.d.ts",
     "e2e/**/*.ts",

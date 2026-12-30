@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, inject, it } from "vitest";
 
-import { SIGN_OUT_OF_ALL_APPS } from "../app/auth/sign-out-scope";
 import { Browser, onTheRealClock, pastTheSessionCheck, redirectFrom, SESSION_COOKIE, signInPath } from "./browser";
 import { visibleText } from "./support";
 
@@ -77,12 +76,12 @@ describe("signing out", () => {
     const browser = new Browser();
     await browser.signIn();
 
-    const signedOut = await browser.signOut({ scope: SIGN_OUT_OF_ALL_APPS });
-    const signOutPage = new URL(redirectFrom(signedOut));
+    const signedOut = await browser.signOut({ ofAllApps: true });
+    const signOutPage = new URL(redirectFrom(await browser.request(redirectFrom(signedOut))));
 
+    expect(signedOut.headers.getSetCookie()).toContainEqual(CLEARED_SESSION);
     expect(signOutPage.origin + signOutPage.pathname).toBe(`${AUTH_SERVICE}/sign-out`);
     expect(signOutPage.searchParams.get("post_logout_redirect_uri")).toBe("https://dailies.test/");
-    expect(signedOut.headers.getSetCookie()).toContainEqual(CLEARED_SESSION);
   });
 
   it("refuses a sign-out posted from another site", async () => {

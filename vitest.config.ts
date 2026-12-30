@@ -1,7 +1,7 @@
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
-import { TEST_APP } from "./test/fake-issuer-app";
+import { fakeDailiesApp, WORKER_TESTS_ORIGIN } from "./test/fake-dailies-app";
 
 /** Tests of Dailies where signing in isn't set up, as in production until it goes live. */
 const WITHOUT_SIGN_IN_TESTS = "test/without-sign-in/**/*.test.ts";
@@ -20,7 +20,12 @@ function workerTests({ name, include, exclude = [], signIn }: WorkerTests) {
           bindings: {
             TEST_MIGRATIONS: await readD1Migrations("./migrations"),
             PUZZLE_SEED_SECRET: "test-seed-secret",
-            ...(signIn ? { AUTH_ISSUER: inject("fakeIssuerUrl"), DAILIES_CLIENT_SECRET: TEST_APP.clientSecret } : {}),
+            ...(signIn
+              ? {
+                  AUTH_ISSUER: inject("fakeIssuerUrl"),
+                  DAILIES_CLIENT_SECRET: fakeDailiesApp(WORKER_TESTS_ORIGIN).clientSecret,
+                }
+              : {}),
           },
         },
       })),

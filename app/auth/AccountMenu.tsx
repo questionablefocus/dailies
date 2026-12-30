@@ -1,7 +1,6 @@
 import { useLocation } from "react-router";
 
 import type { AccountState } from "./account";
-import { SIGN_OUT_OF_ALL_APPS } from "./sign-out-scope";
 
 /** The header's corner for signing in: a "Sign in" link, or the account's name or picture with a menu. */
 export function AccountMenu({ account }: { account: AccountState }) {
@@ -38,19 +37,18 @@ function SignedInMenu({ name, picture }: { name: string; picture: string | null 
         <p className="truncate px-3 py-2 text-sm text-stone-500">{name}</p>
         <form method="post" action="/auth/sign-out">
           <SignOutButton>Sign out</SignOutButton>
-          <SignOutButton scope={SIGN_OUT_OF_ALL_APPS}>Sign out of all apps</SignOutButton>
+          <SignOutButton formAction="/auth/sign-out-of-all-apps">Sign out of all apps</SignOutButton>
         </form>
       </div>
     </details>
   );
 }
 
-function SignOutButton({ scope, children }: { scope?: string; children: string }) {
+function SignOutButton({ formAction, children }: { formAction?: string; children: string }) {
   return (
     <button
       type="submit"
-      name={scope && "scope"}
-      value={scope}
+      formAction={formAction}
       className="block w-full rounded-md px-3 py-2 text-left text-sm font-medium hover:bg-stone-100"
     >
       {children}

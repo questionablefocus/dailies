@@ -18,8 +18,9 @@ describe("Dailies where signing in isn't set up, as in production until it goes 
       browser.request(signInPath("/")),
       browser.request("/auth/callback?code=x&state=y"),
       browser.signOut(),
+      browser.signOut({ ofAllApps: true }),
     ]);
 
-    expect(responses.map((response) => response.status)).toEqual([503, 503, 503]);
+    expect(responses.map((response) => response.status)).toEqual([503, 503, 503, 503]);
   });
 });

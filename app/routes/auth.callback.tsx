@@ -16,7 +16,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   try {
     return await requireAuthClient().handleCallback(request);
   } catch (error) {
-    if (error instanceof SignInError) return data({ problem: error.problem }, { status: 400 });
+    if (error instanceof SignInError) return data(null, { status: 400 });
     throw error;
   }
 }
