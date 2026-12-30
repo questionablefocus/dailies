@@ -1,7 +1,8 @@
 import { isMistakeFree } from "../../games/sum-strike/outcome";
 import type { PlaySummaryOf } from "../plays/plays";
 import type { GameStats } from "./game-stats";
-import { average, percentage } from "./numbers";
+import { average, meanOf, percentage } from "./numbers";
+import { countIn } from "./puzzle-tally";
 
 export interface SumStrikePlayerStats {
   solved: number;
@@ -35,12 +36,21 @@ export const sumStrikeStats: GameStats<"sum-strike", SumStrikePlayerStats, SumSt
     };
   },
 
-  puzzleStats(plays) {
-    const solved = solvedPlays(plays);
+  puzzleTally(outcome) {
     return {
-      solveRate: percentage(solved.length, plays.length),
-      shareMistakeFree: percentage(solved.filter((play) => isMistakeFree(play.outcome)).length, solved.length),
-      averageRestarts: averageRestartsOf(plays),
+      solved: outcome.solved ? 1 : 0,
+      mistakeFree: outcome.solved && isMistakeFree(outcome) ? 1 : 0,
+      restarts: outcome.restarts,
+    };
+  },
+
+  puzzleStats(tally) {
+    const players = countIn(tally, "players");
+    const solved = countIn(tally, "solved");
+    return {
+      solveRate: percentage(solved, players),
+      shareMistakeFree: percentage(countIn(tally, "mistakeFree"), solved),
+      averageRestarts: meanOf(countIn(tally, "restarts"), players),
     };
   },
 };

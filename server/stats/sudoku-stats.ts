@@ -2,6 +2,7 @@ import { type Difficulty, DIFFICULTIES } from "../../games/sudoku/puzzle";
 import type { PlaySummaryOf } from "../plays/plays";
 import type { GameStats } from "./game-stats";
 import { percentage } from "./numbers";
+import { countIn } from "./puzzle-tally";
 
 export interface SudokuPlayerStats {
   solved: number;
@@ -33,8 +34,12 @@ export const sudokuStats: GameStats<"sudoku", SudokuPlayerStats, SudokuPuzzleSta
     };
   },
 
-  puzzleStats(plays) {
-    return { solveRate: solveRateOf(plays) };
+  puzzleTally(outcome) {
+    return { solved: outcome.solved ? 1 : 0 };
+  },
+
+  puzzleStats(tally) {
+    return { solveRate: percentage(countIn(tally, "solved"), countIn(tally, "players")) };
   },
 };
 

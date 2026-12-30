@@ -1,7 +1,9 @@
 import type { GameSlug } from "../../games/catalog";
+import type { OutcomeOf } from "../../games/rules";
 import type { PlaySummaryOf } from "../plays/plays";
 import type { CalendarDate } from "../shared/calendar-date";
 import { anagramStats } from "./anagram-stats";
+import type { PuzzleTally } from "./puzzle-tally";
 import { sudokuStats } from "./sudoku-stats";
 import { sumStrikeStats } from "./sum-strike-stats";
 import { targetStats } from "./target-stats";
@@ -11,8 +13,10 @@ import { wordGuessStats } from "./word-guess-stats";
 export interface GameStats<G extends GameSlug, PlayerStats, PuzzleStats> {
   /** Game-specific stats over one player's plays of this game. */
   playerStats(plays: readonly PlaySummaryOf<G>[], today: CalendarDate): PlayerStats;
-  /** Game-specific aggregates over every player's play of one puzzle. */
-  puzzleStats(plays: readonly PlaySummaryOf<G>[]): PuzzleStats;
+  /** What one play adds to its puzzle's tally, beyond the player and the completion every game counts. */
+  puzzleTally(outcome: OutcomeOf<G>): PuzzleTally;
+  /** Game-specific aggregates over every player's play of one puzzle, from its tally (with `players` in it). */
+  puzzleStats(tally: PuzzleTally): PuzzleStats;
 }
 
 const statsByGame = {

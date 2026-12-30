@@ -77,9 +77,12 @@ export function createPlayRepository(db: D1Database) {
       return results.map(summaryFromRow);
     },
 
-    /** Inserts a new play. Returns false if the player already has a play for this puzzle. */
-    async insert(play: PlayRecord): Promise<boolean> {
-      const result = await db
+    /**
+     * Inserts a new play, with `alongside` (if any) straight after it in the same batch. Returns false if the player
+     * already has a play for this puzzle.
+     */
+    insert(play: PlayRecord, alongside?: D1PreparedStatement): Promise<boolean> {
+      const statement = db
         .prepare(
           `INSERT INTO plays (${PLAY_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
         )
@@ -96,17 +99,17 @@ export function createPlayRepository(db: D1Database) {
           play.startedAt,
           play.updatedAt,
           play.finishedAt,
-        )
-        .run();
-      return result.meta.changes > 0;
+        );
+      return writeChangedRow(statement, alongside);
     },
 
     /**
      * Updates a play only if its progress is still `expectedProgress`, so concurrent saves can't overwrite each other.
-     * `on_the_day` never goes back to 0, even if a save that read the play before it was set lands after.
+     * `on_the_day` never goes back to 0, even if a save that read the play before it was set lands after. `alongside`
+     * (if any) goes straight after it in the same batch.
      */
-    async update(play: PlayRecord, expectedProgress: unknown): Promise<boolean> {
-      const result = await db
+    update(play: PlayRecord, expectedProgress: unknown, alongside?: D1PreparedStatement): Promise<boolean> {
+      const statement = db
         .prepare(
           `UPDATE plays SET status = ?, progress = ?, outcome = ?, on_the_day = MAX(on_the_day, ?), updated_at = ?,
            finished_at = ?
@@ -121,11 +124,19 @@ export function createPlayRepository(db: D1Database) {
           play.finishedAt,
           play.id,
           JSON.stringify(expectedProgress),
-        )
-        .run();
-      return result.meta.changes > 0;
+        );
+      return writeChangedRow(statement, alongside);
     },
   };
+
+  /**
+   * Runs a play write, and `alongside` straight after it in one batch (a transaction), so they land together or not at
+   * all. True when the play write changed a row.
+   */
+  async function writeChangedRow(write: D1PreparedStatement, alongside: D1PreparedStatement | undefined) {
+    const [result] = alongside ? await db.batch([write, alongside]) : [await write.run()];
+    return result !== undefined && result.meta.changes > 0;
+  }
 }
 
 function fromRow(row: PlayRow): PlayRecord {

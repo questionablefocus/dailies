@@ -1,7 +1,8 @@
 import { hasReachedMilestone, MILESTONES, type MilestoneId } from "../../games/anagram/milestones";
 import { type AnagramOutcome, isDone } from "../../games/anagram/outcome";
 import type { GameStats } from "./game-stats";
-import { average, percentage, sum } from "./numbers";
+import { meanOf, percentage, sum } from "./numbers";
+import { countIn } from "./puzzle-tally";
 
 export interface AnagramPlayerStats {
   /** Puzzles with every goal word found. */
@@ -32,18 +33,30 @@ export const anagramStats: GameStats<"anagram", AnagramPlayerStats, AnagramPuzzl
     };
   },
 
-  puzzleStats(plays) {
-    const outcomes = plays.map((play) => play.outcome);
-    const reaching = countReachingEachMilestone(outcomes);
+  puzzleTally(outcome) {
+    const reached = MILESTONES.filter(({ id }) => hasReachedMilestone(outcome.milestone, id));
     return {
-      averageScore: average(outcomes.map((outcome) => outcome.score)),
-      averageWords: average(outcomes.map((outcome) => outcome.words)),
+      score: outcome.score,
+      words: outcome.words,
+      ...Object.fromEntries(reached.map(({ id }) => [reachedKey(id), 1])),
+    };
+  },
+
+  puzzleStats(tally) {
+    const players = countIn(tally, "players");
+    return {
+      averageScore: meanOf(countIn(tally, "score"), players),
+      averageWords: meanOf(countIn(tally, "words"), players),
       shareReachingMilestone: Object.fromEntries(
-        MILESTONES.map(({ id }) => [id, percentage(reaching[id], outcomes.length)]),
+        MILESTONES.map(({ id }) => [id, percentage(countIn(tally, reachedKey(id)), players)]),
       ) as Record<MilestoneId, number>,
     };
   },
 };
+
+function reachedKey(milestone: MilestoneId): string {
+  return `reached:${milestone}`;
+}
 
 /** For each milestone, how many plays got at least that far. A play's outcome holds the best milestone it reached. */
 function countReachingEachMilestone(outcomes: readonly AnagramOutcome[]): Record<MilestoneId, number> {

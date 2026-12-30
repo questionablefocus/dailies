@@ -1,8 +1,10 @@
+import { isFinished as isFinishedOutcome } from "../../games/word-guess/game";
 import { MAX_GUESSES } from "../../games/word-guess/puzzle";
 import type { PlaySummaryOf } from "../plays/plays";
 import type { CalendarDate } from "../shared/calendar-date";
 import type { GameStats } from "./game-stats";
 import { percentage } from "./numbers";
+import { countIn, type PuzzleTally } from "./puzzle-tally";
 import { streaksOver } from "./streaks";
 
 /** Finished plays by the guess that solved them (`"1"` to `"6"`), or `"X"` when the answer wasn't found. */
@@ -44,14 +46,21 @@ export const wordGuessStats: GameStats<"word-guess", WordGuessPlayerStats, WordG
     };
   },
 
-  puzzleStats(plays) {
-    const finished = plays.filter(isFinished);
-    const guessDistribution = guessDistributionOf(finished);
+  puzzleTally(outcome): PuzzleTally {
+    if (!isFinishedOutcome(outcome)) return {};
+    return { finished: 1, solved: outcome.solved ? 1 : 0, [guessBucketKey(bucketOf(outcome))]: 1 };
+  },
+
+  puzzleStats(tally) {
+    const finished = countIn(tally, "finished");
+    const guessDistribution = emptyGuessDistribution();
+    for (const bucket of Object.keys(guessDistribution))
+      guessDistribution[bucket] = countIn(tally, guessBucketKey(bucket));
     return {
-      solveRate: percentage(finished.filter(isSolved).length, finished.length),
+      solveRate: percentage(countIn(tally, "solved"), finished),
       guessDistribution,
       guessDistributionShare: Object.fromEntries(
-        Object.entries(guessDistribution).map(([guesses, count]) => [guesses, percentage(count, finished.length)]),
+        Object.entries(guessDistribution).map(([guesses, count]) => [guesses, percentage(count, finished)]),
       ),
     };
   },
@@ -65,13 +74,26 @@ function winStreakOf(plays: readonly WordGuessPlay[], today: CalendarDate) {
 }
 
 function guessDistributionOf(finished: readonly WordGuessPlay[]): GuessDistribution {
-  const distribution: GuessDistribution = {};
-  for (let guess = 1; guess <= MAX_GUESSES; guess += 1) distribution[String(guess)] = 0;
-  distribution.X = 0;
+  const distribution = emptyGuessDistribution();
   for (const play of finished) {
-    const { solved, guesses } = play.outcome;
-    const bucket = solved ? String(guesses) : "X";
+    const bucket = bucketOf(play.outcome);
     distribution[bucket] = (distribution[bucket] ?? 0) + 1;
   }
   return distribution;
+}
+
+function emptyGuessDistribution(): GuessDistribution {
+  const distribution: GuessDistribution = {};
+  for (let guess = 1; guess <= MAX_GUESSES; guess += 1) distribution[String(guess)] = 0;
+  distribution.X = 0;
+  return distribution;
+}
+
+/** The guess that solved a finished play, or `"X"` when the answer wasn't found. */
+function bucketOf({ solved, guesses }: WordGuessPlay["outcome"]): string {
+  return solved ? String(guesses) : "X";
+}
+
+function guessBucketKey(bucket: string): string {
+  return `guesses:${bucket}`;
 }
