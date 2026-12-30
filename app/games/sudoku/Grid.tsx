@@ -113,8 +113,11 @@ function boxEdges(row: number, column: number): string {
   return `${right} ${bottom}`;
 }
 
-/** Every cell is the same square: 9 of them, and the box lines, fit a 360 px wide phone. */
-const SQUARE_SIZE = "h-9 w-9 sm:h-12 sm:w-12";
+/**
+ * Every cell is the same square, 36 px, or smaller on a narrow phone so that 9 of them and the 14 px of lines fit the
+ * game's column (the game is a size container, so `cqw` is the column's width); 48 px from the `sm` breakpoint.
+ */
+const SQUARE_SIZE = "size-[min(2.25rem,calc((100cqw_-_16px)/9))] sm:size-12";
 
 function CellButton({
   cell,
@@ -138,7 +141,7 @@ function CellButton({
   locked: boolean;
   onSelect: (cell: Cell) => void;
 }) {
-  const digitColour = clashes ? "text-red-700" : given ? "text-stone-900" : "text-sky-700";
+  const digitColour = clashes ? "text-red-700" : given ? "text-stone-900" : "text-sky-800";
   return (
     <GameButton
       {...rovingProps}
@@ -171,7 +174,7 @@ function Notes({ notes }: { notes: readonly number[] }) {
   return (
     <span
       aria-hidden="true"
-      className="grid h-full w-full grid-cols-3 p-px text-[0.55rem] leading-none text-stone-600 sm:text-xs"
+      className="grid h-full w-full grid-cols-3 p-px text-[10px] leading-none text-stone-600 sm:text-xs"
     >
       {NOTE_DIGITS.map((digit) => (
         <span key={digit} className="flex items-center justify-center">

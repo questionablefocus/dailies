@@ -165,7 +165,7 @@ describe("GET /api/v1/me/stats", () => {
           bestStreak: 0,
           solved: 0,
           solveRate: 0,
-          solveRateByDifficulty: { medium: 0, hard: 0, expert: 0 },
+          solveRateByDifficulty: { medium: null, hard: null, expert: null },
         },
       ],
     });
@@ -313,20 +313,20 @@ describe("GET /api/v1/me/stats", () => {
     });
   });
 
-  it("reports Sudoku solves out of started puzzles, overall and for each difficulty", async () => {
+  it("reports Sudoku solves out of started puzzles, overall and for each difficulty played", async () => {
     const player = await newPlayer();
-    // Today is a Wednesday (hard); the two days before it are medium, and the Sunday before them expert.
-    await playOnTheDay(player, "sudoku", [3, 1, 0], solvedSudoku);
+    // Today is a Wednesday (hard), and the two days before it are medium.
+    await playOnTheDay(player, "sudoku", [1, 0], solvedSudoku);
     await playOnTheDay(player, "sudoku", [2], oneSudokuMove);
 
     expect(await statsOf(player, "sudoku")).toEqual({
       game: "sudoku",
-      puzzlesPlayed: 4,
+      puzzlesPlayed: 3,
       currentStreak: 2,
       bestStreak: 2,
-      solved: 3,
-      solveRate: 75,
-      solveRateByDifficulty: { medium: 50, hard: 100, expert: 100 },
+      solved: 2,
+      solveRate: 67,
+      solveRateByDifficulty: { medium: 50, hard: 100, expert: null },
     });
   });
 

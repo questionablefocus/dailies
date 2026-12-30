@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 
 import { MAX_MOVES } from "../games/sudoku/progress";
+import { difficultyName } from "../games/sudoku/share";
 import { progressSaved } from "./support/daily-puzzle";
 import {
   cell,
@@ -11,10 +12,14 @@ import {
   feedback,
   givenCell,
   grid,
+  boxOf,
   playElsewhereAndReload,
+  puzzleUrl,
+  recordWebShares,
   result,
   savedMoves,
   select,
+  sharedData,
   solvingMoves,
   test,
 } from "./support/sudoku";
@@ -28,6 +33,7 @@ test("filling in cells with the number pad saves them, and the last one solves t
   await expect(cell(page, second!.cell)).toHaveAccessibleName(new RegExp(`^${second!.digit}, row `));
   await expect.poll(async () => (await savedMoves(page, today.date))?.length).toBe(2);
 
+  await recordWebShares(page);
   await playElsewhereAndReload(page, today, moves.slice(0, -1));
   const last = moves.at(-1)!;
   await enter(page, last.cell, last.digit);
@@ -35,7 +41,13 @@ test("filling in cells with the number pad saves them, and the last one solves t
   await expect(result(page)).toContainText("Solved!");
   await expect(result(page).getByRole("heading", { name: "Solved!" })).toBeFocused();
   await expect(cell(page, last.cell)).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Share" })).toBeVisible();
+  await page.getByRole("button", { name: "Share" }).click();
+  await expect
+    .poll(() => sharedData(page))
+    .toEqual({
+      text: `Sudoku #${today.number} · ${difficultyName(today.definition.difficulty)} ✅`,
+      url: puzzleUrl(page, today),
+    });
   await page.reload();
   await expect(result(page)).toContainText("Solved!");
 });
@@ -51,6 +63,7 @@ test("a digit already in its row shows as a clash until it's cleared", async ({ 
 
   await page.getByRole("button", { name: "Clear" }).click();
   await expect(cell(page, target!)).toHaveAccessibleName(/^empty, row \d, column \d$/);
+  await expect(feedback(page)).toHaveText("");
 });
 
 test("a given can't be changed", async ({ page, today }) => {
@@ -142,17 +155,28 @@ test("the grid is one tab stop, on the selected cell, and arrows outside it leav
   await expect(grid(page).locator('[tabindex="0"]')).toHaveCount(1);
 });
 
-test("the grid and number pad fit a 360 px wide phone", async ({ page, today: _today }) => {
-  await page.setViewportSize({ width: 360, height: 740 });
-  await page.reload();
+for (const width of [320, 360]) {
+  test(`the grid and number pad fit a ${width} px wide phone, centred, and a message doesn't move them`, async ({
+    page,
+    today,
+  }) => {
+    await page.setViewportSize({ width, height: 740 });
+    await page.reload();
+    const [target] = emptyCells(today.definition);
+    const gridBefore = await boxOf(grid(page));
+    const padBefore = await boxOf(page.getByRole("group", { name: /a digit$/ }));
 
-  const gridBox = await grid(page).boundingBox();
-  const padBox = await page.getByRole("group", { name: /a digit$/ }).boundingBox();
-  expect(gridBox!.x).toBeGreaterThanOrEqual(0);
-  expect(gridBox!.x + gridBox!.width).toBeLessThanOrEqual(360);
-  expect(padBox!.x + padBox!.width).toBeLessThanOrEqual(360);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-});
+    expect(Math.abs(gridBefore.x - (width - gridBefore.x - gridBefore.width))).toBeLessThanOrEqual(2);
+    expect(gridBefore.x).toBeGreaterThanOrEqual(0);
+    expect(padBefore.x + padBefore.width).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+    // The longest message a move can raise, wrapped over two lines on a phone.
+    await enter(page, target!, clashingDigit(today, target!));
+    await expect(feedback(page)).toContainText("That digit is already in its");
+    expect((await boxOf(grid(page))).y).toBe(gridBefore.y);
+  });
+}
 
 test("moves made offline are saved once the browser is back online", async ({ page, context, today }) => {
   const [first] = solvingMoves(today);

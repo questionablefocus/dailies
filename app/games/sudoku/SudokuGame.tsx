@@ -42,7 +42,7 @@ export function SudokuGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgre
   useSudokuKeyboard(game, phase === "playing");
 
   return (
-    <div className="flex flex-col items-center gap-4">
+    <div className="@container flex w-full flex-col items-center gap-4">
       <p className={`rounded-full px-3 py-0.5 text-sm font-medium ${sudokuUi.theme.soft}`}>
         {difficultyName(puzzle.difficulty)}
       </p>
@@ -52,7 +52,7 @@ export function SudokuGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgre
         <FeedbackMessage
           feedback={game.feedback}
           label="Feedback"
-          className="flex min-h-9 items-center text-center"
+          className="flex min-h-14 items-center text-center"
           messageClassName={() => "rounded-full bg-sky-100 px-4 py-1 font-medium text-sky-950"}
         />
       )}

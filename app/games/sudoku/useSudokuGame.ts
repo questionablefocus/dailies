@@ -23,7 +23,7 @@ export interface SudokuGameOptions {
 export function useSudokuGame({ puzzle, progress, onProgress }: SudokuGameOptions) {
   const [selected, setSelected] = useState<Cell>(() => firstEmptyCell(puzzle));
   const [notesMode, setNotesMode] = useState(false);
-  const { feedback, show } = useFeedback();
+  const { feedback, show, clear: clearFeedback } = useFeedback();
   // Worked out once per progress: the rules remember the board each replay or move leads to.
   const board = boardOf(puzzle, progress);
 
@@ -33,10 +33,13 @@ export function useSudokuGame({ puzzle, progress, onProgress }: SudokuGameOption
       show(refusalMessage(submission.reason));
       return;
     }
-    if (submission.effect === "placed") {
-      const message = placedMessage(clashingUnitsOf(submission.board, selected), isFullWithClashes(submission.board));
-      if (message) show(message);
-    }
+    // An earlier message, such as a clash since put right, goes once a move says nothing of its own.
+    const message =
+      submission.effect === "placed"
+        ? placedMessage(clashingUnitsOf(submission.board, selected), isFullWithClashes(submission.board))
+        : undefined;
+    if (message) show(message);
+    else clearFeedback();
     onProgress(submission.progress);
   }
 

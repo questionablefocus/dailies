@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 import { gameBySlug } from "../../games/catalog";
 import type { Move } from "../../games/sudoku/board";
@@ -96,4 +96,30 @@ export async function playElsewhereAndReload(page: Page, today: DailySudoku, mov
 
 export async function savedMoves(page: Page, date: string): Promise<SudokuProgress["moves"] | undefined> {
   return (await savedProgress<SudokuProgress>(page, "sudoku", date))?.moves;
+}
+
+/** Where an element is on the page, once it is visible. */
+export async function boxOf(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error(`${locator} isn't visible`);
+  return box;
+}
+
+/** Stands in for the Web Share API from the next page load, recording what the page shares. */
+export async function recordWebShares(page: Page) {
+  await page.addInitScript(() => {
+    navigator.share = async (data?: ShareData) => {
+      (window as unknown as { shared?: ShareData }).shared = data;
+    };
+  });
+}
+
+/** What the page last shared through the Web Share API. */
+export function sharedData(page: Page): Promise<ShareData | undefined> {
+  return page.evaluate(() => (window as unknown as { shared?: ShareData }).shared);
+}
+
+/** Today's puzzle's permalink, which a share carries. */
+export function puzzleUrl(page: Page, today: DailySudoku): string {
+  return new URL(`/sudoku/${today.date}`, page.url()).href;
 }

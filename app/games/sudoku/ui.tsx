@@ -27,16 +27,11 @@ export const sudokuUi: GameUi<"sudoku"> = {
   },
 
   PlayerStatsDetail({ stats }) {
-    return (
-      <StatTiles
-        tiles={[
-          ["Solved", stats.solved],
-          ["Solve %", stats.solveRate],
-          ...DIFFICULTIES.map(
-            (difficulty) => [`${difficultyName(difficulty)} solve %`, stats.solveRateByDifficulty[difficulty]] as const,
-          ),
-        ]}
-      />
-    );
+    // A difficulty the player hasn't started yet has no solve rate, so it gets no tile.
+    const byDifficulty = DIFFICULTIES.flatMap((difficulty) => {
+      const solveRate = stats.solveRateByDifficulty[difficulty];
+      return solveRate === null ? [] : [[`${difficultyName(difficulty)} solve %`, solveRate] as const];
+    });
+    return <StatTiles tiles={[["Solved", stats.solved], ["Solve %", stats.solveRate], ...byDifficulty]} />;
   },
 };

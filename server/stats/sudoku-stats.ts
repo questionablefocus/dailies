@@ -7,8 +7,8 @@ export interface SudokuPlayerStats {
   solved: number;
   /** Whole percentage of started puzzles that were solved: Sudoku only finishes when solved. */
   solveRate: number;
-  /** The same, of the started puzzles of each difficulty (0 for a difficulty not played yet). */
-  solveRateByDifficulty: Record<Difficulty, number>;
+  /** The same, of the started puzzles of each difficulty; null for a difficulty not played yet. */
+  solveRateByDifficulty: Record<Difficulty, number | null>;
 }
 
 export interface SudokuPuzzleStats {
@@ -25,11 +25,11 @@ export const sudokuStats: GameStats<"sudoku", SudokuPlayerStats, SudokuPuzzleSta
       solved: solvedCount(plays),
       solveRate: solveRateOf(plays),
       solveRateByDifficulty: Object.fromEntries(
-        DIFFICULTIES.map((difficulty) => [
-          difficulty,
-          solveRateOf(plays.filter((play) => play.outcome.difficulty === difficulty)),
-        ]),
-      ) as Record<Difficulty, number>,
+        DIFFICULTIES.map((difficulty) => {
+          const ofDifficulty = plays.filter((play) => play.outcome.difficulty === difficulty);
+          return [difficulty, ofDifficulty.length === 0 ? null : solveRateOf(ofDifficulty)];
+        }),
+      ) as Record<Difficulty, number | null>,
     };
   },
 
