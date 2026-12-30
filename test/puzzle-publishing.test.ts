@@ -189,11 +189,8 @@ describe("the hourly puzzle publishing run", () => {
       // oxlint-disable-next-line no-await-in-loop -- one game at a time keeps the assertion readable
       const newPuzzles = (await publishedPuzzles(game.slug)).filter((puzzle) => puzzle.number > 0);
       const newKeys = newPuzzles.map((puzzle) => puzzle.repeatKey);
-      expect({ game: game.slug, newKeys: newKeys.toSorted() }).toEqual({
-        game: game.slug,
-        newKeys: unusedKeysByGame[game.slug].filter((key) => newKeys.includes(key)).toSorted(),
-      });
-      expect(newKeys.length).toBeGreaterThan(0);
+      expect({ game: game.slug, published: newKeys.length > 0 }).toEqual({ game: game.slug, published: true });
+      expect(unusedKeysByGame[game.slug]).toEqual(expect.arrayContaining(newKeys));
     }
   });
 
@@ -358,8 +355,8 @@ describe("publishing a date range", () => {
     const second = await publishing.publishMissing(range, seeder, 5);
 
     expect(first.errors).toEqual([]);
-    // Guesswork and Wordsmith on all 5 days, Target and Strikeout on the 4 from their first day, Sudoku on the 3 from its.
-    expect(first.outcomes).toHaveLength(21);
+    // Guesswork and Wordsmith on all 5 days, Target and Strikeout on the 4 from their first day, Sudoku on the 2 from its.
+    expect(first.outcomes).toHaveLength(20);
     expect(first.outcomes.every((outcome) => outcome.status === "published")).toBe(true);
     expect(second).toEqual({ outcomes: [], errors: [] });
   });

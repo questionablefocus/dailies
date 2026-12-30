@@ -19,10 +19,6 @@ import {
   test,
 } from "./support/sudoku";
 
-test("the browser gets the givens and difficulty but never the solution", async ({ today }) => {
-  expect(Object.keys(today.definition).toSorted()).toEqual(["difficulty", "givens"]);
-});
-
 test("filling in cells with the number pad saves them, and the last one solves the puzzle", async ({ page, today }) => {
   const moves = solvingMoves(today);
   const [first, second] = moves;
@@ -125,19 +121,30 @@ test("on a keyboard, arrows move between cells, digits fill them in, N toggles n
   await expect(cell(page, target!)).toHaveAccessibleName(/^empty, notes 2, row /);
 });
 
-test("the grid is one tab stop, on the selected cell", async ({ page, today, isMobile }) => {
+test("the grid is one tab stop, on the selected cell, and arrows outside it leave the selection alone", async ({
+  page,
+  today,
+  isMobile,
+}) => {
   test.skip(isMobile, "Phones have no physical keyboard");
   const [target] = emptyCells(today.definition);
-
   await select(page, target!);
+  await page.getByRole("button", { name: "How to play" }).focus();
 
+  await page.keyboard.press("Tab");
+  await expect(cell(page, target!)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(digitButton(page, 1)).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Shift+Tab");
+
+  await expect(cell(page, target!)).toBeFocused();
   await expect(grid(page).locator('[tabindex="0"]')).toHaveCount(1);
-  await expect(cell(page, target!)).toHaveAttribute("tabindex", "0");
 });
 
-test("the grid and number pad fit a 360 px wide phone", async ({ page }) => {
+test("the grid and number pad fit a 360 px wide phone", async ({ page, today: _today }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  await page.goto("/sudoku");
+  await page.reload();
 
   const gridBox = await grid(page).boundingBox();
   const padBox = await page.getByRole("group", { name: /a digit$/ }).boundingBox();
@@ -170,8 +177,7 @@ test("a play that has made every move a log can hold says it can't be finished",
   await expect(cell(page, target!)).toBeDisabled();
 });
 
-test("How to play explains filling in, notes and the keyboard", async ({ page }) => {
-  await page.goto("/sudoku");
+test("How to play explains filling in, notes and the keyboard", async ({ page, today: _today }) => {
   const dialog = page.getByRole("dialog", { name: "How to play Sudoku" });
 
   // Press again if the page wasn't hydrated yet.

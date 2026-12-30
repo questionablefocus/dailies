@@ -1,3 +1,5 @@
+import { moveLogRefusalMessage } from "~/components/move-log";
+
 import { LIVES, type MoveEffect } from "../../../games/sum-strike/board";
 import type { SubmitMoveRefusal } from "../../../games/sum-strike/progress";
 
@@ -17,14 +19,10 @@ export function refusalMessage(reason: SubmitMoveRefusal): string {
     case "lives_left":
       return "You can restart once every life is lost";
     case "solved":
-      return "Solved!";
     case "too_many_moves":
-      return MOVE_LIMIT_MESSAGE;
+      return moveLogRefusalMessage(reason);
   }
 }
-
-/** Shown once a play has made every move a log can hold. */
-export const MOVE_LIMIT_MESSAGE = "This puzzle has reached the move limit and can't be finished today";
 
 /** What a move did, for the player, when it's worth saying. */
 export function effectMessage(effect: MoveEffect, livesLeft: number): string | undefined {

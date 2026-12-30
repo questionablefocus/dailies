@@ -41,8 +41,7 @@ export const gameBySlug: { [G in GameSlug]: Game & { slug: G } } = {
     slug: "sudoku",
     name: "Sudoku",
     tagline: "Fill the grid so every row, column and box holds 1 to 9.",
-    // The launch day: if the merge slips, this moves to the day it merges (and README's games table with it).
-    firstPuzzleDate: "2026-12-30",
+    firstPuzzleDate: "2026-12-31",
   },
 };
 

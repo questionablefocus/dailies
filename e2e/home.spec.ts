@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 
 import { games } from "../games/catalog";
-import { shortDate, timeZoneOnAnotherDate } from "./support/daily-puzzle";
+import { shortDate, timeZoneOnAnotherDate, todaysDate } from "./support/daily-puzzle";
 import { test } from "./support/test";
 
 test("the home page shows a card for each game, and a card opens its game", async ({ page }) => {
@@ -33,6 +33,7 @@ test("the home page lists the last week of each game's puzzles", async ({ page }
 
 for (const game of games) {
   test(`a recent ${game.name} puzzle opens on its own page`, async ({ page }) => {
+    test.skip((await todaysDate(page, game.slug)) < game.firstPuzzleDate, "There is no puzzle before the first day");
     await page.goto("/");
     const oldestRecent = page
       .getByRole("list", { name: `Recent ${game.name} puzzles` })

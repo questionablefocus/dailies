@@ -1,5 +1,7 @@
+import { moveLogRefusalMessage } from "~/components/move-log";
+
 import type { SubmitMoveRefusal } from "../../../games/move-log";
-import type { MoveRefusal } from "../../../games/sudoku/board";
+import type { MoveRefusal, UnitKind } from "../../../games/sudoku/board";
 
 /** Why a move wasn't made, for the player. */
 export function refusalMessage(reason: SubmitMoveRefusal<MoveRefusal>): string {
@@ -15,19 +17,15 @@ export function refusalMessage(reason: SubmitMoveRefusal<MoveRefusal>): string {
     case "nothing_to_undo":
       return "Nothing to undo";
     case "solved":
-      return "Solved!";
     case "too_many_moves":
-      return MOVE_LIMIT_MESSAGE;
+      return moveLogRefusalMessage(reason);
   }
 }
 
-/** Shown once a play has made every move a log can hold. */
-export const MOVE_LIMIT_MESSAGE = "This puzzle has reached the move limit and can't be finished today";
-
 /** Said after a digit is placed, when it's worth saying: it clashes, or the grid is full but not solved. */
-export function placedMessage(clashesWith: readonly string[], gridFullWithClashes: boolean): string | undefined {
-  if (clashesWith.length > 0) return `That digit is already in its ${listOf(clashesWith)}`;
-  if (gridFullWithClashes) return "The grid is full, but some digits clash";
+export function placedMessage(clashesIn: readonly UnitKind[], fullWithClashes: boolean): string | undefined {
+  if (clashesIn.length > 0) return `That digit is already in its ${listOf(clashesIn)}`;
+  if (fullWithClashes) return "The grid is full, but some digits clash";
   return undefined;
 }
 

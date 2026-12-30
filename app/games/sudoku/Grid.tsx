@@ -1,6 +1,7 @@
-import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
+import { type Ref, useImperativeHandle } from "react";
 
 import { GameButton } from "~/components/GameButton";
+import { type GridPosition, type RovingCellProps, useRovingGrid } from "~/components/roving-grid";
 
 import { type Board, notesAt } from "../../../games/sudoku/board";
 import {
@@ -22,7 +23,7 @@ const ROWS = Array.from({ length: GRID_SIZE }, (_, row) => row);
 
 /**
  * The 9×9 grid, its 3×3 boxes marked by thicker lines. The selected cell is the grid's one tab stop, so the grid is
- * one stop for Tab; tapping a cell selects it, and the arrow keys move the selection (and focus, while the grid has it).
+ * one stop for Tab; tapping a cell selects it, and arrow keys pressed in the grid move the selection and focus.
  */
 export function Grid({
   ref,
@@ -43,17 +44,15 @@ export function Grid({
   locked: boolean;
   onSelect: (cell: Cell) => void;
 }) {
-  const table = useRef<HTMLTableElement>(null);
-  const focusSelected = () => table.current?.querySelector<HTMLButtonElement>(`[data-cell="${selected}"]`)?.focus();
+  const { container, cellProps, focusSelected } = useRovingGrid<HTMLTableElement>({
+    size: GRID_SIZE,
+    selected: positionOf(selected),
+    onSelect: ([row, column]) => onSelect(row * GRID_SIZE + column),
+  });
   useImperativeHandle(ref, () => ({ focus: focusSelected }));
 
-  // Focus follows the selection while it's in the grid, so arrow keys move both.
-  useEffect(() => {
-    if (table.current?.contains(document.activeElement)) focusSelected();
-  });
-
   return (
-    <table ref={table} aria-label="Grid" className="mx-auto border-collapse border-2 border-stone-800">
+    <table ref={container} aria-label="Grid" className="mx-auto border-collapse border-2 border-stone-800">
       <tbody>
         {ROWS.map((row) => (
           <tr key={row}>
@@ -63,6 +62,7 @@ export function Grid({
                 <td key={column} className={`p-0 ${boxEdges(row, column)}`}>
                   <CellButton
                     cell={cell}
+                    rovingProps={cellProps([row, column])}
                     given={givenAt(puzzle, cell) !== 0}
                     digit={board.digits[cell]!}
                     notes={notesAt(board, cell)}
@@ -79,6 +79,10 @@ export function Grid({
       </tbody>
     </table>
   );
+}
+
+function positionOf(cell: Cell): GridPosition {
+  return [rowOf(cell), columnOf(cell)];
 }
 
 /** How a cell stands against the selected one: the selection itself, sharing its digit or a unit, or neither. */
@@ -114,6 +118,7 @@ const SQUARE_SIZE = "h-9 w-9 sm:h-12 sm:w-12";
 
 function CellButton({
   cell,
+  rovingProps,
   given,
   digit,
   notes,
@@ -123,6 +128,8 @@ function CellButton({
   onSelect,
 }: {
   cell: Cell;
+  /** The grid's tab stop and arrow keys, from `useRovingGrid`. */
+  rovingProps: RovingCellProps;
   given: boolean;
   digit: number;
   notes: readonly number[];
@@ -134,15 +141,13 @@ function CellButton({
   const digitColour = clashes ? "text-red-700" : given ? "text-stone-900" : "text-sky-700";
   return (
     <GameButton
-      data-cell={cell}
-      tabIndex={highlight === "selected" ? 0 : -1}
+      {...rovingProps}
       aria-label={cellLabel(cell, given, digit, notes, clashes)}
       disabled={locked}
       onClick={() => onSelect(cell)}
-      onFocus={() => onSelect(cell)}
       className={`relative flex ${SQUARE_SIZE} items-center justify-center tabular-nums outline-offset-[-3px] ${
         clashes ? "bg-red-100" : HIGHLIGHT_STYLES[highlight]
-      }`}
+      } ${highlight === "selected" ? "ring-2 ring-sky-600 ring-inset" : ""}`}
     >
       {digit !== 0 ? (
         <span

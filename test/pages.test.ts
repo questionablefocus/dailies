@@ -6,6 +6,7 @@ import { puzzleNumber } from "../server/puzzles/puzzle-number";
 import { storePlaySavedWithBankedTries } from "./stored-target-plays";
 import {
   daysFromToday,
+  fixtureSudokuPuzzleOn,
   playerCookies,
   playerIdFrom,
   publishFixturePuzzle,
@@ -274,6 +275,20 @@ describe("the Target page", () => {
     expect(banker.response.status).toBe(200);
     expect(banker.html).not.toContain('aria-label="Result"');
     expect(banker.html).toContain('aria-label="Numbers"');
+  });
+});
+
+describe("the Sudoku page", () => {
+  it("gives the browser the givens and difficulty, but never the solution", async () => {
+    await publishFixturePuzzle("sudoku", today());
+    const { givens, solution } = fixtureSudokuPuzzleOn(today());
+
+    const { html } = await pageFor("/sudoku");
+
+    expect(html).toContain(givens);
+    expect(html).toContain(dataKey("difficulty"));
+    expect(html).not.toContain(dataKey("solution"));
+    expect(html).not.toContain(solution);
   });
 });
 

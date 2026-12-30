@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
+import { gameBySlug } from "../../games/catalog";
 import type { Move } from "../../games/sudoku/board";
 import type { SudokuProgress } from "../../games/sudoku/progress";
 import { type Cell, columnOf, type PublicSudokuPuzzle, rowOf } from "../../games/sudoku/puzzle";
@@ -13,9 +14,11 @@ export type DailySudoku = DailyPuzzle<PublicSudokuPuzzle> & { solution: string }
 /** Tests that start on today's Sudoku page, knowing today's puzzle and its solution. */
 export const test = base.extend<{ today: DailySudoku }>({
   today: async ({ page }, provide) => {
+    const date = await todaysDate(page, "sudoku");
+    base.skip(date < gameBySlug.sudoku.firstPuzzleDate, "Sudoku has no puzzle before its first day");
     await page.goto("/sudoku");
     await page.waitForLoadState("networkidle");
-    const puzzle = await puzzleFor<PublicSudokuPuzzle>(page, "sudoku", await todaysDate(page, "sudoku"));
+    const puzzle = await puzzleFor<PublicSudokuPuzzle>(page, "sudoku", date);
     const { first: solution } = countSolutions(puzzle.definition.givens);
     if (!solution) throw new Error("Today's Sudoku has no solution");
     await provide({ ...puzzle, solution });
