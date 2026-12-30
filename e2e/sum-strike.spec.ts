@@ -31,6 +31,26 @@ test("a row shows complete once its digits add up to its target", async ({ page,
   await expect(page.getByRole("cell", { name: /^Row 1 target \d+, complete$/ })).toBeVisible();
 });
 
+test("each row's target is on its left and each column's above it, and the grid fits a 360 px wide phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/sum-strike");
+  const rowTarget = await page.getByRole("cell", { name: /^Row 3 target / }).boundingBox();
+  const columnTarget = await page.getByRole("cell", { name: /^Column 5 target / }).boundingBox();
+  const rowStart = await cell(page, [2, 0]).boundingBox();
+  const columnStart = await cell(page, [0, 4]).boundingBox();
+
+  expect(rowTarget!.x + rowTarget!.width).toBeLessThanOrEqual(rowStart!.x);
+  expect(Math.abs(rowTarget!.y - rowStart!.y)).toBeLessThan(rowStart!.height / 2);
+  expect(columnTarget!.y + columnTarget!.height).toBeLessThanOrEqual(columnStart!.y);
+  expect(Math.abs(columnTarget!.x - columnStart!.x)).toBeLessThan(columnStart!.width / 2);
+  const grid = await page.getByRole("table", { name: "Grid" }).boundingBox();
+  expect(grid!.x).toBeGreaterThanOrEqual(0);
+  expect(grid!.x + grid!.width).toBeLessThanOrEqual(360);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
 test("striking a cell that stays is a mistake: it's kept with a fixed circle and a life is lost", async ({
   page,
   today,

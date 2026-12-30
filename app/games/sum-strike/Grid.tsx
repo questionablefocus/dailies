@@ -11,7 +11,7 @@ export interface GridHandle {
 }
 
 /**
- * The 7×7 grid with each row's target on its right and each column's underneath, a tick once a line meets its target.
+ * The 7×7 grid with each row's target on its left and each column's above it, a tick once a line meets its target.
  * The grid is one tab stop: arrow keys move between its cells, and Tab moves on past it.
  */
 export function Grid({
@@ -35,10 +35,20 @@ export function Grid({
   useImperativeHandle(ref, () => ({ focus: focusTabStop }));
   return (
     <table ref={table} aria-label="Grid" className="mx-auto border-separate border-spacing-1">
+      <thead>
+        <tr>
+          <td aria-hidden="true" />
+          {lineSums.columns.map((line, column) => (
+            // oxlint-disable-next-line react/no-array-index-key -- columns never move
+            <LineTarget key={column} label={`Column ${column + 1}`} line={line} />
+          ))}
+        </tr>
+      </thead>
       <tbody>
         {puzzle.grid.map((digits, row) => (
           // oxlint-disable-next-line react/no-array-index-key -- rows never move
           <tr key={row}>
+            <LineTarget label={`Row ${row + 1}`} line={lineSums.rows[row]!} />
             {digits.map((digit, column) => (
               // oxlint-disable-next-line react/no-array-index-key -- cells never move
               <td key={column}>
@@ -54,18 +64,9 @@ export function Grid({
                 />
               </td>
             ))}
-            <LineTarget label={`Row ${row + 1}`} line={lineSums.rows[row]!} />
           </tr>
         ))}
       </tbody>
-      <tfoot>
-        <tr>
-          {lineSums.columns.map((line, column) => (
-            // oxlint-disable-next-line react/no-array-index-key -- columns never move
-            <LineTarget key={column} label={`Column ${column + 1}`} line={line} />
-          ))}
-        </tr>
-      </tfoot>
     </table>
   );
 }
