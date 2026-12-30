@@ -19,13 +19,15 @@ import { useSudokuGame } from "./useSudokuGame";
 export interface SudokuGameProps {
   puzzle: PublicSudokuPuzzle;
   puzzleNumber: number;
+  /** The puzzle's permalink, shared with the result. */
+  puzzleUrl: string;
   /** The player's move log, owned by the page (which saves it). */
   progress: SudokuProgress;
   /** Called with the new progress after every move. */
   onProgress: (progress: SudokuProgress) => void;
 }
 
-export function SudokuGame({ puzzle, puzzleNumber, progress, onProgress }: SudokuGameProps) {
+export function SudokuGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: SudokuGameProps) {
   const game = useSudokuGame({ puzzle, progress, onProgress });
   const { phase, outcome } = game;
   const share = shareText(puzzleNumber, outcome);
@@ -74,7 +76,7 @@ export function SudokuGame({ puzzle, puzzleNumber, progress, onProgress }: Sudok
         />
       )}
       {phase === "out-of-moves" && <MoveLimitNotice ref={focusTargets.moveLimit} />}
-      {share && <ShareButton text={share} />}
+      {share && <ShareButton result={share} url={puzzleUrl} />}
     </div>
   );
 }
