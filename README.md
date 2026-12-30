@@ -50,6 +50,7 @@ Built:
 Planned:
 
 - The latest 7 days of puzzles free to play; older puzzles in a paid archive later
+- **Number Cross**, a fourth number game: a crossword of sums (`a op b = c`, numbers 1 to 99) where you place a bank of missing numbers so every equation is true. Exactly one solution, three lives, and a bigger grid as the week goes on (5×5 early in the week, 9×9 at the weekend)
 
 ## Architecture
 
