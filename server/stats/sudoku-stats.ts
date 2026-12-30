@@ -2,6 +2,7 @@ import { type Difficulty, DIFFICULTIES } from "../../games/sudoku/puzzle";
 import type { PlaySummaryOf } from "../plays/plays";
 import type { GameStats } from "./game-stats";
 import { percentage } from "./numbers";
+import { countIn } from "./puzzle-tally";
 
 export interface SudokuPlayerStats {
   solved: number;
@@ -19,7 +20,7 @@ export interface SudokuPuzzleStats {
 type SudokuPlay = PlaySummaryOf<"sudoku">;
 
 /** Every stored play has started (a play is saved from the player's first move), so rates are of every play. */
-export const sudokuStats: GameStats<"sudoku", SudokuPlayerStats, SudokuPuzzleStats> = {
+export const sudokuStats: GameStats<"sudoku", SudokuPlayerStats, SudokuPuzzleStats, "solved"> = {
   playerStats(plays) {
     return {
       solved: solvedCount(plays),
@@ -33,8 +34,12 @@ export const sudokuStats: GameStats<"sudoku", SudokuPlayerStats, SudokuPuzzleSta
     };
   },
 
-  puzzleStats(plays) {
-    return { solveRate: solveRateOf(plays) };
+  countPlay(outcome, count) {
+    if (outcome.solved) count("solved", 1);
+  },
+
+  puzzleStats(tally) {
+    return { solveRate: percentage(countIn(tally, "solved"), countIn(tally, "players")) };
   },
 };
 

@@ -1,8 +1,10 @@
+import { isFinished as isFinishedOutcome } from "../../games/word-guess/game";
 import { MAX_GUESSES } from "../../games/word-guess/puzzle";
 import type { PlaySummaryOf } from "../plays/plays";
 import type { CalendarDate } from "../shared/calendar-date";
 import type { GameStats } from "./game-stats";
 import { percentage } from "./numbers";
+import { countIn } from "./puzzle-tally";
 import { streaksOver } from "./streaks";
 
 /** Finished plays by the guess that solved them (`"1"` to `"6"`), or `"X"` when the answer wasn't found. */
@@ -26,10 +28,20 @@ export interface WordGuessPuzzleStats {
 
 type WordGuessPlay = PlaySummaryOf<"word-guess">;
 
+/** The guess that solved a finished play, or `"X"` when the answer wasn't found. */
+type GuessBucket = `${number}` | "X";
+
+const GUESS_BUCKETS: readonly GuessBucket[] = [
+  ...Array.from({ length: MAX_GUESSES }, (_, index): GuessBucket => `${index + 1}`),
+  "X",
+];
+
+type WordGuessTallyKey = "finished" | "solved" | `guesses:${GuessBucket}`;
+
 const isFinished = (play: WordGuessPlay) => play.status === "finished";
 const isSolved = (play: WordGuessPlay) => play.outcome.solved;
 
-export const wordGuessStats: GameStats<"word-guess", WordGuessPlayerStats, WordGuessPuzzleStats> = {
+export const wordGuessStats: GameStats<"word-guess", WordGuessPlayerStats, WordGuessPuzzleStats, WordGuessTallyKey> = {
   playerStats(plays, today) {
     const finished = plays.filter(isFinished);
     const wins = finished.filter(isSolved).length;
@@ -44,14 +56,22 @@ export const wordGuessStats: GameStats<"word-guess", WordGuessPlayerStats, WordG
     };
   },
 
-  puzzleStats(plays) {
-    const finished = plays.filter(isFinished);
-    const guessDistribution = guessDistributionOf(finished);
+  countPlay(outcome, count) {
+    if (!isFinishedOutcome(outcome)) return;
+    count("finished", 1);
+    if (outcome.solved) count("solved", 1);
+    count(`guesses:${bucketOf(outcome)}`, 1);
+  },
+
+  puzzleStats(tally) {
+    const finished = countIn(tally, "finished");
+    const guessDistribution = emptyGuessDistribution();
+    for (const bucket of GUESS_BUCKETS) guessDistribution[bucket] = countIn(tally, `guesses:${bucket}`);
     return {
-      solveRate: percentage(finished.filter(isSolved).length, finished.length),
+      solveRate: percentage(countIn(tally, "solved"), finished),
       guessDistribution,
       guessDistributionShare: Object.fromEntries(
-        Object.entries(guessDistribution).map(([guesses, count]) => [guesses, percentage(count, finished.length)]),
+        Object.entries(guessDistribution).map(([guesses, count]) => [guesses, percentage(count, finished)]),
       ),
     };
   },
@@ -65,13 +85,18 @@ function winStreakOf(plays: readonly WordGuessPlay[], today: CalendarDate) {
 }
 
 function guessDistributionOf(finished: readonly WordGuessPlay[]): GuessDistribution {
-  const distribution: GuessDistribution = {};
-  for (let guess = 1; guess <= MAX_GUESSES; guess += 1) distribution[String(guess)] = 0;
-  distribution.X = 0;
+  const distribution = emptyGuessDistribution();
   for (const play of finished) {
-    const { solved, guesses } = play.outcome;
-    const bucket = solved ? String(guesses) : "X";
+    const bucket = bucketOf(play.outcome);
     distribution[bucket] = (distribution[bucket] ?? 0) + 1;
   }
   return distribution;
+}
+
+function emptyGuessDistribution(): GuessDistribution {
+  return Object.fromEntries(GUESS_BUCKETS.map((bucket) => [bucket, 0]));
+}
+
+function bucketOf({ solved, guesses }: WordGuessPlay["outcome"]): GuessBucket {
+  return solved ? `${guesses}` : "X";
 }

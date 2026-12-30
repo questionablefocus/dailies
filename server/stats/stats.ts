@@ -1,8 +1,9 @@
 import { type GameSlug, games } from "../../games/catalog";
-import { gameRules } from "../../games/rules";
-import type { Plays, PlaySummaryOf, StreakPlay } from "../plays/plays";
+import type { Plays, StreakPlay } from "../plays/plays";
 import type { CalendarDate } from "../shared/calendar-date";
 import { type GamePlayerStats, type GamePuzzleStats, statsFor } from "./game-stats";
+import type { PuzzleStatsProjection } from "./puzzle-stats";
+import { countIn, type PuzzleTally } from "./puzzle-tally";
 import { streaksOver } from "./streaks";
 
 interface StatsEveryGameHas {
@@ -36,8 +37,11 @@ export type PuzzleStatsFor<G extends GameSlug> = { [K in G]: PuzzleStatsOf<K> }[
 
 export type PuzzleStats = PuzzleStatsFor<GameSlug>;
 
-/** Stats application service: read models over Plays, worked out when asked for. */
-export function createStats(plays: Plays) {
+/**
+ * Stats application service: read models over Plays. A player's stats are worked out from their plays when asked for;
+ * a puzzle's come from its tally in the puzzle stats projection.
+ */
+export function createStats(plays: Plays, puzzleStats: PuzzleStatsProjection) {
   return {
     /** The player's stats for every game, with streaks measured up to their local `today`. */
     forPlayer(playerId: string, today: CalendarDate): Promise<PlayerGameStats[]> {
@@ -50,8 +54,9 @@ export function createStats(plays: Plays) {
     },
 
     /** Everyone's stats for one puzzle. */
-    forPuzzle<G extends GameSlug>(puzzle: { id: string; game: G }): Promise<PuzzleStatsFor<G>> {
-      return puzzleStats(puzzle, plays);
+    async forPuzzle<G extends GameSlug>(puzzle: { id: string; game: G }): Promise<PuzzleStatsFor<G>> {
+      const tally = await puzzleStats.tallyOf(puzzle, () => plays.listByPuzzle(puzzle));
+      return puzzleStatsFrom(puzzle.game, tally);
     },
   };
 
@@ -73,18 +78,14 @@ export function createStats(plays: Plays) {
   }
 }
 
-async function puzzleStats<G extends GameSlug>(
-  puzzle: { id: string; game: G },
-  plays: Plays,
-): Promise<PuzzleStatsFor<G>> {
-  const puzzlePlays: PlaySummaryOf<G>[] = await plays.listByPuzzle(puzzle);
-  const rules = gameRules[puzzle.game];
-  const tagged: { game: G } = { game: puzzle.game };
+/** Everyone's stats for a puzzle of `game`, worked out from its tally. */
+function puzzleStatsFrom<G extends GameSlug>(game: G, tally: PuzzleTally): PuzzleStatsFor<G> {
+  const tagged: { game: G } = { game };
   const everyGameHas: PuzzleStatsEveryGameHas = {
-    players: puzzlePlays.length,
-    completions: puzzlePlays.filter((play) => rules.countsTowardStreak(play.outcome)).length,
+    players: countIn(tally, "players"),
+    completions: countIn(tally, "completions"),
   };
-  const gameSpecific: GamePuzzleStats<G> = statsFor(puzzle.game).puzzleStats(puzzlePlays);
+  const gameSpecific: GamePuzzleStats<G> = statsFor(game).puzzleStats(tally);
   return { ...tagged, ...everyGameHas, ...gameSpecific };
 }
 

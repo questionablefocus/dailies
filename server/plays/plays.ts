@@ -34,14 +34,43 @@ export interface ProgressToSave {
 
 export type SaveRejection = ProgressRejection | "conflict";
 
+/** A save changing a play's outcome, as Plays tells other contexts about it. */
+export type PlayOutcomeChange = PlayOutcomeChangeOf<GameSlug>;
+
+/** A save changing the outcome of a play of one of the games in `G`, discriminated by `game`. */
+type PlayOutcomeChangeOf<Games extends GameSlug> = {
+  [G in Games]: {
+    puzzleId: string;
+    game: G;
+    /** The outcome before the save, or undefined for a new play. */
+    before: OutcomeOf<G> | undefined;
+    after: OutcomeOf<G>;
+    /** When the save happened, as an ISO timestamp. */
+    savedAt: string;
+  };
+}[Games];
+
+/**
+ * A statement another context writes in the same D1 batch as a play, straight after the play write, so the two can't
+ * drift apart. The play write may change nothing (a concurrent save got there first), so the statement must only take
+ * effect when the statement before it changed a row (`WHERE changes() > 0`).
+ */
+export type StatementAfterPlayWrite = D1PreparedStatement;
+
+/** What another context writes when a save changes a play's outcome, if anything. */
+export type WriteOnOutcomeChange = (change: PlayOutcomeChange) => StatementAfterPlayWrite | undefined;
+
 export type SaveResult =
   | { saved: true; play: Play }
   /** The saved play, which the progress didn't extend. */
   | { saved: false; reason: "progress_rewound"; play: Play }
   | { saved: false; reason: Exclude<SaveRejection, "progress_rewound"> };
 
-/** Plays application service: a player's progress and outcome on a puzzle. */
-export function createPlays(db: D1Database) {
+/**
+ * Plays application service: a player's progress and outcome on a puzzle. `writeOnOutcomeChange` lets another context
+ * (Stats) write alongside a save that changes a play's outcome without Plays knowing about it.
+ */
+export function createPlays(db: D1Database, { writeOnOutcomeChange }: { writeOnOutcomeChange: WriteOnOutcomeChange }) {
   const repository = createPlayRepository(db);
 
   return {
@@ -94,9 +123,29 @@ export function createPlays(db: D1Database) {
 
       const play = advancePlay(stored, request, check.state, now);
       if (stored && changesNothing(stored, play)) return { saved: true, play: stored };
-      const written = stored ? await repository.update(play, stored.progress) : await repository.insert(play);
+      const change = outcomeChangeOf(play.game, stored, play);
+      const alongside = change && writeOnOutcomeChange(change);
+      const written = stored
+        ? await repository.update(play, stored.progress, alongside)
+        : await repository.insert(play, alongside);
       return written ? { saved: true, play } : { saved: false, reason: "conflict" };
     },
+  };
+}
+
+/** The outcome change a save makes, read by the game's rules, or none when the outcome stays the same. */
+function outcomeChangeOf<G extends GameSlug>(
+  game: G,
+  stored: Play | undefined,
+  saved: Play,
+): PlayOutcomeChangeOf<G> | undefined {
+  if (stored && JSON.stringify(stored.outcome) === JSON.stringify(saved.outcome)) return undefined;
+  return {
+    puzzleId: saved.puzzleId,
+    game,
+    before: stored && outcomeOf(game, stored.outcome),
+    after: outcomeOf(game, saved.outcome),
+    savedAt: saved.updatedAt,
   };
 }
 
@@ -106,10 +155,16 @@ export function createPlays(db: D1Database) {
  */
 function withOutcomeOf<G extends GameSlug>(game: G, play: StoredPlaySummary): PlaySummaryOf<G> {
   const rules = gameRules[game];
-  const outcome = rules.parseOutcome(play.outcome);
-  if (outcome === undefined) throw new CorruptStoredDataError("A saved play's outcome no longer parses");
+  const outcome = outcomeOf(game, play.outcome);
   const status: PlayStatus = rules.isFinished(outcome) ? "finished" : "in_progress";
   return { game, puzzleDate: play.puzzleDate, status, outcome, onTheDay: play.onTheDay };
+}
+
+/** A play's outcome as its game's rules read it. */
+function outcomeOf<G extends GameSlug>(game: G, outcome: unknown): OutcomeOf<G> {
+  const parsed = gameRules[game].parseOutcome(outcome);
+  if (parsed === undefined) throw new CorruptStoredDataError("A saved play's outcome no longer parses");
+  return parsed;
 }
 
 /** True when `advanced` has the same progress and on-the-day flag as `stored`, so writing it would change nothing. */

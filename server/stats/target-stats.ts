@@ -2,6 +2,7 @@ import { isOnPar } from "../../games/target/outcome";
 import type { PlaySummaryOf } from "../plays/plays";
 import type { GameStats } from "./game-stats";
 import { percentage } from "./numbers";
+import { countIn } from "./puzzle-tally";
 
 export interface TargetPlayerStats {
   solved: number;
@@ -21,7 +22,7 @@ export interface TargetPuzzleStats {
 type TargetPlay = PlaySummaryOf<"target">;
 
 /** Every stored play has started (a play is saved from the player's first step), so rates are of every play. */
-export const targetStats: GameStats<"target", TargetPlayerStats, TargetPuzzleStats> = {
+export const targetStats: GameStats<"target", TargetPlayerStats, TargetPuzzleStats, "solved" | "onPar"> = {
   playerStats(plays) {
     const solved = solvedPlays(plays);
     return {
@@ -31,11 +32,17 @@ export const targetStats: GameStats<"target", TargetPlayerStats, TargetPuzzleSta
     };
   },
 
-  puzzleStats(plays) {
-    const solved = solvedPlays(plays);
+  countPlay(outcome, count) {
+    if (!outcome.solved) return;
+    count("solved", 1);
+    if (isOnPar(outcome)) count("onPar", 1);
+  },
+
+  puzzleStats(tally) {
+    const solved = countIn(tally, "solved");
     return {
-      solveRate: percentage(solved.length, plays.length),
-      shareOnPar: percentage(onParCount(solved), solved.length),
+      solveRate: percentage(solved, countIn(tally, "players")),
+      shareOnPar: percentage(countIn(tally, "onPar"), solved),
     };
   },
 };
