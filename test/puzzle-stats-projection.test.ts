@@ -13,6 +13,7 @@ import {
   fixtureTargetPuzzleOn,
   newPlayer,
   publishFixturePuzzle,
+  requestAsPlayer,
   solvingSudokuMovesOn,
 } from "./support";
 
@@ -116,8 +117,11 @@ describe("puzzle stats projection", () => {
     async (game) => {
       const today = daysFromToday(0);
       const puzzle = await publishFixturePuzzle(game, today);
-      const { stats } = createServices(env);
-      await stats.forPuzzle(puzzle); // Starts the puzzle's tally from its (no) plays, as the first read of its stats does.
+      const statsOfPuzzle = async () => {
+        const response = await requestAsPlayer(`/api/v1/games/${game}/puzzles/${today}/stats`);
+        return (await response.json<{ stats: { players: number } }>()).stats;
+      };
+      await statsOfPuzzle(); // Starts the puzzle's tally from its (no) plays, as the first read of its stats does.
 
       for (const seed of [1, 2, 3]) {
         // oxlint-disable-next-line no-await-in-loop -- each sequence builds on the plays before it
@@ -129,11 +133,11 @@ describe("puzzle stats projection", () => {
         // oxlint-disable-next-line no-await-in-loop -- the saves kept a tally that is read as it is, not rebuilt
         expect(await tallyVersionOf(puzzle.id)).not.toBeNull();
         // oxlint-disable-next-line no-await-in-loop -- read the kept stats, then rebuild them from every play
-        const kept = await stats.forPuzzle(puzzle);
+        const kept = await statsOfPuzzle();
         // oxlint-disable-next-line no-await-in-loop
         await env.DB.prepare("DELETE FROM puzzle_stats WHERE puzzle_id = ?").bind(puzzle.id).run();
         // oxlint-disable-next-line no-await-in-loop
-        const recounted = await stats.forPuzzle(puzzle);
+        const recounted = await statsOfPuzzle();
 
         expect(kept).toEqual(recounted);
         expect(kept.players).toBe(6 * seed);

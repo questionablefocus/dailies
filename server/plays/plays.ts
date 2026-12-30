@@ -78,13 +78,13 @@ export function createPlays(db: D1Database, { writeOnOutcomeChange }: { writeOnO
       return repository.find(playerId, puzzleId);
     },
 
-    /** A player's play of one puzzle, with its outcome read by the game's rules and when it last changed. */
+    /** A player's play of one puzzle, with its outcome read by the game's rules. */
     async findSummary<G extends GameSlug>(
       playerId: string,
       puzzle: { id: string; game: G },
-    ): Promise<(PlaySummaryOf<G> & Pick<Play, "updatedAt">) | undefined> {
+    ): Promise<PlaySummaryOf<G> | undefined> {
       const stored = await repository.find(playerId, puzzle.id);
-      return stored && { ...withOutcomeOf(puzzle.game, stored), updatedAt: stored.updatedAt };
+      return stored && withOutcomeOf(puzzle.game, stored);
     },
 
     /** True when the player started playing any puzzle before `instant` (an ISO timestamp). */
