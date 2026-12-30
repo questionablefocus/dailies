@@ -7,9 +7,10 @@ interface ResultPanelProps {
   guessCount: number;
   answer: string;
   shareText: string;
+  puzzleUrl: string;
 }
 
-export function ResultPanel({ solved, guessCount, answer, shareText }: ResultPanelProps) {
+export function ResultPanel({ solved, guessCount, answer, shareText, puzzleUrl }: ResultPanelProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -28,7 +29,7 @@ export function ResultPanel({ solved, guessCount, answer, shareText }: ResultPan
         The word was <strong className="font-bold tracking-wide text-slate-900 uppercase">{answer}</strong>
       </p>
       <div className="mt-4 flex justify-center">
-        <ShareButton text={shareText} />
+        <ShareButton text={shareText} url={puzzleUrl} />
       </div>
     </section>
   );

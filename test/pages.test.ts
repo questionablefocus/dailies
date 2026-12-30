@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
-import { type GameSlug, games } from "../games/catalog";
+import { gameBySlug, type GameSlug, games } from "../games/catalog";
 import { puzzleNumber } from "../server/puzzles/puzzle-number";
 import { storePlaySavedWithBankedTries } from "./stored-target-plays";
 import {
@@ -31,6 +31,12 @@ describe("home page", () => {
 });
 
 const today = () => daysFromToday(0);
+
+/** A page's Open Graph and Twitter card tags, by property or name. */
+function linkPreviewTags(html: string): Record<string, string> {
+  const tags = html.matchAll(/<meta (?:property|name)="((?:og|twitter):[^"]+)" content="([^"]*)"/g);
+  return Object.fromEntries([...tags].map(([, key, content]) => [key!, content!.replaceAll("&#x27;", "'")]));
+}
 
 async function pageFor(path: string, cookies?: Record<string, string>) {
   const response = await requestAsPlayer(path, cookies);
@@ -105,7 +111,49 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
   it("links to today's puzzle from a puzzle that isn't out yet", async () => {
     const { html } = await pageFor(`/${game}/${daysFromToday(1)}`);
 
-    expect(html).toMatch(new RegExp(`<a[^>]*href="/${game}"[^>]*>Today&#x27;s ${name}</a>`));
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/${game}"[^>]*>Play today&#x27;s ${name}</a>`));
+  });
+
+  it("links to today's puzzle from a puzzle older than the free week, which a shared link may be", async () => {
+    await publishFixturePuzzle(game, daysFromToday(-7));
+
+    const { html } = await pageFor(`/${game}/${daysFromToday(-7)}`);
+
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/${game}"[^>]*>Play today&#x27;s ${name}</a>`));
+  });
+
+  it("unfurls in chat apps as the game and date, with its tagline and link, and nothing about the play", async () => {
+    await publishFixturePuzzle(game, daysFromToday(-1));
+    const { tagline } = gameBySlug[game];
+
+    const { html } = await pageFor(`/${game}/${daysFromToday(-1)}`);
+
+    expect(linkPreviewTags(html)).toEqual({
+      "og:site_name": "Dailies",
+      "og:type": "website",
+      "og:title": `${name} · 9 Mar`,
+      "og:description": `${tagline} A new puzzle every day, free.`,
+      "og:url": `https://dailies.test/${game}/${daysFromToday(-1)}`,
+      "twitter:card": "summary",
+      "twitter:title": `${name} · 9 Mar`,
+      "twitter:description": `${tagline} A new puzzle every day, free.`,
+    });
+  });
+
+  it("links today's page to its dated permalink", async () => {
+    await publishFixturePuzzle(game, today());
+
+    const { html } = await pageFor(`/${game}`);
+
+    expect(linkPreviewTags(html)["og:url"]).toBe(`https://dailies.test/${game}/${today()}`);
+  });
+
+  it("still unfurls by the date in a shared link once the puzzle has left the free week", async () => {
+    await publishFixturePuzzle(game, daysFromToday(-7));
+
+    const { html } = await pageFor(`/${game}/${daysFromToday(-7)}`);
+
+    expect(linkPreviewTags(html)["og:title"]).toBe(`${name} · 3 Mar`);
   });
 
   it(`/${game.toUpperCase()} is the same page: game paths are case-insensitive`, async () => {

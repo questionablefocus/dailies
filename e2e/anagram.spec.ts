@@ -148,8 +148,9 @@ test("a letter typed with Ctrl or Cmd is left to the browser", async ({ page, to
   await expect(currentWord(page)).toHaveText(letter);
 });
 
-test("without the Web Share API, sharing copies the result with the puzzle's number", async ({
+test("without the Web Share API, sharing copies the result with the puzzle's number and link", async ({
   page,
+  baseURL,
   context,
   today,
   isMobile,
@@ -166,4 +167,5 @@ test("without the Web Share API, sharing copies the result with the puzzle's num
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain(`Wordsmith #${today.number} · `);
   expect(copied).toContain(" · 1 word\n");
+  expect(copied.endsWith(`\n${baseURL}/anagram/${today.date}`)).toBe(true);
 });

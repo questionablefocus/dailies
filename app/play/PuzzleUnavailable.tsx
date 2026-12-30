@@ -34,10 +34,13 @@ export function PuzzleUnavailable({ error, game }: { error: unknown; game: GameS
     <>
       <h1 className="text-2xl font-semibold">{title}</h1>
       <p className="mt-2 text-stone-700">{message}</p>
-      <div className="mt-6 flex gap-6">
+      <div className="mt-6 flex flex-wrap items-center gap-6">
         {!isToday && (
-          <Link to={`/${game}`} className="underline">
-            {`Today's ${name}`}
+          <Link
+            to={`/${game}`}
+            className="rounded-full bg-stone-900 px-5 py-2 font-medium text-white hover:bg-stone-700"
+          >
+            {`Play today's ${name}`}
           </Link>
         )}
         <Link to="/" className="underline">

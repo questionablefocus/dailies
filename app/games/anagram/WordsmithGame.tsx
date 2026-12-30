@@ -24,13 +24,15 @@ const MAX_WORD_LENGTH = 20;
 export interface WordsmithGameProps {
   puzzle: AnagramPuzzle;
   puzzleNumber: number;
+  /** The puzzle's permalink, which ends the share text. */
+  puzzleUrl: string;
   /** The player's found words, owned by the page (which saves them). */
   progress: AnagramProgress;
   /** Called with the new progress whenever the player finds a word. */
   onProgress: (progress: AnagramProgress) => void;
 }
 
-export function WordsmithGame({ puzzle, puzzleNumber, progress, onProgress }: WordsmithGameProps) {
+export function WordsmithGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: WordsmithGameProps) {
   const [letterOrder, setLetterOrder] = useState(puzzle.letters);
   const [word, setWord] = useState("");
   const { feedback, show } = useFeedback<SubmissionFeedback["kind"]>();
@@ -95,7 +97,7 @@ export function WordsmithGame({ puzzle, puzzleNumber, progress, onProgress }: Wo
       {isDone(outcome) && outcome.milestone !== "every-word" && <ResultPanel outcome={outcome} />}
       <GoalWords goalWords={goalWords} foundWords={progress.foundWords} goalWordsFound={outcome.goalWordsFound} />
       <FoundWordsList words={progress.foundWords} />
-      <ShareButton text={shareText(puzzleNumber, outcome)} />
+      <ShareButton text={shareText(puzzleNumber, outcome, puzzleUrl)} url={puzzleUrl} />
     </div>
   );
 }

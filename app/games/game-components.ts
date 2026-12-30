@@ -8,6 +8,8 @@ export interface GameProps<G extends GameSlug> {
   puzzle: PublicPuzzleOf<G>;
   /** Shown in the share text, e.g. "Guesswork #12". */
   puzzleNumber: number;
+  /** The puzzle's permalink, which ends the share text. */
+  puzzleUrl: string;
   /** The player's progress, owned by the page (which saves it). */
   progress: ProgressOf<G>;
   /** Called with the new progress after every move. */

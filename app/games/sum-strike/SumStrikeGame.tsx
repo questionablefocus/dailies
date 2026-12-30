@@ -19,16 +19,18 @@ import { useSumStrikeGame } from "./useSumStrikeGame";
 export interface SumStrikeGameProps {
   puzzle: SumStrikePuzzle;
   puzzleNumber: number;
+  /** The puzzle's permalink, which ends the share text. */
+  puzzleUrl: string;
   /** The player's move log, owned by the page (which saves it). */
   progress: SumStrikeProgress;
   /** Called with the new progress after every move. */
   onProgress: (progress: SumStrikeProgress) => void;
 }
 
-export function SumStrikeGame({ puzzle, puzzleNumber, progress, onProgress }: SumStrikeGameProps) {
+export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: SumStrikeGameProps) {
   const game = useSumStrikeGame({ puzzle, progress, onProgress });
   const { phase, outcome } = game;
-  const share = shareText(puzzleNumber, outcome);
+  const share = shareText(puzzleNumber, outcome, puzzleUrl);
   const focusTargets = useFocusOnPhaseChange(phase);
 
   // On a physical keyboard: X switches to striking out and O to circling; arrow keys move between cells, and Enter or
@@ -74,7 +76,7 @@ export function SumStrikeGame({ puzzle, puzzleNumber, progress, onProgress }: Su
           {MOVE_LIMIT_MESSAGE}.
         </p>
       )}
-      {share && <ShareButton text={share} />}
+      {share && <ShareButton text={share} url={puzzleUrl} />}
     </div>
   );
 }

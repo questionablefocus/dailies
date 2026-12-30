@@ -2,8 +2,9 @@ import { data } from "react-router";
 
 import { loadGameComponent } from "~/games/game-components";
 import { loadDailyPuzzleInBrowser } from "~/play/daily-puzzle-client-loader";
+import { dailyPuzzleMeta } from "~/play/daily-puzzle-meta";
 import { dailyPuzzleHeaders, loadDailyPuzzle } from "~/play/daily-puzzle.server";
-import { DailyPuzzle, dailyPuzzleTitle } from "~/play/DailyPuzzle";
+import { DailyPuzzle } from "~/play/DailyPuzzle";
 import { PuzzleUnavailable } from "~/play/PuzzleUnavailable";
 
 import { findGame } from "../../games/catalog";
@@ -47,7 +48,7 @@ export const headers = dailyPuzzleHeaders;
 
 export function meta({ loaderData, params }: Route.MetaArgs): Route.MetaDescriptors {
   const game = gameNamedBy(params.game);
-  return game ? [{ title: dailyPuzzleTitle(game.slug, loaderData) }] : [];
+  return game ? dailyPuzzleMeta(game.slug, loaderData, params.date) : [];
 }
 
 export default function GamePage({ loaderData: page }: Route.ComponentProps) {

@@ -1,4 +1,5 @@
 import { gameBySlug } from "../catalog";
+import { withPuzzleLink } from "../share-link";
 import { findMilestone, hasReachedMilestone, MILESTONES } from "./milestones";
 import { type AnagramOutcome, isDone } from "./outcome";
 import { GOAL_WORD_COUNT } from "./puzzle";
@@ -9,9 +10,9 @@ const UNREACHED_SEGMENT = "⬜";
 
 /**
  * For example: "Wordsmith #12 ✅ 7/7 · Wordy · 23 words" once done (every goal word found) or "Wordsmith #12 · 4/7 ·
- * Wordy · 23 words" before, followed by a milestone bar "🟨🟨🟨⬜⬜⬜".
+ * Wordy · 23 words" before, followed by a milestone bar "🟨🟨🟨⬜⬜⬜" and the puzzle's link.
  */
-export function shareText(puzzleNumber: number, outcome: AnagramOutcome): string {
+export function shareText(puzzleNumber: number, outcome: AnagramOutcome, puzzleUrl: string): string {
   const goal = `${outcome.goalWordsFound}/${GOAL_WORD_COUNT}`;
   const heading = isDone(outcome)
     ? `${GAME_NAME} #${puzzleNumber} ✅ ${goal}`
@@ -19,7 +20,7 @@ export function shareText(puzzleNumber: number, outcome: AnagramOutcome): string
   const summary = [heading, findMilestone(outcome.milestone).name, pluralise(outcome.words, "word", "words")].join(
     " · ",
   );
-  return `${summary}\n${milestoneBar(outcome)}`;
+  return withPuzzleLink(`${summary}\n${milestoneBar(outcome)}`, puzzleUrl);
 }
 
 /** One segment per milestone after "Warming up", filled once reached. */
