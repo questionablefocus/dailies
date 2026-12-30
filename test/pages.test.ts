@@ -62,7 +62,11 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
 
     expect(response.status).toBe(200);
     expect(html).toContain(`<title>${name} · 10 Mar | Dailies</title>`);
-    expect(html).toMatch(new RegExp(`<h1[^>]*>${name} <span[^>]*>· 10 Mar</span></h1>`));
+    const heading = html.match(/<h1[^>]*>(.*?)<\/h1>/s)?.[1] ?? "";
+    expect(visibleText(heading)).toBe(`${name} · 10 Mar`);
+    expect(heading, "the game's icon, hidden from screen readers").toMatch(
+      new RegExp(`<svg[^>]*aria-hidden="true"[^>]*data-game-icon="${game}"`),
+    );
     expect(html).not.toContain(`#${puzzleNumber(game, today())}`);
     expect(html, "no site footer").not.toContain("<footer");
     expect(playerIdFrom(response), "a new player is given an identity").toBeDefined();

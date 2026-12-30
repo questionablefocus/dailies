@@ -3,10 +3,10 @@ import { percentage } from "../../../server/shared/percentage";
 import { BarChart } from "../../components/BarChart";
 import { StatTiles } from "../../components/StatTiles";
 import type { GameTheme, GameUi } from "../game-ui";
+import { WordsmithIcon } from "./Icon";
 import { WordsmithRules } from "./Rules";
 
 const theme: GameTheme = {
-  accent: "border-t-teal-700",
   text: "text-teal-800",
   fill: "bg-teal-700 text-white",
   soft: "bg-teal-100 text-teal-900",
@@ -15,6 +15,8 @@ const theme: GameTheme = {
 /** Wordsmith's UI for pages outside the game: teal, like its letter tiles. */
 export const wordsmithUi: GameUi<"anagram"> = {
   theme,
+
+  Icon: WordsmithIcon,
 
   Rules: WordsmithRules,
 

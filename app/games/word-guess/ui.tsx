@@ -1,6 +1,7 @@
 import { BarChart } from "../../components/BarChart";
 import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
+import { GuessworkIcon } from "./Icon";
 import { GuessworkRules } from "./Rules";
 import { FEEDBACK_COLOURS } from "./tileStyles";
 
@@ -9,11 +10,12 @@ const OTHER_PLAYERS_BAR = "bg-slate-200 text-slate-900";
 /** Guesswork's UI for pages outside the game: green, yellow and slate, like its board. */
 export const guessworkUi: GameUi<"word-guess"> = {
   theme: {
-    accent: "border-t-green-700",
     text: "text-green-800",
     fill: "bg-green-700 text-white",
     soft: "bg-yellow-100 text-yellow-900",
   },
+
+  Icon: GuessworkIcon,
 
   Rules: GuessworkRules,
 

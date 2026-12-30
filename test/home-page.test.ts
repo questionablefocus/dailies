@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { isPangram, totalScore } from "../games/anagram/scoring";
+import { games } from "../games/catalog";
 import { solvingMoves } from "../games/sudoku/test-puzzles";
 import { strike, STRUCK_CELLS, threeMistakes } from "../games/sum-strike/test-puzzles";
 import { puzzle803 } from "../games/target/test-puzzles";
@@ -64,11 +65,23 @@ async function storeWordsmithPlayFromBeforeGoalWords(playerId: string, milestone
   if (!inserted) throw new Error("The Wordsmith play wasn't stored");
 }
 
-/** The visible text of the home page card that links to a game, with tags and whitespace collapsed. */
-function cardText(html: string, slug: string): string {
+/** The markup inside the home page card that links to a game. */
+function cardHtml(html: string, slug: string): string {
   const card = html.match(new RegExp(`<a[^>]*href="/${slug}"[^>]*>(.*?)</a>`, "s"))?.[1];
   if (card === undefined) throw new Error(`No card links to /${slug}`);
-  return visibleText(card);
+  return card;
+}
+
+/** The visible text of the home page card that links to a game, with tags and whitespace collapsed. */
+function cardText(html: string, slug: string): string {
+  return visibleText(cardHtml(html, slug));
+}
+
+/** The text of the page's main heading. */
+function mainHeading(html: string): string {
+  const heading = html.match(/<h1[^>]*>(.*?)<\/h1>/s)?.[1];
+  if (heading === undefined) throw new Error("The page has no h1");
+  return visibleText(heading);
 }
 
 /** A card's text up to its play's state, leaving out the streak that may follow it. */
@@ -93,21 +106,35 @@ describe("home page", () => {
 
     const html = await player.page("/");
 
-    expect(cardText(html, "word-guess")).toBe(
-      "Guesswork Find the hidden five-letter word in six guesses. Wed 10 Mar Play",
-    );
-    expect(cardText(html, "anagram")).toBe(
-      "Wordsmith Find seven goal words from seven letters, then keep going. Wed 10 Mar Play",
-    );
-    expect(cardText(html, "target")).toBe(
-      "Target Combine six numbers to hit a target from 101 to 999. Wed 10 Mar Play",
-    );
+    expect(cardText(html, "word-guess")).toBe("Guesswork Find the hidden five-letter word in six guesses. Play");
+    expect(cardText(html, "anagram")).toBe("Wordsmith Find seven goal words from seven letters, then keep going. Play");
+    expect(cardText(html, "target")).toBe("Target Combine six numbers to hit a target from 101 to 999. Play");
     expect(cardText(html, "sum-strike")).toBe(
-      "Strikeout Strike out digits until every row and column hits its target. Wed 10 Mar Play",
+      "Strikeout Strike out digits until every row and column hits its target. Play",
     );
-    expect(cardText(html, "sudoku")).toBe(
-      "Sudoku Fill the grid so every row, column and box holds 1 to 9. Wed 10 Mar Play",
-    );
+    expect(cardText(html, "sudoku")).toBe("Sudoku Fill the grid so every row, column and box holds 1 to 9. Play");
+  });
+
+  it("shows today's date once, at the top of the page, rather than on each card", async () => {
+    await publishTodaysPuzzles();
+    const player = await newPlayer();
+
+    const html = await player.page("/");
+
+    expect(mainHeading(html)).toBe("Dailies: Wednesday 10 March");
+    for (const { slug } of games) {
+      expect(cardText(html, slug)).not.toMatch(/Wed|Mar/);
+    }
+  });
+
+  it("marks each game's card with its own icon, hidden from screen readers", async () => {
+    const player = await newPlayer();
+
+    const html = await player.page("/");
+
+    for (const { slug } of games) {
+      expect(cardHtml(html, slug)).toMatch(new RegExp(`<svg[^>]*aria-hidden="true"[^>]*data-game-icon="${slug}"`));
+    }
   });
 
   it("shows how far the player has got with today's puzzles", async () => {
@@ -119,9 +146,9 @@ describe("home page", () => {
 
     const html = await player.page("/");
 
-    expect(cardWithoutStreak(html, "word-guess")).toMatch(/Wed 10 Mar In progress$/);
-    expect(cardWithoutStreak(html, "anagram")).toMatch(/Wed 10 Mar In progress$/);
-    expect(cardWithoutStreak(html, "target")).toMatch(/Wed 10 Mar In progress$/);
+    expect(cardWithoutStreak(html, "word-guess")).toMatch(/\. In progress$/);
+    expect(cardWithoutStreak(html, "anagram")).toMatch(/\. In progress$/);
+    expect(cardWithoutStreak(html, "target")).toMatch(/\. In progress$/);
   });
 
   it("shows a Strikeout play in progress until it is solved", async () => {
@@ -131,8 +158,8 @@ describe("home page", () => {
     await playing.saveProgress("sum-strike", today(), { moves: [threeMistakes[0]!] });
     await solver.saveProgress("sum-strike", today(), { moves: STRUCK_CELLS.map(strike) });
 
-    expect(cardWithoutStreak(await playing.page("/"), "sum-strike")).toMatch(/Wed 10 Mar In progress$/);
-    expect(cardWithoutStreak(await solver.page("/"), "sum-strike")).toMatch(/Wed 10 Mar Done$/);
+    expect(cardWithoutStreak(await playing.page("/"), "sum-strike")).toMatch(/\. In progress$/);
+    expect(cardWithoutStreak(await solver.page("/"), "sum-strike")).toMatch(/\. Done$/);
   });
 
   it("shows a Sudoku play in progress until it is solved", async () => {
@@ -142,8 +169,8 @@ describe("home page", () => {
     await playing.saveProgress("sudoku", today(), { moves: solvingMoves.slice(0, 1) });
     await solver.saveProgress("sudoku", today(), { moves: solvingMoves });
 
-    expect(cardWithoutStreak(await playing.page("/"), "sudoku")).toMatch(/Wed 10 Mar In progress$/);
-    expect(cardWithoutStreak(await solver.page("/"), "sudoku")).toMatch(/Wed 10 Mar Done$/);
+    expect(cardWithoutStreak(await playing.page("/"), "sudoku")).toMatch(/\. In progress$/);
+    expect(cardWithoutStreak(await solver.page("/"), "sudoku")).toMatch(/\. Done$/);
   });
 
   it("shows a solved Target puzzle as done", async () => {
@@ -151,7 +178,7 @@ describe("home page", () => {
     const solver = await newPlayer();
     await solver.saveProgress("target", today(), solvedOnPar);
 
-    expect(cardWithoutStreak(await solver.page("/"), "target")).toMatch(/Wed 10 Mar Done$/);
+    expect(cardWithoutStreak(await solver.page("/"), "target")).toMatch(/\. Done$/);
   });
 
   it("shows Target plays saved with banked tries as done once solved, otherwise in progress", async () => {
@@ -161,8 +188,8 @@ describe("home page", () => {
     await storePlaySavedWithBankedTries(solver.playerId, "solvedInTwoTries");
     await storePlaySavedWithBankedTries(banker.playerId, "bankedTwoTries");
 
-    expect(cardWithoutStreak(await solver.page("/"), "target")).toMatch(/Wed 10 Mar Done$/);
-    expect(cardWithoutStreak(await banker.page("/"), "target")).toMatch(/Wed 10 Mar In progress$/);
+    expect(cardWithoutStreak(await solver.page("/"), "target")).toMatch(/\. Done$/);
+    expect(cardWithoutStreak(await banker.page("/"), "target")).toMatch(/\. In progress$/);
   });
 
   it("shows a Wordsmith puzzle as done once every goal word is found", async () => {
@@ -170,7 +197,7 @@ describe("home page", () => {
     const player = await newPlayer();
     await player.saveProgress("anagram", today(), { foundWords: fixtureGoalWordsOn(today()) });
 
-    expect(cardWithoutStreak(await player.page("/"), "anagram")).toMatch(/Wed 10 Mar Done$/);
+    expect(cardWithoutStreak(await player.page("/"), "anagram")).toMatch(/\. Done$/);
   });
 
   it("shows a Wordsmith play saved before goal words as done once every word was found", async () => {
@@ -180,8 +207,8 @@ describe("home page", () => {
     await storeWordsmithPlayFromBeforeGoalWords(everyWord.playerId, "every-word");
     await storeWordsmithPlayFromBeforeGoalWords(someWords.playerId, "wordy");
 
-    expect(cardWithoutStreak(await everyWord.page("/"), "anagram")).toMatch(/Wed 10 Mar Done$/);
-    expect(cardWithoutStreak(await someWords.page("/"), "anagram")).toMatch(/Wed 10 Mar In progress$/);
+    expect(cardWithoutStreak(await everyWord.page("/"), "anagram")).toMatch(/\. Done$/);
+    expect(cardWithoutStreak(await someWords.page("/"), "anagram")).toMatch(/\. In progress$/);
   });
 
   it("shows a finished Guesswork puzzle as done, solved or missed, without saying which", async () => {
@@ -191,8 +218,8 @@ describe("home page", () => {
     await winner.saveProgress("word-guess", today(), solvedInFour);
     await loser.saveProgress("word-guess", today(), lost);
 
-    expect(cardWithoutStreak(await winner.page("/"), "word-guess")).toMatch(/Wed 10 Mar Done$/);
-    expect(cardWithoutStreak(await loser.page("/"), "word-guess")).toMatch(/Wed 10 Mar Done$/);
+    expect(cardWithoutStreak(await winner.page("/"), "word-guess")).toMatch(/\. Done$/);
+    expect(cardWithoutStreak(await loser.page("/"), "word-guess")).toMatch(/\. Done$/);
   });
 
   it("shows the current streak once the player has one", async () => {
@@ -231,10 +258,20 @@ describe("home page", () => {
   });
 });
 
-function recentListText(html: string, gameName: string): string {
+function recentList(html: string, gameName: string): string {
   const list = html.match(new RegExp(`<ul aria-label="Recent ${gameName} puzzles".*?</ul>`, "s"))?.[0];
   if (list === undefined) throw new Error(`No recent puzzles list for ${gameName}`);
-  return visibleText(list);
+  return list;
+}
+
+/** A game's recent puzzles list as it looks, leaving out text only screen readers get. */
+function recentListText(html: string, gameName: string): string {
+  return visibleText(recentList(html, gameName).replace(/<span class="sr-only">.*?<\/span>/gs, ""));
+}
+
+/** A game's recent puzzles list as a screen reader reads it, leaving out text hidden from it. */
+function recentListSpoken(html: string, gameName: string): string {
+  return visibleText(recentList(html, gameName).replace(/<span aria-hidden="true">.*?<\/span>/gs, ""));
 }
 
 describe("recent puzzles on the home page", () => {
@@ -255,14 +292,22 @@ describe("recent puzzles on the home page", () => {
     const html = await player.page("/");
 
     expect(recentListText(html, "Guesswork")).toBe(
-      "Wed 10 Mar Play Tue 9 Mar Done Mon 8 Mar In progress " +
-        "Sun 7 Mar Play Sat 6 Mar Play Fri 5 Mar Play Thu 4 Mar Play",
+      "Today Play Yesterday Done Mon In progress Sun Play Sat Play Fri Play Thu Play",
     );
-    expect(recentListText(html, "Wordsmith")).toContain("Sun 7 Mar In progress");
+    expect(recentListText(html, "Wordsmith")).toContain("Sun In progress");
     expect(html).toContain(`href="/word-guess/${daysFromToday(-1)}"`);
     expect(html).toContain(`href="/anagram/${daysFromToday(-6)}"`);
     expect(html).not.toContain(`/${daysFromToday(-7)}"`);
     expect(visibleText(html)).toContain("Older puzzles: archive coming soon");
+  });
+
+  it("reads each day out with its full date", async () => {
+    await Promise.all([0, 1, 2].map((days) => publishFixturePuzzle("word-guess", daysFromToday(-days))));
+    const player = await newPlayer();
+
+    const html = await player.page("/");
+
+    expect(recentListSpoken(html, "Guesswork")).toBe("Today, Wed 10 Mar Play Yesterday, Tue 9 Mar Play Mon 8 Mar Play");
   });
 
   it("skips days with no published puzzle", async () => {
@@ -271,7 +316,7 @@ describe("recent puzzles on the home page", () => {
 
     const html = await player.page("/");
 
-    expect(recentListText(html, "Guesswork")).toBe("Mon 8 Mar Play");
+    expect(recentListText(html, "Guesswork")).toBe("Mon Play");
     expect(visibleText(html)).toContain("Wordsmith No puzzles yet.");
   });
 });

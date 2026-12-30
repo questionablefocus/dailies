@@ -1,10 +1,12 @@
 import { Link } from "react-router";
 
 import type { GameSlug } from "../../games/catalog";
+import type { CalendarDate } from "../../server/shared/calendar-date";
 import type { TodaysGame, TodaysGameOf } from "../../server/today/todays-games";
 import { PlayStateBadge } from "../components/PlayStateBadge";
-import { formatPuzzleDate } from "../components/puzzle-date";
+import { relativeDay } from "../components/puzzle-date";
 import { gameUis } from "../games";
+import { GameIcon } from "../games/icons";
 import { playStateOf } from "../games/play-status";
 
 /** The last week of puzzles for each game, with how far the player got with each, and a teaser for the archive. */
@@ -28,7 +30,10 @@ function GameRecentPuzzles<G extends GameSlug>({ game }: { game: TodaysGameOf<G>
   const { theme } = gameUis[game.slug];
   return (
     <div>
-      <h3 className={`mb-1 font-semibold ${theme.text}`}>{game.name}</h3>
+      <h3 className={`mb-1 flex items-center gap-1.5 font-semibold ${theme.text}`}>
+        <GameIcon game={game.slug} className="size-5 shrink-0" />
+        {game.name}
+      </h3>
       {game.recent.length === 0 ? (
         <p className="text-sm text-stone-500">No puzzles yet.</p>
       ) : (
@@ -42,7 +47,7 @@ function GameRecentPuzzles<G extends GameSlug>({ game }: { game: TodaysGameOf<G>
                 to={`/${game.slug}/${puzzle.date}`}
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm hover:bg-stone-50"
               >
-                <span className="flex-1">{formatPuzzleDate(puzzle.date)}</span>
+                <RecentDay date={puzzle.date} today={game.today.date} />
                 <PlayStateBadge state={playStateOf(puzzle.play)} theme={theme} />
               </Link>
             </li>
@@ -50,5 +55,16 @@ function GameRecentPuzzles<G extends GameSlug>({ game }: { game: TodaysGameOf<G>
         </ul>
       )}
     </div>
+  );
+}
+
+/** A recent puzzle's day, shown short ("Mon") and read out with its full date ("Mon 28 Dec"). */
+function RecentDay({ date, today }: { date: CalendarDate; today: CalendarDate }) {
+  const day = relativeDay(date, today);
+  return (
+    <time dateTime={date} className="flex-1">
+      <span aria-hidden="true">{day.shown}</span>
+      <span className="sr-only">{day.spoken}</span>
+    </time>
   );
 }

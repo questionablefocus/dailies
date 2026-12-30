@@ -6,8 +6,9 @@ import { recognisePlayer } from "../../server/api/player-request";
 import { createServices } from "../../server/services";
 import { todaysGames, type TodaysGameOf } from "../../server/today/todays-games";
 import { PlayStateBadge } from "../components/PlayStateBadge";
-import { formatPuzzleDate } from "../components/puzzle-date";
+import { formatLongDay } from "../components/puzzle-date";
 import { gameUis } from "../games";
+import { GameIcon } from "../games/icons";
 import { playStateOf } from "../games/play-status";
 import { RecentPuzzles } from "../home/RecentPuzzles";
 import { useTodayInThisBrowser } from "../hooks/useTodayInThisBrowser";
@@ -35,7 +36,10 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   useTodayInThisBrowser({ followsToday: true, date: loaderData.today });
   return (
     <>
-      <h1 className="sr-only">Dailies</h1>
+      <h1 className="mb-4 text-lg font-semibold text-stone-700">
+        <span className="sr-only">Dailies: </span>
+        <time dateTime={loaderData.today}>{formatLongDay(loaderData.today)}</time>
+      </h1>
       <ul className="grid gap-4 sm:grid-cols-2">
         {loaderData.games.map((game) => (
           <li key={game.slug}>
@@ -54,15 +58,16 @@ function GameCard<G extends GameSlug>({ game }: { game: TodaysGameOf<G> }) {
   return (
     <Link
       to={`/${game.slug}`}
-      className={`flex h-full flex-col gap-3 rounded-lg border border-t-4 border-stone-200 bg-white p-4 shadow-sm hover:border-stone-400 ${theme.accent}`}
+      className="flex h-full flex-col gap-3 rounded-lg border border-stone-200 bg-white p-4 shadow-sm hover:border-stone-400"
     >
       <div>
-        <h2 className="text-lg font-semibold">{game.name}</h2>
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <GameIcon game={game.slug} />
+          {game.name}
+        </h2>
         <p className="mt-1 text-stone-600">{game.tagline}</p>
       </div>
-      <p className="text-sm text-stone-500">
-        {puzzle === null ? "Today's puzzle is on its way" : formatPuzzleDate(puzzle.date)}
-      </p>
+      {puzzle === null && <p className="text-sm text-stone-500">Today's puzzle is on its way</p>}
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1">
         <PlayStateBadge state={playStateOf(puzzle?.play ?? null)} theme={theme} />
         {game.currentStreak > 0 && (

@@ -6,8 +6,6 @@ import type { PlayerGameStatsOf, PuzzleStatsOf } from "../../server/stats/stats"
 
 /** A game's colours, as Tailwind classes. */
 export interface GameTheme {
-  /** A strip of the game's colour along the top of a card. */
-  accent: string;
   /** Text in the game's colour. */
   text: string;
   /** A filled badge in the game's colour. */
@@ -22,6 +20,8 @@ export interface GameTheme {
  */
 export interface GameUi<G extends GameSlug> {
   theme: GameTheme;
+  /** The game's icon: shapes for a 24×24 SVG that `GameIcon` draws in the text colour (stroked by default). */
+  Icon: ComponentType;
   /** How to play the game, shown in the game's help panel. */
   Rules: ComponentType;
   /**

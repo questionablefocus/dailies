@@ -4,6 +4,7 @@ import { gameBySlug, type GameSlug } from "../../games/catalog";
 import type { PlayerGameStatsOf } from "../../server/stats/stats";
 import { StatTiles } from "../components/StatTiles";
 import { gameUis } from "../games";
+import { GameIcon } from "../games/icons";
 
 /** One game's section of the stats page: the streaks every game has, then that game's own stats. */
 export function GameStatsSection<G extends GameSlug>({ stats }: { stats: PlayerGameStatsOf<G> }) {
@@ -12,9 +13,10 @@ export function GameStatsSection<G extends GameSlug>({ stats }: { stats: PlayerG
   return (
     <section
       aria-labelledby={`${game.slug}-stats`}
-      className={`rounded-lg border border-t-4 border-stone-200 bg-white p-4 shadow-sm ${theme.accent}`}
+      className="rounded-lg border border-stone-200 bg-white p-4 shadow-sm"
     >
-      <h2 id={`${game.slug}-stats`} className="text-lg font-semibold">
+      <h2 id={`${game.slug}-stats`} className="flex items-center gap-2 text-lg font-semibold">
+        <GameIcon game={game.slug} />
         {game.name}
       </h2>
       {stats.puzzlesPlayed === 0 ? (
