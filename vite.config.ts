@@ -16,17 +16,17 @@ function commitShaBeingBuilt(): string {
 }
 
 /**
- * Sign-in's vars for a local build, from the environment: `vite preview` (the end-to-end tests) runs the built Worker
- * with only the secrets `secrets.required` lists from .dev.vars, so the empty `AUTH_ISSUER` and
- * `LOCAL_DAILIES_CLIENT_SECRET` in wrangler.jsonc would otherwise stay empty. Only for an auth service on localhost, so
- * a build for anywhere else never gets them.
+ * The end-to-end tests' sign-in, from E2E_AUTH_ISSUER and E2E_DAILIES_CLIENT_SECRET (set by playwright.config.ts): a
+ * `vite preview` build gets only the secrets `secrets.required` lists from .dev.vars, so the empty `AUTH_ISSUER` and
+ * `LOCAL_DAILIES_CLIENT_SECRET` in wrangler.jsonc would otherwise stay empty. Names of their own, so no shell's
+ * `AUTH_ISSUER` reaches a build, and only for an auth service on localhost.
  */
 function withLocalSignIn(config: WorkerConfig): void {
-  const issuer = process.env.AUTH_ISSUER;
+  const issuer = process.env.E2E_AUTH_ISSUER;
   if (!issuer) return;
-  if (URL.parse(issuer)?.hostname !== "localhost") throw new Error("A build's AUTH_ISSUER must be on localhost");
-  const clientSecret = process.env.LOCAL_DAILIES_CLIENT_SECRET;
-  if (!clientSecret) throw new Error("A build's AUTH_ISSUER needs LOCAL_DAILIES_CLIENT_SECRET too");
+  if (URL.parse(issuer)?.hostname !== "localhost") throw new Error("E2E_AUTH_ISSUER must be on localhost");
+  const clientSecret = process.env.E2E_DAILIES_CLIENT_SECRET;
+  if (!clientSecret) throw new Error("E2E_AUTH_ISSUER needs E2E_DAILIES_CLIENT_SECRET too");
   config.vars = { ...config.vars, AUTH_ISSUER: issuer, LOCAL_DAILIES_CLIENT_SECRET: clientSecret };
 }
 

@@ -42,8 +42,8 @@ export default defineConfig({
         PUZZLE_SEED_SECRET: process.env.PUZZLE_SEED_SECRET ?? "end-to-end-tests-only",
         CLOUDFLARE_CF_FETCH_PATH: REQUEST_CF_PATH,
         // Signing in through the fake auth service below (vite.config.ts puts these in the build's vars).
-        AUTH_ISSUER: AUTH_SERVICE_URL,
-        LOCAL_DAILIES_CLIENT_SECRET: fakeDailiesApp(BASE_URL).clientSecret,
+        E2E_AUTH_ISSUER: AUTH_SERVICE_URL,
+        E2E_DAILIES_CLIENT_SECRET: fakeDailiesApp(BASE_URL).clientSecret,
       },
     },
     {
