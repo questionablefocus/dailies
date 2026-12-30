@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { gameBySlug } from "../../games/catalog";
 import type { Move } from "../../games/sudoku/board";
@@ -41,8 +41,18 @@ export function digitButton(page: Page, digit: number) {
   return page.getByRole("group", { name: /a digit$/ }).getByRole("button", { name: String(digit), exact: true });
 }
 
-/** Taps a cell until it's selected (the grid's tab stop), tapping again if the page wasn't hydrated yet. */
+/**
+ * Taps a cell until it's selected (the grid's tab stop), tapping again if the page wasn't hydrated yet. The first empty
+ * cell starts selected, even in the server's HTML, so tapping it can't show the page has hydrated: when the cell is
+ * already selected, another one is selected first.
+ */
 export async function select(page: Page, cellIndex: Cell) {
+  if ((await cell(page, cellIndex).getAttribute("tabindex")) === "0")
+    await tapUntilSelected(page, cellIndex === 0 ? 1 : 0);
+  await tapUntilSelected(page, cellIndex);
+}
+
+async function tapUntilSelected(page: Page, cellIndex: Cell) {
   await expect(async () => {
     await cell(page, cellIndex).click();
     await expect(cell(page, cellIndex)).toHaveAttribute("tabindex", "0", { timeout: 1_000 });
@@ -96,13 +106,6 @@ export async function playElsewhereAndReload(page: Page, today: DailySudoku, mov
 
 export async function savedMoves(page: Page, date: string): Promise<SudokuProgress["moves"] | undefined> {
   return (await savedProgress<SudokuProgress>(page, "sudoku", date))?.moves;
-}
-
-/** Where an element is on the page, once it is visible. */
-export async function boxOf(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error(`${locator} isn't visible`);
-  return box;
 }
 
 /** Stands in for the Web Share API from the next page load, recording what the page shares. */

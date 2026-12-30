@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 
 import { MAX_MOVES } from "../games/sudoku/progress";
 import { difficultyName } from "../games/sudoku/share";
-import { progressSaved } from "./support/daily-puzzle";
+import { boxOf, progressSaved } from "./support/daily-puzzle";
 import {
   cell,
   clashingDigit,
@@ -12,7 +12,6 @@ import {
   feedback,
   givenCell,
   grid,
-  boxOf,
   playElsewhereAndReload,
   puzzleUrl,
   recordWebShares,
@@ -162,8 +161,7 @@ for (const width of [320, 360]) {
   }) => {
     await page.setViewportSize({ width, height: 740 });
     await page.reload();
-    // Not the first empty cell, which starts selected: selecting another one shows the page has hydrated.
-    const [, target] = emptyCells(today.definition);
+    const [target] = emptyCells(today.definition);
     const gridBefore = await boxOf(grid(page));
     const padBefore = await boxOf(page.getByRole("group", { name: /a digit$/ }));
 

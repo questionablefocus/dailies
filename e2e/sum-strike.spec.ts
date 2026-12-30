@@ -1,9 +1,8 @@
 import { expect } from "@playwright/test";
 
 import { MAX_MOVES } from "../games/sum-strike/progress";
-import { progressSaved } from "./support/daily-puzzle";
+import { boxOf, progressSaved } from "./support/daily-puzzle";
 import {
-  boxOf,
   cell,
   cellsOf,
   columnTarget,

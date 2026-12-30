@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 import { earliestFirstPuzzleDate, type GameSlug } from "../../games/catalog";
 import { calendarDateIn, toCalendarDate } from "../../server/shared/calendar-date";
@@ -79,12 +79,20 @@ export function timeZoneCookie(baseURL: string) {
   };
 }
 
-const horizontalMiddle = (box: { x: number; width: number }) => box.x + box.width / 2;
+/** Where an element is on the page, once it is visible. */
+export async function boxOf(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error(`${locator} isn't visible`);
+  return box;
+}
 
 /** Checks the Share button sits in the middle of the page's main column, to within a pixel. */
 export async function expectShareButtonCentred(page: Page) {
-  const share = await page.getByRole("button", { name: "Share" }).boundingBox();
-  const main = await page.getByRole("main").boundingBox();
-  expect(share && main, "the Share button and the main column are on screen").toBeTruthy();
-  expect(Math.abs(horizontalMiddle(share!) - horizontalMiddle(main!))).toBeLessThanOrEqual(1);
+  const share = await boxOf(page.getByRole("button", { name: "Share" }));
+  const main = await boxOf(page.getByRole("main"));
+  expect(Math.abs(horizontalMiddle(share) - horizontalMiddle(main))).toBeLessThanOrEqual(1);
+}
+
+function horizontalMiddle(box: { x: number; width: number }): number {
+  return box.x + box.width / 2;
 }
