@@ -21,7 +21,7 @@ export interface PhysicalKeyboardHandlers {
   /** Delete, for games where it removes a letter too. Without it, Delete is left to the browser. */
   onDelete?: () => void;
   /**
-   * Any other keys the game takes, by `KeyboardEvent.key`, such as "+" for Target's operators or "x" for Strikeout's
+   * Any other keys the game takes, by `KeyboardEvent.key`, such as "+" for Target's operators or "x" for Sum Strike's
    * mode. They're checked first, so naming a letter here takes only that letter.
    */
   otherKeys?: Readonly<Record<string, () => void>>;

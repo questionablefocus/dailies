@@ -2,13 +2,13 @@ import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
 import { SumStrikeRules } from "./Rules";
 
-/** Strikeout's UI for pages outside the game: rose, like its circles. */
+/** Sum Strike's UI for pages outside the game: violet, like its circles. */
 export const sumStrikeUi: GameUi<"sum-strike"> = {
   theme: {
-    accent: "border-t-rose-700",
-    text: "text-rose-800",
-    fill: "bg-rose-700 text-white",
-    soft: "bg-rose-100 text-rose-900",
+    accent: "border-t-violet-700",
+    text: "text-violet-800",
+    fill: "bg-violet-700 text-white",
+    soft: "bg-violet-100 text-violet-900",
   },
 
   Rules: SumStrikeRules,

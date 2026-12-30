@@ -1,5 +1,5 @@
 /**
- * Progress as an append-only log of moves, for games whose state is a board the moves are replayed on (Strikeout and
+ * Progress as an append-only log of moves, for games whose state is a board the moves are replayed on (Sum Strike and
  * Sudoku). A game supplies how its moves play out on its board (`BoardMoves`), its name and its move cap; the log
  * owns replaying and re-checking progress, making a move, the cap, telling whether progress only adds moves, and
  * remembering the board each log leads to.

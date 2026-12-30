@@ -1,5 +1,5 @@
 /**
- * Rebuilds the Strikeout puzzle pool (`data/sum-strike/pool.txt`) with the solver, and reports its size, how many
+ * Rebuilds the Sum Strike puzzle pool (`data/sum-strike/pool.txt`) with the solver, and reports its size, how many
  * cells its puzzles strike out, how large their row and column targets are, and how many sweeps of line-by-line
  * deduction they need. Run with `pnpm puzzles:build-sum-strike-pool` after changing the solver or the pool's rules; a
  * test rebuilds the pool and re-solves every committed puzzle.
@@ -14,7 +14,7 @@ const startedAt = performance.now();
 const puzzles = buildSumStrikePool();
 writePoolFile(SUM_STRIKE_POOL_PATH, formatSumStrikePool(puzzles), {
   puzzles: puzzles.length,
-  game: "Strikeout",
+  game: "Sum Strike",
   startedAt,
 });
 

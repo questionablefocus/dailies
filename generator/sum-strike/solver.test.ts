@@ -5,7 +5,7 @@ import { strikePuzzle } from "../../games/sum-strike/test-puzzles";
 import { countSolutions, countSolutionsFor } from "./solver";
 import { withSwappableBlock } from "./test-fixtures";
 
-describe("Solving a Strikeout grid", () => {
+describe("Solving a Sum Strike grid", () => {
   it("finds a keep/strike pattern that meets every target", () => {
     const { count, first } = countSolutions(strikePuzzle);
 

@@ -6,7 +6,7 @@ import { cellState, lineSums, livesLeft, type Move } from "../../../games/sum-st
 import { outcomeOf } from "../../../games/sum-strike/outcome";
 import { boardOf, phaseOf, submitMove, type SumStrikeProgress } from "../../../games/sum-strike/progress";
 import type { Cell, SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
-import { effectMessage, refusalMessage } from "./feedback";
+import { effectFeedback, type FeedbackKind, refusalMessage } from "./feedback";
 
 /** What tapping a cell does: strike it out, or circle and uncircle it as a note. */
 export type TapMode = "strike" | "circle";
@@ -20,12 +20,12 @@ export interface SumStrikeGameOptions {
 }
 
 /**
- * Game state for one Strikeout puzzle: the board the moves lead to, what tapping does, and feedback. Every rule decision
+ * Game state for one Sum Strike puzzle: the board the moves lead to, what tapping does, and feedback. Every rule decision
  * is delegated to `games/sum-strike`.
  */
 export function useSumStrikeGame({ puzzle, progress, onProgress }: SumStrikeGameOptions) {
   const [mode, setMode] = useState<TapMode>("strike");
-  const { feedback, show } = useFeedback();
+  const { feedback, show } = useFeedback<FeedbackKind>();
   // Worked out once per progress: the rules remember the board each replay or move leads to.
   const board = boardOf(puzzle, progress);
   const outcome = outcomeOf(puzzle, progress);
@@ -36,8 +36,8 @@ export function useSumStrikeGame({ puzzle, progress, onProgress }: SumStrikeGame
       show(refusalMessage(submission.reason));
       return;
     }
-    const message = effectMessage(submission.effect, livesLeft(submission.board.mistakes));
-    if (message) show(message);
+    const effect = effectFeedback(submission.effect, livesLeft(submission.board.mistakes));
+    if (effect) show(effect.message, effect.kind);
     onProgress(submission.progress);
   }
 

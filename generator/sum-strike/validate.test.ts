@@ -15,12 +15,12 @@ function withSolution(puzzle: SumStrikePuzzle, keep: (row: number, column: numbe
   return { ...puzzle, solution: puzzle.grid.map((row, rowIndex) => row.map((_, column) => keep(rowIndex, column))) };
 }
 
-describe("Validating a Strikeout puzzle before publishing", () => {
+describe("Validating a Sum Strike puzzle before publishing", () => {
   it("finds nothing wrong with a puzzle from the pool", () => {
     expect(validateSumStrikePuzzleFromPool(poolPuzzle, nothingUsed)).toEqual([]);
   });
 
-  it("refuses a definition that isn't a Strikeout puzzle", () => {
+  it("refuses a definition that isn't a Sum Strike puzzle", () => {
     expect(validateSumStrikePuzzleFromPool({ grid: [] }, nothingUsed)).toEqual([SHAPE_PROBLEM]);
   });
 

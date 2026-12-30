@@ -10,6 +10,7 @@ import { ShareButton } from "~/components/ShareButton";
 import type { SumStrikeProgress } from "../../../games/sum-strike/progress";
 import type { SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
 import { shareText } from "../../../games/sum-strike/share";
+import type { FeedbackKind } from "./feedback";
 import { Grid, type GridHandle } from "./Grid";
 import { Lives } from "./Lives";
 import { ModeToggle } from "./ModeToggle";
@@ -61,8 +62,8 @@ export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
           <FeedbackMessage
             feedback={game.feedback}
             label="Feedback"
-            className="flex min-h-9 items-center text-center"
-            messageClassName={() => "rounded-full bg-rose-100 px-4 py-1 font-medium text-rose-900"}
+            className="flex min-h-14 items-center text-center"
+            messageClassName={(kind) => `rounded-2xl px-4 py-1 font-medium ${FEEDBACK_STYLES[kind ?? "plain"]}`}
           />
         </>
       )}
@@ -85,6 +86,12 @@ export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
     </div>
   );
 }
+
+/** A mistake gets a calm amber, not an alarming red; every other message is plain. */
+const FEEDBACK_STYLES: Record<FeedbackKind | "plain", string> = {
+  mistake: "bg-amber-100 text-amber-950",
+  plain: "bg-stone-200 text-stone-800",
+};
 
 /** What focus moves to as the play changes phase. */
 function useFocusTargets() {

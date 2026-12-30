@@ -33,7 +33,7 @@ export function isFinished(outcome: Pick<TargetOutcome, "solved">): boolean {
   return outcome.solved;
 }
 
-/** A Target play counts toward the daily streak once it is solved, like Strikeout. */
+/** A Target play counts toward the daily streak once it is solved, like Sum Strike. */
 export function countsTowardStreak(outcome: TargetOutcome): boolean {
   return outcome.solved;
 }

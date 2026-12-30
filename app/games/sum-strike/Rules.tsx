@@ -1,24 +1,27 @@
 import { LIVES } from "../../../games/sum-strike/board";
 import { GRID_SIZE } from "../../../games/sum-strike/puzzle";
 
-/** Strikeout's rules in brief: striking out, circling, lives and restarting. */
+/** Sum Strike's rules in brief: striking out, circling, lives and restarting. */
 export function SumStrikeRules() {
   return (
     <>
       <p>
-        Strike out digits in the {GRID_SIZE}×{GRID_SIZE} grid so the digits left in every row and every column add up to
-        its target: each row's is on its left and each column's above it. There is exactly one way to do it.
+        Strike out numbers in the {GRID_SIZE}×{GRID_SIZE} grid until each row and column adds up to its target. Row
+        targets are on the left and column targets are on top. There is only one answer.
       </p>
       <h3 className="mt-4 font-semibold">Striking and circling</h3>
       <ul className="mt-1 list-disc space-y-1 pl-5">
-        <li>In Strike out mode, tap a digit to strike it out.</li>
-        <li>In Circle mode, tap a digit to circle one you're sure stays, and tap it again to uncircle it.</li>
-        <li>A row or column gets a tick once it adds up to its target.</li>
+        <li>Tap a number to strike it out.</li>
+        <li>
+          Sure a number stays in? Press the Strike out / Circle switch to change to Circle mode, then tap the number to
+          circle it. Tap it again to uncircle it.
+        </li>
+        <li>A target gets a tick when its row or column adds up.</li>
       </ul>
       <h3 className="mt-4 font-semibold">Lives</h3>
       <p className="mt-1">
-        You have {LIVES} lives. Strike out a digit that stays and it isn't struck: it gets a fixed circle and you lose a
-        life. Lose every life and you can restart with a clear grid.
+        You have {LIVES} lives. If you strike out a number that should stay in, you lose a life. The number stays in and
+        is circled for you. Out of lives? Restart to try again with a clear grid.
       </p>
       <p className="mt-4">There's a new puzzle every day.</p>
     </>

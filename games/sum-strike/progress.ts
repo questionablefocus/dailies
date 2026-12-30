@@ -13,7 +13,7 @@ export const MAX_MOVES = 1000;
 
 export type SubmitMoveRefusal = MoveLogRefusal<MoveRefusal>;
 
-const moveLog = createMoveLog({ name: "Strikeout", maxMoves: MAX_MOVES, ...sumStrikeMoves });
+const moveLog = createMoveLog({ name: "Sum Strike", maxMoves: MAX_MOVES, ...sumStrikeMoves });
 
 export const { startProgress, hasStarted, boardOf, submitMove, replayProgress, extendsProgress } = moveLog;
 

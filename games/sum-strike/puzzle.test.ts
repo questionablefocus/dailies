@@ -8,7 +8,7 @@ const withGridCell = (value: unknown) => ({
   grid: strikePuzzle.grid.map((row, index) => (index === 0 ? [value, ...row.slice(1)] : row)),
 });
 
-describe("Reading a Strikeout puzzle definition", () => {
+describe("Reading a Sum Strike puzzle definition", () => {
   it("accepts a 7×7 grid of digits 1–9 with a 7×7 keep/strike solution", () => {
     expect(parsePuzzle(JSON.parse(JSON.stringify(strikePuzzle)))).toEqual(strikePuzzle);
   });
@@ -30,7 +30,7 @@ describe("Reading a Strikeout puzzle definition", () => {
   });
 });
 
-describe("A Strikeout puzzle's targets", () => {
+describe("A Sum Strike puzzle's targets", () => {
   it("are the sums of the digits each row and column keeps in the solution", () => {
     expect(targetsOf(strikePuzzle)).toEqual({
       rows: [17, 19, 21, 26, 30, 23, 28],
@@ -39,7 +39,7 @@ describe("A Strikeout puzzle's targets", () => {
   });
 });
 
-describe("A Strikeout puzzle's repeat key", () => {
+describe("A Sum Strike puzzle's repeat key", () => {
   it("is the grid's digits row by row, then the solution as 1 for kept and 0 for struck", () => {
     const [digits, pattern] = repeatKeyOf(strikePuzzle).split(" ");
 
@@ -49,7 +49,7 @@ describe("A Strikeout puzzle's repeat key", () => {
   });
 });
 
-describe("A Strikeout grid's lines", () => {
+describe("A Sum Strike grid's lines", () => {
   it("are its rows, then its columns", () => {
     const { rows, columns } = linesOf(strikePuzzle.grid);
 
@@ -64,6 +64,6 @@ describe("Reading a puzzle back from its repeat key", () => {
   });
 
   it("refuses a malformed key", () => {
-    expect(() => puzzleFromRepeatKey(`${"0".repeat(49)} ${"1".repeat(49)}`)).toThrow("Not a Strikeout repeat key");
+    expect(() => puzzleFromRepeatKey(`${"0".repeat(49)} ${"1".repeat(49)}`)).toThrow("Not a Sum Strike repeat key");
   });
 });

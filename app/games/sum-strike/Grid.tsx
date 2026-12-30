@@ -87,10 +87,10 @@ const CELL_STATE_LABELS: Record<CellState, string> = {
 };
 
 const CELL_STYLES: Record<CellState, string> = {
-  open: "rounded-md bg-white text-stone-900 shadow-sm",
-  struck: "rounded-md bg-stone-100 text-stone-300 line-through",
-  circled: "rounded-full bg-white text-rose-800 ring-2 ring-rose-600",
-  kept: "rounded-full bg-stone-200 text-stone-900 ring-2 ring-stone-700",
+  open: "rounded-md bg-white font-semibold text-stone-900 shadow-sm",
+  struck: "rounded-md bg-stone-100 font-normal text-stone-600 line-through decoration-2",
+  circled: "rounded-full bg-white font-semibold text-violet-800 ring-2 ring-violet-600",
+  kept: "rounded-full bg-amber-50 font-semibold text-amber-950 ring-2 ring-amber-700",
 };
 
 function CellButton({
@@ -115,7 +115,7 @@ function CellButton({
       aria-label={cellLabel(digit, cell, state)}
       disabled={locked}
       onClick={() => onTap(cell)}
-      className={`${SQUARE_SIZE} text-xl font-semibold tabular-nums ${CELL_STYLES[state]}`}
+      className={`${SQUARE_SIZE} text-xl tabular-nums ${CELL_STYLES[state]}`}
     >
       {digit}
     </GameButton>

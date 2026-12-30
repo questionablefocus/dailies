@@ -17,7 +17,7 @@ export function ControlButton({
   children,
 }: {
   theme: GameTheme;
-  /** For a game that moves focus to the button, such as Strikeout's Restart. */
+  /** For a game that moves focus to the button, such as Sum Strike's Restart. */
   ref?: Ref<HTMLButtonElement>;
   onClick: () => void;
   disabled?: boolean;

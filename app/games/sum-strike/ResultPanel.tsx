@@ -16,7 +16,7 @@ export function ResultPanel({
   headingRef?: Ref<HTMLHeadingElement>;
 }) {
   return (
-    <section aria-label="Result" className="space-y-2 rounded-lg bg-rose-50 p-4 text-center text-rose-950">
+    <section aria-label="Result" className="space-y-2 rounded-lg bg-violet-50 p-4 text-center text-violet-950">
       <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">
         {isMistakeFree(outcome) ? "Solved without a mistake!" : "Solved!"}
       </h2>

@@ -15,7 +15,7 @@ import { restart, strike, strikePuzzle, STRUCK_CELLS, threeMistakes } from "./te
 
 const solvedOutcome: SumStrikeOutcome = { solved: true, mistakes: 1, restarts: 0 };
 
-describe("A Strikeout play's outcome", () => {
+describe("A Sum Strike play's outcome", () => {
   it("records the solve, this attempt's mistakes and the restarts", () => {
     const moves = [...threeMistakes, restart, threeMistakes[0]!, ...STRUCK_CELLS.map(strike)];
 
@@ -38,7 +38,7 @@ describe("A Strikeout play's outcome", () => {
   });
 });
 
-describe("How a Strikeout play went", () => {
+describe("How a Sum Strike play went", () => {
   it("is mistake-free only with no mistake in this attempt and no restart before it", () => {
     expect(isMistakeFree({ solved: true, mistakes: 0, restarts: 0 })).toBe(true);
     expect(isMistakeFree({ solved: true, mistakes: 1, restarts: 0 })).toBe(false);

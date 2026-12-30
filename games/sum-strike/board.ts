@@ -177,7 +177,7 @@ function sameMove(first: Move, second: Move): boolean {
   return first.action === second.action && first.cell[0] === second.cell[0] && first.cell[1] === second.cell[1];
 }
 
-/** How Strikeout's moves play out on its board, for its move log. */
+/** How Sum Strike's moves play out on its board, for its move log. */
 export const sumStrikeMoves: BoardMoves<SumStrikePuzzle, Move, Board, BoardInPlay, MoveEffect, MoveRefusal> = {
   startBoard,
   copyToPlay,

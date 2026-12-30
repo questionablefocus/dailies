@@ -44,7 +44,7 @@ describe("GET /api/v1/games", () => {
         }),
         expect.objectContaining({
           slug: "sum-strike",
-          name: "Strikeout",
+          name: "Sum Strike",
           today: { date: today, puzzle: null },
           recent: [],
           currentStreak: 0,

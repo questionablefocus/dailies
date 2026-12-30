@@ -1,23 +1,29 @@
 import { moveLogRefusalMessage } from "~/components/move-log";
+import { pluralise } from "~/components/numbers";
 
 import { LIVES, type MoveEffect } from "../../../games/sum-strike/board";
 import type { SubmitMoveRefusal } from "../../../games/sum-strike/progress";
+
+/** A mistake is shown in its own calm colour; every other message is plain. */
+export type FeedbackKind = "mistake";
+
+const OUT_OF_LIVES = "Out of lives. Restart to try again.";
 
 /** Why a move wasn't made, for the player. */
 export function refusalMessage(reason: SubmitMoveRefusal): string {
   switch (reason) {
     case "cell_struck":
-      return "That cell is already struck out";
+      return "That number is already struck out.";
     case "cell_circled":
-      return "Uncircle it first to strike it out";
+      return "That number is circled. Uncircle it to strike it out.";
     case "not_circled":
-      return "That cell isn't circled";
+      return "That number isn't circled.";
     case "fixed_circle":
-      return "That cell stays: a mistake showed it's kept";
+      return "That number stays in. It can't be changed.";
     case "out_of_lives":
-      return "Out of lives: restart to try again";
+      return OUT_OF_LIVES;
     case "lives_left":
-      return "You can restart once every life is lost";
+      return "You can restart once you're out of lives.";
     case "solved":
     case "too_many_moves":
       return moveLogRefusalMessage(reason);
@@ -25,10 +31,14 @@ export function refusalMessage(reason: SubmitMoveRefusal): string {
 }
 
 /** What a move did, for the player, when it's worth saying. */
-export function effectMessage(effect: MoveEffect, livesLeft: number): string | undefined {
+export function effectFeedback(
+  effect: MoveEffect,
+  livesLeft: number,
+): { message: string; kind?: FeedbackKind } | undefined {
   if (effect === "mistake") {
-    return livesLeft === 0 ? "That one stays. Out of lives: restart to try again" : `That one stays. ${livesLeft} left`;
+    const lives = livesLeft === 0 ? OUT_OF_LIVES : `${pluralise(livesLeft, "life", "lives")} left.`;
+    return { message: `That number stays in. It's circled for you. ${lives}`, kind: "mistake" };
   }
-  if (effect === "restarted") return `A fresh start: ${LIVES} lives`;
+  if (effect === "restarted") return { message: `Grid cleared. You have ${LIVES} lives again.` };
   return undefined;
 }

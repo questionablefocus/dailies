@@ -9,6 +9,7 @@ import {
   columnTarget,
   feedback,
   lives,
+  modeSwitch,
   result,
   rowTarget,
   savedMoves,
@@ -69,6 +70,17 @@ test("the grid fits a 360 px wide phone and stays put as rows are completed", as
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
+test("on a 360 px wide phone, the longest message doesn't move the grid", async ({ page, today }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const kept = cellsOf(today.definition).kept.slice(0, 3);
+  const before = await boxOf(cell(page, [3, 3]));
+
+  await tapCells(page, kept);
+  await expect(feedback(page)).toContainText("Out of lives");
+
+  expect((await boxOf(cell(page, [3, 3]))).y).toBe(before.y);
+});
+
 test("striking a cell that stays is a mistake: it's kept with a fixed circle and a life is lost", async ({
   page,
   today,
@@ -77,7 +89,7 @@ test("striking a cell that stays is a mistake: it's kept with a fixed circle and
 
   await cell(page, keptCell!).click();
 
-  await expect(feedback(page)).toContainText("That one stays. 2 left");
+  await expect(feedback(page)).toHaveText("That number stays in. It's circled for you. 2 lives left.");
   await expect(cell(page, keptCell!)).toHaveAccessibleName(/, kept$/);
   await expect(lives(page, 2)).toBeAttached();
 });
@@ -87,11 +99,11 @@ test("tapping a kept cell again, in either mode, says it stays", async ({ page, 
   await cell(page, keptCell!).click();
 
   await cell(page, keptCell!).click();
-  await expect(feedback(page)).toContainText("That cell stays: a mistake showed it's kept");
+  await expect(feedback(page)).toHaveText("That number stays in. It can't be changed.");
 
-  await page.getByRole("button", { name: "Circle", exact: true }).click();
+  await modeSwitch(page).click();
   await cell(page, keptCell!).click();
-  await expect(feedback(page)).toContainText("That cell stays: a mistake showed it's kept");
+  await expect(feedback(page)).toHaveText("That number stays in. It can't be changed.");
   await expect(lives(page, 2)).toBeAttached();
 });
 
@@ -140,19 +152,42 @@ test("a solve after a restart isn't counted as without a mistake", async ({ page
 test("circling marks a cell as a note, which can't be struck until it's uncircled", async ({ page, today }) => {
   const [struckCell] = cellsOf(today.definition).struck;
 
-  await page.getByRole("button", { name: "Circle", exact: true }).click();
+  await modeSwitch(page).click();
   await cell(page, struckCell!).click();
   await expect(cell(page, struckCell!)).toHaveAccessibleName(/, circled$/);
 
-  await page.getByRole("button", { name: "Strike out", exact: true }).click();
+  await modeSwitch(page).click();
   await cell(page, struckCell!).click();
-  await expect(feedback(page)).toContainText("Uncircle it first");
+  await expect(feedback(page)).toHaveText("That number is circled. Uncircle it to strike it out.");
 
-  await page.getByRole("button", { name: "Circle", exact: true }).click();
+  await modeSwitch(page).click();
   await cell(page, struckCell!).click();
-  await page.getByRole("button", { name: "Strike out", exact: true }).click();
+  await modeSwitch(page).click();
   await cell(page, struckCell!).click();
   await expect(cell(page, struckCell!)).toHaveAccessibleName(/, struck out$/);
+});
+
+test("pressing either half of the Strike out / Circle switch flips it", async ({ page, today: _today }) => {
+  await expect(modeSwitch(page)).not.toBeChecked();
+
+  await modeSwitch(page).getByText("Strike out").click();
+  await expect(modeSwitch(page)).toBeChecked();
+  await modeSwitch(page).getByText("Strike out").click();
+  await expect(modeSwitch(page)).not.toBeChecked();
+  await modeSwitch(page).getByText("Circle").click();
+  await expect(modeSwitch(page)).toBeChecked();
+  await modeSwitch(page).getByText("Circle").click();
+  await expect(modeSwitch(page)).not.toBeChecked();
+});
+
+test("the third mistake says the player is out of lives and can restart", async ({ page, today }) => {
+  const kept = cellsOf(today.definition).kept.slice(0, 3);
+
+  await tapCells(page, kept);
+
+  await expect(feedback(page)).toHaveText(
+    "That number stays in. It's circled for you. Out of lives. Restart to try again.",
+  );
 });
 
 test("moves made offline are saved once the browser is back online", async ({ page, context, today }) => {
@@ -185,8 +220,9 @@ test("on a keyboard, arrow keys move between cells, O and X switch mode, and Ent
   await page.keyboard.press("Enter");
 
   await expect(cell(page, keptCell!)).toHaveAccessibleName(/, circled$/);
+  await expect(modeSwitch(page)).toBeChecked();
   await page.keyboard.press("x");
-  await expect(page.getByRole("button", { name: "Strike out", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(modeSwitch(page)).not.toBeChecked();
 });
 
 test("a play that has made every move a log can hold says it can't be finished", async ({ page, today }) => {

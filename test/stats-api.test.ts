@@ -45,7 +45,7 @@ const solvedOverParToday: ProgressOn = () => ({
   ],
 });
 
-/** Fixture Strikeout puzzles strike out `strikePuzzle`'s cells every day, whatever their digits. */
+/** Fixture Sum Strike puzzles strike out `strikePuzzle`'s cells every day, whatever their digits. */
 const struckEveryCell: ProgressOn = () => ({ moves: STRUCK_CELLS.map(strike) });
 const mistakeThenSolved: ProgressOn = () => ({ moves: [threeMistakes[0]!, ...STRUCK_CELLS.map(strike)] });
 const restartedThenSolved: ProgressOn = () => ({ moves: [...threeMistakes, restart, ...STRUCK_CELLS.map(strike)] });
@@ -295,7 +295,7 @@ describe("GET /api/v1/me/stats", () => {
     expect(await statsOf(player, "target")).toMatchObject({ puzzlesPlayed: 2, solved: 2, solveRate: 100, onPar: 1 });
   });
 
-  it("reports Strikeout solves out of started puzzles, solves with no mistake or restart, and average restarts", async () => {
+  it("reports Sum Strike solves out of started puzzles, solves with no mistake or restart, and average restarts", async () => {
     const player = await newPlayer();
     await playOnTheDay(player, "sum-strike", [2], struckEveryCell);
     await playOnTheDay(player, "sum-strike", [1], restartedThenSolved);
@@ -406,7 +406,7 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
     });
   });
 
-  it("aggregates every player's Strikeout play of the puzzle", async () => {
+  it("aggregates every player's Sum Strike play of the puzzle", async () => {
     await playByNewPlayers("sum-strike", today(), [struckEveryCell, mistakeThenSolved, restartedThenSolved, oneStrike]);
 
     const response = await puzzleStats("sum-strike", today());

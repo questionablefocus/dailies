@@ -20,7 +20,7 @@ import {
   visibleText,
 } from "./support";
 
-/** Worker tests run on Wed 10 Mar 2027: puzzle #73 of Guesswork and Wordsmith, and #72 of Target and Strikeout. */
+/** Worker tests run on Wed 10 Mar 2027: puzzle #73 of Guesswork and Wordsmith, and #72 of Target and Sum Strike. */
 const today = () => daysFromToday(0);
 
 /** Today's fixture Guesswork answer is "crane"; the fixture Wordsmith puzzle reaches "Wordy" with its pangram. */
@@ -103,7 +103,7 @@ describe("home page", () => {
       "Target Combine six numbers to hit a target from 101 to 999. Wed 10 Mar Play",
     );
     expect(cardText(html, "sum-strike")).toBe(
-      "Strikeout Strike out digits until every row and column hits its target. Wed 10 Mar Play",
+      "Sum Strike Strike out digits until every row and column hits its target. Wed 10 Mar Play",
     );
     expect(cardText(html, "sudoku")).toBe(
       "Sudoku Fill the grid so every row, column and box holds 1 to 9. Wed 10 Mar Play",
@@ -124,7 +124,7 @@ describe("home page", () => {
     expect(cardWithoutStreak(html, "target")).toMatch(/Wed 10 Mar In progress$/);
   });
 
-  it("shows a Strikeout play in progress until it is solved", async () => {
+  it("shows a Sum Strike play in progress until it is solved", async () => {
     await publishTodaysPuzzles();
     const playing = await newPlayer();
     const solver = await newPlayer();

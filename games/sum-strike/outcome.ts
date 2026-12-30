@@ -25,7 +25,7 @@ export function heartsFor(livesLeft: number): string {
   return "❤️".repeat(livesLeft) + "🤍".repeat(LIVES - livesLeft);
 }
 
-/** Strikeout only finishes when solved: running out of lives means a restart, not the end. */
+/** Sum Strike only finishes when solved: running out of lives means a restart, not the end. */
 export function isFinished(outcome: SumStrikeOutcome): boolean {
   return outcome.solved;
 }
@@ -35,7 +35,7 @@ export function countsTowardStreak(outcome: SumStrikeOutcome): boolean {
   return outcome.solved;
 }
 
-/** An outcome stored earlier, if it has the shape of a Strikeout outcome. */
+/** An outcome stored earlier, if it has the shape of a Sum Strike outcome. */
 export function parseOutcome(stored: unknown): SumStrikeOutcome | undefined {
   if (typeof stored !== "object" || stored === null) return undefined;
   const { solved, mistakes, restarts } = stored as Record<string, unknown>;

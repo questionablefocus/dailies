@@ -130,7 +130,7 @@ export function fixtureTargetPuzzleOn(date: string): TargetPuzzle {
 }
 
 /**
- * The fixture Strikeout puzzle on a date: `strikePuzzle` today, then the same solution with two kept digits in the last
+ * The fixture Sum Strike puzzle on a date: `strikePuzzle` today, then the same solution with two kept digits in the last
  * column changed, so every day's grid differs (81 of them) while the cells to strike stay the same.
  */
 export function fixtureSumStrikePuzzleOn(date: string): SumStrikePuzzle {
