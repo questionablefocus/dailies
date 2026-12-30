@@ -4,6 +4,15 @@ import { legacyCookieMigration, legacyPlayerId, type PlayerLookups } from "./leg
 import { playerTimeZone, playerToday } from "./local-date";
 import { PLAYER_COOKIE, playerCookie, readPlayerId } from "./player-cookie";
 
+/**
+ * A request and the account signed in for it (from the root middleware's session), if any: a signed-in request plays
+ * as the account's player.
+ */
+export interface PlayerRequest {
+  request: Request;
+  accountId: string | undefined;
+}
+
 export interface PlayerContext {
   playerId: string;
   /** The player's local date. */

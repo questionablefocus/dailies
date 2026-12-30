@@ -33,6 +33,17 @@ interface PlayRow {
   finished_at: string | null;
 }
 
+/** What choosing between two plays of one puzzle needs: which puzzle, whether it counted on the day, and how recent. */
+export type PlayRef = Pick<PlayRecord, "id" | "puzzleId" | "onTheDay" | "updatedAt">;
+
+/** One play handed to another player in exchange for that player's play of the same puzzle. */
+export interface PlaySwap {
+  /** The play that goes to the adopting player. */
+  adopted: string;
+  /** The adopting player's play of the same puzzle, which goes the other way. */
+  givenBack: string;
+}
+
 /** What Stats needs from a play, as stored: its puzzle's date, how far it got, and whether it counted on the day. */
 export type StoredPlaySummary = Pick<PlayRecord, "game" | "puzzleDate" | "status" | "outcome" | "onTheDay">;
 
@@ -59,6 +70,41 @@ export function createPlayRepository(db: D1Database) {
         .bind(playerId, instant)
         .first();
       return row !== null;
+    },
+
+    async listRefsByPlayer(playerId: string): Promise<PlayRef[]> {
+      const { results } = await db
+        .prepare("SELECT id, puzzle_id, on_the_day, updated_at FROM plays WHERE player_id = ?")
+        .bind(playerId)
+        .all<Pick<PlayRow, "id" | "puzzle_id" | "on_the_day" | "updated_at">>();
+      return results.map((row) => ({
+        id: row.id,
+        puzzleId: row.puzzle_id,
+        onTheDay: row.on_the_day === 1,
+        updatedAt: row.updated_at,
+      }));
+    },
+
+    /**
+     * In one transaction: makes each swap (the two plays of a puzzle change players, through a placeholder player ID
+     * so the one-play-per-player-and-puzzle rule always holds), then moves to `intoPlayerId` every play of `fromPlayerId`
+     * of a puzzle it hasn't played.
+     */
+    async adopt(fromPlayerId: string, intoPlayerId: string, swaps: readonly PlaySwap[]): Promise<void> {
+      const setPlayer = db.prepare("UPDATE plays SET player_id = ? WHERE id = ?");
+      await db.batch([
+        ...swaps.flatMap(({ adopted, givenBack }) => [
+          setPlayer.bind(`swapping:${adopted}`, adopted),
+          setPlayer.bind(fromPlayerId, givenBack),
+          setPlayer.bind(intoPlayerId, adopted),
+        ]),
+        db
+          .prepare(
+            `UPDATE plays SET player_id = ?2 WHERE player_id = ?1
+             AND puzzle_id NOT IN (SELECT puzzle_id FROM plays WHERE player_id = ?2)`,
+          )
+          .bind(fromPlayerId, intoPlayerId),
+      ]);
     },
 
     async listSummariesByPlayer(playerId: string, game: GameSlug): Promise<StoredPlaySummary[]> {
@@ -104,16 +150,17 @@ export function createPlayRepository(db: D1Database) {
     },
 
     /**
-     * Updates a play only if its progress is still `expectedProgress`, so concurrent saves can't overwrite each other.
-     * `on_the_day` never goes back to 0, even if a save that read the play before it was set lands after. `alongside`
-     * (if any) goes straight after it in the same batch.
+     * Updates a play only if it's still the player's and its progress is still `expectedProgress`, so concurrent saves
+     * (or an account adopting the play meanwhile) can't overwrite each other. `on_the_day` never goes back to 0, even
+     * if a save that read the play before it was set lands after. `alongside` (if any) goes straight after it in the
+     * same batch.
      */
     update(play: PlayRecord, expectedProgress: unknown, alongside?: D1PreparedStatement): Promise<boolean> {
       const statement = db
         .prepare(
           `UPDATE plays SET status = ?, progress = ?, outcome = ?, on_the_day = MAX(on_the_day, ?), updated_at = ?,
            finished_at = ?
-           WHERE id = ? AND progress = ?`,
+           WHERE id = ? AND player_id = ? AND progress = ?`,
         )
         .bind(
           play.status,
@@ -123,6 +170,7 @@ export function createPlayRepository(db: D1Database) {
           play.updatedAt,
           play.finishedAt,
           play.id,
+          play.playerId,
           JSON.stringify(expectedProgress),
         );
       return writeChangedRow(statement, alongside);

@@ -17,7 +17,7 @@ A collection of free daily word and number puzzles at [dailies.questionablefocus
 Built:
 
 - App shell on Cloudflare Workers: a header with the site name, a link to Stats and the account corner (below), and no footer
-- Signing in with the Questionable Focus account (`auth.questionablefocus.com`), optional, through the shared auth client (set up in `app/auth/`): the header has a small "Sign in" link that comes back to the page it was on, and once signed in the account's picture (or name) opens a menu with "Sign out" (Dailies only) and "Sign out of all apps". Signing in doesn't change whose progress you see yet. It's off in production until it goes live: without `AUTH_ISSUER` and `DAILIES_CLIENT_SECRET` the header shows nothing about it and `/auth/*` answers 503. PLAN.md §1.7 has how it works and the go-live steps
+- Signing in with the Questionable Focus account (`auth.questionablefocus.com`), optional, through the shared auth client (set up in `app/auth/`): the header has a small "Sign in" link that comes back to the page it was on, and once signed in the account's picture (or name) opens a menu with "Sign out" (Dailies only) and "Sign out of all apps". Signing in makes progress and streaks follow you: the device's anonymous progress joins the account (of two plays of one puzzle, the account keeps the one that counted toward the streak, else the latest), and every signed-in device plays as the account's player. Signing out sends anything not yet saved first (and says so if it can't), then the device starts afresh as a new anonymous player. The stats page suggests signing in, once, to signed-out players. It's off in production until it goes live: without `AUTH_ISSUER` and `DAILIES_CLIENT_SECRET` the header shows nothing about it and `/auth/*` answers 503. PLAN.md §1.7 has how it works and the go-live steps
 - Home page: today's date once at the top ("Wednesday 30 December"), then a card per game with its icon (an original inline SVG, each game UI's `Icon` in `app/games/<game>/Icon.tsx`, drawn in the text colour) and how far you've got with today's puzzle as a badge ("Play", "In progress" or "Done", read from the game's rules), plus your current streak. Cards still open the game when today's puzzle hasn't been published. On a first visit the page switches to the player's own date once the browser has told the server its time zone. Below them, "Recent puzzles" lists each game's puzzles from the last 7 days (newest first, labelled "Today", "Yesterday" or the weekday, with the full date for screen readers, linking to `/<game>/<date>`) with the same badge for each, and a teaser for the archive.
 - `GET /api/health` reports `{ "status": "ok", "commit": "<sha>" }` plus the deployed Worker version
 - Guesswork rules (`games/word-guess/`): guess feedback with the duplicate-letter rule, guess submission and rejection, win/loss and streak qualification, keyboard state, re-validation of saved progress, and share text.
@@ -50,12 +50,11 @@ Built:
 Planned:
 
 - The latest 7 days of puzzles free to play; older puzzles in a paid archive later
-- Accounts that claim anonymous players, so progress and streaks follow a signed-in player across devices
 
 ## Architecture
 
 - [React Router v8](https://reactrouter.com) app (server-rendered) on **Cloudflare Workers**, built with the Cloudflare Vite plugin
-- **Cloudflare D1** for puzzles, players and plays
+- **Cloudflare D1** for puzzles, players, accounts and plays
 - An hourly **Cron Trigger** keeps the next 14 days of puzzles generated, validated and published
 - **Workers Rate Limiting** bindings (`ratelimits` in `wrangler.jsonc`, mirrored in `server/api/rate-limit-settings.ts` and checked in `server/api/rate-limits.ts`) cap saves, first saves and puzzle stats requests per player and per client address
 - Runs on the **Workers Free** plan (see [Free plan limits](#free-plan-limits))
@@ -67,7 +66,7 @@ The code is organised by domain (see [PLAN.md](PLAN.md) §1.4–1.5):
 | Folder | What's in it |
 |---|---|
 | `games/` | Pure game rules, shared by the UI, the server and the puzzle generator: each game exports one `GameRules` object (`games/game-rules.ts`, including `publicDefinition`: what players get of a puzzle, in the API and on its page) from `games/<game>/index.ts`, `games/rules.ts` lists them by slug, and `games/catalog.ts` holds each game's name and dates. Games whose progress is a log of moves on a board (Sum Strike, Sudoku) build it with `games/move-log.ts` |
-| `server/` | Bounded contexts: Puzzle Catalog, Access, Players, Plays, Stats, plus `today/` (the home page's read model, composed from their services) and the `/api/v1` adapters |
+| `server/` | Bounded contexts: Puzzle Catalog, Access, Players (with the accounts that claim them), Plays, Stats, plus `today/` (the home page's read model, composed from their services) and the `/api/v1` adapters |
 | `generator/` | Puzzle generators and validators (pure, also bundled into the Worker); `generator/node/` holds the Node-only CLI and word-list tooling |
 | `data/words/` | Word lists (Guesswork answers and guesses, Wordsmith dictionary) with their sources and licences, and the Wordsmith puzzle pool built from the dictionary |
 | `data/target/` | The Target puzzle pool, built by the solver |

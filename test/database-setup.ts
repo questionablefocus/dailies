@@ -13,6 +13,8 @@ beforeEach(() => {
 afterEach(async () => {
   vi.useRealTimers();
   await env.DB.batch(
-    ["plays", "puzzles", "players", "puzzle_stats"].map((table) => env.DB.prepare(`DELETE FROM ${table}`)),
+    ["plays", "puzzles", "players", "puzzle_stats", "account_players"].map((table) =>
+      env.DB.prepare(`DELETE FROM ${table}`),
+    ),
   );
 });

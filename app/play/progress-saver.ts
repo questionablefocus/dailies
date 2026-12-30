@@ -1,8 +1,10 @@
+import { games } from "../../games/catalog";
 import { isTodaySomewhere } from "../../server/players/local-date";
 import { todayInThisBrowser } from "../dates/today-in-this-browser";
 import { retryAfterMs } from "./retry-after";
 import { LONGEST_WAIT_BEFORE_SENDING_MS, QUIET_BEFORE_SENDING_MS } from "./save-timing";
 import {
+  datesWithUnsentProgress,
   type PuzzleRef,
   queueUnsentProgress,
   readUnsentProgress,
@@ -145,7 +147,7 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
       return;
     }
     retryDelay = FIRST_RETRY_DELAY_MS;
-    if (attempt.result === "kept") return;
+    if (!settlesTheProgress(attempt)) return;
     settleUnsentProgress(puzzle, sent);
     const nothingNewer = readUnsentProgress(puzzle).length === 0;
     if (attempt.result === "saved" && nothingNewer) onServerProgress?.(attempt.serverProgress);
@@ -177,6 +179,35 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
       sendTimer = undefined;
     },
   };
+}
+
+/** How long signing out waits for unsent progress to be sent before saying some couldn't be. */
+const LAST_SEND_TIMEOUT_MS = 10_000;
+
+/**
+ * Sends every puzzle's unsent progress in this browser at once, oldest first for each puzzle, as a last try before
+ * signing out. Returns true when nothing is left unsent, and gives up after `LAST_SEND_TIMEOUT_MS`.
+ */
+export async function sendAllUnsentProgress(): Promise<boolean> {
+  const puzzles = games.flatMap(({ slug }) => datesWithUnsentProgress(slug).map((date) => ({ game: slug, date })));
+  const timedOut = new Promise<void>((resolve) => setTimeout(resolve, LAST_SEND_TIMEOUT_MS));
+  await Promise.race([Promise.all(puzzles.map(sendPuzzlesQueueInOrder)), timedOut]);
+  return puzzles.every((puzzle) => readUnsentProgress(puzzle).length === 0);
+}
+
+/** Sends a puzzle's unsent progress in order, stopping at the first the server doesn't settle. */
+async function sendPuzzlesQueueInOrder(puzzle: PuzzleRef): Promise<void> {
+  for (const unsent of readUnsentProgress(puzzle)) {
+    // oxlint-disable-next-line no-await-in-loop -- progress is sent in the order it was made
+    const attempt = await putProgress(puzzle, unsent);
+    if (!settlesTheProgress(attempt)) return;
+    settleUnsentProgress(puzzle, unsent);
+  }
+}
+
+/** Whether the server has settled the progress sent, saved or refused for good, so it leaves this browser's queue. */
+function settlesTheProgress({ result }: SaveAttempt): boolean {
+  return result === "saved" || result === "refused";
 }
 
 function playUrl({ game, date }: PuzzleRef): string {

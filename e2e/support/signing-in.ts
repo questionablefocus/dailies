@@ -23,7 +23,7 @@ export async function signInsWillBeAs(page: Page, email: string): Promise<void> 
 export async function signInFromTheHeader(page: Page, email: string, { from = "/" } = {}): Promise<void> {
   await signInsWillBeAs(page, email);
   await page.goto(from);
-  await page.getByRole("link", { name: "Sign in" }).click();
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
   await expect(accountMenu(page, email)).toBeVisible();
 }
 
@@ -36,5 +36,5 @@ export function accountMenu(page: Page, name: string) {
 export async function signOut(page: Page, name: string, button: "Sign out" | "Sign out of all apps" = "Sign out") {
   await accountMenu(page, name).click();
   await page.getByRole("button", { name: button, exact: true }).click();
-  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
 }

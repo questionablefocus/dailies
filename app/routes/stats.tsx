@@ -4,6 +4,8 @@ import { data, Link } from "react-router";
 import { games } from "../../games/catalog";
 import { recognisePlayer } from "../../server/api/player-request";
 import { createServices } from "../../server/services";
+import { KeepYourStreakPrompt } from "../auth/KeepYourStreakPrompt";
+import { playerRequest } from "../auth/session-context";
 import { gameUis } from "../games";
 import { GameStatsSection } from "../stats/GameStatsSection";
 import type { Route } from "./+types/stats";
@@ -17,9 +19,13 @@ export function headers(): HeadersInit {
   return { "Cache-Control": "private, no-store" };
 }
 
-export async function loader({ request }: Route.LoaderArgs) {
+export async function loader({ request, context }: Route.LoaderArgs) {
   const services = createServices(env);
-  const { player, headers: identityCookie } = await recognisePlayer(request, services, new Date());
+  const { player, headers: identityCookie } = await recognisePlayer(
+    playerRequest(request, context),
+    services,
+    new Date(),
+  );
   return data({ games: await services.stats.forPlayer(player.playerId, player.today) }, { headers: identityCookie });
 }
 
@@ -28,6 +34,7 @@ export default function StatsPage({ loaderData }: Route.ComponentProps) {
   return (
     <>
       <h1 className="mb-4 text-2xl font-semibold">Your stats</h1>
+      <KeepYourStreakPrompt />
       {hasPlayed ? (
         <div className="grid gap-4">
           {loaderData.games.map((stats) => (

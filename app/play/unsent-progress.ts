@@ -71,6 +71,11 @@ export function datesWithUnsentProgress(game: GameSlug): CalendarDate[] {
     .map((key) => key.slice(prefix.length));
 }
 
+/** Forgets every puzzle's unsent progress in this browser (when signing out, once sending it has failed). */
+export function dropAllUnsentProgress(): void {
+  for (const key of storage.keys().filter((each) => each.startsWith(`${KEY_PREFIX}:`))) storage.remove(key);
+}
+
 function writeQueue(puzzle: PuzzleRef, queue: UnsentProgress[]): void {
   if (queue.length === 0) storage.remove(storageKey(puzzle));
   else storage.set(storageKey(puzzle), JSON.stringify(queue));
