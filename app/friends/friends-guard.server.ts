@@ -54,8 +54,9 @@ const guardFriendsRequests: MiddlewareFunction<Response> = async ({ request, con
     if (!isFromThisSite(request)) throw friendsRefusal("Changes in Friends can only be made on Dailies.", 403);
     if (!session) throw friendsRefusal("Sign in to make changes in Friends.", 401);
   }
+  // Only reads another site asks for are spared the address limit: a change's Sec-Fetch-Site could be forged by a script.
   const wait = await waitBeforeAllowed(request, KINDS[kind].limits(env), session?.accountId, {
-    countAddress: !isAskedForByAnotherSite(request),
+    countAddress: kind === "change" || !isAskedForByAnotherSite(request),
   });
   if (wait !== undefined) {
     notes.retryAfterSeconds = wait;

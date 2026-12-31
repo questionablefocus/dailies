@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { RATE_LIMITS } from "../server/api/rate-limit-settings";
-import { Browser, onTheRealClock, signInPath } from "./browser";
+import { Browser, type FormSubmission, onTheRealClock, signInPath } from "./browser";
 import { newClientAddress, requestUntilRefused, visibleText } from "./support";
 
 const {
@@ -24,7 +24,7 @@ async function signedIn({ address = newClientAddress() } = {}): Promise<Browser>
  * A change on the Friends page (its forms post to its index route). The page makes no changes yet, so a change the
  * guard lets through is answered "Method Not Allowed".
  */
-function makeAChange(browser: Browser, options?: { origin?: string; withoutOrigin?: boolean }): Promise<Response> {
+function makeAChange(browser: Browser, options?: FormSubmission): Promise<Response> {
   return browser.submitForm("/friends?index", { intent: "any-change" }, options);
 }
 
@@ -116,13 +116,17 @@ describe("Friends rate limits", () => {
     expect(await mainText(refusal!)).toBe("Friends Too many changes. Try again in a minute. Back to Friends");
   });
 
-  it("count every account behind one address together", async () => {
+  it.each([
+    ["as a browser sends them", {}],
+    // A browser can't send its site's Origin with this, but a script can: it must not get a change past the address.
+    ["saying another site asked for them", { "Sec-Fetch-Site": "cross-site" }],
+  ])("count every account's changes behind one address together, %s", async (_, headers) => {
     const address = newClientAddress();
     // Enough accounts that none reaches its own limit before the address reaches its limit.
     const browsers = await Promise.all(Array.from({ length: 5 }, () => signedIn({ address })));
 
     const { letThrough, refusal } = await requestUntilRefused(2 * FRIENDS_CHANGES_PER_ADDRESS.limit + 1, (attempt) =>
-      makeAChange(browsers[attempt % browsers.length]!),
+      makeAChange(browsers[attempt % browsers.length]!, { headers }),
     );
 
     expect(letThrough.length).toBeGreaterThanOrEqual(FRIENDS_CHANGES_PER_ADDRESS.limit);

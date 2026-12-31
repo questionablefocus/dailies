@@ -55,17 +55,17 @@ export class Browser {
 
   /**
    * Submits a form on a page, as a browser does: a POST of its fields with the page's site as its `Origin`, or `origin`,
-   * or with no `Origin` at all when `withoutOrigin`.
+   * or with no `Origin` at all when `withoutOrigin`, and any other `headers`.
    */
   submitForm(
     path: string,
     fields: Record<string, string>,
-    { origin = WORKER_TESTS_ORIGIN, withoutOrigin = false }: { origin?: string; withoutOrigin?: boolean } = {},
+    { origin = WORKER_TESTS_ORIGIN, withoutOrigin = false, headers = {} }: FormSubmission = {},
   ): Promise<Response> {
     return this.request(path, {
       method: "POST",
       body: new URLSearchParams(fields),
-      headers: withoutOrigin ? {} : { Origin: origin },
+      headers: { ...headers, ...(withoutOrigin ? {} : { Origin: origin }) },
     });
   }
 
@@ -104,6 +104,13 @@ export class Browser {
   setCookie(name: string, value: string): void {
     this.#appCookies.set(name, value);
   }
+}
+
+/** How a form is sent: from the page's site unless `origin` or `withoutOrigin` says otherwise, with any other `headers`. */
+export interface FormSubmission {
+  origin?: string;
+  withoutOrigin?: boolean;
+  headers?: Record<string, string>;
 }
 
 /** The header's "Sign in" link on a page. */

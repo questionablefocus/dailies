@@ -18,9 +18,16 @@ export function pageRefusal(refusal: PageRefusal, status: number) {
 
 function pageRefusalOf(error: unknown): PageRefusal | undefined {
   if (!isRouteErrorResponse(error)) return undefined;
-  const thrown: unknown = error.data;
-  if (typeof thrown !== "object" || thrown === null || !("refusal" in thrown)) return undefined;
-  return thrown.refusal as PageRefusal;
+  const refusal: unknown = isObject(error.data) ? error.data.refusal : undefined;
+  if (!isObject(refusal) || !isObject(refusal.back)) return undefined;
+  const { heading, message, back } = refusal;
+  if (typeof heading !== "string" || typeof message !== "string") return undefined;
+  if (typeof back.to !== "string" || typeof back.label !== "string") return undefined;
+  return { heading, message, back: { to: back.to, label: back.label } };
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
 }
 
 /** What an error boundary shows: a page's own refusal with its way back, or what went wrong. */

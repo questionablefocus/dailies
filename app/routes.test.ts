@@ -1,13 +1,18 @@
 import type { RouteConfigEntry } from "@react-router/dev/routes";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { noReloadAfterAChange } from "./friends/no-reload-after-a-change";
 import routes from "./routes";
 
-/** Each route module's source, by its file as `routes.ts` names it. */
-const routeSources: Record<string, string> = Object.fromEntries(
-  Object.entries(import.meta.glob<string>("./routes/*.tsx", { query: "?raw", import: "default", eager: true })).map(
-    ([path, source]) => [path.replace(/^\.\//, ""), source],
-  ),
+// Route modules read the Worker's bindings only when they answer a request, so importing them here needs none.
+vi.mock("cloudflare:workers", () => ({ env: {} }));
+
+/** Each route module, loaded on demand, by its file as `routes.ts` names it. */
+const routeModules: Record<string, () => Promise<Record<string, unknown>>> = Object.fromEntries(
+  Object.entries(import.meta.glob<Record<string, unknown>>("./routes/*.tsx")).map(([path, load]) => [
+    path.replace(/^\.\//, ""),
+    load,
+  ]),
 );
 
 const FRIENDS_GUARD = "routes/friends-layout.tsx";
@@ -32,17 +37,17 @@ describe("the app's routes", () => {
     expect(friendsPages.filter(({ ancestors }) => !ancestors.includes(FRIENDS_GUARD))).toEqual([]);
   });
 
-  it("have every Friends page with a loader skip reloading after its own changes", () => {
-    const pagesWithLoaders = flatten(routes)
-      .filter(({ ancestors }) => ancestors.includes(FRIENDS_GUARD))
-      .map(({ file }) => ({ file, source: routeSources[file] ?? "" }))
-      .filter(({ source }) => /export (async )?function loader\b/.test(source));
+  it("have every Friends page with a loader skip reloading after its own changes", async () => {
+    const friendsPages = await Promise.all(
+      flatten(routes)
+        .filter(({ ancestors }) => ancestors.includes(FRIENDS_GUARD))
+        .map(async ({ file }) => ({ file, module: await routeModules[file]!() })),
+    );
+    const pagesWithLoaders = friendsPages.filter(({ module }) => "loader" in module);
 
     expect(pagesWithLoaders.length).toBeGreaterThan(0);
     expect(
-      pagesWithLoaders.filter(
-        ({ source }) => !source.includes("export const shouldRevalidate = noReloadAfterAChange;"),
-      ),
+      pagesWithLoaders.filter(({ module }) => module.shouldRevalidate !== noReloadAfterAChange).map(({ file }) => file),
     ).toEqual([]);
   });
 });
