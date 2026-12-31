@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Response } from "@playwright/test";
 
 import type { WordGuessProgress } from "../../games/word-guess/game";
 import type { WordGuessPuzzle } from "../../games/word-guess/puzzle";
@@ -43,14 +43,20 @@ export async function waitUntilGuessworkReady(page: Page) {
 }
 
 /**
+ * The valid-guess word list chunk, loaded fresh or, when the browser already has it (a second visit in the same
+ * test), revalidated from its cache with 304 Not Modified.
+ */
+function isLoadedWordListChunk(response: Response) {
+  return response.url().includes("word-guess-guesses") && (response.ok() || response.status() === 304);
+}
+
+/**
  * Opens Guesswork and waits until the board is hydrated and the valid-guess word list chunk has loaded (so a test
  * going offline immediately afterwards won't race the chunk load). Uses `waitForResponse` rather than `performance`
  * so it also works when `page.clock.install()` is active.
  */
 export async function openGuesswork(page: Page, path = "/word-guess") {
-  const guessListReady = page.waitForResponse(
-    (response) => response.url().includes("word-guess-guesses") && response.ok(),
-  );
+  const guessListReady = page.waitForResponse(isLoadedWordListChunk);
   await page.goto(path);
   await expect(page.getByRole("button", { name: "Enter" })).toBeEnabled();
   await (await guessListReady).finished();
