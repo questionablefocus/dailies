@@ -33,6 +33,12 @@ export interface ProgressSaver {
    * resumed. Progress stays in this browser.
    */
   pause(): void;
+  /**
+   * Resolves once the progress kept in this browser has been sent: at once when there's none, otherwise when the
+   * queue is empty or a save didn't go through. It sends now, or after a save already on its way, keeping the
+   * server's wait after a 429.
+   */
+  flush(): Promise<void>;
 }
 
 interface ProgressSaverOptions {
@@ -53,7 +59,9 @@ type SaveAttempt =
   /** The server will never take this progress: forget it. */
   | { result: "refused" }
   /** The server can't take it now (the puzzle isn't out, say): keep it in this browser for the next visit. */
-  | { result: "kept" };
+  | { result: "kept" }
+  /** Another save of this play landed first (another tab or device): send again at once, since the server re-reads. */
+  | { result: "conflict" };
 
 const FIRST_RETRY_DELAY_MS = 2_000;
 const LONGEST_RETRY_DELAY_MS = 60_000;
@@ -81,6 +89,15 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
   let retryDelay = FIRST_RETRY_DELAY_MS;
   /** Until when the server asked for nothing to be sent (a 429), as a `Date.now()` time. */
   let waitingUntil = 0;
+  /** Whether the last save was answered with a conflict, so a second one in a row waits like any failure. */
+  let justConflicted = false;
+  /** Resolves each `flush` waiting for the queue to be sent. */
+  let flushesWaiting: (() => void)[] = [];
+
+  function finishFlushes() {
+    for (const flushed of flushesWaiting) flushed();
+    flushesWaiting = [];
+  }
 
   /**
    * The one place a send is asked for: in `delayMs`, or once the server's wait is over if that's later. A send asked
@@ -109,6 +126,7 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
 
   async function sendNext({ evenIfPaused = false } = {}) {
     const [next] = readUnsentProgress(puzzle);
+    if (next === undefined) finishFlushes();
     if ((paused && !evenIfPaused) || sending || next === undefined) return;
     firstWaitingMoveAt = undefined;
 
@@ -118,7 +136,15 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
     const askedForAt = sendAskedForAt;
     sendAskedForAt = undefined;
     const retryIn = retryDelay;
+    // The first conflict in a row is sent again at once: the server reads the play afresh, so it usually goes through.
+    const retryAtOnce = attempt.result === "conflict" && !justConflicted;
+    justConflicted = attempt.result === "conflict";
+    if (retryAtOnce) {
+      void sendNext({ evenIfPaused: true });
+      return;
+    }
     settle(attempt, next);
+    if (readUnsentProgress(puzzle).length === 0 || !settlesTheProgress(attempt)) finishFlushes();
 
     if (paused) {
       // The page stopped saving while this save was on its way: a send it asked for then still goes, once.
@@ -126,7 +152,9 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
       return;
     }
     const askedForIn = askedForAt === undefined ? undefined : askedForAt - Date.now();
-    if (attempt.result === "try_again_later") sendIn(Math.min(retryIn, askedForIn ?? retryIn));
+    if (attempt.result === "try_again_later" || attempt.result === "conflict") {
+      sendIn(Math.min(retryIn, askedForIn ?? retryIn));
+    }
     // Kept progress stays queued for the next visit, and anything queued behind it, unless a send is asked for.
     else if (attempt.result === "kept") {
       if (askedForIn !== undefined) sendIn(askedForIn);
@@ -142,7 +170,7 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
       backOff();
       return;
     }
-    if (attempt.result === "try_again_later") {
+    if (attempt.result === "try_again_later" || attempt.result === "conflict") {
       backOff();
       return;
     }
@@ -178,19 +206,22 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
       clearTimeout(sendTimer);
       sendTimer = undefined;
     },
+    flush() {
+      if (!sending && readUnsentProgress(puzzle).length === 0) return Promise.resolve();
+      const flushed = new Promise<void>((resolve) => flushesWaiting.push(resolve));
+      sendIn(0);
+      return flushed;
+    },
   };
 }
 
-/** How long signing out waits for unsent progress to be sent before saying some couldn't be. */
-const LAST_SEND_TIMEOUT_MS = 10_000;
-
 /**
  * Sends every puzzle's unsent progress in this browser at once, oldest first for each puzzle, as a last try before
- * signing out. Returns true when nothing is left unsent, and gives up after `LAST_SEND_TIMEOUT_MS`.
+ * signing out. Returns true when nothing is left unsent, and gives up after `giveUpAfterMs`.
  */
-export async function sendAllUnsentProgress(): Promise<boolean> {
+export async function sendAllUnsentProgress({ giveUpAfterMs }: { giveUpAfterMs: number }): Promise<boolean> {
   const puzzles = games.flatMap(({ slug }) => datesWithUnsentProgress(slug).map((date) => ({ game: slug, date })));
-  const timedOut = new Promise<void>((resolve) => setTimeout(resolve, LAST_SEND_TIMEOUT_MS));
+  const timedOut = new Promise<void>((resolve) => setTimeout(resolve, giveUpAfterMs));
   await Promise.race([Promise.all(puzzles.map(sendPuzzlesQueueInOrder)), timedOut]);
   return puzzles.every((puzzle) => readUnsentProgress(puzzle).length === 0);
 }
@@ -248,7 +279,26 @@ function attemptFrom({ status, headers }: Pick<Response, "status" | "headers">, 
   }
   // Refused as rewinding the saved play: carry on from the saved play instead.
   if (play && (status < 300 || error === "progress_rewound")) return { result: "saved", serverProgress: play.progress };
-  if (status >= 500 || (status === 409 && error === "conflict")) return { result: "try_again_later" };
+  if (status === 409 && error === "conflict") return { result: "conflict" };
+  if (status >= 500) return { result: "try_again_later" };
   if (status === 422 || status === 403) return { result: "refused" };
   return { result: "kept" };
+}
+
+/** The savers of the puzzles open on this page: one while a game page is open. */
+const openPuzzleSavers = new Set<ProgressSaver>();
+
+/** Marks `saver` as the open puzzle's, which pages about to read the player's progress wait for. Returns the undo. */
+export function whileOpen(saver: ProgressSaver): () => void {
+  openPuzzleSavers.add(saver);
+  return () => openPuzzleSavers.delete(saver);
+}
+
+/**
+ * Has the open puzzle's saver send what it's keeping, for a page about to read the player's progress, giving up after
+ * `giveUpAfterMs`. Other puzzles' progress is left to their own pages.
+ */
+export async function sendOpenPuzzlesProgress({ giveUpAfterMs }: { giveUpAfterMs: number }): Promise<void> {
+  const givenUp = new Promise<void>((resolve) => setTimeout(resolve, giveUpAfterMs));
+  await Promise.race([Promise.all([...openPuzzleSavers].map((saver) => saver.flush())), givenUp]);
 }

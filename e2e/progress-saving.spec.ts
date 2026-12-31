@@ -31,6 +31,25 @@ async function stopTheClock(page: Page) {
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
 }
 
+/**
+ * Lets the page's timers run again before an in-app navigation to a game page: React Router's navigation to a page
+ * with a `clientLoader` waits on a timer, which a paused clock would hold forever.
+ */
+async function letTheClockRun(page: Page) {
+  await page.clock.resume();
+}
+
+/**
+ * Goes to `path` as a link in the app would, without loading a new document. No game page links to another game's,
+ * so this uses the router React Router puts on `window` in the browser.
+ */
+async function navigateInTheApp(page: Page, path: string) {
+  await page.evaluate(async (to) => {
+    const router = Reflect.get(window, "__reactRouterDataRouter") as { navigate(to: string): Promise<void> };
+    await router.navigate(to);
+  }, path);
+}
+
 async function makeMove(page: Page, move: SolvingMove) {
   await enter(page, move.cell, move.digit);
   await expect(cell(page, move.cell)).toHaveAccessibleName(new RegExp(`^${move.digit}, `));
@@ -158,7 +177,7 @@ test("hiding the page while a save is on its way sends the newest move once that
   await expect.poll(() => savedMoves(page, today.date)).toEqual([first, second]);
 });
 
-test("a solve made while a save is on its way is saved, even once the player has gone to another page", async ({
+test("a solve made while a save is on its way is saved, even once the player has gone to another game's page", async ({
   page,
   today,
 }) => {
@@ -172,23 +191,48 @@ test("a solve made while a save is on its way is saved, even once the player has
   await save.reached;
 
   await makeMove(page, moves.at(-1)!);
-  await page.getByRole("link", { name: "Dailies", exact: true }).click();
-  await expect(page).toHaveURL(/\/$/);
+  // Another game's page reads nothing of this play, so only the game page's own send on leaving (pause) saves it.
+  await letTheClockRun(page);
+  await navigateInTheApp(page, "/word-guess");
+  await expect(page).toHaveURL(/\/word-guess$/);
   save.letThrough();
 
   await expect.poll(() => savedMoves(page, today.date)).toEqual(moves);
 });
 
-test("going to another page in the app saves the latest move", async ({ page, today }) => {
+test("going to another game's page saves the latest move", async ({ page, today }) => {
   await stopTheClock(page);
   const [move] = solvingMoves(today);
   await makeMove(page, move!);
 
   const saved = progressSaved(page, today.date);
-  await page.getByRole("link", { name: "Stats" }).click();
-  await expect(page).toHaveURL(/\/stats$/);
+  await letTheClockRun(page);
+  await navigateInTheApp(page, "/word-guess");
+  await expect(page).toHaveURL(/\/word-guess$/);
   await saved;
   expect(await savedMoves(page, today.date)).toEqual([move]);
+});
+
+test("going to the home page waits for a save on its way and the move after it, then shows the play", async ({
+  page,
+  today,
+}) => {
+  const moves = solvingMoves(today);
+  await page.clock.install();
+  await playElsewhereAndReload(page, today, moves.slice(0, -2));
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+  const save = await holdTheNextSave(page, (route) => route.continue());
+  await makeMove(page, moves.at(-2)!);
+  await page.clock.runFor(QUIET_BEFORE_SENDING_MS);
+  await save.reached;
+  await makeMove(page, moves.at(-1)!);
+
+  await page.getByRole("link", { name: "Dailies", exact: true }).click();
+  save.letThrough();
+
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("link", { name: /^Sudoku / })).toHaveAccessibleName(/ Done /);
+  expect(await savedMoves(page, today.date)).toEqual(moves);
 });
 
 test("closing the tab saves the latest move for the player", async ({ page, context, today }) => {
@@ -234,4 +278,22 @@ test("a page opened before progress is sent carries on from it, from this browse
   await expect(cell(nextPage, move!.cell)).toHaveAccessibleName(new RegExp(`^${move!.digit}, `));
   await saved;
   expect(await savedMoves(nextPage, today.date)).toEqual([move]);
+});
+
+test("a save another save of the play beat is sent again at once, and only once", async ({ page, today }) => {
+  await stopTheClock(page);
+  const [move] = solvingMoves(today);
+  await page.route(
+    SAVES,
+    (route) => route.fulfill({ status: 409, contentType: "application/json", body: '{"error":"conflict"}' }),
+    { times: 2 },
+  );
+  const saves = countSaves(page);
+  await makeMove(page, move!);
+
+  await hideThePage(page);
+
+  await expect.poll(() => saves.sent()).toBe(2);
+  await page.clock.runFor(1_000);
+  expect(await saves.sent()).toBe(2);
 });
