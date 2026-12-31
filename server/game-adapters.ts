@@ -61,7 +61,7 @@ function adapt<Puzzle, Progress, Outcome, MoveDeps, PublicPuzzle>(
       // Reading progress and outcomes needs only what players get of the puzzle, as in the browser.
       const publicPuzzle = rules.publicDefinition(puzzle);
       const saved = storedProgress === undefined ? undefined : parseSavedProgress(publicPuzzle, storedProgress);
-      const checked = rules.validateProgress(puzzle, snapshot, saved, deps);
+      const checked = rules.validateProgress(publicPuzzle, snapshot, saved, deps);
       if (checked === undefined) return { accepted: false, reason: "invalid_progress" };
       const progress =
         saved !== undefined && rules.mergeProgress ? rules.mergeProgress(publicPuzzle, saved, checked) : checked;
@@ -83,6 +83,15 @@ function adapt<Puzzle, Progress, Outcome, MoveDeps, PublicPuzzle>(
   };
 }
 
+const adaptersBySlug: { [G in GameSlug]: GameAdapter } = {
+  "word-guess": adapt(gameRules["word-guess"], moveDeps["word-guess"]),
+  anagram: adapt(gameRules.anagram, moveDeps.anagram),
+  target: adapt(gameRules.target, moveDeps.target),
+  "sum-strike": adapt(gameRules["sum-strike"], moveDeps["sum-strike"]),
+  sudoku: adapt(gameRules.sudoku, moveDeps.sudoku),
+  "number-cross": adapt(gameRules["number-cross"], moveDeps["number-cross"]),
+};
+
 export function adapterFor<G extends GameSlug>(game: G): GameAdapter {
-  return adapt(gameRules[game], moveDeps[game]);
+  return adaptersBySlug[game];
 }

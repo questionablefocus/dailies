@@ -8,6 +8,20 @@ describe("Reading a Target puzzle definition", () => {
     expect(parsePuzzle(JSON.parse(JSON.stringify(puzzle803)))).toEqual(puzzle803);
   });
 
+  it("strips extra fields from solution steps and copies the numbers array", () => {
+    const input = {
+      numbers: [...puzzle803.numbers],
+      target: puzzle803.target,
+      par: puzzle803.par,
+      solution: puzzle803.solution.map((item) => ({ ...item, extra: "dropped" })),
+    };
+
+    const parsed = parsePuzzle(input);
+    input.numbers[0] = 99;
+
+    expect(parsed).toEqual(puzzle803);
+  });
+
   it.each([
     ["five numbers", { ...puzzle803, numbers: [100, 8, 7, 5, 3] }],
     ["a fraction", { ...puzzle803, numbers: [100, 8, 7, 5, 3, 2.5] }],
@@ -16,11 +30,13 @@ describe("Reading a Target puzzle definition", () => {
     ["a target under 101", { ...puzzle803, target: 100 }],
     ["a target over 999", { ...puzzle803, target: 1000 }],
     ["no par", { ...puzzle803, par: undefined }],
+    ["a par of 1", { ...puzzle803, par: 1 }],
     ["a par over six", { ...puzzle803, par: 7 }],
     ["no solution", { ...puzzle803, solution: [] }],
     ["an unknown operator", { ...puzzle803, solution: [{ left: 0, operator: "^", right: 1 }] }],
     ["a step without a number id", { ...puzzle803, solution: [{ left: "100", operator: "+", right: 1 }] }],
     ["not an object", "803"],
+    ["an array", []],
   ])("refuses a definition with %s", (_, definition) => {
     expect(parsePuzzle(definition)).toBeUndefined();
   });

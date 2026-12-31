@@ -1,5 +1,5 @@
 import { gameBySlug } from "../catalog";
-import { findMilestone, hasReachedMilestone, MILESTONES } from "./milestones";
+import { findMilestone, hasReachedMilestone, SCORING_MILESTONES } from "./milestones";
 import { type AnagramOutcome, isDone } from "./outcome";
 import { GOAL_WORD_COUNT } from "./puzzle";
 
@@ -24,9 +24,9 @@ export function shareText(puzzleNumber: number, outcome: AnagramOutcome): string
 
 /** One segment per milestone after "Warming up", filled once reached. */
 function milestoneBar(outcome: AnagramOutcome): string {
-  return MILESTONES.slice(1)
-    .map((milestone) => (hasReachedMilestone(outcome.milestone, milestone.id) ? REACHED_SEGMENT : UNREACHED_SEGMENT))
-    .join("");
+  return SCORING_MILESTONES.map((milestone) =>
+    hasReachedMilestone(outcome.milestone, milestone.id) ? REACHED_SEGMENT : UNREACHED_SEGMENT,
+  ).join("");
 }
 
 function pluralise(count: number, singular: string, plural: string): string {

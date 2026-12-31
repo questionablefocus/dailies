@@ -1,3 +1,4 @@
+import { isRecord } from "../parse";
 import { weekdayOf } from "../weekday";
 
 export const DIFFICULTIES = ["medium", "hard", "expert"] as const;
@@ -53,8 +54,8 @@ const SOLUTION = new RegExp(`^[1-9]{${CELL_COUNT}}$`);
  * right shape, a solution that fills every row, column and box with 1–9, and givens that agree with it.
  */
 export function parsePuzzle(definition: unknown): SudokuPuzzle | undefined {
-  if (typeof definition !== "object" || definition === null) return undefined;
-  const { givens, solution, difficulty } = definition as Record<string, unknown>;
+  if (!isRecord(definition)) return undefined;
+  const { givens, solution, difficulty } = definition;
   if (typeof givens !== "string" || !GIVENS.test(givens)) return undefined;
   if (typeof solution !== "string" || !SOLUTION.test(solution) || !isCompleteGrid(solution)) return undefined;
   if (!agreesWithSolution(givens, solution) || !isDifficulty(difficulty)) return undefined;
@@ -79,7 +80,7 @@ function agreesWithSolution(givens: string, solution: string): boolean {
 }
 
 export function isDifficulty(value: unknown): value is Difficulty {
-  return DIFFICULTIES.includes(value as Difficulty);
+  return DIFFICULTIES.some((difficulty) => difficulty === value);
 }
 
 /** The given digit in a cell, or 0 if the player fills it in. */

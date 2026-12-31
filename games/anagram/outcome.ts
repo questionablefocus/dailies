@@ -1,3 +1,4 @@
+import { isIntBetween, isRecord } from "../parse";
 import { goalWordsOf } from "./goal-words";
 import { MILESTONES, milestoneProgress, type MilestoneId } from "./milestones";
 import type { AnagramProgress } from "./progress";
@@ -47,22 +48,18 @@ export function isFinished(outcome: AnagramOutcome): boolean {
  * goal progress on the play's next save.
  */
 export function parseOutcome(stored: unknown): AnagramOutcome | undefined {
-  if (typeof stored !== "object" || stored === null) return undefined;
-  const { words, score, milestone, pangramsFound, goalWordsFound } = stored as Record<string, unknown>;
-  if (!isCount(words) || !isCount(score) || !isCount(pangramsFound)) return undefined;
+  if (!isRecord(stored)) return undefined;
+  const { words, score, milestone, pangramsFound, goalWordsFound } = stored;
+  if (!isIntBetween(words, 0) || !isIntBetween(score, 0) || !isIntBetween(pangramsFound, 0)) return undefined;
+  if (pangramsFound > words || (words === 0) !== (score === 0)) return undefined;
   const reached = MILESTONES.find(({ id }) => id === milestone);
   if (!reached) return undefined;
-  const outcome = { words, score, milestone: reached.id, pangramsFound };
-  if (goalWordsFound === undefined) return { ...outcome, goalWordsFound: goalWordsFoundBeforeGoalWords(reached.id) };
-  if (!isCount(goalWordsFound) || goalWordsFound > GOAL_WORD_COUNT) return undefined;
-  return { ...outcome, goalWordsFound };
+  const resolvedGoalWords = goalWordsFound === undefined ? goalWordsFoundBeforeGoalWords(reached.id) : goalWordsFound;
+  if (!isIntBetween(resolvedGoalWords, 0, GOAL_WORD_COUNT) || resolvedGoalWords > words) return undefined;
+  return { words, score, milestone: reached.id, pangramsFound, goalWordsFound: resolvedGoalWords };
 }
 
 /** All that an outcome from before goal words says about them: every goal word is found once every word is. */
 function goalWordsFoundBeforeGoalWords(milestone: MilestoneId): number {
   return milestone === "every-word" ? GOAL_WORD_COUNT : 0;
-}
-
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }

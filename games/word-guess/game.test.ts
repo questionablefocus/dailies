@@ -6,11 +6,13 @@ import {
   isFinished,
   parseOutcome,
   extendsProgress,
+  hasStarted,
   outcomeOf,
   gameStatus,
   submitGuess,
   replayProgress,
 } from "./game";
+import { guessworkRules } from "./index";
 import type { WordGuessPuzzle } from "./puzzle";
 
 const puzzle: WordGuessPuzzle = { answer: "crane" };
@@ -30,6 +32,8 @@ const sixWrongGuesses = ["trace", "slate", "audio", "pious", "nymph", "ghost"];
 describe("Guesswork play", () => {
   it("starts in progress with no guesses", () => {
     expect(gameStatus(puzzle, startProgress())).toBe("in_progress");
+    expect(hasStarted(startProgress())).toBe(false);
+    expect(hasStarted(playGuesses(["trace"]))).toBe(true);
     expect(outcomeOf(puzzle, startProgress())).toEqual({ solved: false, guesses: 0 });
     expect(isFinished(outcomeOf(puzzle, startProgress()))).toBe(false);
   });
@@ -79,6 +83,10 @@ describe("Guesswork guess rejections", () => {
       accepted: false,
       reason: "wrong_length",
     });
+    expect(submitGuess(puzzle, startProgress(), "a".repeat(200), isValidGuess)).toEqual({
+      accepted: false,
+      reason: "wrong_length",
+    });
   });
 
   it("rejects a five-letter guess that is not in the word list", () => {
@@ -120,7 +128,16 @@ describe("Guesswork saved progress validation", () => {
   });
 
   it("rejects progress that is not a list of guesses", () => {
-    for (const snapshot of [null, "crane", {}, { guesses: "crane" }, { guesses: ["crane", 7] }]) {
+    for (const snapshot of [
+      null,
+      [],
+      "crane",
+      {},
+      { guesses: "crane" },
+      { guesses: ["crane", 7] },
+      { guesses: Array.from({ length: 10 }, () => "trace") },
+      { guesses: ["a".repeat(100)] },
+    ]) {
       expect(replayProgress(puzzle, snapshot, isValidGuess)).toEqual({ valid: false, reason: "malformed" });
     }
   });
@@ -156,6 +173,24 @@ describe("Guesswork saved progress validation", () => {
       guessIndex: 6,
     });
   });
+
+  it("allows a retired saved guess only at its saved slot, never replayed into a new slot", () => {
+    const saved = { guesses: ["retir"] };
+    const deps = { isValidGuess };
+
+    expect(guessworkRules.validateProgress(puzzle, { guesses: ["retir", "trace"] }, saved, deps)).toEqual({
+      guesses: ["retir", "trace"],
+    });
+    expect(guessworkRules.validateProgress(puzzle, { guesses: ["retir", "retir"] }, saved, deps)).toBeUndefined();
+    expect(guessworkRules.validateProgress(puzzle, { guesses: ["trace", "retir"] }, saved, deps)).toBeUndefined();
+  });
+
+  it("reads stored progress for any five-letter lowercase words without checking the live word list", () => {
+    expect(guessworkRules.parseStoredProgress(puzzle, { guesses: ["retir", "trace"] })).toEqual({
+      guesses: ["retir", "trace"],
+    });
+    expect(guessworkRules.parseStoredProgress(puzzle, { guesses: ["12345"] })).toBeUndefined();
+  });
 });
 
 const guessed = (...guesses: string[]) => ({ guesses });
@@ -174,14 +209,19 @@ describe("Progress that moves forward in Guesswork", () => {
 
 describe("reading a stored Guesswork outcome", () => {
   it("reads a solved or unsolved play of up to six guesses", () => {
-    expect(parseOutcome({ solved: true, guesses: 4 })).toEqual({ solved: true, guesses: 4 });
+    expect(parseOutcome({ solved: true, guesses: 4, extra: "dropped" })).toEqual({ solved: true, guesses: 4 });
     expect(parseOutcome({ solved: false, guesses: 0 })).toEqual({ solved: false, guesses: 0 });
   });
 
   it.each([
+    ["null", null],
+    ["undefined", undefined],
+    ["an array", []],
     ["more guesses than a game allows", { solved: false, guesses: 7 }],
     ["a negative guess count", { solved: false, guesses: -1 }],
     ["a fractional guess count", { solved: true, guesses: 2.5 }],
+    ["NaN guesses", { solved: false, guesses: NaN }],
+    ["Infinity guesses", { solved: false, guesses: Infinity }],
     ["no solved flag", { guesses: 2 }],
     ["a solve with no guesses", { solved: true, guesses: 0 }],
   ])("refuses %s", (_, stored) => {

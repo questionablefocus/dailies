@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { canUndo, clashingCells, clashingUnitsOf, isFullWithClashes, isSolved, type Move, notesAt } from "./board";
+import { sudokuRules } from "./index";
 import {
   boardOf,
   extendsProgress,
@@ -115,6 +116,22 @@ describe("Undo in Sudoku", () => {
     expect(board(place(EMPTY_CELL, 4), clear(EMPTY_CELL), undo).digits[EMPTY_CELL]).toBe(4);
   });
 
+  it("restores hidden notes when undoing a placement or a clear", () => {
+    const afterPlaceUndo = board(note(EMPTY_CELL, 4), note(EMPTY_CELL, 7), place(EMPTY_CELL, 4), undo);
+    expect(afterPlaceUndo.digits[EMPTY_CELL]).toBe(0);
+    expect(notesAt(afterPlaceUndo, EMPTY_CELL)).toEqual([4, 7]);
+
+    const afterClearUndo = board(
+      note(EMPTY_CELL, 4),
+      note(EMPTY_CELL, 7),
+      place(EMPTY_CELL, 4),
+      clear(EMPTY_CELL),
+      undo,
+    );
+    expect(afterClearUndo.digits[EMPTY_CELL]).toBe(4);
+    expect(notesAt(afterClearUndo, EMPTY_CELL)).toEqual([4, 7]);
+  });
+
   it("keeps undoing after new moves, past moves made before an undo", () => {
     const undone = board(place(EMPTY_CELL, 1), place(ROW_NEIGHBOUR, 2), undo, place(ROW_NEIGHBOUR, 6), undo, undo);
 
@@ -165,6 +182,24 @@ describe("Clashes in Sudoku", () => {
     expect(clashingCells(board(place(EMPTY_CELL, 5), clear(EMPTY_CELL))).some(Boolean)).toBe(false);
     expect(clashingCells(board(place(EMPTY_CELL, 5), undo)).some(Boolean)).toBe(false);
   });
+
+  it("keeps clashing when one copy of a three-way clash is removed, and clears only when one remains", () => {
+    const threeWay = board(place(EMPTY_CELL, 5), place(ROW_NEIGHBOUR, 5));
+    expect(clashingCells(threeWay)[GIVEN_CELL]).toBe(true);
+    expect(clashingCells(threeWay)[EMPTY_CELL]).toBe(true);
+    expect(clashingCells(threeWay)[ROW_NEIGHBOUR]).toBe(true);
+    expect(threeWay.clashes).toBeGreaterThan(0);
+
+    const twoWay = board(place(EMPTY_CELL, 5), place(ROW_NEIGHBOUR, 5), clear(ROW_NEIGHBOUR));
+    expect(clashingCells(twoWay)[GIVEN_CELL]).toBe(true);
+    expect(clashingCells(twoWay)[EMPTY_CELL]).toBe(true);
+    expect(clashingCells(twoWay)[ROW_NEIGHBOUR]).toBe(false);
+    expect(twoWay.clashes).toBeGreaterThan(0);
+
+    const resolved = board(place(EMPTY_CELL, 5), place(ROW_NEIGHBOUR, 5), clear(ROW_NEIGHBOUR), clear(EMPTY_CELL));
+    expect(clashingCells(resolved).some(Boolean)).toBe(false);
+    expect(resolved.clashes).toBe(0);
+  });
 });
 
 describe("Solving a Sudoku", () => {
@@ -176,7 +211,7 @@ describe("Solving a Sudoku", () => {
   });
 
   it("needs only what players get of the puzzle, never its solution", () => {
-    const publicPuzzle = { givens: sudokuPuzzle.givens, difficulty: sudokuPuzzle.difficulty };
+    const publicPuzzle = sudokuRules.publicDefinition(sudokuPuzzle);
     const replay = replayProgress(publicPuzzle, play(...solvingMoves));
 
     expect(replay.valid && isSolved(replay.board)).toBe(true);
@@ -248,6 +283,17 @@ describe("Re-checking saved Sudoku progress", () => {
       accepted: false,
       reason: "too_many_moves",
     });
+  });
+
+  it("reports solved rather than too_many_moves when solved on the 1000th move", () => {
+    const paddingCount = MAX_MOVES - solvingMoves.length;
+    const padding = Array.from({ length: paddingCount }, () => note(EMPTY_CELL, 1));
+    const solvedAtCap = { moves: [...padding, ...solvingMoves] };
+
+    expect(solvedAtCap.moves).toHaveLength(MAX_MOVES);
+    expect(replayProgress(sudokuPuzzle, solvedAtCap).valid).toBe(true);
+    expect(phaseOf(sudokuPuzzle, solvedAtCap)).toBe("solved");
+    expect(submitMove(sudokuPuzzle, solvedAtCap, undo)).toEqual({ accepted: false, reason: "solved" });
   });
 });
 

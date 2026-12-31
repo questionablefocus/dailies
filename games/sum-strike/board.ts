@@ -1,5 +1,6 @@
 import { livesLeft } from "../lives";
 import type { BoardMoves, MovePlayed } from "../move-log";
+import { isRecord } from "../parse";
 import {
   type ByLine,
   type Cell,
@@ -161,8 +162,8 @@ function withTargets(sums: readonly number[], targets: readonly number[]): LineS
 
 /** The move, with only its own fields so nothing else a client sent is kept, or undefined if it isn't one. */
 function parseMove(value: unknown): Move | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const { action, cell } = value as Record<string, unknown>;
+  if (!isRecord(value)) return undefined;
+  const { action, cell } = value;
   if (action === "restart") return cell === undefined ? { action: "restart" } : undefined;
   if (action !== "strike" && action !== "circle" && action !== "uncircle") return undefined;
   return Array.isArray(cell) && isOnGrid(cell) ? { action, cell: [cell[0], cell[1]] } : undefined;

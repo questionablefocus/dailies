@@ -1,5 +1,6 @@
+import { isIntBetween, isRecord } from "../parse";
 import type { TargetProgress } from "./progress";
-import { NUMBER_COUNT, type PublicTargetPuzzle } from "./puzzle";
+import { MIN_PAR, NUMBER_COUNT, type PublicTargetPuzzle } from "./puzzle";
 import { playTry } from "./steps";
 
 /** A summary of a play. Stored as JSON in `plays.outcome`. */
@@ -48,14 +49,10 @@ export function isOnPar(outcome: TargetOutcome): boolean {
  * so outcomes stored before banking was removed (which also have `tries`, `revealed` and `closestAway`) still read.
  */
 export function parseOutcome(stored: unknown): TargetOutcome | undefined {
-  if (typeof stored !== "object" || stored === null) return undefined;
-  const { solved, numbersUsed, par } = stored as Record<string, unknown>;
-  if (!isWholeNumberFrom(par, 1, NUMBER_COUNT)) return undefined;
-  if (solved === true && isWholeNumberFrom(numbersUsed, 1, NUMBER_COUNT)) return { solved, numbersUsed, par };
+  if (!isRecord(stored)) return undefined;
+  const { solved, numbersUsed, par } = stored;
+  if (!isIntBetween(par, MIN_PAR, NUMBER_COUNT)) return undefined;
+  if (solved === true && isIntBetween(numbersUsed, MIN_PAR, NUMBER_COUNT)) return { solved, numbersUsed, par };
   if (solved === false && numbersUsed === null) return { solved, numbersUsed, par };
   return undefined;
-}
-
-function isWholeNumberFrom(value: unknown, min: number, max: number): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 }

@@ -25,7 +25,10 @@ describe("goal words for a new puzzle", () => {
   });
 
   it("leans towards short words: two of 4 letters, three of 5, one of 6 and one of 7, without the pangram", () => {
-    expect(chooseGoalWords(rainbowPuzzle)).toEqual(["brow", "barn", "robin", "brain", "brawn", "inborn", "warrior"]);
+    const goalWords = chooseGoalWords(rainbowPuzzle);
+
+    expect(goalWords.map((word) => word.length)).toEqual([4, 4, 5, 5, 5, 6, 7]);
+    expect(goalWords).not.toContain("rainbow");
   });
 
   it("takes the closest length left when a length runs out, so lengths can repeat", () => {

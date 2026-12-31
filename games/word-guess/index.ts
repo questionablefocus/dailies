@@ -32,7 +32,9 @@ export const guessworkRules: GameRules<WordGuessPuzzle, WordGuessProgress, WordG
   startProgress,
   hasStarted,
   validateProgress: (puzzle, snapshot, saved, { isValidGuess }) =>
-    progressIfValid(replayProgress(puzzle, snapshot, (guess) => saved?.guesses.includes(guess) || isValidGuess(guess))),
+    progressIfValid(
+      replayProgress(puzzle, snapshot, (guess, index) => saved?.guesses[index] === guess || isValidGuess(guess)),
+    ),
   parseStoredProgress: (puzzle, stored) => progressIfValid(replayProgress(puzzle, stored, isFiveLetterWord)),
   extendsProgress,
   outcomeOf,

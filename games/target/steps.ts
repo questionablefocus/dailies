@@ -1,3 +1,4 @@
+import { isIntBetween, isRecord } from "../parse";
 import type { PublicTargetPuzzle } from "./puzzle";
 
 /** How two numbers combine: `+`, `-`, `*` and `/` in stored data, shown as + − × ÷. */
@@ -33,13 +34,9 @@ export function isStepList(value: unknown): value is Step[] {
 }
 
 function isStepShaped(value: unknown): value is Step {
-  if (typeof value !== "object" || value === null) return false;
-  const { left, operator, right } = value as Record<string, unknown>;
-  return isNumberId(left) && isNumberId(right) && OPERATORS.some((known) => known === operator);
-}
-
-function isNumberId(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+  if (!isRecord(value)) return false;
+  const { left, operator, right } = value;
+  return isIntBetween(left, 0) && isIntBetween(right, 0) && OPERATORS.some((known) => known === operator);
 }
 
 /** Only the step's own fields, so nothing else a client sent is kept. */

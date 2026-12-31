@@ -1,6 +1,9 @@
+import { gameBySlug } from "../catalog";
 import { type LetterFeedback, evaluateGuess } from "./evaluation";
 import { type WordGuessProgress, gameStatus } from "./game";
 import { MAX_GUESSES, type WordGuessPuzzle } from "./puzzle";
+
+const GAME_NAME = gameBySlug["word-guess"].name;
 
 export const SHARE_SQUARES: Record<LetterFeedback, string> = {
   correct: "🟩",
@@ -22,7 +25,7 @@ export function shareText(
 
   const score = status === "won" ? progress.guesses.length : "X";
   const grid = progress.guesses.map((guess) => shareRow(puzzle.answer, guess));
-  return [`Guesswork #${puzzleNumber} ${score}/${MAX_GUESSES}`, "", ...grid].join("\n");
+  return [`${GAME_NAME} #${puzzleNumber} ${score}/${MAX_GUESSES}`, "", ...grid].join("\n");
 }
 
 function shareRow(answer: string, guess: string): string {

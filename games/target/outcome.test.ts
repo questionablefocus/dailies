@@ -54,10 +54,13 @@ describe("Reading a stored Target outcome", () => {
 
   it.each([
     ["a solve with no numbers used", { ...solvedWith(3), numbersUsed: null }],
+    ["a solve with only one number used", { ...solvedWith(3), numbersUsed: 1 }],
     ["a solve with more numbers than there are", { ...solvedWith(3), numbersUsed: 7 }],
     ["an unsolved play with numbers used", { ...notSolved, numbersUsed: 3 }],
     ["no par", { ...notSolved, par: undefined }],
+    ["a par of 1", { ...notSolved, par: 1 }],
     ["not an object", "solved"],
+    ["an array", []],
   ])("refuses %s", (_, stored) => {
     expect(parseOutcome(stored)).toBeUndefined();
   });

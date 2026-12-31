@@ -8,7 +8,7 @@ export function isPangram(word: string): boolean {
 
 /** 4-letter words score 1, longer words score 1 per letter, pangrams score 7 extra. */
 export function scoreWord(word: string): number {
-  const baseScore = word.length === MIN_WORD_LENGTH ? 1 : word.length;
+  const baseScore = word.length <= MIN_WORD_LENGTH ? 1 : word.length;
   return isPangram(word) ? baseScore + PANGRAM_BONUS : baseScore;
 }
 

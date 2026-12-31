@@ -57,14 +57,30 @@ export function milestoneProgress(maxScore: number, score: number): MilestonePro
   return { current, next, pointsToNext: next ? next.points - score : 0 };
 }
 
+const MILESTONE_BY_ID: Record<MilestoneId, Milestone> = {
+  "warming-up": MILESTONES[0]!,
+  "getting-going": MILESTONES[1]!,
+  "on-a-roll": MILESTONES[2]!,
+  wordy: MILESTONES[3]!,
+  wordsmith: MILESTONES[4]!,
+  lexicon: MILESTONES[5]!,
+  "every-word": MILESTONES[6]!,
+};
+
+const MILESTONE_RANK: Record<MilestoneId, number> = {
+  "warming-up": 0,
+  "getting-going": 1,
+  "on-a-roll": 2,
+  wordy: 3,
+  wordsmith: 4,
+  lexicon: 5,
+  "every-word": 6,
+};
+
 export function findMilestone(id: MilestoneId): Milestone {
-  return MILESTONES.find((milestone) => milestone.id === id)!;
+  return MILESTONE_BY_ID[id];
 }
 
 export function hasReachedMilestone(reached: MilestoneId, target: MilestoneId): boolean {
-  return milestoneRank(reached) >= milestoneRank(target);
-}
-
-function milestoneRank(id: MilestoneId): number {
-  return MILESTONES.findIndex((milestone) => milestone.id === id);
+  return MILESTONE_RANK[reached] >= MILESTONE_RANK[target];
 }

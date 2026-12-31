@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { type GameSlug, games } from "./catalog";
 import { gameRules, publicDefinitionFor } from "./rules";
+import { solvingMoves as sudokuSolvingMoves } from "./sudoku/test-puzzles";
 
 /**
  * Rows as the code before the shared rules contract stored them (puzzles from `word-guess@1` and `anagram@1`, plays
@@ -136,6 +137,10 @@ const storedRows: Record<GameSlug, { definition: string; repeatKey: string; play
           '{"moves":[{"action":"note","cell":2,"digit":1},{"action":"note","cell":2,"digit":4},{"action":"place",' +
           '"cell":2,"digit":5},{"action":"clear","cell":2},{"action":"place","cell":3,"digit":6},{"action":"undo"}]}',
         outcome: '{"solved":false,"difficulty":"hard"}',
+      },
+      {
+        progress: JSON.stringify({ moves: sudokuSolvingMoves }),
+        outcome: '{"solved":true,"difficulty":"hard"}',
       },
     ],
   },

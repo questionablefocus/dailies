@@ -117,14 +117,18 @@ describe("Circling a cell in Sum Strike", () => {
 
 describe("Running out of lives in Sum Strike", () => {
   it("locks the board after the third mistake: only a restart is allowed", () => {
-    const outOfLives = play(...threeMistakes);
+    const outOfLives = play(circle(struckCell), ...threeMistakes);
 
     expect(livesLeft(boardOf(strikePuzzle, outOfLives).mistakes)).toBe(0);
-    expect(submitMove(strikePuzzle, outOfLives, strike(struckCell))).toEqual({
+    expect(submitMove(strikePuzzle, outOfLives, strike(STRUCK_CELLS[1]!))).toEqual({
       accepted: false,
       reason: "out_of_lives",
     });
-    expect(submitMove(strikePuzzle, outOfLives, circle(struckCell))).toEqual({
+    expect(submitMove(strikePuzzle, outOfLives, circle(STRUCK_CELLS[1]!))).toEqual({
+      accepted: false,
+      reason: "out_of_lives",
+    });
+    expect(submitMove(strikePuzzle, outOfLives, uncircle(struckCell))).toEqual({
       accepted: false,
       reason: "out_of_lives",
     });
@@ -211,6 +215,22 @@ describe("Re-checking saved Sum Strike progress", () => {
 
     expect(replayProgress(strikePuzzle, atTheCap).valid).toBe(true);
     expect(submitMove(strikePuzzle, atTheCap, circle(keptCell))).toEqual({ accepted: false, reason: "too_many_moves" });
+  });
+
+  it("reports solved rather than too_many_moves when solved on the 1000th move", () => {
+    const paddingCount = MAX_MOVES - STRUCK_CELLS.length;
+    const padding = Array.from({ length: paddingCount }, (_, index) =>
+      index % 2 === 0 ? circle(keptCell) : uncircle(keptCell),
+    );
+    const solvedAtCap = { moves: [...padding, ...STRUCK_CELLS.map(strike)] };
+
+    expect(solvedAtCap.moves).toHaveLength(MAX_MOVES);
+    expect(replayProgress(strikePuzzle, solvedAtCap).valid).toBe(true);
+    expect(phaseOf(strikePuzzle, solvedAtCap)).toBe("solved");
+    expect(submitMove(strikePuzzle, solvedAtCap, circle(KEPT_CELLS[1]!))).toEqual({
+      accepted: false,
+      reason: "solved",
+    });
   });
 });
 

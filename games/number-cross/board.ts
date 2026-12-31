@@ -1,5 +1,6 @@
 import { livesLeft } from "../lives";
 import type { BoardMoves, MovePlayed } from "../move-log";
+import { isRecord } from "../parse";
 import {
   bankOf,
   blankIndexOf,
@@ -152,8 +153,8 @@ function playMove(puzzle: NumberCrossPuzzle, board: BoardInPlay, move: Move): Mo
 
 /** The move, with only its own fields so nothing else a client sent is kept, or undefined if it isn't one. */
 function parseMove(value: unknown): Move | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const { action, cell, number } = value as Record<string, unknown>;
+  if (!isRecord(value)) return undefined;
+  const { action, cell, number } = value;
   if (action === "restart") return cell === undefined && number === undefined ? { action } : undefined;
   if (action !== "place" || !Array.isArray(cell) || !isOnLargestGrid(cell) || !isGridNumber(number)) return undefined;
   return { action, cell: [cell[0], cell[1]], number };

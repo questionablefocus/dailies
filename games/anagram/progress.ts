@@ -1,11 +1,15 @@
-import type { AnagramPuzzle } from "./puzzle";
-import { checkWord, type WordCheck, type WordRejection } from "./word-check";
+import { isRecord } from "../parse";
+import { MIN_WORD_LENGTH, type AnagramPuzzle } from "./puzzle";
+import { checkWord, normaliseWord, type WordCheck, type WordRejection } from "./word-check";
 
 /** A player's progress on one puzzle. Stored as JSON in `plays.progress`. */
 export interface AnagramProgress {
   /** Accepted words, normalised, in the order the player found them. */
-  foundWords: string[];
+  readonly foundWords: string[];
 }
+
+/** Raw input length cap before normalising, to keep untrusted snapshots inside the Workers CPU budget. */
+const MAX_RAW_WORD_LENGTH = 64;
 
 export function startProgress(): AnagramProgress {
   return { foundWords: [] };
@@ -39,24 +43,35 @@ export type ProgressValidation =
  * puzzle, and no word may appear twice.
  */
 export function replayProgress(puzzle: AnagramPuzzle, snapshot: unknown): ProgressValidation {
-  if (!isProgressShaped(snapshot)) {
+  if (!isProgressShaped(puzzle, snapshot)) {
     return { valid: false, reason: "malformed" };
   }
-  let progress = startProgress();
-  for (const word of snapshot.foundWords) {
-    const submission = submitWord(puzzle, progress, word);
-    if (!submission.check.accepted) {
-      return { valid: false, reason: submission.check.reason, word: submission.check.word };
+  const allowedLetters = new Set(puzzle.letters);
+  const validWords = new Set(puzzle.words);
+  const seen = new Set<string>();
+  const foundWords: string[] = [];
+  for (const raw of snapshot.foundWords) {
+    const word = normaliseWord(raw);
+    if (word.length < MIN_WORD_LENGTH) return { valid: false, reason: "too_short", word };
+    if (![...word].every((letter) => allowedLetters.has(letter))) {
+      return { valid: false, reason: "letters_not_in_puzzle", word };
     }
-    progress = submission.progress;
+    if (!validWords.has(word)) return { valid: false, reason: "not_in_word_list", word };
+    if (seen.has(word)) return { valid: false, reason: "already_found", word };
+    seen.add(word);
+    foundWords.push(word);
   }
-  return { valid: true, progress };
+  return { valid: true, progress: { foundWords } };
 }
 
-function isProgressShaped(snapshot: unknown): snapshot is AnagramProgress {
-  if (typeof snapshot !== "object" || snapshot === null || !("foundWords" in snapshot)) return false;
+function isProgressShaped(puzzle: AnagramPuzzle, snapshot: unknown): snapshot is AnagramProgress {
+  if (!isRecord(snapshot)) return false;
   const { foundWords } = snapshot;
-  return Array.isArray(foundWords) && foundWords.every((word) => typeof word === "string");
+  return (
+    Array.isArray(foundWords) &&
+    foundWords.length <= puzzle.words.length &&
+    foundWords.every((word) => typeof word === "string" && word.length <= MAX_RAW_WORD_LENGTH)
+  );
 }
 
 /** True when `next` keeps every word of `saved`, in the same order, and only adds words after them. */
@@ -70,5 +85,22 @@ export function extendsProgress(saved: AnagramProgress, next: AnagramProgress): 
  * so nothing is lost and the result always extends `saved`.
  */
 export function mergeProgress(puzzle: AnagramPuzzle, saved: AnagramProgress, other: AnagramProgress): AnagramProgress {
-  return other.foundWords.reduce((merged, word) => submitWord(puzzle, merged, word).progress, saved);
+  const allowedLetters = new Set(puzzle.letters);
+  const validWords = new Set(puzzle.words);
+  const seen = new Set(saved.foundWords);
+  const added: string[] = [];
+  for (const raw of other.foundWords) {
+    if (raw.length > MAX_RAW_WORD_LENGTH) continue;
+    const word = normaliseWord(raw);
+    if (
+      word.length >= MIN_WORD_LENGTH &&
+      [...word].every((letter) => allowedLetters.has(letter)) &&
+      validWords.has(word) &&
+      !seen.has(word)
+    ) {
+      seen.add(word);
+      added.push(word);
+    }
+  }
+  return added.length === 0 ? saved : { foundWords: [...saved.foundWords, ...added] };
 }

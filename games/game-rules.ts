@@ -32,7 +32,7 @@ export interface GameRules<Puzzle, Progress, Outcome, MoveDeps = void, PublicPuz
    * were checked when they were made, so they stay valid even if a word list changes.
    */
   validateProgress(
-    puzzle: Puzzle,
+    puzzle: PublicPuzzle,
     snapshot: unknown,
     saved: Progress | undefined,
     deps: MoveDeps,
@@ -64,8 +64,8 @@ export interface GameRules<Puzzle, Progress, Outcome, MoveDeps = void, PublicPuz
  * The rules the browser's daily puzzle kit needs to read and keep a player's progress, and to tell when the play
  * counts (to show how everyone did). They only see the public puzzle.
  */
-export type ProgressRules<PublicPuzzle, Progress> = Pick<
-  GameRules<unknown, Progress, unknown, unknown, PublicPuzzle>,
+export type ProgressRules<PublicPuzzle, Progress, Outcome = unknown> = Pick<
+  GameRules<unknown, Progress, Outcome, unknown, PublicPuzzle>,
   | "game"
   | "startProgress"
   | "parseStoredProgress"

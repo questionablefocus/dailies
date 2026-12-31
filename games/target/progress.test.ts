@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { targetRules } from "./index";
 import {
   extendsProgress,
   hasStarted,
+  parseProgress,
   progressAfterStep,
   progressSolvedBy,
   readProgress,
@@ -38,9 +40,15 @@ describe("Playing a Target puzzle", () => {
 
   it("is started by the first step that doesn't solve it, and solved by a step that makes the target", () => {
     expect(progressAfterStep(puzzle803, startProgress(), try108)).toEqual(started);
-    expect(progressAfterStep(puzzle803, STARTED_PROGRESS, try807)).toBe(STARTED_PROGRESS);
+    expect(progressAfterStep(puzzle803, STARTED_PROGRESS, try807)).toEqual(started);
     expect(progressAfterStep(puzzle803, startProgress(), puzzle803.solution)).toEqual(solved);
     expect(progressAfterStep(puzzle803, STARTED_PROGRESS, puzzle803.solution)).toEqual(solved);
+  });
+
+  it("never overwrites a solve or marks empty steps as started", () => {
+    expect(progressAfterStep(puzzle803, startProgress(), [])).toEqual(notStarted);
+    expect(progressAfterStep(puzzle803, solved, solveWithFour)).toEqual(solved);
+    expect(progressAfterStep(puzzle803, solved, try108)).toEqual(solved);
   });
 
   it("records no solve for a try that misses the target, or that the rules refuse", () => {
@@ -92,11 +100,20 @@ describe("Reading Target progress saved with banked tries", () => {
     expect(readProgress(puzzle803, { tries: [], revealed: false })).toEqual(notStarted);
   });
 
+  it("rejects retired banked-tries for new saves while keeping stored progress readable", () => {
+    const banked = { tries: [try108, puzzle803.solution], revealed: false };
+
+    expect(parseProgress(puzzle803, banked)).toBeUndefined();
+    expect(targetRules.validateProgress(puzzle803, banked, undefined, undefined)).toBeUndefined();
+    expect(targetRules.parseStoredProgress(puzzle803, banked)).toEqual(solved);
+  });
+
   it.each([
     ["a last try the rules refuse", { tries: [try108, [step(2, "/", 4)]], revealed: false }],
     ["a last try that isn't a try", { tries: [try108, []], revealed: false }],
     ["an earlier try that isn't a try", { tries: [[{ left: 0 }], puzzle803.solution], revealed: false }],
     ["tries that aren't a list", { tries: puzzle803.solution, revealed: false }],
+    ["more tries than the cap", { tries: Array.from({ length: 101 }, () => try108), revealed: false }],
     ["no reveal flag", { tries: [puzzle803.solution] }],
     ["a reveal", { tries: [puzzle803.solution], revealed: true }],
   ])("refuses %s, so a corrupt play is never read as unsolved", (_, stored) => {

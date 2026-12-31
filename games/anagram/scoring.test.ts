@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import { scoreWord, totalScore } from "./scoring";
 
 describe("Wordsmith scoring", () => {
-  it("scores a four-letter word as one point", () => {
+  it("scores a four-letter (or shorter) word as one point", () => {
     expect(scoreWord("care")).toBe(1);
+    expect(scoreWord("car")).toBe(1);
   });
 
   it("scores longer words one point per letter", () => {
