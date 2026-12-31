@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { Browser, onTheRealClock } from "./browser";
-import { answerTo, inFriendsAs, storeFollows, storeProfiles } from "./friends";
+import { answerTo, inFriendsAs, storeFollows, storeProfiles, followerRow, followingRow } from "./friends";
 
 const AT_THE_CAP = "You follow 100 people, the most you can. Unfollow someone to add another.";
 const NOT_IN_YOUR_LIST = "That person isn't in your list.";
@@ -20,7 +20,7 @@ describe("the people who follow you", () => {
       { follower: alex.accountId, followed: sam.accountId },
     ]);
 
-    expect(await alex.followers()).toContain("Bea Follow back Remove Sam Following Remove");
+    expect(await alex.followers()).toContain(`${followerRow("Bea")} ${followerRow("Sam", { followedBack: true })}`);
   });
 
   it("come 100 to a page, with Older and Newer between pages", async () => {
@@ -36,7 +36,7 @@ describe("the people who follow you", () => {
     expect(first.match(/Fan \d+ Follow back/g)).toHaveLength(100);
     expect(first).toMatch(/^Followers Fan 101 Follow back/);
     expect(first).toContain("Older");
-    expect(second).toMatch(/^Followers Fan 1 Follow back Remove Newer/);
+    expect(second).toBe(`Followers ${followerRow("Fan 1")} Newer Back to Friends`);
   });
 
   it("are nobody's to see but yours", async () => {
@@ -70,8 +70,8 @@ describe("following back", () => {
     const response = await alex.followBack(sam.publicId);
 
     expect(response.status).toBe(200);
-    expect(await answerTo(response)).toContain("You're following Sam. Sam Following Remove");
-    expect(await alex.following()).toContain("Sam Unfollow");
+    expect(await answerTo(response)).toContain(`You're following Sam. ${followerRow("Sam", { followedBack: true })}`);
+    expect(await alex.following()).toContain(followingRow("Sam"));
   });
 
   it("isn't held back by their 500 followers", async () => {
@@ -131,7 +131,7 @@ describe("following back", () => {
     const response = await alex.followBack(sam.publicId);
 
     expect(response.status).toBe(400);
-    expect(await answerTo(response)).toContain(`${AT_THE_CAP} Sam Follow back Remove`);
+    expect(await answerTo(response)).toContain(`${AT_THE_CAP} ${followerRow("Sam")}`);
   });
 
   it("answers someone who doesn't follow you, and an ID nobody has, alike: with the list and a 404", async () => {
@@ -144,9 +144,9 @@ describe("following back", () => {
     const nobodys = await alex.followBack("NOBODYHASTHISID0");
 
     expect(notAFollower.status).toBe(404);
-    expect(await answerTo(notAFollower)).toContain(`${NOT_IN_YOUR_LIST} Bea Follow back Remove`);
+    expect(await answerTo(notAFollower)).toContain(`${NOT_IN_YOUR_LIST} ${followerRow("Bea")}`);
     expect(nobodys.status).toBe(404);
-    expect(await answerTo(nobodys)).toContain(`${NOT_IN_YOUR_LIST} Bea Follow back Remove`);
+    expect(await answerTo(nobodys)).toContain(`${NOT_IN_YOUR_LIST} ${followerRow("Bea")}`);
     expect(await alex.following()).toContain("You don't follow anyone yet.");
   });
 });
@@ -161,7 +161,7 @@ describe("removing a follower", () => {
 
     expect(response.status).toBe(200);
     expect(await answerTo(response)).toContain(
-      "Sam can follow you again with your code. To stop that, get a new code. Nobody follows you yet.",
+      "Sam can follow you again with your code. To stop that, block them or get a new code. Nobody follows you yet.",
     );
     expect(await sam.following()).toContain("You don't follow anyone yet.");
   });
@@ -174,8 +174,10 @@ describe("removing a follower", () => {
 
     const response = await alex.removeFollower(sam.publicId);
 
-    expect(await answerTo(response)).toContain("Sam can follow you back from their Followers page.");
-    expect(await sam.followers()).toContain("Alex Follow back Remove");
+    expect(await answerTo(response)).toContain(
+      "Sam can follow you back from their Followers page. To stop that, block them.",
+    );
+    expect(await sam.followers()).toContain(followerRow("Alex"));
   });
 
   it("says only that they no longer follow you when a code can't bring them back (you have 500 followers)", async () => {

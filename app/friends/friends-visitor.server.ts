@@ -25,10 +25,15 @@ export type FriendsVisitor<T> =
  * that hasn't started Friends too (it finds nothing, as such an account has no follows), the price of one round. A page
  * that shows nothing but the profile reads nothing else.
  */
-export async function friendsVisitor<T = undefined>(
+export function friendsVisitor(context: Readonly<RouterContextProvider>): Promise<FriendsVisitor<undefined>>;
+export function friendsVisitor<T>(
   context: Readonly<RouterContextProvider>,
-  readPageData: (social: Social, accountId: string) => Promise<T> = async () => undefined as T,
-): Promise<FriendsVisitor<T>> {
+  readPageData: (social: Social, accountId: string) => Promise<T>,
+): Promise<FriendsVisitor<T>>;
+export async function friendsVisitor<T>(
+  context: Readonly<RouterContextProvider>,
+  readPageData?: (social: Social, accountId: string) => Promise<T>,
+): Promise<FriendsVisitor<T | undefined>> {
   const session = context.get(sessionContext);
   const { signIn } = accountState(session, (await authClient()) !== null);
   if (signIn !== "signed-in" || !session) {
@@ -37,7 +42,7 @@ export async function friendsVisitor<T = undefined>(
   const { social } = createServices(env);
   const [profile, pageData] = await Promise.all([
     social.profileOf(session.accountId),
-    readPageData(social, session.accountId),
+    readPageData?.(social, session.accountId),
   ]);
   return profile ? { kind: "in-friends", session, profile, pageData } : { kind: "not-started", session };
 }

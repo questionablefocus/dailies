@@ -3,6 +3,7 @@ import { Form, Link, useNavigation } from "react-router";
 import type { ChangeAnswer, Follower } from "../../server/social/social";
 import { CARD_CLASS, ROW_BUTTON_CLASS } from "./classes";
 import { FriendsAnswer } from "./FriendsAnswer";
+import { BlockForm, RowMenu } from "./RowMenu";
 
 interface FollowersListProps {
   people: Follower[];
@@ -12,8 +13,8 @@ interface FollowersListProps {
 }
 
 /**
- * The people who follow you, newest first, a page at a time: each with Follow back (or "Following" once you do) and
- * Remove. Nobody is told about either.
+ * The people who follow you, newest first, a page at a time: each with Follow back (or "Following" once you do), and
+ * Remove and Block in a menu. Nobody is told about any of them.
  */
 export function FollowersList({ people, page, more, answer }: FollowersListProps) {
   // A second tap while a change is on its way would only find it made.
@@ -37,38 +38,45 @@ export function FollowersList({ people, page, more, answer }: FollowersListProps
   );
 }
 
-/** One follower, with Follow back (or "Following") and Remove; the form posts to this page, keeping its `?page`. */
+/**
+ * One follower, with Follow back (or "Following"), and Remove and Block in a menu; the forms post to this page,
+ * keeping its `?page`.
+ */
 function FollowerRow({ person, submitting }: { person: Follower; submitting: boolean }) {
   return (
     <li className="flex min-h-11 items-center gap-2 py-1">
       <span className="min-w-0 flex-1 truncate">{person.displayName}</span>
-      <Form method="post" className="flex gap-2">
-        <input type="hidden" name="person" value={person.publicId} />
-        {person.followedBack ? (
-          <span className="inline-flex min-h-11 items-center px-2 text-sm text-stone-600">Following</span>
-        ) : (
+      {person.followedBack ? (
+        <span className="inline-flex min-h-11 items-center px-2 text-sm text-stone-600">Following</span>
+      ) : (
+        <Form method="post">
+          <input type="hidden" name="intent" value="follow-back" />
+          <input type="hidden" name="person" value={person.publicId} />
           <button
             type="submit"
-            name="intent"
-            value="follow-back"
             aria-label={`Follow back ${person.displayName}`}
             disabled={submitting}
             className={ROW_BUTTON_CLASS}
           >
             Follow back
           </button>
-        )}
-        <button
-          type="submit"
-          name="intent"
-          value="remove"
-          aria-label={`Remove ${person.displayName}`}
-          disabled={submitting}
-          className={ROW_BUTTON_CLASS}
-        >
-          Remove
-        </button>
-      </Form>
+        </Form>
+      )}
+      <RowMenu person={person}>
+        <Form method="post">
+          <input type="hidden" name="intent" value="remove" />
+          <input type="hidden" name="person" value={person.publicId} />
+          <button
+            type="submit"
+            aria-label={`Remove ${person.displayName}`}
+            disabled={submitting}
+            className={ROW_BUTTON_CLASS}
+          >
+            Remove
+          </button>
+        </Form>
+        <BlockForm person={person} submitting={submitting} />
+      </RowMenu>
     </li>
   );
 }

@@ -46,13 +46,15 @@ export async function action({ request, context }: Route.ActionArgs) {
   const { accountId } = accountMakingTheChange(context);
   const form = await request.formData();
   const intent = form.get("intent");
-  if (intent !== "follow-back" && intent !== "remove") refuseUnknownFriendsChange();
+  if (intent !== "follow-back" && intent !== "remove" && intent !== "block") refuseUnknownFriendsChange();
   const { social } = createServices(env);
   const person = String(form.get("person") ?? "");
-  const change =
-    intent === "follow-back"
-      ? await social.followBack(accountId, person, new Date())
-      : await social.removeFollower(accountId, person);
+  const changes = {
+    "follow-back": () => social.followBack(accountId, person, new Date()),
+    remove: () => social.removeFollower(accountId, person),
+    block: () => social.block(accountId, person, new Date()),
+  };
+  const change = await changes[intent]();
   if (change.kind === "not-started") return data<FollowersPageData>({ view: "not-started" }, 400);
   const list = { view: "followers" as const, ...(await social.followers(accountId, pageAsked(request))) };
   if (change.kind === "not-in-your-list") return data<FollowersPageData>({ ...list, answer: NOT_IN_YOUR_LIST }, 404);

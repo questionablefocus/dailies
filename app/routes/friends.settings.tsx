@@ -3,7 +3,12 @@ import { data, Link } from "react-router";
 
 import { createServices } from "../../server/services";
 import { nameToShowBack } from "../../server/social/display-name";
-import type { ChangeAnswer, FriendProfile } from "../../server/social/social";
+import {
+  type BlockedPerson,
+  type ChangeAnswer,
+  type FriendProfile,
+  NOT_IN_YOUR_LIST,
+} from "../../server/social/social";
 import { accountMakingTheChange, refuseUnknownFriendsChange } from "../friends/friends-guard.server";
 import { friendsVisitor, type SignedOutPage } from "../friends/friends-visitor.server";
 import { FriendsAnswer } from "../friends/FriendsAnswer";
@@ -26,37 +31,53 @@ type SettingsPageData =
   | ({ view: "settings" } & SettingsShown);
 
 export async function loader({ request, context }: Route.LoaderArgs): Promise<SettingsPageData> {
-  const visitor = await friendsVisitor(context);
+  const visitor = await friendsVisitor(context, (social, accountId) => social.blocked(accountId));
   if (visitor.kind === "signed-out") return visitor.page;
   if (visitor.kind === "not-started") return { view: "not-started" };
-  return settingsPage(request, visitor.profile);
+  return settingsPage(request, visitor.profile, visitor.pageData);
 }
 
-/** Renaming, New code or leaving Friends, each answering with the whole page. */
+/** Renaming, New code, unblocking or leaving Friends, each answering with the whole page. */
 export async function action({ request, context }: Route.ActionArgs) {
   const { accountId } = accountMakingTheChange(context);
   const form = await request.formData();
   const intent = form.get("intent");
   if (intent === "rename") return rename(request, accountId, String(form.get("name") ?? ""));
   if (intent === "new-code") return newCode(request, accountId);
+  if (intent === "unblock") return unblock(request, accountId, String(form.get("person") ?? ""));
   if (intent === "leave") return leave(accountId);
   refuseUnknownFriendsChange();
 }
 
 async function rename(request: Request, accountId: string, typedName: string) {
-  const change = await createServices(env).social.rename(accountId, typedName);
+  const { social } = createServices(env);
+  const [change, blocked] = await Promise.all([social.rename(accountId, typedName), social.blocked(accountId)]);
   if (change.kind === "not-started") return notStarted();
   const { profile, answer } = change;
-  if (!answer.isProblem) return data<SettingsPageData>(settingsPage(request, profile, { answer }));
+  if (!answer.isProblem) return data<SettingsPageData>(settingsPage(request, profile, blocked, { answer }));
   const refused = { nameInTheBox: nameToShowBack(typedName), nameProblem: answer.message };
-  return data<SettingsPageData>(settingsPage(request, profile, refused), 400);
+  return data<SettingsPageData>(settingsPage(request, profile, blocked, refused), 400);
 }
 
 async function newCode(request: Request, accountId: string) {
-  const change = await createServices(env).social.newCode(accountId, new Date());
+  const { social } = createServices(env);
+  const [change, blocked] = await Promise.all([social.newCode(accountId, new Date()), social.blocked(accountId)]);
   if (change.kind === "not-started") return notStarted();
   const { profile, answer } = change;
-  return data<SettingsPageData>(settingsPage(request, profile, { answer }), answer.isProblem ? 400 : 200);
+  return data<SettingsPageData>(settingsPage(request, profile, blocked, { answer }), answer.isProblem ? 400 : 200);
+}
+
+/** Unblocking someone the account blocked (no one else: any other ID is answered like one nobody has). */
+async function unblock(request: Request, accountId: string, publicId: string) {
+  const { social } = createServices(env);
+  const change = await social.unblock(accountId, publicId);
+  if (change.kind === "not-started") return notStarted();
+  const [profile, blocked] = await Promise.all([social.profileOf(accountId), social.blocked(accountId)]);
+  if (!profile) return notStarted();
+  if (change.kind === "not-in-your-list") {
+    return data<SettingsPageData>(settingsPage(request, profile, blocked, { answer: NOT_IN_YOUR_LIST }), 404);
+  }
+  return data<SettingsPageData>(settingsPage(request, profile, blocked, { answer: change.answer }));
 }
 
 async function leave(accountId: string) {
@@ -76,10 +97,11 @@ function notStarted() {
 function settingsPage(
   request: Request,
   { displayName, friendCode }: FriendProfile,
+  blocked: BlockedPerson[],
   shown: Partial<Pick<SettingsShown, "nameInTheBox" | "nameProblem" | "answer">> = {},
 ): SettingsPageData {
   const confirmLeave = new URL(request.url).searchParams.has("leave");
-  return { view: "settings", displayName, friendCode, confirmLeave, nameInTheBox: displayName, ...shown };
+  return { view: "settings", displayName, friendCode, blocked, confirmLeave, nameInTheBox: displayName, ...shown };
 }
 
 export default function SettingsPage({ loaderData, actionData }: Route.ComponentProps) {

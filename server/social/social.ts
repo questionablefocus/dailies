@@ -1,3 +1,4 @@
+import { type BlockedPerson, createBlockRepository } from "./block-repository";
 import { checkDisplayName } from "./display-name";
 import {
   createFollowRepository,
@@ -9,7 +10,19 @@ import {
 import { newFriendCode, newPublicId, readTypedCode } from "./friend-codes";
 import { createProfileRepository, type FriendProfile } from "./profile-repository";
 
-export type { FollowedPerson, Follower, FriendProfile };
+export type { BlockedPerson, FollowedPerson, Follower, FriendProfile };
+
+/** What starting Friends did: started (or found the account's profile), or refused the name, or a start too soon. */
+export type StartResult =
+  | { kind: "started"; profile: FriendProfile; following: number }
+  | { kind: "refused-name"; problem: string }
+  | { kind: "left-too-recently"; answer: ChangeAnswer };
+
+/** What leaving Friends did: left, or found no profile to leave. */
+export type LeaveResult = { kind: "left"; answer: ChangeAnswer } | { kind: "not-started" };
+
+/** The most people an account can block. */
+const MOST_BLOCKS = 100;
 
 /** How many followers a page of the followers list shows. */
 const FOLLOWERS_PAGE_SIZE = 100;
@@ -48,12 +61,11 @@ export type FollowersPageShown = FollowersPage & { page: number };
  * turn reaches that, and a follow back there is refused (decided by the user on #104).
  */
 export const FOLLOW_CAPS: FollowCaps = { mostFollowing: 100, mostFollowers: 500, mostFollowersEver: 600 };
-const CAPS = FOLLOW_CAPS;
 
 /** The answer for an ID that names nobody who follows, or is followed by, the account, so it says nothing more. */
 export const NOT_IN_YOUR_LIST: ChangeAnswer = problem("That person isn't in your list.");
 
-const AT_THE_CAP = `You follow ${CAPS.mostFollowing} people, the most you can. Unfollow someone to add another.`;
+const AT_THE_CAP = `You follow ${FOLLOW_CAPS.mostFollowing} people, the most you can. Unfollow someone to add another.`;
 
 /** The answer for a code nobody has, and for any other code that doesn't follow, so no answer says a code exists. */
 const NOBODY_WITH_THAT_CODE = "Couldn't follow anyone with that code. Check it with your friend.";
@@ -81,6 +93,7 @@ const START_AGAIN_AFTER_MS = DAY_MS;
 export function createSocial(db: D1Database) {
   const profiles = createProfileRepository(db);
   const follows = createFollowRepository(db);
+  const blocks = createBlockRepository(db);
 
   return {
     /** The account's profile, or null if it hasn't started Friends. */
@@ -92,23 +105,20 @@ export function createSocial(db: D1Database) {
      * Starts Friends for the account with the name typed, once it passes the name rules, with a new random code and
      * public ID. An account that has started already keeps its profile, name and all. Answers why a name was refused.
      */
-    async startFriends(
-      accountId: string,
-      typedName: string,
-      now: Date,
-    ): Promise<{ problem: string } | { profile: FriendProfile; following: number }> {
+    async startFriends(accountId: string, typedName: string, now: Date): Promise<StartResult> {
       const check = checkDisplayName(typedName);
-      if (!check.ok) return { problem: check.problem };
+      if (!check.ok) return { kind: "refused-name", problem: check.problem };
       // An account that started already (another tab) keeps its profile, and may follow people by now.
       const [existing, following, lastRetiredAt] = await Promise.all([
         profiles.find(accountId),
         follows.countFollowing(accountId),
         profiles.lastRetiredAt(accountId),
       ]);
-      if (existing) return { profile: existing, following };
-      if (isWithin(lastRetiredAt, START_AGAIN_AFTER_MS, now)) return { problem: LEFT_TOO_RECENTLY };
+      if (existing) return { kind: "started", profile: existing, following };
+      const leftTooRecently: StartResult = { kind: "left-too-recently", answer: problem(LEFT_TOO_RECENTLY) };
+      if (isWithin(lastRetiredAt, START_AGAIN_AFTER_MS, now)) return leftTooRecently;
       const profile = await insertProfile(accountId, check.name, now);
-      return profile === "left-too-recently" ? { problem: LEFT_TOO_RECENTLY } : { profile, following };
+      return profile === "left-too-recently" ? leftTooRecently : { kind: "started", profile, following };
     },
 
     countFollowing(accountId: string): Promise<number> {
@@ -136,13 +146,18 @@ export function createSocial(db: D1Database) {
       const typed = readTypedCode(typedCode);
       if (typed.kind === "empty") return answered(problem("Type your friend's code."));
       if (typed.kind === "not-a-code") return answered(problem(NOBODY_WITH_THAT_CODE));
-      if (following >= CAPS.mostFollowing) {
+      if (following >= FOLLOW_CAPS.mostFollowing) {
         return answered(problem(AT_THE_CAP));
       }
       if (typed.code === profile.friendCode) {
         return answered(note("That's your code. Share it so friends can follow you."));
       }
-      const followed = await follows.follow(accountId, { by: "code", code: typed.code }, now.toISOString(), CAPS);
+      const followed = await follows.follow(
+        accountId,
+        { by: "code", code: typed.code },
+        now.toISOString(),
+        FOLLOW_CAPS,
+      );
       switch (followed.outcome) {
         case "followed":
           return answered(note(`You're following ${followed.displayName}.`), following + 1);
@@ -159,7 +174,7 @@ export function createSocial(db: D1Database) {
      * past the last one anyone can have is the last.
      */
     async followers(accountId: string, page: number): Promise<FollowersPageShown> {
-      const lastPage = Math.ceil(CAPS.mostFollowersEver / FOLLOWERS_PAGE_SIZE);
+      const lastPage = Math.ceil(FOLLOW_CAPS.mostFollowersEver / FOLLOWERS_PAGE_SIZE);
       const pageShown = Math.min(page, lastPage);
       return { page: pageShown, ...(await follows.followers(accountId, pageShown, FOLLOWERS_PAGE_SIZE)) };
     },
@@ -171,8 +186,8 @@ export function createSocial(db: D1Database) {
     async followBack(accountId: string, publicId: string, now: Date): Promise<FriendsListChange> {
       const [profile, following] = await Promise.all([profiles.find(accountId), follows.countFollowing(accountId)]);
       if (!profile) return { kind: "not-started" };
-      if (following >= CAPS.mostFollowing) return answeredListChange(problem(AT_THE_CAP));
-      const followed = await follows.follow(accountId, { by: "follower", publicId }, now.toISOString(), CAPS);
+      if (following >= FOLLOW_CAPS.mostFollowing) return answeredListChange(problem(AT_THE_CAP));
+      const followed = await follows.follow(accountId, { by: "follower", publicId }, now.toISOString(), FOLLOW_CAPS);
       switch (followed.outcome) {
         case "followed":
           return answeredListChange(note(`You're following ${followed.displayName}.`));
@@ -186,9 +201,9 @@ export function createSocial(db: D1Database) {
     },
 
     /**
-     * Stops someone following the account; nobody is told. The answer says how they can follow again, if they can:
-     * from their Followers page if the account follows them, or else with its code, unless it has 500 followers or
-     * more now, when a code brings it no more.
+     * Stops someone following the account; nobody is told. The answer says how they can follow again, if they can, and
+     * how to stop that: from their Followers page if the account follows them (Block stops it), or else with its code
+     * (Block or New code), unless it has 500 followers or more now, when a code brings it no more.
      */
     async removeFollower(accountId: string, publicId: string): Promise<FriendsListChange> {
       const [profile, removed] = await Promise.all([
@@ -199,14 +214,52 @@ export function createSocial(db: D1Database) {
       if (!removed) return { kind: "not-in-your-list" };
       const { displayName, youFollowThem, followersNow } = removed;
       if (youFollowThem) {
-        return answeredListChange(note(`${displayName} can follow you back from their Followers page.`));
+        return answeredListChange(
+          note(`${displayName} can follow you back from their Followers page. To stop that, block them.`),
+        );
       }
-      if (followersNow >= CAPS.mostFollowers) {
+      if (followersNow >= FOLLOW_CAPS.mostFollowers) {
         return answeredListChange(note(`${displayName} no longer follows you.`));
       }
       return answeredListChange(
-        note(`${displayName} can follow you again with your code. To stop that, get a new code.`),
+        note(`${displayName} can follow you again with your code. To stop that, block them or get a new code.`),
       );
+    },
+
+    /**
+     * Blocks someone who follows the account or whom it follows (no one else), at most 100: neither can follow the
+     * other while the block stands, and the follows either way go. Nobody is told.
+     */
+    async block(accountId: string, publicId: string, now: Date): Promise<FriendsListChange> {
+      const [profile, blocked] = await Promise.all([
+        profiles.find(accountId),
+        blocks.block(accountId, publicId, now.toISOString(), MOST_BLOCKS),
+      ]);
+      if (!profile) return { kind: "not-started" };
+      switch (blocked.outcome) {
+        case "blocked":
+          return answeredListChange(
+            note(`You blocked ${blocked.displayName}. Neither of you can follow the other now.`),
+          );
+        case "at-the-cap":
+          return answeredListChange(
+            problem(`You've blocked ${MOST_BLOCKS} people, the most you can. Unblock someone first.`),
+          );
+        case "not-in-your-lists":
+          return { kind: "not-in-your-list" };
+      }
+    },
+
+    blocked(accountId: string): Promise<BlockedPerson[]> {
+      return blocks.blocked(accountId);
+    },
+
+    /** Ends a block by its stored public ID; no follow comes back. */
+    async unblock(accountId: string, publicId: string): Promise<FriendsListChange> {
+      const [profile, unblocked] = await Promise.all([profiles.find(accountId), blocks.unblock(accountId, publicId)]);
+      if (!profile) return { kind: "not-started" };
+      if (!unblocked) return { kind: "not-in-your-list" };
+      return answeredListChange(note(`You unblocked ${unblocked.displayName ?? "someone who left Friends"}.`));
     },
 
     /** Stops following someone by their public ID. */
@@ -264,10 +317,7 @@ export function createSocial(db: D1Database) {
      * Leaves Friends: the account's code is retired, its follows either way and its profile deleted, at once and
      * without notice. It can start again a day later, with a new code and public ID.
      */
-    async leave(
-      accountId: string,
-      now: Date,
-    ): Promise<{ kind: "left"; answer: ChangeAnswer } | { kind: "not-started" }> {
+    async leave(accountId: string, now: Date): Promise<LeaveResult> {
       if (!(await profiles.leave(accountId, now.toISOString()))) return { kind: "not-started" };
       return { kind: "left", answer: note("You've left Friends. You can start again a day from now.") };
     },

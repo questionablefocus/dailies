@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { Browser, onTheRealClock } from "./browser";
-import { answerTo, inFriendsAs, mainText, storeFollows } from "./friends";
+import { answerTo, inFriendsAs, mainText, storeFollows, followingRow } from "./friends";
 
 const NOBODY_WITH_THAT_CODE = "Couldn't follow anyone with that code. Check it with your friend.";
 const AT_THE_CAP = "You follow 100 people, the most you can. Unfollow someone to add another.";
@@ -17,7 +17,7 @@ describe("following by code", () => {
 
     expect(response.status).toBe(200);
     expect(await answerTo(response)).toContain("You're following Sam. Following · 1");
-    expect(await alex.following()).toContain("Sam Unfollow");
+    expect(await alex.following()).toContain(followingRow("Sam"));
   });
 
   it("reads a code typed in lower case, with spaces and dashes", async () => {
@@ -121,9 +121,9 @@ describe("the people you follow", () => {
     const before = await alex.following();
     const response = await alex.unfollow(sam.publicId);
 
-    expect(before).toContain("Bea Unfollow Sam Unfollow");
+    expect(before).toContain(`${followingRow("Bea")} ${followingRow("Sam")}`);
     expect(response.status).toBe(200);
-    expect(await answerTo(response)).toContain("You no longer follow Sam. Bea Unfollow");
+    expect(await answerTo(response)).toContain(`You no longer follow Sam. ${followingRow("Bea")}`);
     expect(await alex.following()).not.toContain("Sam");
   });
 
@@ -137,9 +137,13 @@ describe("the people you follow", () => {
     const nobodys = await alex.unfollow("NOBODYHASTHISID0");
 
     expect(notFollowed.status).toBe(404);
-    expect(await answerTo(notFollowed)).toBe("Following That person isn't in your list. Bea Unfollow Back to Friends");
+    expect(await answerTo(notFollowed)).toBe(
+      `Following That person isn't in your list. ${followingRow("Bea")} Back to Friends`,
+    );
     expect(nobodys.status).toBe(404);
-    expect(await answerTo(nobodys)).toBe("Following That person isn't in your list. Bea Unfollow Back to Friends");
+    expect(await answerTo(nobodys)).toBe(
+      `Following That person isn't in your list. ${followingRow("Bea")} Back to Friends`,
+    );
   });
 
   it("answers a second Unfollow of the same person (a double tap, a stale tab) with the list", async () => {

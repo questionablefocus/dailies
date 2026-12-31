@@ -37,15 +37,23 @@ export async function loader({ context }: Route.LoaderArgs): Promise<FollowingPa
 export async function action({ request, context }: Route.ActionArgs) {
   const { accountId } = accountMakingTheChange(context);
   const form = await request.formData();
-  if (form.get("intent") !== "unfollow") refuseUnknownFriendsChange();
+  const intent = form.get("intent");
+  if (intent !== "unfollow" && intent !== "block") refuseUnknownFriendsChange();
   const { social } = createServices(env);
-  const change = await social.unfollow(accountId, String(form.get("person") ?? ""));
+  const person = String(form.get("person") ?? "");
+  const change =
+    intent === "unfollow"
+      ? await social.unfollow(accountId, person)
+      : await social.block(accountId, person, new Date());
   if (change.kind === "not-started") return data<FollowingPageData>({ view: "not-started" }, 400);
   const people = await social.following(accountId);
   if (change.kind === "not-in-your-list") {
     return data<FollowingPageData>({ view: "following", people, answer: NOT_IN_YOUR_LIST }, 404);
   }
-  return data<FollowingPageData>({ view: "following", people, answer: change.answer });
+  return data<FollowingPageData>(
+    { view: "following", people, answer: change.answer },
+    change.answer.isProblem ? 400 : 200,
+  );
 }
 
 export default function FollowingPage({ loaderData, actionData }: Route.ComponentProps) {

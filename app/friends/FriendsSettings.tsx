@@ -1,7 +1,7 @@
 import { Form, Link, useNavigation } from "react-router";
 
-import type { ChangeAnswer } from "../../server/social/social";
-import { BUTTON_CLASS, CARD_CLASS } from "./classes";
+import type { BlockedPerson, ChangeAnswer } from "../../server/social/social";
+import { BUTTON_CLASS, CARD_CLASS, ROW_BUTTON_CLASS } from "./classes";
 import { DisplayNameField } from "./DisplayNameField";
 import { FriendsAnswer } from "./FriendsAnswer";
 
@@ -12,16 +12,21 @@ export interface SettingsShown {
   nameInTheBox: string;
   nameProblem?: string;
   friendCode: string;
+  blocked: BlockedPerson[];
   confirmLeave: boolean;
   answer?: ChangeAnswer;
 }
 
-/** Your name, your code with New code, and Leave Friends (asked twice: its first press shows what leaving does). */
+/**
+ * Your name, your code with New code, the people you've blocked with Unblock, and Leave Friends (asked twice: its first
+ * press shows what leaving does).
+ */
 export function FriendsSettings({
   displayName,
   nameInTheBox,
   nameProblem,
   friendCode,
+  blocked,
   confirmLeave,
   answer,
 }: SettingsShown) {
@@ -50,6 +55,7 @@ export function FriendsSettings({
           Get a new code
         </button>
       </Form>
+      <BlockedList blocked={blocked} submitting={submitting} />
       <section aria-labelledby="leave-friends" className={CARD_CLASS}>
         <h2 id="leave-friends" className="font-semibold">
           Leave Friends
@@ -85,5 +91,42 @@ function LeaveConfirmation({ submitting }: { submitting: boolean }) {
         </Link>
       </div>
     </Form>
+  );
+}
+
+/** The people you've blocked, each with Unblock (which brings back no follow), by their names now. */
+function BlockedList({ blocked, submitting }: { blocked: BlockedPerson[]; submitting: boolean }) {
+  return (
+    <section aria-labelledby="blocked" className={CARD_CLASS}>
+      <h2 id="blocked" className="font-semibold">
+        Blocked
+      </h2>
+      {blocked.length === 0 ? (
+        <p className="mt-1 text-sm text-stone-600">You haven't blocked anyone.</p>
+      ) : (
+        <ul aria-labelledby="blocked" className="mt-2 divide-y divide-stone-200">
+          {blocked.map((person) => {
+            const name = person.displayName ?? "Someone who left Friends";
+            return (
+              <li key={person.publicId} className="flex min-h-11 items-center gap-2 py-1">
+                <span className="min-w-0 flex-1 truncate">{name}</span>
+                <Form method="post">
+                  <input type="hidden" name="intent" value="unblock" />
+                  <input type="hidden" name="person" value={person.publicId} />
+                  <button
+                    type="submit"
+                    aria-label={`Unblock ${name}`}
+                    disabled={submitting}
+                    className={ROW_BUTTON_CLASS}
+                  >
+                    Unblock
+                  </button>
+                </Form>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

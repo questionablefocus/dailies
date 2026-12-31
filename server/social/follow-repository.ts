@@ -54,7 +54,7 @@ export function createFollowRepository(db: D1Database) {
 
     /**
      * Follows the target in one statement from both profiles (so an account that has left Friends can't follow),
-     * never the follower themself and under every cap: the follower's own; for someone who follows the follower, the
+     * never the follower themself, never with a block either way, and under every cap: the follower's own; for someone who follows the follower, the
      * ceiling on anyone's followers; for anyone else (by code only), the followers a code can bring. Then reads
      * whether the target follows the follower and whether the follower follows them now. D1 runs one statement at a
      * time, so two follows at once can't get past a cap.
@@ -73,6 +73,11 @@ export function createFollowRepository(db: D1Database) {
              WHERE follower.account_id = ?1 AND followed.${targetColumn} = ?2
                AND followed.account_id <> follower.account_id
                AND (SELECT COUNT(*) FROM follows WHERE follower_account_id = ?1) < ?4
+               AND NOT EXISTS (
+                 SELECT 1 FROM blocks
+                 WHERE (blocker_account_id = follower.account_id AND blocked_account_id = followed.account_id)
+                    OR (blocker_account_id = followed.account_id AND blocked_account_id = follower.account_id)
+               )
                AND CASE WHEN ${followsYou} THEN ${theirFollowers} < ?5
                         WHEN ?6 = 'code' THEN ${theirFollowers} < ?7
                         ELSE 0 END
@@ -169,11 +174,7 @@ export function createFollowRepository(db: D1Database) {
      * and how many followers it has now, or undefined if they didn't follow it.
      */
     async removeFollower(accountId: string, publicId: string): Promise<RemovedFollower | undefined> {
-      const [found, , followers] = await db.batch<{
-        display_name?: string;
-        you_follow_them?: number;
-        count?: number;
-      }>([
+      const [found, , followers] = await db.batch([
         db
           .prepare(
             `SELECT them.display_name,
@@ -191,13 +192,10 @@ export function createFollowRepository(db: D1Database) {
           .bind(accountId, publicId),
         db.prepare("SELECT COUNT(*) AS count FROM follows WHERE followed_account_id = ?").bind(accountId),
       ]);
-      const them = found?.results[0];
-      if (them?.display_name === undefined) return undefined;
-      return {
-        displayName: them.display_name,
-        youFollowThem: them.you_follow_them === 1,
-        followersNow: followers?.results[0]?.count ?? 0,
-      };
+      const them = found?.results[0] as { display_name: string; you_follow_them: number } | undefined;
+      if (!them) return undefined;
+      const followersNow = (followers?.results[0] as { count: number } | undefined)?.count ?? 0;
+      return { displayName: them.display_name, youFollowThem: them.you_follow_them === 1, followersNow };
     },
   };
 }
