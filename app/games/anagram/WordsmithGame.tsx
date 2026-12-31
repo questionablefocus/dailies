@@ -1,16 +1,17 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { ControlButton } from "~/components/ControlButton";
 import { FeedbackMessage, useFeedback } from "~/components/feedback";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import { ShareButton } from "~/components/ShareButton";
+import { useIsHydrated } from "~/hooks/useIsHydrated";
 
 import { goalWordsOf } from "../../../games/anagram/goal-words";
 import { shuffleLetters } from "../../../games/anagram/letters";
 import { isDone, outcomeOf } from "../../../games/anagram/outcome";
-import { submitWord, type AnagramProgress } from "../../../games/anagram/progress";
-import type { AnagramPuzzle } from "../../../games/anagram/puzzle";
+import { submitWord } from "../../../games/anagram/progress";
 import { shareText } from "../../../games/anagram/share";
+import type { GameProps } from "../game-ui";
 import { feedbackFor, type SubmissionFeedback } from "./feedback";
 import { FoundWordsList } from "./FoundWordsList";
 import { GoalWords } from "./GoalWords";
@@ -21,23 +22,13 @@ import { wordsmithUi } from "./ui";
 
 const MAX_WORD_LENGTH = 20;
 
-export interface WordsmithGameProps {
-  puzzle: AnagramPuzzle;
-  puzzleNumber: number;
-  /** The puzzle's permalink, shared with the result. */
-  puzzleUrl: string;
-  /** The player's found words, owned by the page (which saves them). */
-  progress: AnagramProgress;
-  /** Called with the new progress whenever the player finds a word. */
-  onProgress: (progress: AnagramProgress) => void;
-}
-
-export function WordsmithGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: WordsmithGameProps) {
+export function WordsmithGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: GameProps<"anagram">) {
   const [letterOrder, setLetterOrder] = useState(puzzle.letters);
   const [word, setWord] = useState("");
   const { feedback, show } = useFeedback<SubmissionFeedback["kind"]>();
-  const outcome = outcomeOf(puzzle, progress);
-  const goalWords = goalWordsOf(puzzle);
+  const isHydrated = useIsHydrated();
+  const outcome = useMemo(() => outcomeOf(puzzle, progress), [puzzle, progress]);
+  const goalWords = useMemo(() => goalWordsOf(puzzle), [puzzle]);
 
   function addLetter(letter: string) {
     setWord((current) => (current.length < MAX_WORD_LENGTH ? current + letter : current));
@@ -77,15 +68,15 @@ export function WordsmithGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
           messageClassName={(kind) => `rounded-full px-4 py-1 font-medium ${kind ? FEEDBACK_STYLES[kind] : ""}`}
         />
         <CurrentWord word={word} />
-        <LetterTiles letters={letterOrder} onLetter={addLetter} />
+        <LetterTiles letters={letterOrder} onLetter={addLetter} disabled={!isHydrated} />
         <div className="flex gap-3">
-          <ControlButton theme={wordsmithUi.theme} onClick={deleteLetter}>
+          <ControlButton theme={wordsmithUi.theme} onClick={deleteLetter} disabled={!isHydrated}>
             Delete
           </ControlButton>
-          <ControlButton theme={wordsmithUi.theme} onClick={shuffle}>
+          <ControlButton theme={wordsmithUi.theme} onClick={shuffle} disabled={!isHydrated}>
             Shuffle
           </ControlButton>
-          <ControlButton theme={wordsmithUi.theme} onClick={enterWord} primary>
+          <ControlButton theme={wordsmithUi.theme} onClick={enterWord} disabled={!isHydrated} primary>
             Enter
           </ControlButton>
         </div>
@@ -101,12 +92,12 @@ export function WordsmithGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
 
 function CurrentWord({ word }: { word: string }) {
   return (
-    <output
+    <p
       aria-label="Current word"
       className="flex h-12 min-w-48 items-center justify-center border-b-2 border-stone-300 px-2 text-3xl font-bold tracking-widest uppercase"
     >
       {word}
-    </output>
+    </p>
   );
 }
 
@@ -114,7 +105,7 @@ const FEEDBACK_STYLES: Record<SubmissionFeedback["kind"], string> = {
   accepted: "bg-teal-100 text-teal-900",
   goal: "bg-teal-200 text-teal-950 font-semibold",
   done: "bg-teal-700 text-white text-lg font-bold",
-  pangram: "bg-amber-300 text-amber-950 text-lg font-bold animate-bounce",
+  pangram: "bg-amber-300 text-amber-950 text-lg font-bold motion-safe:animate-pangram-pop",
   rejected: "bg-stone-200 text-stone-800",
 };
 

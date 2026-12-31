@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
 
 /**
  * Moves focus to the phase's target whenever a game changes phase, since what had focus may be disabled or gone (such
@@ -10,10 +10,13 @@ export function useFocusOnPhaseChange<Phase extends string>(
   targets: Readonly<Record<Phase, RefObject<{ focus(): void } | null>>>,
 ) {
   const shownPhase = useRef(phase);
+  const focusTargetFor = useEffectEvent((nextPhase: Phase) => {
+    targets[nextPhase].current?.focus();
+  });
 
   useEffect(() => {
     if (shownPhase.current === phase) return;
     shownPhase.current = phase;
-    targets[phase].current?.focus();
-  });
+    focusTargetFor(phase);
+  }, [phase]);
 }

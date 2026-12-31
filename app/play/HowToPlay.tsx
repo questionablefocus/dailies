@@ -13,14 +13,25 @@ import { hasSeenHowToPlay, rememberSeenHowToPlay } from "./seen-how-to-play";
  */
 export function HowToPlay({ game }: { game: GameSlug }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const autoOpenedFor = useRef<GameSlug>(undefined);
   const titleId = useId();
   const { name } = gameBySlug[game];
   const { Rules } = gameUis[game];
 
+  const openDialog = () => {
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+  };
+
   useEffect(() => {
-    if (hasSeenHowToPlay(game)) return;
-    rememberSeenHowToPlay(game);
-    dialog.current?.showModal();
+    const element = dialog.current;
+    if (!hasSeenHowToPlay(game) || autoOpenedFor.current === game) {
+      rememberSeenHowToPlay(game);
+      autoOpenedFor.current = game;
+      if (element && !element.open) element.showModal();
+    }
+    return () => {
+      if (element?.open) element.close();
+    };
   }, [game]);
 
   return (
@@ -28,29 +39,33 @@ export function HowToPlay({ game }: { game: GameSlug }) {
       <GameButton
         aria-label="How to play"
         aria-haspopup="dialog"
-        onClick={() => dialog.current?.showModal()}
+        onClick={openDialog}
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-stone-300 bg-white text-lg font-bold text-stone-700 hover:border-stone-500"
       >
         ?
       </GameButton>
+      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- native dialog closes on Escape; click only dismisses on backdrop */}
       <dialog
         ref={dialog}
         aria-labelledby={titleId}
-        // The dialog owns the keys pressed in it: they never reach the game behind (Escape still closes it).
-        onKeyDown={(event) => event.stopPropagation()}
-        className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md rounded-lg p-6 text-stone-800 shadow-xl backdrop:bg-stone-900/50"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) dialog.current?.close();
+        }}
+        className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md rounded-lg p-0 text-stone-800 shadow-xl backdrop:bg-stone-900/50"
       >
-        <div className="mb-4 flex items-start justify-between gap-4">
-          <h2 id={titleId} className="text-xl font-semibold">
-            {`How to play ${name}`}
-          </h2>
-          <form method="dialog">
-            <button type="submit" className="rounded-full border-2 border-stone-300 px-4 py-1 font-medium">
-              Close
-            </button>
-          </form>
+        <div className="p-6">
+          <div className="mb-4 flex items-start justify-between gap-4">
+            <h2 id={titleId} className="text-xl font-semibold">
+              {`How to play ${name}`}
+            </h2>
+            <form method="dialog">
+              <button type="submit" className="rounded-full border-2 border-stone-300 px-4 py-1 font-medium">
+                Close
+              </button>
+            </form>
+          </div>
+          <Rules />
         </div>
-        <Rules />
       </dialog>
     </>
   );

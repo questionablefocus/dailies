@@ -47,7 +47,7 @@ const GAME_PAGES: readonly GamePage[] = [
     slug: "anagram",
     name: "Wordsmith",
     async expectTyped(page, letters) {
-      await expect(page.getByRole("status", { name: "Current word" })).toHaveText(letters);
+      await expect(page.getByLabel("Current word")).toHaveText(letters);
     },
     async submitAWord(page) {
       const date = await todaysDate(page, "anagram");

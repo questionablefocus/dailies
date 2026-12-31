@@ -11,10 +11,12 @@ import type { TryRecord } from "../../../games/target/steps";
 export function NumberTiles({
   record,
   picked,
+  disabled,
   onPick,
 }: {
   record: TryRecord;
   picked: number | undefined;
+  disabled?: boolean;
   onPick: (id: number) => void;
 }) {
   const newest = record.steps.at(-1)?.made.id;
@@ -26,10 +28,11 @@ export function NumberTiles({
           <GameButton
             data-number-id={number.id}
             aria-pressed={picked === number.id}
+            disabled={disabled}
             onClick={() => onPick(number.id)}
             onFocus={tiles.onTileFocus}
             onBlur={tiles.onTileBlur}
-            className={`h-16 w-20 rounded-lg text-2xl font-bold tabular-nums shadow-sm ${tileStyle(
+            className={`h-16 w-20 rounded-lg text-2xl font-bold tabular-nums shadow-sm disabled:opacity-60 ${tileStyle(
               picked === number.id,
               newest === number.id,
             )}`}
@@ -64,10 +67,14 @@ function useFocusKeptInTiles(newest: number | undefined) {
     onTileFocus: () => {
       hadFocus.current = true;
     },
-    /** A tile that disappears loses focus to nothing (no related target), which keeps the flag for the effect. */
+    /** Clicking empty space blurs a still-connected tile (clearing the flag); a removed tile isn't connected. */
     onTileBlur: (event: FocusEvent<HTMLButtonElement>) => {
       const movedTo = event.relatedTarget;
-      if (movedTo !== null && !ref.current?.contains(movedTo)) hadFocus.current = false;
+      if (movedTo === null) {
+        if (event.currentTarget.isConnected) hadFocus.current = false;
+        return;
+      }
+      if (!ref.current?.contains(movedTo)) hadFocus.current = false;
     },
   };
 }

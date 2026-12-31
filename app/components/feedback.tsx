@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
 /**
  * A message flashed after a move, such as "Not in word list". `count` grows every time one is shown, even after a
@@ -25,16 +25,16 @@ export function useFeedback<Kind extends string = never>({ clearAfterMs }: { cle
     return () => clearTimeout(timer);
   }, [feedback, clearAfterMs]);
 
-  return {
-    feedback,
-    show(message: string, kind?: Kind) {
-      shownCount.current += 1;
-      setFeedback({ message, kind, count: shownCount.current });
-    },
-    clear() {
-      setFeedback(undefined);
-    },
-  };
+  const show = useCallback((message: string, kind?: Kind) => {
+    shownCount.current += 1;
+    setFeedback({ message, kind, count: shownCount.current });
+  }, []);
+
+  const clear = useCallback(() => {
+    setFeedback(undefined);
+  }, []);
+
+  return { feedback, show, clear };
 }
 
 /** A live region showing the latest feedback, restarting its entrance each time a message is shown. */

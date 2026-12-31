@@ -4,23 +4,16 @@ import { useFeedback } from "~/components/feedback";
 
 import { clashingCells, clashingUnitsOf, isFullWithClashes, type Move } from "../../../games/sudoku/board";
 import { outcomeOf } from "../../../games/sudoku/outcome";
-import { boardOf, phaseOf, submitMove, type SudokuProgress } from "../../../games/sudoku/progress";
+import { boardOf, phaseOf, submitMove } from "../../../games/sudoku/progress";
 import { type Cell, CELL_COUNT, givenAt, type PublicSudokuPuzzle } from "../../../games/sudoku/puzzle";
+import type { GamePlayProps } from "../game-ui";
 import { placedMessage, refusalMessage } from "./feedback";
-
-export interface SudokuGameOptions {
-  puzzle: PublicSudokuPuzzle;
-  /** The player's move log, owned by the page (which saves it). */
-  progress: SudokuProgress;
-  /** Called with the new progress after every move. */
-  onProgress: (progress: SudokuProgress) => void;
-}
 
 /**
  * Game state for one Sudoku puzzle: the board the moves lead to, the selected cell, whether digits go in as notes, and
  * feedback. Every rule decision is delegated to `games/sudoku`.
  */
-export function useSudokuGame({ puzzle, progress, onProgress }: SudokuGameOptions) {
+export function useSudokuGame({ puzzle, progress, onProgress }: GamePlayProps<"sudoku">) {
   const [selected, setSelected] = useState<Cell>(() => firstEmptyCell(puzzle));
   const [notesMode, setNotesMode] = useState(false);
   const { feedback, show, clear: clearFeedback } = useFeedback();

@@ -1,3 +1,5 @@
+import { pluralise } from "~/components/numbers";
+
 import { milestoneProgress, milestoneThresholds } from "../../../games/anagram/milestones";
 
 interface MilestoneTrackProps {
@@ -47,7 +49,7 @@ export function MilestoneTrack({ maxScore, score }: MilestoneTrackProps) {
         })}
       </ol>
       <p className="text-sm text-stone-600">
-        {next ? `${pointsToNext} ${pointsToNext === 1 ? "point" : "points"} to ${next.name}` : "You found every word!"}
+        {next ? `${pluralise(pointsToNext, "point")} to ${next.name}` : "You found every word!"}
       </p>
     </section>
   );

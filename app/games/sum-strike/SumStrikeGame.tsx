@@ -2,28 +2,19 @@ import { useRef } from "react";
 
 import { LivesGamePage } from "~/components/LivesGamePage";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
+import type { GridHandle } from "~/components/roving-grid";
+import { useIsHydrated } from "~/hooks/useIsHydrated";
 
-import type { SumStrikeProgress } from "../../../games/sum-strike/progress";
-import type { SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
 import { shareText } from "../../../games/sum-strike/share";
-import { Grid, type GridHandle } from "./Grid";
+import type { GameProps } from "../game-ui";
+import { Grid } from "./Grid";
 import { ModeToggle } from "./ModeToggle";
 import { sumStrikeLook } from "./ui";
 import { useSumStrikeGame } from "./useSumStrikeGame";
 
-export interface SumStrikeGameProps {
-  puzzle: SumStrikePuzzle;
-  puzzleNumber: number;
-  /** The puzzle's permalink, shared with the result. */
-  puzzleUrl: string;
-  /** The player's move log, owned by the page (which saves it). */
-  progress: SumStrikeProgress;
-  /** Called with the new progress after every move. */
-  onProgress: (progress: SumStrikeProgress) => void;
-}
-
-export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: SumStrikeGameProps) {
+export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: GameProps<"sum-strike">) {
   const game = useSumStrikeGame({ puzzle, progress, onProgress });
+  const isHydrated = useIsHydrated();
   const { phase } = game;
   const grid = useRef<GridHandle>(null);
 
@@ -52,11 +43,11 @@ export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
           puzzle={puzzle}
           board={game.board}
           lineSums={game.lineSums}
-          locked={phase !== "playing"}
+          locked={!isHydrated || phase !== "playing"}
           onTap={game.tapCell}
         />
       }
-      controls={<ModeToggle mode={game.mode} onChange={game.setMode} />}
+      controls={<ModeToggle mode={game.mode} disabled={!isHydrated} onChange={game.setMode} />}
     />
   );
 }

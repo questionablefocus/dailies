@@ -10,10 +10,12 @@ import type { BankEntry } from "./useNumberCrossGame";
 export function Bank({
   bank,
   picked,
+  disabled,
   onPick,
 }: {
   bank: readonly BankEntry[];
   picked: number | undefined;
+  disabled?: boolean;
   onPick: (number: number) => void;
 }) {
   const firstUnusedIndex = (number: number) => bank.findIndex((entry) => entry.number === number && !entry.used);
@@ -29,9 +31,9 @@ export function Bank({
               .filter(Boolean)
               .join(", ")}
             aria-pressed={used ? undefined : pressed}
-            disabled={used}
+            disabled={disabled || used}
             onClick={() => onPick(number)}
-            className={`h-11 min-w-11 rounded-md border-2 px-2 text-lg font-semibold tabular-nums ${bankStyle({ used, ruledOut, pressed })}`}
+            className={`h-11 min-w-11 rounded-md border-2 px-2 text-lg font-semibold tabular-nums disabled:opacity-60 ${bankStyle({ used, ruledOut, pressed })}`}
           >
             {number}
           </GameButton>

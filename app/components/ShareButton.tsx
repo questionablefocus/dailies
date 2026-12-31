@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { GameButton } from "./GameButton";
 
@@ -13,8 +13,13 @@ const COPIED_MESSAGE_MS = 2500;
  */
 export function ShareButton({ result, url }: { result: string; url: string }) {
   const [status, setStatus] = useState<ShareStatus>("idle");
+  const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => () => clearTimeout(resetTimer.current), []);
 
   async function share() {
+    clearTimeout(resetTimer.current);
+    resetTimer.current = undefined;
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ text: result, url });
@@ -26,7 +31,10 @@ export function ShareButton({ result, url }: { result: string; url: string }) {
     try {
       await navigator.clipboard.writeText(`${result}\n${url}`);
       setStatus("copied");
-      setTimeout(() => setStatus("idle"), COPIED_MESSAGE_MS);
+      resetTimer.current = setTimeout(() => {
+        resetTimer.current = undefined;
+        setStatus("idle");
+      }, COPIED_MESSAGE_MS);
     } catch {
       setStatus("failed");
     }

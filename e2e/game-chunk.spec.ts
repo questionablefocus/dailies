@@ -18,7 +18,7 @@ function countPageLoads(page: Page) {
   return loads;
 }
 
-const currentWord = (page: Page) => page.getByRole("status", { name: "Current word" });
+const currentWord = (page: Page) => page.getByLabel("Current word");
 
 test("a game chunk that fails to load, as after a deploy, reloads the page once and the game works", async ({
   page,

@@ -14,7 +14,7 @@ export interface UnsentProgress {
 
 const KEY_PREFIX = "dailies:unsent-progress";
 
-function storageKey({ game, date }: PuzzleRef): string {
+export function unsentProgressStorageKey({ game, date }: PuzzleRef): string {
   return `${KEY_PREFIX}:${game}:${date}`;
 }
 
@@ -24,10 +24,10 @@ function storageKey({ game, date }: PuzzleRef): string {
  * its own date, so it still counts as played on the day. A queue that can't be read is removed.
  */
 export function readUnsentProgress(puzzle: PuzzleRef): UnsentProgress[] {
-  const stored = storage.get(storageKey(puzzle));
+  const stored = storage.get(unsentProgressStorageKey(puzzle));
   if (stored === undefined) return [];
   const queue = parseQueue(stored);
-  if (!queue) storage.remove(storageKey(puzzle));
+  if (!queue) storage.remove(unsentProgressStorageKey(puzzle));
   return queue ?? [];
 }
 
@@ -62,13 +62,17 @@ function removeUnsentProgress(puzzle: PuzzleRef, removed: UnsentProgress): void 
   );
 }
 
-/** Dates of a game's puzzles with progress this browser hasn't been able to send yet. */
+/** Dates of a game's puzzles with progress this browser hasn't been able to send yet, pruning malformed keys. */
 export function datesWithUnsentProgress(game: GameSlug): CalendarDate[] {
   const prefix = `${KEY_PREFIX}:${game}:`;
-  return storage
-    .keys()
-    .filter((key) => key.startsWith(prefix))
-    .map((key) => key.slice(prefix.length));
+  const dates: CalendarDate[] = [];
+  for (const key of storage.keys()) {
+    if (!key.startsWith(prefix)) continue;
+    const date = key.slice(prefix.length);
+    if (isCalendarDate(date)) dates.push(date);
+    else storage.remove(key);
+  }
+  return dates;
 }
 
 /** Forgets every puzzle's unsent progress in this browser (when signing out, once sending it has failed). */
@@ -77,8 +81,8 @@ export function dropAllUnsentProgress(): void {
 }
 
 function writeQueue(puzzle: PuzzleRef, queue: UnsentProgress[]): void {
-  if (queue.length === 0) storage.remove(storageKey(puzzle));
-  else storage.set(storageKey(puzzle), JSON.stringify(queue));
+  if (queue.length === 0) storage.remove(unsentProgressStorageKey(puzzle));
+  else storage.set(unsentProgressStorageKey(puzzle), JSON.stringify(queue));
 }
 
 function parseQueue(stored: string): UnsentProgress[] | undefined {

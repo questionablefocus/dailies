@@ -1,7 +1,10 @@
 import type { Ref } from "react";
 
+import { ResultCard } from "~/components/ResultCard";
+
 import type { SudokuOutcome } from "../../../games/sudoku/outcome";
 import { difficultyName } from "../../../games/sudoku/share";
+import { sudokuUi } from "./ui";
 
 /** A solved puzzle, with its difficulty. */
 export function ResultPanel({
@@ -13,11 +16,8 @@ export function ResultPanel({
   headingRef?: Ref<HTMLHeadingElement>;
 }) {
   return (
-    <section aria-label="Result" className="space-y-1 rounded-lg bg-sky-50 p-4 text-center text-sky-950">
-      <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">
-        Solved!
-      </h2>
+    <ResultCard theme={sudokuUi.theme} heading="Solved!" headingRef={headingRef} className="space-y-1 p-4">
       <p>{`A ${difficultyName(outcome.difficulty).toLowerCase()} puzzle, done.`}</p>
-    </section>
+    </ResultCard>
   );
 }

@@ -1,6 +1,10 @@
-import { useEffect, useRef } from "react";
+import type { Ref } from "react";
 
+import { pluralise } from "~/components/numbers";
+import { ResultCard } from "~/components/ResultCard";
 import { ShareButton } from "~/components/ShareButton";
+
+import { guessworkUi } from "./ui";
 
 interface ResultPanelProps {
   solved: boolean;
@@ -8,29 +12,25 @@ interface ResultPanelProps {
   answer: string;
   shareText: string;
   puzzleUrl: string;
+  /** The heading, which the game focuses when finishing so it is announced. */
+  headingRef?: Ref<HTMLHeadingElement>;
 }
 
-export function ResultPanel({ solved, guessCount, answer, shareText, puzzleUrl }: ResultPanelProps) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, []);
-
+export function ResultPanel({ solved, guessCount, answer, shareText, puzzleUrl, headingRef }: ResultPanelProps) {
   return (
-    <section
-      aria-labelledby="guesswork-result"
-      className="mx-auto w-full max-w-sm rounded-lg bg-white p-5 text-center shadow-sm"
+    <ResultCard
+      theme={guessworkUi.theme}
+      heading={solved ? `Solved in ${pluralise(guessCount, "guess", "guesses")}` : "Out of guesses"}
+      headingRef={headingRef}
+      className="mx-auto w-full max-w-sm p-5 shadow-sm"
+      headingClassName="text-xl font-semibold"
     >
-      <h2 id="guesswork-result" ref={headingRef} tabIndex={-1} className="text-xl font-semibold outline-none">
-        {solved ? `Solved in ${guessCount} ${guessCount === 1 ? "guess" : "guesses"}` : "Out of guesses"}
-      </h2>
-      <p className="mt-1 text-slate-600">
-        The word was <strong className="font-bold tracking-wide text-slate-900 uppercase">{answer}</strong>
+      <p className="mt-1">
+        The word was <strong className="font-bold tracking-wide uppercase">{answer}</strong>
       </p>
       <div className="mt-4">
         <ShareButton result={shareText} url={puzzleUrl} />
       </div>
-    </section>
+    </ResultCard>
   );
 }

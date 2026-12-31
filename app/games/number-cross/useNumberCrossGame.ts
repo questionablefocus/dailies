@@ -5,17 +5,10 @@ import type { LivesFeedback, LivesFeedbackKind } from "~/components/lives-feedba
 
 import { bankWithUse, canTry, isFilled, isRuledOut, livesLeft, type Move } from "../../../games/number-cross/board";
 import { outcomeOf } from "../../../games/number-cross/outcome";
-import { boardOf, type NumberCrossProgress, phaseOf, submitMove } from "../../../games/number-cross/progress";
-import { blankIndexOf, type Cell, type NumberCrossPuzzle } from "../../../games/number-cross/puzzle";
+import { boardOf, phaseOf, submitMove } from "../../../games/number-cross/progress";
+import { blankIndexOf, type Cell } from "../../../games/number-cross/puzzle";
+import type { GamePlayProps } from "../game-ui";
 import { effectFeedback, refusalFeedback } from "./feedback";
-
-export interface NumberCrossGameOptions {
-  puzzle: NumberCrossPuzzle;
-  /** The player's move log, owned by the page (which saves it). */
-  progress: NumberCrossProgress;
-  /** Called with the new progress after every move. */
-  onProgress: (progress: NumberCrossProgress) => void;
-}
 
 /** A copy of a number in the bank: whether it's placed, and whether it's ruled out for the chosen empty square. */
 export interface BankEntry {
@@ -31,7 +24,7 @@ export interface BankEntry {
  * next number tapped is picked, not placed), so a tap never places a number in a square the player didn't pick. Every
  * rule decision is delegated to `games/number-cross`.
  */
-export function useNumberCrossGame({ puzzle, progress, onProgress }: NumberCrossGameOptions) {
+export function useNumberCrossGame({ puzzle, progress, onProgress }: GamePlayProps<"number-cross">) {
   const [chosen, setChosen] = useState<Cell>();
   const [picked, setPicked] = useState<number>();
   const [typed, setTyped] = useState("");

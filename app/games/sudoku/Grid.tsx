@@ -1,7 +1,7 @@
 import { type Ref, useImperativeHandle } from "react";
 
 import { GameButton } from "~/components/GameButton";
-import { type GridPosition, type RovingCellProps, useRovingGrid } from "~/components/roving-grid";
+import { type GridHandle, type GridPosition, type RovingCellProps, useRovingGrid } from "~/components/roving-grid";
 
 import { type Board, notesAt } from "../../../games/sudoku/board";
 import {
@@ -13,11 +13,6 @@ import {
   type PublicSudokuPuzzle,
   rowOf,
 } from "../../../games/sudoku/puzzle";
-
-/** What the game can ask of the grid: to take focus, on the selected cell. */
-export interface GridHandle {
-  focus(): void;
-}
 
 const ROWS = Array.from({ length: GRID_SIZE }, (_, row) => row);
 

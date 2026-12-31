@@ -101,13 +101,18 @@ test("a player who runs out of guesses is shown the answer", async ({ page, toda
   await expect(page.getByText(`The word was ${today.answer}`)).toBeVisible();
 });
 
-test("when two tabs guess differently, the second is shown the guesses that were saved first", async ({
+test("when two devices guess differently, the second is shown the guesses that were saved first", async ({
   page,
   context,
+  browser,
+  baseURL,
+  extraHTTPHeaders,
   today,
 }) => {
   const [firstTabGuess, otherTabGuess] = today.wrongGuesses;
-  const otherTab = await context.newPage();
+  const otherDevice = await browser.newContext({ baseURL, extraHTTPHeaders });
+  await otherDevice.addCookies(await context.cookies());
+  const otherTab = await otherDevice.newPage();
   await openGuesswork(otherTab);
 
   const saved = progressSaved(page, today.date);
@@ -119,17 +124,21 @@ test("when two tabs guess differently, the second is shown the guesses that were
 
   await expectGuessInRow(otherTab, 1, firstTabGuess!);
   expect(await savedGuesses(page, today.date)).toEqual([firstTabGuess]);
+  await otherDevice.close();
 });
 
-test("when two tabs guess differently offline, the guess made first is kept", async ({ page, context, today }) => {
-  const [firstTabGuess, otherTabGuess] = today.wrongGuesses;
+test("when two tabs are open offline, a guess in one tab appears in the other and is saved when back online", async ({
+  page,
+  context,
+  today,
+}) => {
+  const [firstTabGuess] = today.wrongGuesses;
   const otherTab = await context.newPage();
   await openGuesswork(otherTab);
   await context.setOffline(true);
 
   await guess(page, firstTabGuess!);
   await expectGuessInRow(page, 1, firstTabGuess!);
-  await guess(otherTab, otherTabGuess!);
   await expectGuessInRow(otherTab, 1, firstTabGuess!);
 
   await context.setOffline(false);
@@ -141,13 +150,13 @@ test("offline, a tab that fell behind can't rewind the tab that's ahead", async 
   const [first, second, staleTabGuess, third] = today.wrongGuesses;
   const staleTab = await context.newPage();
   await openGuesswork(staleTab);
-  for (const word of [first!, second!]) {
-    const saved = progressSaved(page, today.date);
-    // oxlint-disable-next-line no-await-in-loop -- guesses are made one after another
-    await guess(page, word);
-    // oxlint-disable-next-line no-await-in-loop
-    await saved;
-  }
+  // Save from elsewhere so `staleTab` hasn't seen these guesses via browser storage, then reload `page` to get ahead.
+  const ahead = await page.request.put(`/api/v1/games/word-guess/puzzles/${today.date}/play`, {
+    data: { progress: { guesses: [first, second] }, localDate: today.date },
+  });
+  expect(ahead.ok()).toBe(true);
+  await page.reload();
+  await expectGuessInRow(page, 2, second!);
   await context.setOffline(true);
 
   await guess(staleTab, staleTabGuess!);

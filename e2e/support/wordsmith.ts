@@ -20,7 +20,7 @@ export const test = base.extend<{ today: DailyWordsmith }>({
 
 export const progress = (page: Page) => page.getByRole("region", { name: "Progress" });
 export const feedback = (page: Page) => page.getByRole("status", { name: "Word feedback" });
-export const currentWord = (page: Page) => page.getByRole("status", { name: "Current word" });
+export const currentWord = (page: Page) => page.getByLabel("Current word");
 const foundWords = (page: Page) => page.getByRole("region", { name: "Found words" });
 const letterTile = (page: Page, letter: string) =>
   page.getByRole("group", { name: "Letters" }).getByRole("button", { name: letter, exact: true });

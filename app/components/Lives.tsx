@@ -6,7 +6,7 @@ import { LIVES } from "../../games/lives";
  */
 export function Lives({ left, heartClassName }: { left: number; heartClassName: string }) {
   return (
-    <p className="flex gap-1.5">
+    <p className="flex justify-center gap-1.5">
       {Array.from({ length: LIVES }, (_, life) => (
         // oxlint-disable-next-line react/no-array-index-key -- the hearts never move
         <Heart key={life} filledClassName={life < left ? heartClassName : undefined} />

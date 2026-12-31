@@ -2,28 +2,19 @@ import { useRef } from "react";
 
 import { LivesGamePage } from "~/components/LivesGamePage";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
+import type { GridHandle } from "~/components/roving-grid";
+import { useIsHydrated } from "~/hooks/useIsHydrated";
 
-import type { NumberCrossProgress } from "../../../games/number-cross/progress";
-import type { NumberCrossPuzzle } from "../../../games/number-cross/puzzle";
 import { shareText, sizeName } from "../../../games/number-cross/share";
+import type { GameProps } from "../game-ui";
 import { Bank } from "./Bank";
-import { Grid, type GridHandle } from "./Grid";
+import { Grid } from "./Grid";
 import { numberCrossLook, numberCrossUi } from "./ui";
 import { useNumberCrossGame } from "./useNumberCrossGame";
 
-export interface NumberCrossGameProps {
-  puzzle: NumberCrossPuzzle;
-  puzzleNumber: number;
-  /** The puzzle's permalink, shared with the result. */
-  puzzleUrl: string;
-  /** The player's move log, owned by the page (which saves it). */
-  progress: NumberCrossProgress;
-  /** Called with the new progress after every move. */
-  onProgress: (progress: NumberCrossProgress) => void;
-}
-
-export function NumberCrossGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: NumberCrossGameProps) {
+export function NumberCrossGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: GameProps<"number-cross">) {
   const game = useNumberCrossGame({ puzzle, progress, onProgress });
+  const isHydrated = useIsHydrated();
   const { phase } = game;
   const grid = useRef<GridHandle>(null);
   useNumberCrossKeyboard(game, phase === "playing");
@@ -50,13 +41,13 @@ export function NumberCrossGame({ puzzle, puzzleNumber, puzzleUrl, progress, onP
           board={game.board}
           chosen={game.chosen}
           typed={game.typed}
-          locked={phase !== "playing"}
+          locked={!isHydrated || phase !== "playing"}
           onFocusCell={game.moveTo}
           onTapCell={game.tapCell}
           onFocusLeave={game.forgetTyped}
         />
       }
-      controls={<Bank bank={game.bank} picked={game.picked} onPick={game.pick} />}
+      controls={<Bank bank={game.bank} picked={game.picked} disabled={!isHydrated} onPick={game.pick} />}
     />
   );
 }

@@ -1,15 +1,10 @@
 import { type Ref, useImperativeHandle, useState } from "react";
 
 import { GameButton } from "~/components/GameButton";
-import { type RovingCellProps, useRovingGrid } from "~/components/roving-grid";
+import { type GridHandle, type RovingCellProps, useRovingGrid } from "~/components/roving-grid";
 
 import { type Board, cellState, type CellState, type LineSum } from "../../../games/sum-strike/board";
 import { type ByLine, type Cell, GRID_SIZE, type SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
-
-/** What the game can ask of the grid: to take focus, on the cell that takes Tab focus. */
-export interface GridHandle {
-  focus(): void;
-}
 
 /**
  * The 7×7 grid with each row's target on its left and each column's above it, a tick once a line meets its target.

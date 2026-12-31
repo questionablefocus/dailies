@@ -1,8 +1,24 @@
 import type { ComponentType } from "react";
 
 import type { GameSlug } from "../../games/catalog";
-import type { OutcomeOf } from "../../games/rules";
+import type { OutcomeOf, ProgressOf, PublicPuzzleOf } from "../../games/rules";
 import type { PlayerGameStatsOf, PuzzleStatsOf } from "../../server/stats/stats";
+
+/** What a game's component gets on its daily puzzle page. */
+export interface GameProps<G extends GameSlug> {
+  puzzle: PublicPuzzleOf<G>;
+  /** Shown in the share text, e.g. "Guesswork #12". */
+  puzzleNumber: number;
+  /** The puzzle's permalink, shared with the result. */
+  puzzleUrl: string;
+  /** The player's progress, owned by the page (which saves it). */
+  progress: ProgressOf<G>;
+  /** Called with the new progress after every move. */
+  onProgress: (progress: ProgressOf<G>) => void;
+}
+
+/** What a game's state hook needs: the puzzle and the player's progress. */
+export type GamePlayProps<G extends GameSlug> = Pick<GameProps<G>, "puzzle" | "progress" | "onProgress">;
 
 /** A game's colours, as Tailwind classes. */
 export interface GameTheme {

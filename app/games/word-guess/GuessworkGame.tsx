@@ -1,28 +1,34 @@
-import { useSyncExternalStore } from "react";
+import { useRef } from "react";
 
 import { FeedbackMessage } from "~/components/feedback";
+import { useFocusOnPhaseChange } from "~/components/focus-on-phase-change";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
+import { useIsHydrated } from "~/hooks/useIsHydrated";
 
 import { evaluateGuess } from "../../../games/word-guess/evaluation";
 import { outcomeOf } from "../../../games/word-guess/game";
 import { shareText } from "../../../games/word-guess/share";
+import type { GameProps } from "../game-ui";
 import { Board } from "./Board";
 import { Keyboard } from "./Keyboard";
 import { ResultPanel } from "./ResultPanel";
 import { FEEDBACK_LABELS } from "./tileStyles";
-import { type GuessworkGameOptions, useGuessworkGame } from "./useGuessworkGame";
+import { useGuessworkGame } from "./useGuessworkGame";
 
-export interface GuessworkGameProps extends GuessworkGameOptions {
-  /** Shown in the share text, e.g. "Guesswork #12". */
-  puzzleNumber: number;
-  /** The puzzle's permalink, shared with the result. */
-  puzzleUrl: string;
-}
-
-export function GuessworkGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: GuessworkGameProps) {
+export function GuessworkGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: GameProps<"word-guess">) {
   const game = useGuessworkGame({ puzzle, progress, onProgress });
   const isHydrated = useIsHydrated();
-  usePhysicalKeyboard({ onLetter: game.typeLetter, onBackspace: game.deleteLetter, onEnter: game.submitGuess });
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  const noFocusTarget = useRef<null>(null);
+
+  useFocusOnPhaseChange(game.isFinished ? "finished" : "playing", {
+    finished: resultHeading,
+    playing: noFocusTarget,
+  });
+  usePhysicalKeyboard(
+    { onLetter: game.typeLetter, onBackspace: game.deleteLetter, onEnter: game.submitGuess },
+    { enabled: !game.isFinished },
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -44,6 +50,7 @@ export function GuessworkGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
           answer={puzzle.answer}
           shareText={shareText(puzzleNumber, puzzle, progress) ?? ""}
           puzzleUrl={puzzleUrl}
+          headingRef={resultHeading}
         />
       ) : (
         <Keyboard
@@ -66,15 +73,4 @@ function describeLatestGuess(answer: string, guesses: readonly string[]): string
     (feedback, index) => `${guess[index]?.toUpperCase()} ${FEEDBACK_LABELS[feedback]}`,
   );
   return `Guess ${guesses.length}, ${guess.toUpperCase()}: ${letters.join(", ")}`;
-}
-
-const subscribeToNothing = () => () => {};
-
-/** False while server-rendered or hydrating, true once the page is interactive. */
-function useIsHydrated(): boolean {
-  return useSyncExternalStore(
-    subscribeToNothing,
-    () => true,
-    () => false,
-  );
 }
