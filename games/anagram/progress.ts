@@ -73,10 +73,10 @@ export function replayProgress(puzzle: AnagramPuzzle, snapshot: unknown): Progre
 }
 
 /**
- * The most bonus words progress may hold, well above any puzzle's (the pool's largest has 113). It doesn't depend on
- * the puzzle, so taking bonus words off a puzzle can never make saved progress too long to read.
+ * The most bonus words progress may hold. It doesn't depend on the puzzle, so taking bonus words off a puzzle can never
+ * make saved progress too long to read; the pool test keeps every puzzle's bonus words within it.
  */
-const MAX_BONUS_WORDS = 200;
+export const MAX_BONUS_WORDS = 200;
 
 /**
  * Snapshots from before bonus words have only `foundWords`. Each list is checked for its type and capped on its own,
@@ -114,7 +114,6 @@ export function mergeProgress(puzzle: AnagramPuzzle, saved: AnagramProgress, oth
   let merged = saved;
   for (const [words, kind] of wordsByKind(other)) {
     for (const raw of words) {
-      if (raw.length > MAX_RAW_WORD_LENGTH) continue;
       const submission = submitWord(puzzle, merged, raw);
       if (submission.check.accepted && submission.check.kind === kind) merged = submission.progress;
     }
