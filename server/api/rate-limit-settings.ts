@@ -18,8 +18,6 @@ export const RATE_LIMITS = {
   /** Every Friends page load: room for a class opening the board together behind one address. */
   FRIENDS_READS_PER_ACCOUNT: { limit: 20, periodSeconds: 60 },
   FRIENDS_READS_PER_ADDRESS: { limit: 120, periodSeconds: 60 },
-  /** The page's reload after a Friends change, counted here instead of as a read: one for each change allowed. */
-  FRIENDS_RELOADS_PER_ACCOUNT: { limit: 10, periodSeconds: 60 },
 } as const;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

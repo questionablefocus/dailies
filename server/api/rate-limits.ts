@@ -3,7 +3,7 @@ import { json } from "./player-request";
 import { RATE_LIMITS, type RateLimitName } from "./rate-limit-settings";
 
 /** A Rate Limiting binding with the period it counts over, which is how long a refused client is asked to wait. */
-export interface RateLimiter {
+interface RateLimiter {
   binding: RateLimit;
   periodSeconds: number;
 }
@@ -58,11 +58,6 @@ export function friendsReadLimits(env: Env): AccountLimits {
   };
 }
 
-/** The reload that follows a Friends change, per account: one for each change the changes limit lets through. */
-export function friendsReloadLimiter(env: Env): RateLimiter {
-  return rateLimiter(env, "FRIENDS_RELOADS_PER_ACCOUNT");
-}
-
 /**
  * For pages, which answer a refusal their own way: how many seconds the request's address or account must wait
  * before it's within `limits` again, or undefined if it's within them now. Counts the request, as `withinRateLimits`
@@ -78,11 +73,6 @@ export function waitBeforeAllowed(
   return secondsUntilAllowed(
     addressAndIdentityChecks(request, countAddress ? limits.perAddress : null, limits.perAccount, accountId),
   );
-}
-
-/** How many seconds `key` must wait before it's within `limiter` again, or undefined if it's within it now. */
-export function waitBeforeAllowedFor(limiter: RateLimiter, key: string): Promise<number | undefined> {
-  return secondsUntilAllowed([{ limiter, key }]);
 }
 
 /**
