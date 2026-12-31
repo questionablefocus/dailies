@@ -9,7 +9,9 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { containsBlockedStem, formsOf } from "../words/bonus-word-exclusions";
+import { containsBlockedStem } from "../words/bonus-word-exclusions";
+import { formsOf } from "../words/word-forms";
+import { loadExcludedAnswers } from "./load-word-lists";
 
 interface Source {
   fileName: string;
@@ -83,7 +85,7 @@ async function main(): Promise<void> {
   const blocklistFile = await download(sources.blockedWords);
   const isBlocked = createBlockedWordCheck(blocklistFile);
   const isAllowed = (word: string) => enable.has(word) && !isBlocked(word);
-  const excludedAnswers = new Set(readWords(join(outputDir, "excluded-answers.txt")));
+  const excludedAnswers = new Set(loadExcludedAnswers());
   const isAllowedAnswer = (word: string) => isAllowed(word) && !excludedAnswers.has(word);
 
   const answers = buildAnswers(twelveDictsDir, scowlDir, isAllowedAnswer);

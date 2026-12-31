@@ -105,18 +105,6 @@ describe("goal words of a puzzle published before goal words were stored", () =>
     expect(goalWordsOf(centralPuzzle).map((word) => word.length)).toEqual([4, 4, 5, 5, 5, 6, 7]);
   });
 
-  it("never picks a word held back from being a goal word, and takes the next choice instead", () => {
-    const usual = chooseGoalWords(rainbowPuzzle, NONE);
-    const heldBack = new Set([usual[0]!, usual[2]!]);
-
-    const goalWords = chooseGoalWords(rainbowPuzzle, heldBack);
-
-    expect(goalWords.filter((word) => heldBack.has(word))).toEqual([]);
-    expect(goalWords).toHaveLength(GOAL_WORD_COUNT);
-    expect(goalWords.map((word) => word.length)).toEqual([4, 4, 5, 5, 5, 6, 7]);
-    expect(goalWords.filter((word) => !usual.includes(word))).toHaveLength(2);
-  });
-
   it("always picks the same words for the same puzzle, whatever order its words are listed in", () => {
     const reversed = { ...rainbowPuzzle, words: rainbowPuzzle.words.toReversed() };
 

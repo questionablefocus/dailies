@@ -21,8 +21,8 @@ export interface AnagramPool {
 /**
  * The pool's files: an index of its letter sets, one per line, and its puzzles in shards of `POOL_SHARD_SIZE`, each
  * line a letter set then its words, separated by spaces. A publishing run loads the index and only the shards it
- * picks from, so it never compiles the whole pool. A puzzle's bonus words follow its words after a `|`. A last file
- * lists the words never chosen as goal words, one per line.
+ * picks from, so it never compiles the whole pool. A puzzle's bonus words follow its words after a `|`. One more file,
+ * read with the index, lists the words never chosen as goal words, one per line.
  */
 export interface AnagramPoolFiles {
   letterSets: string;

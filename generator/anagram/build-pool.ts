@@ -1,6 +1,6 @@
 import { MIN_WORD_LENGTH, type AnagramPuzzle } from "../../games/anagram/puzzle";
 import { isSortedAndUnique } from "../sorted";
-import { formsOf } from "../words/bonus-word-exclusions";
+import { formsOf } from "../words/word-forms";
 import type { AnagramDictionary } from "./dictionary";
 import { puzzleFromWords } from "./pool";
 
@@ -29,12 +29,18 @@ export interface AnagramWordSources {
 }
 
 /**
- * The words never chosen as goal words: every dictionary word that is a form of a word never the day's Guesswork word
- * (`excluded-answers.txt`: "nappy", "spank", "noose"...), sorted. A goal word is shown to every player, like the day's
- * word, so it's held to the same bar; the words still score.
+ * The words never chosen as goal words: every dictionary word that is a word never the day's Guesswork word
+ * (`excluded-answers.txt`: "nappy", "spank", "noose"...) or one of its forms with up to two endings ("spankings"),
+ * sorted. A goal word is shown to every player, like the day's word, so it's held to the same bar; the words still
+ * score.
  */
-export function findNeverGoalWords(neverTheDaysWord: readonly string[], dictionary: AnagramDictionary): string[] {
-  const forms = new Set(neverTheDaysWord.flatMap(formsOf).filter((word) => dictionary.has(word)));
+export function findNeverGoalWords(excludedAnswers: readonly string[], dictionary: AnagramDictionary): string[] {
+  const forms = new Set(
+    excludedAnswers
+      .flatMap(formsOf)
+      .flatMap(formsOf)
+      .filter((word) => dictionary.has(word)),
+  );
   return [...forms].toSorted();
 }
 

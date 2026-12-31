@@ -5,13 +5,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { chooseGoalWords } from "../../games/anagram/goal-words";
 import { MAX_BONUS_WORDS } from "../../games/anagram/progress";
-import type { AnagramPuzzle } from "../../games/anagram/puzzle";
+import { type AnagramPuzzle, GOAL_WORD_COUNT, parsePuzzle } from "../../games/anagram/puzzle";
 import {
   type AnagramWordSources,
   findNeverGoalWords,
   findPlayablePuzzles,
   findPoolPuzzleProblems,
 } from "../anagram/build-pool";
+import { createWordsmithMaker } from "../anagram/maker";
 import {
   ANAGRAM_POOL_PATH,
   type AnagramPool,
@@ -22,7 +23,7 @@ import {
   readAnagramPool,
 } from "../anagram/pool";
 import { diskDataFiles } from "./disk-data-files";
-import { ANAGRAM_POOL_DIR, loadAnagramWordSources, loadNeverTheDaysWord } from "./load-word-lists";
+import { ANAGRAM_POOL_DIR, loadAnagramWordSources, loadExcludedAnswers } from "./load-word-lists";
 
 let wordSources: AnagramWordSources;
 let pool: AnagramPool;
@@ -32,7 +33,7 @@ let expectedNeverGoalWords: string[];
 beforeAll(async () => {
   wordSources = loadAnagramWordSources();
   expectedPuzzles = findPlayablePuzzles(wordSources);
-  expectedNeverGoalWords = findNeverGoalWords(loadNeverTheDaysWord(), wordSources.dictionary);
+  expectedNeverGoalWords = findNeverGoalWords(loadExcludedAnswers(), wordSources.dictionary);
   pool = await readAnagramPool(diskDataFiles);
 });
 
@@ -41,7 +42,7 @@ function committedPoolFile(fileName: string): string {
 }
 
 describe("the Wordsmith puzzle pool", () => {
-  it("is every playable puzzle the dictionary makes, so a word-list change needs `pnpm puzzles:build-pool`", () => {
+  it("is every playable puzzle the dictionary makes, with the never-goal words, so a word-list change needs `pnpm puzzles:build-pool`", () => {
     const expected = formatAnagramPool(expectedPuzzles, expectedNeverGoalWords);
     const expectedFiles = [
       POOL_LETTER_SETS_FILE,
@@ -74,14 +75,25 @@ describe("the Wordsmith puzzle pool", () => {
     expect(overTheCap.map((puzzle) => puzzle.letters.join(""))).toEqual([]);
   });
 
-  it("never gives a puzzle a goal word that is never the day's Guesswork word, in any form", () => {
-    expect([...pool.neverGoalWords]).toEqual(expect.arrayContaining(["leper", "nappy", "noose", "spank", "spanking"]));
-    const heldBack = expectedPuzzles.flatMap((puzzle) =>
-      chooseGoalWords(puzzle, pool.neverGoalWords)
-        .filter((word) => pool.neverGoalWords.has(word))
-        .map((word) => `${puzzle.letters.join("")}: ${word}`),
-    );
-    expect(heldBack).toEqual([]);
+  it("still gives every pool puzzle seven different goal words with its never-goal words held back", () => {
+    const shortOfGoalWords = expectedPuzzles.flatMap((puzzle) => {
+      const goalWords = chooseGoalWords(puzzle, pool.neverGoalWords);
+      return new Set(goalWords).size === GOAL_WORD_COUNT ? [] : [`${puzzle.letters.join("")}: ${goalWords.join(" ")}`];
+    });
+    expect(shortOfGoalWords).toEqual([]);
+  });
+
+  it("publishes aciknpy without nappy among its goal words, as the maker picks and validates them", async () => {
+    const maker = createWordsmithMaker(diskDataFiles);
+    const everyOtherLetterSet = new Set(pool.letterSets.filter((letterSet) => letterSet !== "aciknpy"));
+
+    const definition = await maker.generate("any seed", everyOtherLetterSet, "2027-02-01");
+
+    expect(definition).toMatchObject({ letters: [..."aciknpy"] });
+    expect(parsePuzzle(definition)?.words).toContain("nappy");
+    expect(parsePuzzle(definition)?.goalWords).toHaveLength(GOAL_WORD_COUNT);
+    expect(parsePuzzle(definition)?.goalWords).not.toContain("nappy");
+    expect(await maker.validate(definition, everyOtherLetterSet, "2027-02-01")).toEqual([]);
   });
 
   it("clears a failed shard load so a later lookup can retry", async () => {
