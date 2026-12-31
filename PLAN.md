@@ -222,7 +222,8 @@ server/              Bounded contexts (application services + D1 repositories)
   stats/             Read models: player streaks and stats, global puzzle stats
   today/             Read model for the home page and /api/v1/games: today's puzzle, play and streak per game
   archive/           Read model for the archive pages: a game's puzzles in a month and the player's plays of them
-  social/            Friends: profiles (names and friend codes), follows and blocks (§1.9)
+  social/            Social: Friends profiles (names and friend codes), follows and blocks (§1.5)
+  friends/           Read model for Friends: the leaderboard and friends' results (§1.9)
   api/               HTTP adapters for /api/v1
 generator/           Puzzle generators and validators (pure); generator/node/ has the CLI and word-list tooling
 data/words/          Word list sources
@@ -241,8 +242,8 @@ Bounded contexts are kept independent: each owns its tables, no foreign keys acr
        ▲                                        │
        │ (is this puzzle open to this player?)  ▼
      Access ◀── (later) Entitlements          Stats (read models over Plays)
-                                                ▲
-                Social ──(account's player id)──┘ (and to Plays, for friends' results)
+
+ Social (who follows whom) ──▶ Friends read model ◀── Plays, Stats, Access (by the account's player id)
 ```
 
 #### Game Catalog (code, not a table)
@@ -279,7 +280,7 @@ Puzzle definitions (owned by each game in `games/<game>/puzzle.ts`):
 
 #### Accounts: `account_players` (owned by Players)
 
-An account is the auth service's account ID (the session's `accountId`, the ID token's `sub`), never an email. It claims one or more anonymous players. Nothing else changes, because every other context refers to `player_id` only (Social refers to accounts by ID and reaches an account's plays through its player, `account:<account ID>`; §1.5 "Social").
+An account is the auth service's account ID (the session's `accountId`, the ID token's `sub`), never an email. It claims one or more anonymous players. Nothing else changes, because every other context refers to `player_id` only (Social refers to accounts by ID; the Friends read model reaches an account's plays through its player, `account:<account ID>`; §1.5 "Social", §1.9).
 
 | Table | Columns | Notes |
 |---|---|---|
@@ -340,24 +341,27 @@ A player's stats are computed from their plays when requested: a player has at m
   - Guesswork: wins, win %, guess distribution (1–6, X), current and best win streak.
   - Wordsmith: puzzles done (every goal word found), total words found, pangrams found, best milestone per puzzle and how often each milestone was reached.
 - Global, per puzzle: players, completions, and game-specific aggregates (Guesswork: solve rate, guess distribution; Wordsmith: average score, share reaching each milestone; its completions are plays that are done).
-- **Standings** (for the Friends leaderboard; planned, §1.9): a second projection, one row per account player with each game's current streak and puzzles done on their day this week, kept up to date when a save turns a play's `on_the_day` on and rebuilt lazily, as tallies are.
+- **Standings** (`player_standings`, for the Friends leaderboard; planned, §1.9): a second projection, a row per account player and game with its latest day done on the day, the streak ending there and the 14 days before, kept up to date when a save turns a play's `on_the_day` on and repaired from the owner's own plays when their home page loads.
 
-#### Social: `friend_profiles`, `follows`, `blocks` (Friends; asked for by the user on 2026-12-29, a follow model since 2026-12-31)
+#### Social: `friend_profiles`, `follows`, `blocks`, `retired_friend_codes` (a follow model since 2026-12-31)
 
-A separate **Social** context, `server/social/`, with its own tables and migrations. It refers to accounts by the auth service's account ID only, and reaches an account's plays and standings through the account's player, `account:<account ID>` (Players' `accountPlayerId`, worked out with no lookup; §1.5 "Accounts"), asking Plays and Stats for them by player ID. Every device an account signs in on plays as that player, so one player's plays are the account's results. Anonymous players have no part in Friends: it needs a signed-in account. What players see and do is in §1.9.
+The **Social** context, `server/social/`, owns who is in Friends and who follows whom: profiles (names and friend codes), follows and blocks, with its own tables and migrations. It refers to accounts by the auth service's account ID only and reads no other context. What players see, the leaderboard and friends' results, is a read model, `server/friends/` (§1.9), which composes Social with Plays, Stats and Access as `server/today/` and `server/archive/` do. "Social" is the context; "Friends" is the feature and its read model. Friends needs a signed-in account: anonymous players have no part in it.
 
 | Table | Columns | Notes |
 |---|---|---|
-| `friend_profiles` | `account_id` TEXT PK, `public_id` TEXT UNIQUE, `friend_code` TEXT UNIQUE, `display_name` TEXT, `created_at`, `code_changed_at` | One row per account that has set up Friends. `public_id` is 16 random characters from the friend code alphabet: how pages and the API name a person, never the account ID (the auth service's ID, shared across apps) or the code. It never changes. |
-| `follows` | `follower_account_id`, `followed_account_id`, `created_at` | PK (follower, followed), `WITHOUT ROWID`, so one person's following is a range of the primary key; `follows_by_followed (followed_account_id, follower_account_id)` for one person's followers |
+| `friend_profiles` | `account_id` TEXT PK, `public_id` TEXT UNIQUE, `friend_code` TEXT UNIQUE, `display_name`, `created_at`, `code_changed_at` | `WITHOUT ROWID`. One row per account that has started Friends. `public_id` (16 random characters from the code alphabet) is how pages name a person: never the account ID (the auth service's, shared across apps) or the code. It never changes. `code_changed_at` limits New code to once an hour. |
+| `follows` | `follower_account_id`, `followed_account_id`, `created_at` | PK (follower, followed), `WITHOUT ROWID`, so one person's following is a range of the key; `follows_by_followed (followed_account_id, created_at, follower_account_id)` for one person's followers, newest first |
 | `blocks` | `blocker_account_id`, `blocked_account_id`, `created_at` | PK (blocker, blocked), `WITHOUT ROWID` |
+| `retired_friend_codes` | `code` TEXT PK | `WITHOUT ROWID`. Every code given up (New code, Leave Friends), so no code is ever issued twice and an old link or screenshot can never follow a stranger |
 
-- **Following is one-way and takes effect at once** (the user's design, 2026-12-31, replacing mutual requests): A follows B, and from then on A sees B's results and has B on their leaderboard. Nobody asks and nobody accepts. B sees that A follows them, and can follow A back, which is a follow of its own. Self-follows are refused, and following someone already followed changes nothing.
-- **Either side can undo it:** A unfollows B, or B removes A as a follower; both delete the one `follows` row. Neither side is told.
-- **Blocking:** B blocks A in one D1 batch that deletes A→B and B→A and inserts the block. While blocked, A can't follow B (the answer is the same as for a code nobody has), and B can't follow A until B unblocks them.
-- **Caps:** an account follows at most **50** people and has at most **200** followers. Both are checked in the statement that inserts the follow (`INSERT … SELECT … WHERE` both counts are under their caps), which D1 runs as one statement, so two follows at once can't pass a cap.
-- **Leaving Friends** deletes, in one batch, the account's profile (so its code and public ID stop working), its follows either way and the blocks it made. Blocks others made of it stay, as they're the other person's choice, so leaving and coming back doesn't get round a block. Coming back makes a new profile with a new code and public ID.
-- No joins with other contexts' tables. Within Social, a query joins `follows` with `friend_profiles` for names.
+- **Following is one-way and takes effect at once** (the user's design, 2026-12-31, replacing mutual requests): A follows B, and from then on A sees B's results and has B on their leaderboard. Nobody asks or accepts. B sees that A follows them and can follow A back, which is a follow of its own. Self-follows are refused; following someone already followed changes nothing.
+- **Either side can undo it:** A unfollows B, or B removes A as a follower; both delete the one row. Neither side is told.
+- **Blocking:** B blocks A in one batch that deletes A→B and B→A and inserts the block. While it stands, neither can follow the other; B can unblock.
+- **Caps:** an account follows at most **100** people and has at most **500** followers (the user's numbers, 2026-12-31), and blocks at most **100**.
+- **One statement decides a follow.** `INSERT INTO follows … SELECT` from the follower's profile and the followed one's (found by code, or by public ID for a follow back, which also needs their follow of you) `WHERE` the follower follows fewer than 100, the followed has fewer than 500 followers, and `NOT EXISTS` a block either way. D1 runs one statement at a time, so a block or a follow landing at the same moment can't get past a cap or a block.
+- **Codes:** a profile's code is inserted only if it isn't in `retired_friend_codes`; a clash with a live or retired code tries a new random code, up to 5 times. Starting Friends is `ON CONFLICT(account_id) DO NOTHING` and reads the profile back, so a double-submitted form makes one profile.
+- **Leaving Friends** deletes, in one batch, the account's profile (retiring its code), its follows either way and the blocks it made. Blocks others made of it stay, as they're the other person's choice, so leaving and coming back doesn't get round a block; coming back makes a new profile, code and public ID. Leaving is also how an account's Friends data goes when the account is deleted, until the auth service can tell Dailies (open question 10).
+- No joins with other contexts' tables. Within Social, queries join `follows` and `blocks` with `friend_profiles` for names.
 
 #### Access
 
@@ -459,173 +463,162 @@ Each PR has Worker tests through HTTP (with the test clock far enough from the f
 
 ### 1.9 Friends
 
-Players follow friends and compare results (the user, 2026-12-31: "Each person's leaderboard is only the friends they have added. The other person can see who follows them and can choose to add them to their own leaderboard. No one else can see other people's followers."). The domain (the Social context, its tables and the follow rules) is in §1.5 "Social". Friends needs a signed-in account; signed out, `/friends` says what it is and offers "Sign in".
+Players follow friends and compare results (the user, 2026-12-31: "Each person's leaderboard is only the friends they have added. The other person can see who follows them and can choose to add them to their own leaderboard. No one else can see other people's followers."). Who follows whom is the Social context's (§1.5 "Social"); the leaderboard and friends' results are the `server/friends/` read model. Friends needs a signed-in account.
 
 #### Names
 
-- Friends see a **name each player chooses**, never an email address (Dailies doesn't store emails, and Friends never uses the session's email, not even as the header's fallback does).
-- **Choosing it is how a player starts using Friends.** The first time a signed-in player opens `/friends`, they see "Choose the name your friends see", prefilled with the first word of the account's name when the auth service has one (blank otherwise), and a "Get my friend code" button. Nothing is stored and nobody can follow them until they press it, which creates their profile, code and public ID in one insert. So nobody appears to anyone under a name they haven't confirmed.
-- Rules: 1 to 20 characters after trimming and collapsing spaces (Unicode NFC, counted in code points), letters and digits in any script, spaces and `' . - _`, at least one letter or digit, and no `@`, so an email address can't be a name. Names aren't unique. A player can change theirs at any time on `/friends/settings`, and the new name shows everywhere at once (it's read on every view, not copied).
-- Who sees it: the people you follow (in their followers list) and the people who follow you (on their leaderboard and in their friends' results).
+- Friends see a **name each player chooses**, never an email address. Friends never uses the session's email, not even as the header's fallback does.
+- **Choosing it starts Friends.** A signed-in player's first visit to `/friends` shows "Choose the name your friends see", prefilled with the first word of the account's name when the auth service has one (blank otherwise), and "Get my friend code". Nothing is stored, and nobody can follow them, until they press it (the user's decision, 2026-12-31).
+- Rules: after NFC and trimming (inner runs of spaces become one), 1 to 20 graphemes (`Intl.Segmenter`) and at most 60 code points; letters, combining marks and digits in any script (`\p{L}`, `\p{M}`, `\p{N}`), so names in scripts such as Devanagari and Thai work; spaces and `' . - _`; at least one letter or digit; no `@`, so a name can't be an email address. Not unique. Changed at any time on `/friends/settings`, and shown everywhere at once (read on every view, never copied).
+- Who sees it: the people you follow (in their followers list) and the people who follow you (on their leaderboard and friends' results).
 
 #### Friend codes
 
-- Every profile has a **5-character code** from 32 characters, `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (no `0`, `O`, `1` or `I`), so 33.5 million codes, easy to read out and type. Codes are random (`crypto.getRandomValues`), not worked out from the account, and unique by the `friend_code` index: an insert that collides is tried again with a new code, up to 5 times.
-- Typed codes are upper-cased with spaces and dashes dropped; any other character outside the alphabet is refused before any lookup ("Codes are 5 letters and digits, without 0, O, 1 or I").
-- **New code** (settings, after a confirmation: "Your old code and invite links will stop working. People who already follow you keep following you."): a new random code at once. It's how a player stops a code they've shared too widely from adding new followers.
+- **5 characters** from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (no `0`, `O`, `1` or `I`): 33.5 million codes, easy to read out. Random (`crypto.getRandomValues`), never worked out from the account, never issued twice (§1.5 "Social").
+- Typed codes are upper-cased with spaces and dashes dropped; other characters outside the alphabet are refused before anything is looked up.
+- **New code** (`/friends/settings`, at most once an hour, after "Your old code and invite links will stop working. People who follow you keep following you."): retires the old code and gives a new one. It's how a player stops a code they've shared too widely.
 
 #### Following, followers and blocking
 
-- **Add a friend** (on `/friends`): type their code, press "Follow". It works at once and says "You're following Sam". A code nobody has, the code of someone who blocked you, and the code of someone with 200 followers all get the same answer, "Couldn't follow anyone with that code. Check it with your friend.", so a code never reveals a block or a full list. Your own code: "That's your code. Share it with friends so they can follow you." Already following: "You already follow Sam." At 50 follows: "You follow 50 people, the most you can. Unfollow someone to add another."
-- **A code reveals nothing without following.** There is no "look up a code" step: the name behind a code is shown only once you follow it, and following puts you in that person's followers list, so scanning codes leaves a trace in every list it reaches.
-- **Following** (`/friends/following`): the people you follow, alphabetically, each with "Unfollow" (no confirmation; follow again with their code, or from your followers list if they follow you) and "Block" in a menu.
-- **Followers** (`/friends/followers`): the people who follow you, newest first, each with "Follow back" (left out once you follow them, replaced by "Following") and a menu with "Remove" and "Block". Remove says "Sam can follow you again with your code. To stop that, block them or get a new code." Block confirms first ("Sam won't be able to follow you, and you'll stop following each other"). Follow back needs no code: it's accepted only from someone who follows you, by their public ID.
-- **Blocked** (`/friends/settings`): the people you've blocked, each with "Unblock". Unblocking doesn't bring back any follow.
-- **Leave Friends** (`/friends/settings`, after a confirmation): deletes your profile, code, follows and blocks (§1.5 "Social"). You disappear from everyone's lists and leaderboards at once.
-- Nobody is ever notified of anything: following, unfollowing, removing and blocking show only in the lists of the two people involved.
+- **Add a friend** (`/friends`): type a code, press "Follow".
+  - First, before the code is looked up, your own count: at 100, "You follow 100 people, the most you can. Unfollow someone to add another.", whatever the code. So that answer never says anything about the code.
+  - Then the one statement that follows (§1.5). Followed: "You're following Sam." Already following: "You already follow Sam." Your own code: "That's your code. Share it so friends can follow you."
+  - A code nobody has, a retired code, someone who blocked you and someone with 500 followers all get "Couldn't follow anyone with that code. Check it with your friend."
+- **Following** (`/friends/following`, at most 100, alphabetical): each with "Unfollow" (no confirmation) and "Block" in a menu.
+- **Followers** (`/friends/followers`, newest first, 100 a page): each with "Follow back" (or "Following" once you do) and a menu with "Remove" and "Block". Remove says "Sam can follow you again with your code. To stop that, block them or get a new code." Block confirms first ("Sam won't be able to follow you, and you'll stop following each other."). Follow back is accepted only from someone who follows you; if it can't be done (they have 500 followers), "Couldn't follow Sam back.", which doesn't say why.
+- **Blocked** (`/friends/settings`, at most 100): each with "Unblock", which brings back no follow. Someone who has since left Friends shows as "Someone who left Friends" (a left join), still unblockable; if they come back, the block holds and they show under their new name.
+- **Leave Friends** (`/friends/settings`, after a confirmation): §1.5. You vanish from every list, board and results panel at once, without notice.
+- Nobody is notified of anything.
 
 #### Friends' results on game pages
 
-- Below "How everyone did", a game page shows **Friends**: each person you follow and how they did on this puzzle, using the game's outcome summary: "Solved in 4" or "Missed" (Guesswork), "Done · Wordy · 23 words" (Wordsmith), "Solved · 4 numbers, on par" (Target), "Solved · 2 lives left" (Sum Strike and Number Cross), "Solved" (Sudoku). Someone who has started but not finished is "Playing"; someone who hasn't started is "Not played yet". Finished first, then playing, then not played, alphabetically within each. A play finished on a later day than the puzzle's says "(later)", since it didn't count toward their streak. Nothing beyond the summary is shown: no guesses, words, steps or grids.
-- Each game gets a pure `summarizeOutcome(outcome)` in `games/<game>/` (next to its share text), exported through its lazy bundle (`app/games/game-components.ts`), so the panel never branches on the game.
-- **Spoilers:** friends' results for a puzzle show only once your own play of it counts toward the streak (`countsTowardStreak`, as for How everyone did), checked on the server: `GET …/friends` answers `403 { "error": "finish_first" }` until then and never sends a friend's outcome before. The page asks once its confirmed progress counts, like How everyone did, and loads once. It works the same for archive puzzles.
-- Following nobody: "Follow friends to see how they did" with a link to `/friends`. Signed out, the panel isn't shown: the stats page stays the one place outside Friends that suggests signing in (Friends' own pages offer it, since they need it).
+- Below "How everyone did", a game page shows **Friends**: each person you follow and their result for this puzzle, as the game's summary: "Solved in 4" or "Missed" (Guesswork), "Done · Wordy · 23 words" (Wordsmith), "Solved · 4 numbers, on par" (Target), "Solved · 2 lives left" (Sum Strike, Number Cross), "Solved" (Sudoku); "Playing" for a play in progress; "Not played yet" for none. Finished first, then in progress, then none, alphabetically within each; "(later)" marks a play finished after the puzzle's day. No guesses, words, steps or grids.
+- Each game gets a pure `summarizeOutcome(outcome)` in `games/<game>/`, exported through its lazy bundle (`app/games/game-components.ts`, and CLAUDE.md's new-game checklist), so the panel never branches on the game.
+- **Spoilers:** friends' results show only once your own play of the puzzle counts toward the streak (`countsTowardStreak`), and the server enforces it: `GET …/friends` answers `403 { "error": "finish_first" }` until then. (The page asks at the moment it asks for How everyone did, but unlike that endpoint, which the server doesn't gate, this one is gated.) Archive puzzles work the same way.
+- Following nobody: "Follow friends to see how they did", linking to `/friends`, with "Invite a friend". Signed out, no panel: the stats page stays the one place outside Friends that suggests signing in.
 
 #### The leaderboard
 
-`/friends` opens on **This week**: you and the people you follow, ranked.
+`/friends` opens on **This week**: you and the people you follow (the user's decision, 2026-12-31: this week's puzzles done on their day, and current streaks).
 
-- **The week** is Monday to Sunday around your local today ("Mon 28 Dec – Sun 3 Jan"), so it starts again every Monday.
-- **What counts is a puzzle done on its day**: a play that counted toward the streak (`on_the_day`), which is what keeps a streak going: a finished Guesswork (won or missed), a done Wordsmith, a solved Target, Sum Strike, Sudoku or Number Cross. Archive plays never count, so the board measures playing every day rather than catching up.
-- **All games** (the default): ranked by puzzles done this week across every game (0 to 7 × the number of games). Each row also shows the games you or they have done today, as the games' icons (done or not done isn't a spoiler).
-- **One game** (a row of game icons above the board, each a link, `/friends?game=word-guess`, scrolling sideways on a narrow phone): ranked by that game's puzzles done this week (0 to 7), then by current streak in that game, both shown.
-- **Current streak** is the game's daily streak as the stats page counts it: still current while today's puzzle is unplayed and yesterday's counted, judged by your today.
-- **Ties** share a rank (1, 1, 3), with you first within yours and the rest alphabetically. **Anyone with nothing this week** (in that view) is listed after the ranked rows with "–" for a rank and 0, alphabetically, so everyone you follow is always on the board. You're "You", in bold.
+- **A puzzle done on its day** is a play that counted toward the streak (`on_the_day`): a finished Guesswork (won or missed), a done Wordsmith, a solved Target, Sum Strike, Sudoku or Number Cross. Archive plays never count.
+- **The week** is Monday to Sunday around your today. A person's count for a week is the puzzles dated in it that they did on the day, so it is the same number for everyone looking at that week, whatever their time zones.
+- **Current streak** is a game's run of days done on the day, ending at the person's latest one, and it stays current until that day is more than a day behind the earliest date on Earth. So it depends only on the moment, not on who's looking: a friend behind you who hasn't reached today's puzzle keeps theirs. It can show a streak for up to a day after its owner's own stats page has ended it (an owner far east who missed yesterday), never the other way.
+- **All games** (the default) ranks by puzzles done this week across every game; each row also shows the icons of the games the person did on their latest day (done or not isn't a spoiler). **One game** (a row of game icons, each a link, `/friends?game=word-guess`, scrolling sideways on a phone) ranks by that game's count (0 to 7), then its current streak, showing both.
+- **Ties** share a rank (1, 1, 3), you first within yours, then alphabetically. **Anyone with nothing this week** in that view follows the ranked rows with "–" and 0, alphabetically, so everyone you follow is always there. You're "You", in bold.
 - Following nobody: "Add friends to see how you compare", with the code box and "Invite a friend".
-- The numbers come from a Stats projection, **standings** (below), so the board reads one row per person however long their streaks are.
 
-#### Standings: a Stats projection for the leaderboard
+#### Standings: `player_standings`, a Stats projection
 
-Working out a friend's streak from their plays reads every on-the-day play they have (about 2,200 rows a year for someone playing all six games), so 50 friends would read about 100,000 rows per view. Stats keeps a projection instead, like `puzzle_stats`:
+Working out 100 friends' streaks from their plays would read every on-the-day play each has (about 2,200 a year for someone playing all six games), so Stats keeps a projection:
 
 | Column | Type | Notes |
 |---|---|---|
-| `player_id` | TEXT PK | an account's player (`account:<ID>`); `WITHOUT ROWID` |
-| `standings` | TEXT (JSON) | per game: `lastDate` (the latest puzzle date done on its day), `streak` (the run of days ending there), `weekStart` (the Monday of `lastDate`'s week) and `weekDone` (puzzles done on their day that week) |
-| `standings_version` | INTEGER | the rules it was rebuilt with; NULL until rebuilt from the player's plays |
-| `revision` | INTEGER | goes up with every change |
+| `player_id`, `game` | TEXT | PK (player, game), `WITHOUT ROWID`; account players only |
+| `last_date` | TEXT | the latest puzzle date done on its day |
+| `streak` | INTEGER | the run of days done on the day ending at `last_date` |
+| `recent_days` | INTEGER | a bitmap of the 14 dates ending at `last_date` (bit *n* is `last_date` − *n*), enough for any viewer's week, since dates on Earth differ by at most 2 days |
+| `revision`, `updated_at` | | `revision` goes up with every write |
 
-- **Kept up to date on save, for account players only** (only accounts are on leaderboards): when a save turns a play's `on_the_day` on, Plays raises `PlayCountedOnTheDay` (player, game, puzzle date) and asks Stats for a statement in the play's batch (as `WriteOnOutcomeChange` does, `WHERE changes() > 0`): for a date the day after `lastDate`, the streak goes up by one, a later date starts it at 1, and the week count goes up or starts again. A date not after `lastDate` (two devices in different time zones) sets `standings_version` to NULL instead, so the next read rebuilds it.
-- **Rebuilt when it can't be trusted:** reading standings for players with no row or a NULL version rebuilds them from Plays' `listStreakPlays` (the on-the-day index alone) and stores them only if `revision` hasn't moved. That covers the first deploy, rule changes (bump the version) and sign-ins: when Plays' `adoptPlays` gives an account's player another player's plays, it asks Stats for a statement in its batch that sets that player's `standings_version` to NULL.
-- **Read:** `standingsOf(playerIds, today)` returns, per player and game, the current streak (zero once `lastDate` is before yesterday) and this week's count (zero if `weekStart` isn't this week's Monday). One query, a primary-key read per player (`json_each`, so up to 51 IDs bind as one parameter, under D1's 100).
-- **Cost:** one more row written each time an account's play starts counting on its day, at most one per game per day per account: 6,000 rows a day, 6% of the account's 100,000, if 2,000 accounts each complete three puzzles a day.
+- **On save.** Plays has one port for other contexts' writes, `writeOnPlayChange(change)`, replacing `WriteOnOutcomeChange`. The change carries the player, puzzle, game, date, the outcome before and after and `on_the_day` before and after (it can turn on without the outcome changing, from a save with another local date), and the port returns an ordered list of statements for the save's batch. Stats returns its tally UPSERT and, when `on_the_day` turns on for an account player (`isAccountPlayerId`, exported by Players next to `accountPlayerId`), the standings UPSERT. Each is gated on `changes() > 0` of the statement before it, and each always changes a row when it runs, so the chain holds from the play write down (documented next to the port and tested). The standings UPSERT, for date *d*: no row inserts `streak` 1 and a one-bit `recent_days`; *d* = `last_date` + 1 adds one to the streak; a later *d* starts it at 1; both shift `recent_days`. A *d* not after `last_date` (two devices in different time zones) changes only `revision`, and the owner's next repair fixes it.
+- **Repair from the owner's own plays.** The home page and `GET /api/v1/games` already read the player's every on-the-day date (`listStreakPlays`) on each load. For an account player they also read its standings rows (one query, at most 6 rows), work out what they should be with `streaksOver(days, lastDate, { todayStillOpen: false })` (the stats page's function), and write the rows that differ in one batch, each only if its `revision` hasn't moved. Nobody's standings are ever rebuilt on someone else's request, so a board's cost never depends on what's stale.
+- **What that repairs:** a row started by a save (the history before it is missing until then), a date out of order, a sign-in that adopted another player's plays (no hook needed: the owner's next home page sees them), plays saved by an old Worker during a deploy or after a rollback, and any change to these rules. A friend who hasn't opened the home page since shows their row as it stands, which can only fall short of the truth. Worker tests check that, for saves in order, the rows the UPSERT keeps equal a repair from scratch, and that after dates out of order or an adoption the next repair makes them equal.
+- **Ops:** nothing to run on a deploy or rollback; rows fix themselves on their owner's next home page.
+- **Read:** `standingsOf(playerIds, viewersWeek, now)`: one query (`json_each`, so 101 IDs bind as one parameter, under D1's 100), a key range per player, at most 6 rows each.
+- **Cost:** one row written each time an account's play counts on its day (6,000 a day if 2,000 accounts finish three puzzles each, 6% of the shared 100,000). A repair (after a sign-in, a date out of order or a rule change) writes at most 6 rows for its account, on the owner's next home page, and reads nothing extra.
 
 #### Invite links and prompts
 
-- **An invite link** is `https://dailies.questionablefocus.com/friends/add/<CODE>`. Opening it:
-  - signed out: "Sign in to follow your friend on Dailies", with "Sign in" coming back to the same link;
-  - signed in without a profile: "Choose the name your friends see" (as on `/friends`) and one button, "Follow", which creates the profile and follows in one action;
-  - signed in: "Follow the friend who sent you this link" and "Follow"; then `/friends` with "You're following Sam";
-  - your own link: "This is your invite link", with "Invite a friend" to share it.
-  The page itself never looks the code up (a GET doesn't touch D1 for it), so a link reveals nothing until someone signed in presses "Follow", which is a rate-limited follow by code with the same answers as typing it. The share text carries the inviter's name, as it comes from them; the page doesn't, so a forged link can't put a name on someone else's code. Link previews get a generic title, "Follow a friend on Dailies". A new code stops old links: "This invite link doesn't work any more. Ask your friend for a new one."
-- **"Invite a friend"** on `/friends` (next to your code) shares "Follow me on Dailies and compare puzzle results." with the link, through the existing `ShareButton` (Web Share, or copy).
-- **After a puzzle**, the Friends panel on the game page offers "Invite a friend" when you follow nobody. A game's own Share keeps sharing the result and the puzzle's link only: shares are often posted publicly, and a code there would let anyone follow you.
+- **An invite link** is `https://dailies.questionablefocus.com/friends/add/<CODE>`:
+  - signed out: "Sign in to follow your friend on Dailies", with "Sign in" coming back to the link;
+  - signed in without a profile: the name step and one "Follow" button, which starts Friends and follows;
+  - signed in: "Follow the friend who sent you this link" and "Follow";
+  - your own link (compared with your own code, which the page reads anyway): "This is your invite link", with "Invite a friend".
+- The page never looks the code up: a GET doesn't touch D1 for it. Only "Follow" does, as a follow by code with the same rate limits. It answers as typing does, except that unknown, retired, blocked and full all get "Couldn't follow anyone with this link. Ask your friend for a new one.". The page shows no name before following: the share message carries the inviter's name, and a forged link can't put a name on someone else's code. Link previews get "Follow a friend on Dailies".
+- **"Invite a friend"** (next to your code on `/friends`, and in the Friends panel when you follow nobody) shares "Follow me on Dailies and compare puzzle results." with the link through the existing `ShareButton`. A game's Share keeps sharing the result and puzzle link only: result shares are often public, and a code there would let anyone follow you.
 
 #### Pages and routes
 
-- `/friends`: the leaderboard, "Add a friend" (the code box), your code with "Copy" and "Invite a friend", and links to Following (count), Followers (count) and Settings. Signed out: what Friends is and "Sign in". Signed in without a profile: the name step.
-- `/friends/following`, `/friends/followers`, `/friends/settings` (your name, your code and "New code", Blocked, "Leave Friends"), `/friends/add/:code`.
-- Routes in `app/routes.ts` under the static `friends` segment (so the test refusing a game slug that's a top-level static path covers it). `/friends` joins the pages-showing-progress layout, so a game's last moves are sent before its leaderboard reads.
-- Changes are forms posting to the page's own action (React Router actions on the Social service), so they work before the JavaScript loads; each action checks the request's `Origin` is the site's own, on top of the session cookie being `SameSite=Lax`.
-- **Header:** a Friends icon (an original drawing of two people) next to Stats, an icon-only control with its tooltip (`useIconTooltip`), linking to `/friends` for everyone.
-- **At 375 px:** one column inside the site's `max-w-2xl`; leaderboard rows full width with 44 px targets (rank, name, numbers on the right), names truncating with an ellipsis; the game picker scrolls sideways; list actions are buttons at least 44 px high, Remove and Block in a menu. Screenshots at 375 px with each page's PR.
+- `/friends`: the leaderboard, "Add a friend", your code with "Copy" and "Invite a friend", and links to Following (with its count, from the board's own read), Followers and Settings. No page counts your followers: that would read up to 500 more rows a view, so the followers list pages instead. Signed out: what Friends is, and "Sign in". Without a profile: the name step.
+- `/friends/following`, `/friends/followers`, `/friends/settings` (name, code and New code, Blocked, Leave Friends), `/friends/add/:code`. Routes under the static `friends` segment, so the test refusing a game slug that's a top-level path covers it. `/friends` joins the pages-showing-progress layout, so a game's last moves are sent before the board reads.
+- Changes are forms posting to the page's own action, so they work before JavaScript loads. Each action refuses a request whose `Origin` isn't the site's, through a new shared helper (`refuseCrossOrigin` in `server/api/same-origin.ts`), on top of the session cookie being `SameSite=Lax`.
+- **Header:** a Friends icon (an original drawing of two people) next to Stats, with its tooltip (`useIconTooltip`), for everyone, added with friends' results (the first PR where Friends shows anything).
+- **At 375 px:** one column in the site's `max-w-2xl`; rows full width with 44 px targets, names truncating with an ellipsis; the game picker scrolls sideways; Remove and Block in a menu. Screenshots at 375 px with each page's PR.
 - Every Friends page and endpoint is `private, no-store`.
 
 #### API
 
-The pages call the Social service through loaders and actions, like the rest of the site. One JSON endpoint is needed now, since the game page loads friends' results in the browser as it does How everyone did:
+The pages call the Social service and the Friends read model through loaders and actions. One JSON endpoint is built now, since the game page loads friends' results in the browser:
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/v1/games/:game/puzzles/:date/friends` | the people you follow and their results for a puzzle you may open: `{ friends: [{ id, name, status: "done" \| "playing" \| "not_played", onTheDay, outcome }] }`, `outcome` only when done. `401 sign_in_required` signed out; `403 finish_first` until your play counts; Access's answers as for stats (`404 not_available`) |
+| GET | `/api/v1/games/:game/puzzles/:date/friends` | `{ friends: [{ id, name, play }] }`, `play` null or `{ status: "finished" \| "in_progress", onTheDay, outcome }` with `outcome` only when finished. Errors (switch on the body's `error`): `401 sign_in_required`, `403 finish_first`, and Access's as for stats, `403 locked` and `404 not_available`; `429 rate_limited` |
 
-The rest is designed for the native apps and built with them (all signed in, `401 sign_in_required` otherwise; a person is always their public ID):
-
-| Method | Path | Purpose |
-|---|---|---|
-| GET, PUT | `/api/v1/me/friends/profile` | your name and code (`{ profile: null }` before you start); PUT `{ name }` starts Friends or renames |
-| POST | `/api/v1/me/friends/profile/code` | a new code |
-| GET | `/api/v1/me/friends/following` | the people you follow |
-| POST | `/api/v1/me/friends/following` | follow, `{ code }` or `{ follower: id }` (follow back, accepted only for someone who follows you) |
-| DELETE | `/api/v1/me/friends/following/:id` | unfollow |
-| GET | `/api/v1/me/friends/followers` | the people who follow you, each with whether you follow them |
-| DELETE | `/api/v1/me/friends/followers/:id` | remove a follower |
-| GET, POST | `/api/v1/me/friends/blocks` | the people you've blocked; block `{ id }` (someone you follow or who follows you) |
-| DELETE | `/api/v1/me/friends/blocks/:id` | unblock |
-| GET | `/api/v1/me/friends/leaderboard?game=` | this week's board |
-| DELETE | `/api/v1/me/friends` | leave Friends |
-
-Every path is about the signed-in account: no endpoint takes another account to list anything.
+The native apps get JSON endpoints over the same services when they're built; every one will be about the signed-in account, and none will take another account to list anything.
 
 #### Privacy rules
 
-- **Only you see your followers and the people you follow.** No page or endpoint lists anyone else's, or says how many they have. Your leaderboard and friends' results are built from the people you follow alone.
-- A person is named by their random public ID, never the account ID or the code. An ID is accepted only where the relationship exists (unfollow someone you follow, remove or follow back someone who follows you, block someone in either list, unblock someone you blocked); any other ID gets `404`, the same as one that doesn't exist.
-- Following someone shows them your name (in their followers list). Being followed shows your name, your friends' results line for each puzzle and your weekly standings to that follower, and nothing else: no progress, guesses or words, no other people.
-- A code reveals a name only by following it, which shows in that person's followers list. A block, a full followers list and an unknown code answer alike.
-- No email address is ever shown or stored. Names are chosen by the player before anyone can see them.
-- Nobody is notified of follows, removals or blocks.
-- Leaving Friends deletes the profile and every follow either way at once.
+- **Only you see your followers and the people you follow.** No page or endpoint lists anyone else's or says how many they have. Your board and friends' results are built from the people you follow alone.
+- A person is named by their public ID. An ID is accepted only where the relationship exists (unfollow someone you follow, remove or follow back someone who follows you, block someone in either list, unblock someone you blocked); any other gets `404`, like one that doesn't exist.
+- Following someone shows them your name. Being followed shows the follower your name, your results summary for each puzzle (once they've done it) and your standings, nothing else.
+- A follow's answer never says whether a code exists unless it follows: the at-cap answer comes before the lookup, and unknown, retired, blocked and full codes answer alike, as does a follow back to a full list.
+- A code is a short shared secret. Someone who guesses one can follow, see that person's name and results, and unfollow, leaving nothing in their followers list. The rate limits bound how often (below); New code ends it for anyone who wants.
+- No email address is ever shown or stored. Names are confirmed by the player before anyone sees them. Nobody is notified of follows, removals or blocks.
 
-#### Abuse: caps and rate limits
+#### Rate limits
 
-- Caps: 50 follows and 200 followers (§1.5 "Social"), which also bound every read below.
-- Rate limits with the Rate Limiting binding, as the existing ones (`ratelimits` in `wrangler.jsonc`, the same numbers in `server/api/rate-limit-settings.ts`, never a D1 write to count), keyed by the account:
-  - **Following by code** (typed or through an invite link): 10 a minute per account and 20 a minute per address (an IPv6 /64), before the code is looked up.
-  - **Other changes** (starting Friends, renaming, a new code, follow back, unfollow, remove, block, unblock, leaving): 10 a minute per account and 30 a minute per address.
-  - **Friends' results** (`GET …/friends`): 5 per 10 s per account and 20 per address, as for puzzle stats.
-  - Over a limit: the page action shows "Too many changes. Try again in a minute."; the endpoint answers `429 { "error": "rate_limited" }` with `Retry-After`.
-- **Guessing codes:** at 10 tries a minute, one account makes 14,400 a day. With 1,000 profiles each try finds someone 1 time in 33,500, so about 0.4 a day; with 10,000 profiles about 4. Each find follows a stranger, who sees it in their followers and can remove or block them; it gains a name and that person's results summaries. More accounts need more sign-ups at the auth service, and the address limit bounds them from one network. New codes end it for anyone who wants.
-- **Days, not minutes:** like the save limits (open question 8), these count over a minute and don't cap a day. One account changing things all day (14,400 changes, 2 to 3 rows written each) could write about 30,000 to 43,000 rows. Friends joins open question 8's daily cap when it's built.
+With the Rate Limiting binding, as the existing limits (`ratelimits` in `wrangler.jsonc`, the same numbers in `server/api/rate-limit-settings.ts`, never a D1 write), per account and per address (an IPv6 /64):
+
+| Limit | Per account | Per address | Counts |
+|---|---|---|---|
+| Friends changes | 10 a minute | 20 a minute | every change, in one bucket: follow by code (typed or invite), follow back, unfollow, remove, block, unblock, starting Friends, renaming, New code, leaving |
+| Friends reads | 20 a minute | 60 a minute | every Friends page load and `GET …/friends` |
+
+Over a limit, a page says "Too many changes. Try again in a minute." (or a short 429 page for reads) and `GET …/friends` answers `429 { "error": "rate_limited" }` with `Retry-After`.
+
+- **Guessing codes:** at 10 follows a minute an account tries about 14,400 codes a day (unfollowing a find, to stay under the follow cap, costs a try from the same bucket). With 1,000 profiles a try finds someone 1 time in 33,500, about 0.4 a day; with 10,000 profiles about 4. A find shows a name and spoiler-free results summaries. Each extra account is another sign-up at the auth service, and the address limit bounds them from one network.
+- **Writes a day:** a change writes at most 2 rows in a loop that can be repeated (a follow or unfollow: the row and the followers index; New code, about 4 rows, is once an hour), so one account can write at most about 29,000 rows a day and one address about 58,000, short of the shared 100,000 however many accounts it uses.
+- **Days, not minutes:** these limits slow a client rather than cap its day: an account reloading the board 20 times a minute all day could read about 23 million rows, as the stats page, which has no limit, already could (open question 8). The daily cap there is what would protect the budgets; it should cover Friends when it's built.
 
 #### Reads and writes per request (Workers Free)
 
-Every query reads through a primary key or index, and none grows with how long anyone has played (apart from one-time standings rebuilds):
+At the caps (100 followed, 500 followers, 100 blocks), through primary keys and indexes:
 
-| Request | D1 queries | Rows read (at the caps) |
+| Request | Queries | Rows read |
 |---|---|---|
-| `/friends` (leaderboard) | your profile; follows joined with profiles; standings | about 1 + 100 + 51 = 152, plus a one-time rebuild for each person without trusted standings (their on-the-day plays) |
-| `/friends/following` | follows joined with profiles | up to 100 |
-| `/friends/followers` | followers joined with profiles, and whether you follow each (within Social) | up to 600 |
-| `/friends/settings` | your profile; blocks joined with profiles | up to 1 + 2 per block |
-| `GET …/friends` | the puzzle (as for stats); your play; follows joined with profiles; the followed players' plays of the puzzle (Plays, by `(player_id, puzzle_id)`) | about 2 + 1 + 100 + 50 = 153 |
-| Follow by code | the code (unique index), a block check, then the insert with both cap counts | up to about 252 |
+| `/friends` | your profile; follows joined with profiles; standings | 1 + 200 + 606 = about 807 |
+| `/friends/following` | your profile; follows joined with profiles | about 201 |
+| `/friends/followers` (a page) | your profile; followers joined with profiles and with your follows | about 301 |
+| `/friends/settings` | your profile; blocks left-joined with profiles | about 201 |
+| `GET …/friends` | the puzzle; your play; follows joined with profiles; their plays of the puzzle (Plays' `listForPuzzleByPlayers`, through `(player_id, puzzle_id)`) | about 2 + 1 + 200 + 100 = 303 |
+| Follow by code | your count; the follow statement; the name | a miss: your count + 1; a follow: up to about 705 (both counts, the code, two block checks) |
+| Home page, account players | one more: their own standings | at most 6, and writes only for rows that differ |
 
-- **CPU:** each request sorts and formats at most a few hundred rows; well under 1 ms of the 10 ms.
-- **Queries:** at most 5 per request, of the 50 allowed.
-- **Rows read a day:** with 2,000 people using Friends, each opening the board 3 times and finishing 6 puzzles a day, about 2.7 million at the caps (more than half of the account's 5 million), but about 300,000 to 600,000 at a typical 5 to 10 friends. That's why the follow cap is 50 rather than 100.
-- **Rows written:** starting Friends 3 (the row and its two unique indexes), a rename 1, a new code about 3, a follow or unfollow 2 (the row and the followers index), a block up to 5, plus the standings row when an account's play counts on its day (1).
+- **Per request:** at most 5 queries of the 50, and well under 1 ms of CPU (sorting at most 101 people, at most 606 standings rows). Every page fits at the caps.
+- **Rows read a day:** typical use (10 followed, playing about three games) is about 400 rows a person a day (3 board views, 6 results panels, a list): 2,000 people about 0.8 million of the shared 5 million. Someone at the caps whose friends all play every game costs about 4,500 a day, so about 1,100 such people would read the whole 5 million. The caps bound a request, not a day. If Friends' reads approach 1 million a day, the smallest change is to open the board on one game (the player's most played) rather than All games, which reads about 302 rows instead of 807, with All games a tap away; lowering the caps is the other lever.
+- **Rows written:** starting Friends 3 (the row and its two unique indexes, in a `WITHOUT ROWID` table), a rename 1, New code about 4 (the row, the code index, the retired code), a follow or unfollow 2, a block up to 5, a standings row 1 per account play counting on its day. About 6,000 a day for 2,000 accounts, mostly standings.
 
 #### What other contexts add
 
-- **Players:** nothing new. Social uses `accountPlayerId(accountId)`, which exists; claiming and sign-in don't change.
-- **Plays:** `listForPuzzleByPlayers(puzzle, playerIds)` (one query through `(player_id, puzzle_id)`, with `json_each`); the `PlayCountedOnTheDay` event with its statement in the save's batch; and a statement in `adoptPlays`' batch for Stats.
-- **Stats:** the standings projection, its write on `PlayCountedOnTheDay` and on adoption, and `standingsOf(playerIds, today)`.
-- **Games:** `summarizeOutcome(outcome)` in each `games/<game>/`, through its lazy bundle.
+- **Players:** `isAccountPlayerId(playerId)`, next to `accountPlayerId`. Claiming and sign-in don't change.
+- **Plays:** `listForPuzzleByPlayers(puzzle, playerIds)` (one query, `json_each`); `writeOnPlayChange` replacing `WriteOnOutcomeChange`, returning ordered statements.
+- **Stats:** `player_standings`, its UPSERT behind `writeOnPlayChange`, its repair (called by `server/today/`) and `standingsOf`.
+- **Games:** `summarizeOutcome(outcome)` in each `games/<game>/`, through its lazy bundle, and in CLAUDE.md's checklist.
 
 #### PR plan
 
-Each PR has Worker tests through HTTP (signing in through the fake auth service, as `test/sign-in.test.ts` does) and Playwright flows at 375 px, and keeps README and PLAN current.
+Each PR has Worker tests through HTTP (signed in through the fake auth service) and Playwright flows at 375 px, keeps README and PLAN current, and stays under about 500 hand-written lines. Nothing links to Friends until PR 7, so earlier PRs are reachable only by URL.
 
-1. **Spec** (this section; PLAN.md only).
-2. **Names and friend codes:** the `friend_profiles` migration, `server/social/` (profiles, codes, name rules), `/friends` (signed out; the name step; your code with Copy) and `/friends/settings` (rename, New code), the header's Friends icon, the "other changes" rate limits. Worker tests: signed out, starting Friends (name rules, no email), unique codes, a new code, rename, the limits. Playwright: sign in, choose a name, see the code, get a new one.
-3. **Following by code:** the `follows` migration, Follow on `/friends`, `/friends/following` with Unfollow, the caps, the follow-by-code rate limits. Worker tests: every answer above (unknown, own, already following, at 50, a full followers list), unfollow, the limits, and that no request lists another account's follows. Playwright: two accounts, one follows the other by code and unfollows.
-4. **Followers:** `/friends/followers` with Follow back and Remove. Worker tests: follow back only for a follower, remove, an ID that isn't a follower getting 404, counts only on your own pages.
-5. **Blocking and leaving:** the `blocks` migration, Block on the followers and following lists, Blocked with Unblock, Leave Friends. Worker tests: a blocked follow answering like an unknown code, both follows gone, unblocking, leaving deleting everything but others' blocks.
-6. **Friends' results on game pages:** `summarizeOutcome` for each game (direct tests), Plays' `listForPuzzleByPlayers`, `GET …/friends` with its rate limits, the Friends panel under How everyone did. Worker tests: `finish_first` until your play counts (for each game's notion of counting), outcomes only when done, only people you follow, archive puzzles. Playwright: a friend finishes, you finish, you see their line.
-7. **Standings:** the Stats projection, its writes on counting saves and adoption, the rebuilds, `standingsOf`. Worker tests through saves: streaks, weeks, time zones out of order, a sign-in adopting plays, only account players written.
-8. **The leaderboard** on `/friends`: All games and per game, ties, nobody this week, following nobody. Worker tests through the page; Playwright: two friends' boards after a few days of plays, at 375 px.
-9. **Invite links:** `/friends/add/:code` (signed out, no profile, own link, a dead link), Invite a friend on `/friends` and in the Friends panel. Worker tests: the GET never looks the code up, Follow rate-limited like a typed code; Playwright: open a link signed out, sign in, follow.
+1. **Spec** (PLAN.md only).
+2. **Names and codes:** migration `0007_social_profiles.sql` (`friend_profiles`, `retired_friend_codes`), `server/social/` profiles, codes and name rules, `refuseCrossOrigin`, the Friends rate limits, `/friends` signed out, the name step, and your code with Copy. Worker tests: name rules (no `@`, Devanagari and Thai accepted), a double submit making one profile, unique and never reissued codes, the limits.
+3. **Following by code:** migration `0008_follows.sql`, Follow on `/friends`, `/friends/following` with Unfollow, the caps, the at-cap answer before the lookup. Worker tests: every answer, unfollow, no request listing another account's follows. Playwright: two accounts, one follows the other and unfollows.
+4. **Followers:** `/friends/followers` with Follow back and Remove, paged. Worker tests: follow back only for a follower, its generic answer at 500, remove, an ID that isn't a follower answering 404.
+5. **Settings and blocking:** migration `0009_blocks.sql`, rename, New code (hourly, retiring the old), Block in both lists, Blocked with Unblock, Leave Friends. Worker tests: a blocked follow answering like an unknown code, both follows gone, the block cap, unblocking, leaving deleting all but others' blocks and retiring the code.
+6. **Outcome summaries:** `summarizeOutcome` for every game, with direct tests, exported through each lazy bundle; CLAUDE.md's checklist.
+7. **Friends' results:** `server/friends/`, Plays' `listForPuzzleByPlayers`, `GET …/friends`, the Friends panel, and the header's Friends icon. Worker tests: `finish_first` until your play counts, outcomes only when finished, only people you follow, archive puzzles, the read limits. Playwright: a friend finishes, you finish, you see their line.
+8. **Standings:** `writeOnPlayChange` (one port, ordered statements), migration `0010_player_standings.sql`, the UPSERT, the repair from the home page, `isAccountPlayerId`, `standingsOf`. Worker tests through saves and page loads: streaks and weeks, dates out of order, a sign-in adopting plays, only account players written, repaired equals incremental. It lands just before the board, and the repair covers rows written before anything reads them.
+9. **The leaderboard** on `/friends`: All games and per game, the week and streak rules across time zones, ties, nobody this week, following nobody. Playwright: two friends' boards after plays on several days, at 375 px.
+10. **Invite links:** `/friends/add/:code` (signed out, no profile, own link, a dead link answering like a blocked one), Invite a friend on `/friends` and in the panel. Worker tests: the GET never reads the code, Follow limited like a typed code. Playwright: open a link signed out, sign in, follow.
 
 ---
 
@@ -710,12 +703,13 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 - [x] Header polish (user request): one look for the header's controls ("Sign in" at the same size as its neighbours), a bar-chart icon for Stats, and tooltips on icon-only controls
 - [ ] **Friends** (user request; a follow model since 2026-12-31; design in §1.5 "Social" and §1.9)
   - [x] Spec
-  - [ ] Names and friend codes: choosing a name starts Friends; a unique 5-character code per account, regenerable
-  - [ ] Following by code, with code lookups rate-limited; the people you follow, with Unfollow
+  - [ ] Names and friend codes: choosing a name starts Friends; a unique 5-character code per account
+  - [ ] Following by code, with the at-cap answer before any lookup; the people you follow, with Unfollow
   - [ ] Followers, with Follow back and Remove
-  - [ ] Blocking, and leaving Friends
-  - [ ] Friends' results for each game's puzzle, after finishing it (spoiler-gated on the server)
-  - [ ] Standings: a Stats projection of each account's streaks and this week's puzzles done
+  - [ ] Settings and blocking: rename, New code, Block and Unblock, Leave Friends
+  - [ ] Outcome summaries for every game
+  - [ ] Friends' results for each game's puzzle, after finishing it (spoiler-gated on the server), and the header's Friends icon
+  - [ ] Standings: one Plays port for other contexts' writes, and a Stats projection of each account's streaks and recent days
   - [ ] The friends leaderboard: this week, all games and per game
   - [ ] Invite links and the invite prompts
 - [x] **Archive** (user request, 2026-12-31; design in §1.8): every past puzzle by game and month, open to everyone until the paywall
@@ -743,9 +737,10 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 4. ~~**Which number game first?**~~ Target (decided 2026-12-29).
 5. ~~**Sum Strike mistakes.**~~ Decided 2026-12-29: three lives, and a wrong strike is a mistake; once out of lives, the player can restart the puzzle with lives reset. Time to solve is not recorded for Sum Strike (decided by the user, 2026-12-30).
 6. ~~**Sudoku timing.**~~ Decided 2026-12-30: no time to solve is recorded or shown.
-7. ~~**Friends: mutual or follow?**~~ Follow (decided by the user, 2026-12-31, replacing mutual requests decided on 2026-12-29): adding someone by their code or an invite link follows them at once, with no request. Your friends list and leaderboard are only the people you follow (and you). You see who follows you and can follow any of them back, remove them or block them; nobody sees anyone else's followers or following (§1.5 "Social", §1.9).
+7. ~~**Friends: mutual or follow?**~~ Follow (decided by the user, 2026-12-31, replacing mutual requests decided on 2026-12-29): adding someone by their code or an invite link follows them at once. Your leaderboard is only the people you follow (and you). You see who follows you and can follow them back, remove them or block them; nobody sees anyone else's followers or following (§1.5 "Social", §1.9).
 8. **A daily cap on writes.** The rate limits (decisions log, 2026-12-30) count over 10 or 60 seconds, so they slow abuse but don't cap a day of it. A save writes 1 row to update a play, 5 to start a play for a stored player and 7 for a new player and play (plus 1 for its puzzle's stats tally when the save changes it, which starting a play always does), and the first-save limit only gates new players, not new plays. So the account's 100,000 D1 rows written a day could go in about 22 minutes from one address with enough stored players made beforehand (150 saves per 10 s, each starting one of the 42 puzzles a player can open (6 games × 7 days), at 5 rows), in about 50 minutes from one IPv6 /64 without (10 new players a minute, each then starting its other puzzles, the rest updates), far faster from a whole /56 or /48, and in about 9 hours from one cookie. The coordinator recommends a daily cap with one SQLite-backed Durable Object (allowed on the Free plan), keyed by UTC date: about 1,500 saves a day per address and a site-wide budget of about 50,000 estimated D1 rows written a day, so an attack stops saves here before it reaches the other projects on the account. Pending the user's decision; it's on the roadmap, unbuilt. With the archive open (§1.8), a player can start a play on every published puzzle, not just the 42 in the free window: one /64 then needs about 30 new players (3 minutes of first saves) and can start about 90 rows' worth of plays a second, so the 100,000 rows written go in about 20 minutes rather than 50. Reads grow too: the stats page and `GET /api/v1/me/stats` read every play of every game, so a cookie holding the whole archive (about 2,200 plays a year across six games) costs about that many rows read on each view, and neither GET is rate-limited. The home page and `GET /api/v1/games` don't grow with archive plays (§1.8).
 9. **The archive after the paywall.** Should puzzles a player started while the archive was free stay open to them once it's paid for? Keeping them open needs Access to know about those plays (by asking Plays, or the Entitlements context recording them when the paywall arrives). To decide with the paywall.
+10. **Deleted accounts in Friends.** The auth client gives Dailies no signal when a Questionable Focus account is deleted, so a deleted account's Friends profile, name and follows would stay, and its followers would keep seeing its name and results. Until the auth service can tell Dailies (a back-channel call or webhook), Leave Friends is the way to go: it deletes them at once (§1.5 "Social"). When it can, that call should run Social's leave (and whatever Players and Plays then need). To decide with the auth service.
 
 ---
 
@@ -870,4 +865,5 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 | 2026-12-31 | Signing in goes live (§1.7; the coordinator's request, after the auth service's WorkOS production went live and `DAILIES_CLIENT_SECRET` was set on both Workers): production's `AUTH_ISSUER` is `https://auth.questionablefocus.com`, `DAILIES_CLIENT_SECRET` is a required secret, and `LOCAL_DAILIES_CLIENT_SECRET` and the hand-written `Env` declaration go, so local runs set `DAILIES_CLIENT_SECRET` in `.dev.vars`. Previews keep an empty `AUTH_ISSUER`, so they can't sign in even with a secret (wrangler may give previews the Worker's secrets). Local runs are off while the secret is empty, as `.dev.vars.example` ships it, rather than through an empty `AUTH_ISSUER`, which a `vite preview` build never sees. The end-to-end build hook also takes `DAILIES_CLIENT_SECRET` out of the required secrets and puts the fake's in the build's vars, instead of the go-live steps' plan (a preview build taking it from `.dev.vars` or the environment): `.dev.vars` would win, so the tests would depend on each developer's `.dev.vars`. Since such a build would replace the real secret if deployed, `scripts/check-production-build.ts` runs before every deploy. |
 | 2026-12-31 | Auth client 0.3.0 (the coordinator's request): `handleCallback` resolves to `{ session, response }`, so the callback claims the device's player with `session.accountId` and returns `response` with the fresh anonymous player's cookie added. The workaround that read the session back from the response's `Set-Cookie` with `getSession` on a made-up request goes. As before, a claim that throws fails the sign-in (the error page, no session cookie), and signing in again claims what's left. Also from the auth guide (auth PR #24): `.npmrc` reads `${NODE_AUTH_TOKEN:-no-token}`, because with a bare `${NODE_AUTH_TOKEN}` and no token pnpm warns on every command and ignores the whole `.npmrc`; without the token, other pnpm commands run without warnings, and an install that has to download the client fails with a 401. Dependabot here only updates GitHub Actions, so it never installs the client. |
 | 2026-12-31 | Header polish and tooltips (the user's request): the header's controls share one look (base-size medium text, stone-700, a stone-100 hover, a stone-700 focus ring and 44px-high targets, `app/components/header-control.ts`). "Sign in" stays plain text rather than an outlined pill: signing in is optional, and the stats page is the one place that suggests it, so it shouldn't read as the page's main action. Stats becomes an original bar-chart icon. Icon-only controls get one tooltip (`useIconTooltip`), whose text is the control's name through `aria-labelledby` (no `aria-label` or `title` to drift): the header's Stats, the account picture (named "Account: <name>", the tooltip showing the name), the "?" for How to play and Guesswork's Backspace. It shows on a mouse resting 400 ms (so typing with a mouse past a key shows nothing) or on `:focus-visible`, never on touch, and Escape dismisses it (WCAG 2.2 SC 1.4.13). After review: clicks on a tooltip are swallowed (it sits inside its control so it can be hovered), each tooltip sits where it covers no other control (Backspace's below the key, after the first placement above it covered L and K; the "?"'s beside it, over the page title), long names wrap within `min(16rem, 100vw - 2rem)`, the account summary is named with a plain `aria-label` ("Account: <name>") from the same value as its tooltip, and focus returning to "?" when How to play closes doesn't show its tooltip, since the player has just used it. Target's + − × ÷ keys and Sum Strike's labelled toggle are left without: their symbols are their content, or text sits beside them. |
-| 2026-12-31 | Friends is a **follow** model (the user's design, replacing mutual requests; open question 7): "Each person's leaderboard is only the friends they have added. The other person can see who follows them and can choose to add them to their own leaderboard. No one else can see other people's followers." Adding someone by code or invite link follows them at once; unfollow, remove a follower and block undo it, and nobody is notified. The spec (§1.5 "Social", §1.9, the coordinator's proposals for the user to confirm): a Social context with `friend_profiles`, `follows` and `blocks`, reaching an account's plays through its player `account:<ID>` with no Players change; a name each player chooses before anyone can follow them (prefilled with the account's first name, never an email); random 5-character codes from 32 characters; people named by a random public ID, accepted only where the relationship exists; caps of 50 follows and 200 followers; following by code rate-limited at 10 a minute per account and 20 per address, with no way to look a code up without following it; friends' results spoiler-gated on the server; a weekly leaderboard of puzzles done on their day (all games, or one game with its current streak) read from a new Stats projection, standings, so a view reads one row per person; invite links at `/friends/add/<CODE>` that never look the code up on a GET; game shares keep their result and puzzle link only. |
+| 2026-12-31 | Friends is a **follow** model (the user's design, replacing mutual requests; open question 7): "Each person's leaderboard is only the friends they have added. The other person can see who follows them and can choose to add them to their own leaderboard. No one else can see other people's followers." Adding someone by code or invite link follows them at once; unfollow, remove a follower and block undo it, and nobody is notified. Decided by the user on the spec (§1.5 "Social", §1.9): the leaderboard shows this week's puzzles done on their day and current streaks; names default to the account's first name, prefilled and confirmed before anything is stored; Block and Leave Friends both stay; caps of 100 followed and 500 followers. |
+| 2026-12-31 | Friends spec, decided by the coordinator (after both reviews of #94): a Social context (`friend_profiles`, `follows`, `blocks`, `retired_friend_codes`) owning only who follows whom, and a `server/friends/` read model for the board and friends' results; random 5-character codes never issued twice, New code at most hourly; people named by a random public ID accepted only where the relationship exists; one `INSERT … SELECT` deciding a follow (caps and blocks together), with the follower's own cap checked before any lookup so no answer reveals a code; unknown, retired, blocked and full codes answering alike, through a typed code, an invite link or a follow back; at most 100 blocks; one rate-limit bucket for every Friends change (10 a minute per account, 20 per address) and one for Friends reads (20 and 60), so one address writes at most about 58,000 rows a day; friends' results gated on the server; a Stats projection, `player_standings`, a row per account player and game (latest day, streak, a 14-day bitmap), written behind one Plays port (`writeOnPlayChange`, ordered statements) and repaired only from the owner's own plays on their home page with the stats page's `streaksOver`, so no request rebuilds anyone else's; the week and the streak judged so every viewer sees the same numbers for a friend; a Friends icon in the header with friends' results; no panel signed out; game shares stay separate from invites; only `GET …/friends` built as JSON now; invite pages that show no name and never look the code up on a GET. Leave Friends is the path for deleted accounts until the auth service can signal them (open question 10). |
