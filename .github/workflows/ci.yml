@@ -96,6 +96,7 @@ jobs:
       - run: pnpm build
         env:
           APP_COMMIT_SHA: ${{ github.sha }}
+      - run: pnpm check:production-build
       - run: pnpm exec wrangler deploy --tag "${GITHUB_SHA::7}" --message "Deploy ${GITHUB_SHA::7} from GitHub Actions"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

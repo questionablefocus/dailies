@@ -15,16 +15,15 @@
   "workers_dev": false,
   "routes": [{ "pattern": "dailies.questionablefocus.com", "custom_domain": true }],
 
-  // Seeds puzzle generation so future puzzles can't be worked out from the source. Set with `wrangler secret put`;
-  // locally it comes from .dev.vars (see .dev.vars.example).
-  "secrets": { "required": ["PUZZLE_SEED_SECRET"] },
+  // Set with `wrangler secret put`; locally they come from .dev.vars (see .dev.vars.example). PUZZLE_SEED_SECRET seeds
+  // puzzle generation so future puzzles can't be worked out from the source. DAILIES_CLIENT_SECRET is the client secret
+  // shared with the auth service, for signing in (app/auth/auth.server.ts).
+  "secrets": { "required": ["PUZZLE_SEED_SECRET", "DAILIES_CLIENT_SECRET"] },
 
-  // Signing in with the Questionable Focus account (app/auth/auth.server.ts), off until it goes live (PLAN.md §1.7 has
-  // the go-live steps). AUTH_ISSUER is the auth service's origin, empty for now. LOCAL_DAILIES_CLIENT_SECRET is local
-  // runs' client secret, set only in .dev.vars and only used with a localhost AUTH_ISSUER; it's declared because wrangler
-  // reads only declared names from .dev.vars. Always empty here.
-  "vars": { "AUTH_ISSUER": "", "LOCAL_DAILIES_CLIENT_SECRET": "" },
-  "previews": { "vars": { "AUTH_ISSUER": "", "LOCAL_DAILIES_CLIENT_SECRET": "" } },
+  // Signing in with the Questionable Focus account: AUTH_ISSUER is the auth service's origin (PLAN.md §1.7). Previews
+  // have none, so they can't sign in; local runs set their own in .dev.vars.
+  "vars": { "AUTH_ISSUER": "https://auth.questionablefocus.com" },
+  "previews": { "vars": { "AUTH_ISSUER": "" } },
 
   // Hourly, so a fresh deploy gets its puzzles within the hour and a failed run is retried soon. Each run is idempotent.
   "triggers": { "crons": ["0 * * * *"] },
