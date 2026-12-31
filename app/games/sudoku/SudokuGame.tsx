@@ -8,12 +8,15 @@ import type { GridHandle } from "~/components/roving-grid";
 import { ShareButton } from "~/components/ShareButton";
 import { useIsHydrated } from "~/hooks/useIsHydrated";
 
+import { sudokuRules } from "../../../games/sudoku";
 import { canUndo } from "../../../games/sudoku/board";
 import { difficultyName, shareText } from "../../../games/sudoku/share";
-import type { GameProps } from "../game-ui";
+import type { GameBundle, GameProps } from "../game-ui";
 import { Grid } from "./Grid";
 import { NumberPad } from "./NumberPad";
+import { SudokuPuzzleStats } from "./PuzzleStats";
 import { ResultPanel } from "./ResultPanel";
+import { SudokuRules } from "./Rules";
 import { sudokuUi } from "./ui";
 import { useSudokuGame } from "./useSudokuGame";
 
@@ -99,3 +102,10 @@ function useFocusTargets() {
     moveLimit: useRef<HTMLParagraphElement>(null),
   };
 }
+
+export const sudokuBundle: GameBundle<"sudoku"> = {
+  Game: SudokuGame,
+  rules: sudokuRules,
+  Rules: SudokuRules,
+  PuzzleStatsDetail: SudokuPuzzleStats,
+};

@@ -14,13 +14,8 @@ export type ProgressCheck = { accepted: true; state: ProgressState } | { accepte
 
 export type ProgressRejection = "invalid_progress" | "no_moves" | "progress_rewound";
 
-/** What the Puzzle Catalog and Plays need from a game, whichever game it is. */
+/** What Plays needs from a game to check a player's progress snapshot. */
 export interface GameAdapter {
-  /**
-   * The definition, if it has the shape this game's puzzles need, with its repeat key: what may never repeat across
-   * the game's puzzles.
-   */
-  parseDefinition(definition: unknown): { definition: unknown; repeatKey: string } | undefined;
   /** Checks a progress snapshot for a puzzle, given the progress saved so far (if any). */
   checkProgress(definition: unknown, snapshot: unknown, storedProgress: unknown): ProgressCheck;
 }
@@ -51,10 +46,6 @@ function adapt<Puzzle, Progress, Outcome, MoveDeps, PublicPuzzle>(
   }
 
   return {
-    parseDefinition(definition) {
-      const puzzle = rules.parsePuzzle(definition);
-      return puzzle === undefined ? undefined : { definition: puzzle, repeatKey: rules.repeatKeyOf(puzzle) };
-    },
     checkProgress(definition, snapshot, storedProgress) {
       const puzzle = rules.parsePuzzle(definition);
       if (puzzle === undefined) throw new CorruptStoredDataError("A published puzzle definition no longer parses");

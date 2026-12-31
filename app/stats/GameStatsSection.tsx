@@ -4,12 +4,15 @@ import { gameBySlug, type GameSlug } from "../../games/catalog";
 import type { PlayerGameStatsOf } from "../../server/stats/stats";
 import { StatTiles } from "../components/StatTiles";
 import { gameUis } from "../games";
+import type { PlayerStatsDetail } from "../games/game-ui";
 import { GameIcon } from "../games/icons";
+import { playerStatsDetails } from "../games/stats-ui";
 
 /** One game's section of the stats page: the streaks every game has, then that game's own stats. */
 export function GameStatsSection<G extends GameSlug>({ stats }: { stats: PlayerGameStatsOf<G> }) {
   const game = gameBySlug[stats.game];
-  const { theme, PlayerStatsDetail } = gameUis[stats.game];
+  const { theme } = gameUis[stats.game];
+  const Detail: PlayerStatsDetail<G> = playerStatsDetails[stats.game];
   return (
     <section
       aria-labelledby={`${game.slug}-stats`}
@@ -35,7 +38,7 @@ export function GameStatsSection<G extends GameSlug>({ stats }: { stats: PlayerG
               ["Best streak", stats.bestStreak],
             ]}
           />
-          <PlayerStatsDetail stats={stats} />
+          <Detail stats={stats} />
         </>
       )}
     </section>

@@ -5,7 +5,7 @@ import { GameButton } from "~/components/GameButton";
 import type { GameSlug } from "../../games/rules";
 import type { PuzzleStatsAnswerOf } from "../../server/api/stats";
 import type { CalendarDate } from "../../server/shared/calendar-date";
-import { gameUis } from "../games";
+import type { PuzzleStatsDetail } from "../games/game-ui";
 import { fetchPuzzleStats } from "./puzzle-stats-client";
 
 interface HowEveryoneDidProps<G extends GameSlug> {
@@ -13,6 +13,7 @@ interface HowEveryoneDidProps<G extends GameSlug> {
   date: CalendarDate;
   /** True once the player's play, as the server has confirmed it, counts toward the streak, so the stats count it. */
   confirmedPlayCounts: boolean;
+  PuzzleStatsDetail: PuzzleStatsDetail<G>;
 }
 
 /**
@@ -20,7 +21,12 @@ interface HowEveryoneDidProps<G extends GameSlug> {
  * Guesswork, a solved Target, Sum Strike or Sudoku, or a done Wordsmith). Loaded only once the server has that play,
  * with the player's result, as the server counted it, picked out by each game's UI.
  */
-export function HowEveryoneDid<G extends GameSlug>({ game, date, confirmedPlayCounts }: HowEveryoneDidProps<G>) {
+export function HowEveryoneDid<G extends GameSlug>({
+  game,
+  date,
+  confirmedPlayCounts,
+  PuzzleStatsDetail,
+}: HowEveryoneDidProps<G>) {
   const puzzleKey = `${game}:${date}`;
   const [trackedKey, setTrackedKey] = useState(puzzleKey);
   const [wasAlreadyConfirmed, setWasAlreadyConfirmed] = useState(confirmedPlayCounts);
@@ -30,7 +36,15 @@ export function HowEveryoneDid<G extends GameSlug>({ game, date, confirmedPlayCo
   }
   if (!confirmedPlayCounts) return null;
   const delayReveal = game === "word-guess" && !wasAlreadyConfirmed;
-  return <PuzzleStatsPanel key={puzzleKey} game={game} date={date} delayReveal={delayReveal} />;
+  return (
+    <PuzzleStatsPanel
+      key={puzzleKey}
+      game={game}
+      date={date}
+      delayReveal={delayReveal}
+      PuzzleStatsDetail={PuzzleStatsDetail}
+    />
+  );
 }
 
 type LoadedStats<G extends GameSlug> =
@@ -97,10 +111,12 @@ function PuzzleStatsPanel<G extends GameSlug>({
   game,
   date,
   delayReveal,
+  PuzzleStatsDetail,
 }: {
   game: G;
   date: CalendarDate;
   delayReveal: boolean;
+  PuzzleStatsDetail: PuzzleStatsDetail<G>;
 }) {
   const { loaded, tryAgain } = usePuzzleStats(game, date);
 
@@ -121,13 +137,9 @@ function PuzzleStatsPanel<G extends GameSlug>({
           </GameButton>
         </div>
       )}
-      {loaded.status === "loaded" && <PuzzleStatsDetailFor answer={loaded.answer} />}
+      {loaded.status === "loaded" && (
+        <PuzzleStatsDetail stats={loaded.answer.stats} yourOutcome={loaded.answer.yourOutcome} />
+      )}
     </section>
   );
-}
-
-/** The game's own rendering of the stats, picking out the player's outcome. */
-function PuzzleStatsDetailFor<G extends GameSlug>({ answer }: { answer: PuzzleStatsAnswerOf<G> }) {
-  const { PuzzleStatsDetail } = gameUis[answer.stats.game];
-  return <PuzzleStatsDetail stats={answer.stats} yourOutcome={answer.yourOutcome} />;
 }

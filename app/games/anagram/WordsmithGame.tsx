@@ -6,18 +6,21 @@ import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import { ShareButton } from "~/components/ShareButton";
 import { useIsHydrated } from "~/hooks/useIsHydrated";
 
+import { wordsmithRules } from "../../../games/anagram";
 import { goalWordsOf } from "../../../games/anagram/goal-words";
 import { shuffleLetters } from "../../../games/anagram/letters";
 import { isDone, outcomeOf } from "../../../games/anagram/outcome";
 import { submitWord } from "../../../games/anagram/progress";
 import { shareText } from "../../../games/anagram/share";
-import type { GameProps } from "../game-ui";
+import type { GameBundle, GameProps } from "../game-ui";
 import { feedbackFor, type SubmissionFeedback } from "./feedback";
 import { FoundWordsList } from "./FoundWordsList";
 import { GoalWords } from "./GoalWords";
 import { LetterTiles } from "./LetterTiles";
 import { MilestoneTrack } from "./MilestoneTrack";
+import { WordsmithPuzzleStats } from "./PuzzleStats";
 import { ResultPanel } from "./ResultPanel";
+import { WordsmithRules } from "./Rules";
 import { wordsmithUi } from "./ui";
 
 const MAX_WORD_LENGTH = 20;
@@ -117,3 +120,10 @@ function EveryWordCelebration({ wordCount }: { wordCount: number }) {
     </div>
   );
 }
+
+export const wordsmithBundle: GameBundle<"anagram"> = {
+  Game: WordsmithGame,
+  rules: wordsmithRules,
+  Rules: WordsmithRules,
+  PuzzleStatsDetail: WordsmithPuzzleStats,
+};

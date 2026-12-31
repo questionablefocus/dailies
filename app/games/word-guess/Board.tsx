@@ -1,5 +1,6 @@
 import { evaluateGuess, type LetterFeedback } from "../../../games/word-guess/evaluation";
-import { MAX_GUESSES, WORD_LENGTH } from "../../../games/word-guess/puzzle";
+import { MAX_GUESSES } from "../../../games/word-guess/puzzle";
+import { Tile, TILE_POSITIONS } from "./Tile";
 import { FEEDBACK_COLOURS, FEEDBACK_LABELS, TILE_REVEAL_STAGGER_MS, TYPED_TILE } from "./tileStyles";
 
 interface BoardProps {
@@ -13,7 +14,6 @@ interface BoardProps {
 }
 
 const ROW_INDEXES = Array.from({ length: MAX_GUESSES }, (_, rowIndex) => rowIndex);
-export const TILE_POSITIONS = Array.from({ length: WORD_LENGTH }, (_, position) => position);
 
 export function Board({ answer, guesses, currentGuess, revealingRowIndex, rejectionCount }: BoardProps) {
   const isStillGuessing = guesses.length < MAX_GUESSES && !guesses.includes(answer);
@@ -122,31 +122,5 @@ function TileRow({
     <fieldset aria-label={`Guess ${rowNumber}`} className={`grid min-w-0 grid-cols-5 gap-1.5 ${className}`}>
       {children}
     </fieldset>
-  );
-}
-
-/** One letter on the board, with its feedback as an accessible label. */
-export function Tile({
-  label,
-  letter,
-  className,
-  animationDelayMs,
-}: {
-  label: string;
-  letter?: string;
-  className: string;
-  animationDelayMs?: number;
-}) {
-  return (
-    <div
-      // A tile is a letter plus its feedback. No native element names that, so it's an image with a label.
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-      role="img"
-      aria-label={label}
-      style={animationDelayMs === undefined ? undefined : { animationDelay: `${animationDelayMs}ms` }}
-      className={`flex aspect-square items-center justify-center rounded-md border-2 text-3xl font-bold uppercase select-none ${className}`}
-    >
-      {letter}
-    </div>
   );
 }

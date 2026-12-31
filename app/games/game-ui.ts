@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 
 import type { GameSlug } from "../../games/catalog";
+import type { ProgressRules } from "../../games/game-rules";
 import type { OutcomeOf, ProgressOf, PublicPuzzleOf } from "../../games/rules";
 import type { PlayerGameStatsOf, PuzzleStatsOf } from "../../server/stats/stats";
 
@@ -31,20 +32,35 @@ export interface GameTheme {
 }
 
 /**
- * What pages need from each game's UI outside the game itself (the game is in `game-components.ts`), so they never
- * branch on which game it is.
+ * Lightweight UI chrome shared by Home, Archive, Stats, and game headers: only colours and the inline SVG icon, so
+ * shared pages never pull in any game's rules, board, or stats components.
  */
-export interface GameUi<G extends GameSlug> {
+export interface GameUi {
   theme: GameTheme;
   /** The game's icon: shapes for a 24×24 SVG that `GameIcon` draws in the text colour (stroked by default). */
   Icon: ComponentType;
+}
+
+/**
+ * How everyone did on one puzzle, shown on the game page once the player's own play counts. `yourOutcome` is the
+ * player's outcome as counted in `stats`, to pick out; null while their play isn't counted.
+ */
+export type PuzzleStatsDetail<G extends GameSlug> = ComponentType<{
+  stats: PuzzleStatsOf<G>;
+  yourOutcome: OutcomeOf<G> | null;
+}>;
+
+/** The game's own stats for a player who has played it, shown on `/stats` below the streaks every game has. */
+export type PlayerStatsDetail<G extends GameSlug> = ComponentType<{ stats: PlayerGameStatsOf<G> }>;
+
+/**
+ * Everything a game's daily puzzle page needs, bundled into that game's own lazy chunk so Home, Archive, Stats, and
+ * other games' pages never load it.
+ */
+export interface GameBundle<G extends GameSlug> {
+  Game: ComponentType<GameProps<G>>;
+  rules: ProgressRules<PublicPuzzleOf<G>, ProgressOf<G>, OutcomeOf<G>>;
   /** How to play the game, shown in the game's help panel. */
   Rules: ComponentType;
-  /**
-   * How everyone did on one puzzle, shown on the game page once the player's own play counts. `yourOutcome` is the
-   * player's outcome as counted in `stats`, to pick out; null while their play isn't counted.
-   */
-  PuzzleStatsDetail: ComponentType<{ stats: PuzzleStatsOf<G>; yourOutcome: OutcomeOf<G> | null }>;
-  /** The game's own stats for a player who has played it, below the streaks every game has. */
-  PlayerStatsDetail: ComponentType<{ stats: PlayerGameStatsOf<G> }>;
+  PuzzleStatsDetail: PuzzleStatsDetail<G>;
 }

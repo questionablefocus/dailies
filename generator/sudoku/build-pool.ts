@@ -104,7 +104,6 @@ function digFor(difficulty: Difficulty, solution: string, random: Random): Built
 export function findPoolPuzzleProblems(definition: unknown): string[] {
   const puzzle = parsePuzzle(definition);
   if (!puzzle) return [SHAPE_PROBLEM];
-  if (!puzzle.givens.includes("0")) return ["every cell is a given"];
   const { count, first } = countSolutions(puzzle.givens);
   if (count !== 1) return [`has ${count === 0 ? "no" : "more than one"} solution`];
   // Defensive sanity check: parsePuzzle already verified `puzzle.solution` is a valid completion of `puzzle.givens`,

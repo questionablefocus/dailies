@@ -5,10 +5,13 @@ import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import type { GridHandle } from "~/components/roving-grid";
 import { useIsHydrated } from "~/hooks/useIsHydrated";
 
+import { numberCrossRules } from "../../../games/number-cross";
 import { shareText, sizeName } from "../../../games/number-cross/share";
-import type { GameProps } from "../game-ui";
+import type { GameBundle, GameProps } from "../game-ui";
 import { Bank } from "./Bank";
 import { Grid } from "./Grid";
+import { NumberCrossPuzzleStats } from "./PuzzleStats";
+import { NumberCrossRules } from "./Rules";
 import { numberCrossLook, numberCrossUi } from "./ui";
 import { useNumberCrossGame } from "./useNumberCrossGame";
 
@@ -68,3 +71,10 @@ function useNumberCrossKeyboard(game: ReturnType<typeof useNumberCrossGame>, ena
     { enabled },
   );
 }
+
+export const numberCrossBundle: GameBundle<"number-cross"> = {
+  Game: NumberCrossGame,
+  rules: numberCrossRules,
+  Rules: NumberCrossRules,
+  PuzzleStatsDetail: NumberCrossPuzzleStats,
+};

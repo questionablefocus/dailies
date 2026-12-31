@@ -22,6 +22,7 @@ describe("Reading a Sudoku puzzle", () => {
       "givens that disagree with the solution",
       { ...sudokuPuzzle, givens: `6${sudokuPuzzle.givens.slice(1)}`, solution: sudokuPuzzle.solution },
     ],
+    ["givens with no empty cells", { ...sudokuPuzzle, givens: sudokuPuzzle.solution }],
     ["an unknown difficulty", { ...sudokuPuzzle, difficulty: "easy" }],
   ])("refuses %s", (_, definition) => {
     expect(parsePuzzle(definition)).toBeUndefined();

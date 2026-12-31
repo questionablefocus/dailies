@@ -3,7 +3,7 @@ import { isIntBetween, isRecord } from "../parse";
 /** A published Wordsmith puzzle. Stored as JSON in `puzzles.definition`. */
 export interface AnagramPuzzle {
   /** 7 distinct lowercase letters a–z, sorted alphabetically. */
-  readonly letters: string[];
+  readonly letters: readonly string[];
   /** Every accepted word for this puzzle, lowercase, sorted alphabetically. At least enough for the goal words. */
   readonly words: readonly string[];
   /** The words in `words` that use all 7 letters. At least one. */

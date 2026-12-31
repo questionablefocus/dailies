@@ -1,6 +1,6 @@
 import type { LetterFeedback } from "../../../games/word-guess/evaluation";
 import { MAX_GUESSES, WORD_LENGTH } from "../../../games/word-guess/puzzle";
-import { Tile, TILE_POSITIONS } from "./Board";
+import { Tile, TILE_POSITIONS } from "./Tile";
 import { FEEDBACK_COLOURS, FEEDBACK_LABELS, TYPED_TILE } from "./tileStyles";
 
 interface Example {

@@ -5,13 +5,16 @@ import { useFocusOnPhaseChange } from "~/components/focus-on-phase-change";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import { useIsHydrated } from "~/hooks/useIsHydrated";
 
+import { guessworkRules } from "../../../games/word-guess";
 import { evaluateGuess } from "../../../games/word-guess/evaluation";
 import { outcomeOf } from "../../../games/word-guess/game";
 import { shareText } from "../../../games/word-guess/share";
-import type { GameProps } from "../game-ui";
+import type { GameBundle, GameProps } from "../game-ui";
 import { Board } from "./Board";
 import { Keyboard } from "./Keyboard";
+import { GuessworkPuzzleStats } from "./PuzzleStats";
 import { ResultPanel } from "./ResultPanel";
+import { GuessworkRules } from "./Rules";
 import { FEEDBACK_LABELS } from "./tileStyles";
 import { useGuessworkGame } from "./useGuessworkGame";
 
@@ -74,3 +77,10 @@ function describeLatestGuess(answer: string, guesses: readonly string[]): string
   );
   return `Guess ${guesses.length}, ${guess.toUpperCase()}: ${letters.join(", ")}`;
 }
+
+export const guessworkBundle: GameBundle<"word-guess"> = {
+  Game: GuessworkGame,
+  rules: guessworkRules,
+  Rules: GuessworkRules,
+  PuzzleStatsDetail: GuessworkPuzzleStats,
+};
