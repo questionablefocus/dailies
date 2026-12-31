@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { linesOf, parsePuzzle, puzzleFromRepeatKey, repeatKeyOf, targetsOf } from "./puzzle";
+import { parsePuzzle, puzzleFromRepeatKey, repeatKeyOf, targetsOf } from "./puzzle";
 import { strikePuzzle } from "./test-puzzles";
 
 const withGridCell = (value: unknown) => ({
@@ -23,8 +23,13 @@ describe("Reading a Sum Strike puzzle definition", () => {
       "a solution that isn't true or false",
       { ...strikePuzzle, solution: strikePuzzle.solution.map(() => [1, 0, 1, 0, 1, 0, 1]) },
     ],
+    [
+      "a degenerate solution that strikes nothing",
+      { ...strikePuzzle, solution: strikePuzzle.solution.map((row) => row.map(() => true)) },
+    ],
     ["no solution", { grid: strikePuzzle.grid }],
     ["not an object", "grid"],
+    ["an array", []],
   ])("refuses a definition with %s", (_, definition) => {
     expect(parsePuzzle(definition)).toBeUndefined();
   });
@@ -37,6 +42,22 @@ describe("A Sum Strike puzzle's targets", () => {
       columns: [20, 24, 19, 20, 22, 27, 32],
     });
   });
+  it("changes only the affected row and column targets when a cell is struck instead of kept", () => {
+    const before = targetsOf(strikePuzzle);
+    const modified = {
+      ...strikePuzzle,
+      solution: strikePuzzle.solution.map((row, rowIndex) =>
+        row.map((keep, columnIndex) => (rowIndex === 0 && columnIndex === 0 ? false : keep)),
+      ),
+    };
+    const after = targetsOf(modified);
+    const digit = strikePuzzle.grid[0]![0]!;
+
+    expect(after.rows[0]).toBe(before.rows[0]! - digit);
+    expect(after.rows.slice(1)).toEqual(before.rows.slice(1));
+    expect(after.columns[0]).toBe(before.columns[0]! - digit);
+    expect(after.columns.slice(1)).toEqual(before.columns.slice(1));
+  });
 });
 
 describe("A Sum Strike puzzle's repeat key", () => {
@@ -46,15 +67,6 @@ describe("A Sum Strike puzzle's repeat key", () => {
     expect(digits).toBe(strikePuzzle.grid.flat().join(""));
     expect(pattern).toHaveLength(49);
     expect(pattern?.slice(0, 7)).toBe("1011101");
-  });
-});
-
-describe("A Sum Strike grid's lines", () => {
-  it("are its rows, then its columns", () => {
-    const { rows, columns } = linesOf(strikePuzzle.grid);
-
-    expect(rows[1]).toEqual(strikePuzzle.grid[1]);
-    expect(columns[2]).toEqual(strikePuzzle.grid.map((row) => row[2]));
   });
 });
 

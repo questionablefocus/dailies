@@ -1,3 +1,5 @@
+import { isRecord } from "../parse";
+
 /** A published Guesswork puzzle. Stored as JSON in `puzzles.definition`. */
 export interface WordGuessPuzzle {
   /** The hidden word: exactly 5 lowercase letters a–z. */
@@ -14,8 +16,8 @@ export function isFiveLetterWord(word: string): boolean {
 
 /** Reads a stored or submitted definition, returning it only if it has the shape of a Guesswork puzzle. */
 export function parsePuzzle(definition: unknown): WordGuessPuzzle | undefined {
-  if (typeof definition !== "object" || definition === null) return undefined;
-  const { answer } = definition as { answer?: unknown };
+  if (!isRecord(definition)) return undefined;
+  const { answer } = definition;
   if (typeof answer !== "string" || !isFiveLetterWord(answer)) return undefined;
   return { answer };
 }

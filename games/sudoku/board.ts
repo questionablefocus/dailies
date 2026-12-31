@@ -1,4 +1,5 @@
 import type { BoardMoves, MovePlayed } from "../move-log";
+import { isIntBetween, isRecord } from "../parse";
 import { type Cell, CELL_COUNT, givenAt, type PublicSudokuPuzzle, UNIT_COUNT, UNITS_OF_CELL } from "./puzzle";
 
 export type Move =
@@ -198,8 +199,8 @@ function noteBit(digit: number): number {
 
 /** The move, with only its own fields so nothing else a client sent is kept, or undefined if it isn't one. */
 function parseMove(value: unknown): Move | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const { action, cell, digit } = value as Record<string, unknown>;
+  if (!isRecord(value)) return undefined;
+  const { action, cell, digit } = value;
   if (action === "undo") return cell === undefined && digit === undefined ? { action } : undefined;
   if (!isCell(cell)) return undefined;
   if (action === "clear") return digit === undefined ? { action, cell } : undefined;
@@ -215,11 +216,11 @@ function sameMove(first: Move, second: Move): boolean {
 }
 
 function isCell(value: unknown): value is Cell {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < CELL_COUNT;
+  return isIntBetween(value, 0, CELL_COUNT - 1);
 }
 
 function isDigit(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 9;
+  return isIntBetween(value, 1, 9);
 }
 
 /** How Sudoku's moves play out on its board, for its move log. */

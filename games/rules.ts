@@ -1,10 +1,13 @@
 import { wordsmithRules } from "./anagram";
+import type { GameSlug } from "./catalog";
 import type { GameRules } from "./game-rules";
 import { numberCrossRules } from "./number-cross";
 import { sudokuRules } from "./sudoku";
 import { sumStrikeRules } from "./sum-strike";
 import { targetRules } from "./target";
 import { guessworkRules } from "./word-guess";
+
+export type { GameSlug };
 
 /** Every game's rules, by slug, as each `games/<game>/index.ts` types them. Adding a game adds its rules here. */
 const rulesBySlug = {
@@ -14,12 +17,9 @@ const rulesBySlug = {
   "sum-strike": sumStrikeRules,
   sudoku: sudokuRules,
   "number-cross": numberCrossRules,
-};
+} satisfies Record<GameSlug, { game: GameSlug }>;
 
 type RulesBySlug = typeof rulesBySlug;
-
-/** Every game's slug, as used in URLs, the API and stored rows. */
-export type GameSlug = keyof RulesBySlug;
 
 /** A game's puzzle definition, as its rules parse it. */
 export type PuzzleOf<G extends GameSlug> = NonNullable<ReturnType<RulesBySlug[G]["parsePuzzle"]>>;

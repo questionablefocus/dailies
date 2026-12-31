@@ -26,7 +26,7 @@ describe("Shuffling the Wordsmith letters", () => {
   });
 
   it("leaves the original letters untouched", () => {
-    shuffleLetters(letters, Math.random);
+    shuffleLetters(letters, sequence(0.2, 0.8, 0.5));
 
     expect(letters).toEqual(["a", "c", "e", "l", "n", "r", "t"]);
   });

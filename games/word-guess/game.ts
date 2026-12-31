@@ -1,10 +1,14 @@
+import { isIntBetween, isRecord } from "../parse";
 import { MAX_GUESSES, WORD_LENGTH, type WordGuessPuzzle } from "./puzzle";
 
 /** A player's progress on a puzzle. Stored as JSON in `plays.progress`. */
 export interface WordGuessProgress {
   /** Every accepted guess so far, normalised, in the order they were made. */
-  guesses: string[];
+  readonly guesses: string[];
 }
+
+/** Raw input length cap before normalising, to keep untrusted snapshots inside the Workers CPU budget. */
+const MAX_RAW_GUESS_LENGTH = 64;
 
 /** A play's result so far. Stored as JSON in `plays.outcome`. */
 export interface WordGuessOutcome {
@@ -33,6 +37,7 @@ export function startProgress(): WordGuessProgress {
 }
 
 export function normaliseGuess(input: string): string {
+  if (input.length > MAX_RAW_GUESS_LENGTH) return "";
   return input.trim().toLowerCase();
 }
 
@@ -66,15 +71,13 @@ export function isFinished(outcome: WordGuessOutcome): boolean {
   return outcome.solved || outcome.guesses >= MAX_GUESSES;
 }
 
-function isGuessCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_GUESSES;
-}
-
 /** An outcome stored with a play, if it has the shape of a Guesswork outcome. */
 export function parseOutcome(stored: unknown): WordGuessOutcome | undefined {
-  if (typeof stored !== "object" || stored === null) return undefined;
-  const { solved, guesses } = stored as Record<string, unknown>;
-  if (typeof solved !== "boolean" || !isGuessCount(guesses) || (solved && guesses === 0)) return undefined;
+  if (!isRecord(stored)) return undefined;
+  const { solved, guesses } = stored;
+  if (typeof solved !== "boolean" || !isIntBetween(guesses, 0, MAX_GUESSES) || (solved && guesses === 0)) {
+    return undefined;
+  }
   return { solved, guesses };
 }
 
@@ -95,13 +98,13 @@ export function extendsProgress(saved: WordGuessProgress, next: WordGuessProgres
 export function replayProgress(
   puzzle: WordGuessPuzzle,
   snapshot: unknown,
-  isValidGuess: IsValidGuess,
+  isValidGuess: (word: string, guessIndex: number) => boolean,
 ): ProgressValidationResult {
   if (!isProgressShaped(snapshot)) return { valid: false, reason: "malformed" };
 
   let progress = startProgress();
   for (const [guessIndex, guess] of snapshot.guesses.entries()) {
-    const result = submitGuess(puzzle, progress, guess, isValidGuess);
+    const result = submitGuess(puzzle, progress, guess, (word) => isValidGuess(word, guessIndex));
     if (!result.accepted) return { valid: false, reason: result.reason, guessIndex };
     progress = result.progress;
   }
@@ -109,7 +112,11 @@ export function replayProgress(
 }
 
 function isProgressShaped(value: unknown): value is WordGuessProgress {
-  if (typeof value !== "object" || value === null) return false;
-  const { guesses } = value as { guesses?: unknown };
-  return Array.isArray(guesses) && guesses.every((guess) => typeof guess === "string");
+  if (!isRecord(value)) return false;
+  const { guesses } = value;
+  return (
+    Array.isArray(guesses) &&
+    guesses.length <= MAX_GUESSES + 1 &&
+    guesses.every((guess) => typeof guess === "string" && guess.length <= MAX_RAW_GUESS_LENGTH)
+  );
 }

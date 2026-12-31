@@ -29,11 +29,19 @@ describe("A Sum Strike play's outcome", () => {
     expect([isFinished(outOfLives), countsTowardStreak(outOfLives)]).toEqual([false, false]);
   });
 
-  it("reads back a stored outcome, refusing one of the wrong shape", () => {
+  it("reads back a stored outcome, refusing one of the wrong shape or impossible state", () => {
     expect(parseOutcome(JSON.parse(JSON.stringify(solvedOutcome)))).toEqual(solvedOutcome);
+    expect(parseOutcome({ solved: false, mistakes: 3, restarts: 0 })).toEqual({
+      solved: false,
+      mistakes: 3,
+      restarts: 0,
+    });
+    expect(parseOutcome({ solved: true, mistakes: 3, restarts: 0 })).toBeUndefined();
     expect(parseOutcome({ ...solvedOutcome, mistakes: 4 })).toBeUndefined();
     expect(parseOutcome({ ...solvedOutcome, restarts: -1 })).toBeUndefined();
+    expect(parseOutcome({ ...solvedOutcome, restarts: Number.MAX_SAFE_INTEGER + 1 })).toBeUndefined();
     expect(parseOutcome({ mistakes: 0, restarts: 0 })).toBeUndefined();
+    expect(parseOutcome([])).toBeUndefined();
   });
 });
 

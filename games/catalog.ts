@@ -1,18 +1,4 @@
-import type { GameSlug } from "./rules";
-
-/** Every game's slug, as used in URLs, the API and stored rows (the keys of `games/rules.ts`); import it from here. */
-export type { GameSlug };
-
-export interface Game {
-  slug: GameSlug;
-  name: string;
-  tagline: string;
-  /** The date puzzle #1 is the daily, as `YYYY-MM-DD`. */
-  firstPuzzleDate: string;
-}
-
-/** Every game's name and dates, by slug. Each game's rules are in `games/rules.ts`. */
-export const gameBySlug: { [G in GameSlug]: Game & { slug: G } } = {
+const gameDefinitions = {
   "word-guess": {
     slug: "word-guess",
     name: "Guesswork",
@@ -49,7 +35,21 @@ export const gameBySlug: { [G in GameSlug]: Game & { slug: G } } = {
     tagline: "Place the missing numbers so every sum in the grid is true.",
     firstPuzzleDate: "2026-12-31",
   },
-};
+} as const;
+
+/** Every game's slug, as used in URLs, the API and stored rows. */
+export type GameSlug = keyof typeof gameDefinitions;
+
+export interface Game {
+  slug: GameSlug;
+  name: string;
+  tagline: string;
+  /** The date puzzle #1 is the daily, as `YYYY-MM-DD`. */
+  firstPuzzleDate: string;
+}
+
+/** Every game's name and dates, by slug. Each game's rules are in `games/rules.ts`. */
+export const gameBySlug: { [G in GameSlug]: Game & { slug: G } } = gameDefinitions;
 
 /** Every game, in the order they're shown. */
 export const games: readonly Game[] = Object.values(gameBySlug);

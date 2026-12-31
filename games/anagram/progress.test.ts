@@ -69,8 +69,8 @@ describe("Submitting a word in Wordsmith", () => {
 });
 
 describe("Checking saved Wordsmith progress", () => {
-  it("accepts progress made of words found in this puzzle", () => {
-    expect(replayProgress(centralPuzzle, { foundWords: ["race", "central"] })).toEqual({
+  it("accepts progress made of words found in this puzzle, normalising casing and spaces", () => {
+    expect(replayProgress(centralPuzzle, { foundWords: ["  Race ", "CENTRAL"] })).toEqual({
       valid: true,
       progress: { foundWords: ["race", "central"] },
     });
@@ -96,12 +96,18 @@ describe("Checking saved Wordsmith progress", () => {
     });
   });
 
-  it.each([null, "race", {}, { foundWords: "race" }, { foundWords: ["race", 7] }])(
-    "rejects a snapshot that isn't progress: %j",
-    (snapshot) => {
-      expect(replayProgress(centralPuzzle, snapshot)).toEqual({ valid: false, reason: "malformed" });
-    },
-  );
+  it.each([
+    null,
+    [],
+    "race",
+    {},
+    { foundWords: "race" },
+    { foundWords: ["race", 7] },
+    { foundWords: [...centralPuzzle.words, "race"] },
+    { foundWords: ["a".repeat(100)] },
+  ])("rejects a snapshot that isn't progress: %j", (snapshot) => {
+    expect(replayProgress(centralPuzzle, snapshot)).toEqual({ valid: false, reason: "malformed" });
+  });
 });
 
 const found = (...foundWords: string[]) => ({ foundWords });
@@ -126,5 +132,14 @@ describe("Progress that moves forward in Wordsmith", () => {
 
   it("leaves out words from elsewhere that the rules don't accept", () => {
     expect(mergeProgress(centralPuzzle, found("acre"), found("clean", "race"))).toEqual(found("acre", "race"));
+  });
+
+  it("is idempotent when merging the same progress twice", () => {
+    const saved = found("acre", "care");
+    const other = found("crane", "acre", "lace");
+    const once = mergeProgress(centralPuzzle, saved, other);
+
+    expect(mergeProgress(centralPuzzle, saved, saved)).toEqual(saved);
+    expect(mergeProgress(centralPuzzle, once, other)).toEqual(once);
   });
 });

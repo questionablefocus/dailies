@@ -1,15 +1,16 @@
-import { isStepList, type Step } from "./steps";
+import { isIntBetween, isRecord } from "../parse";
+import { isStepList, normaliseStep, type Step } from "./steps";
 
 /** A published Target puzzle. Stored as JSON in `puzzles.definition`. */
 export interface TargetPuzzle {
   /** The six starting numbers, in the order the player sees them. */
-  numbers: number[];
+  readonly numbers: readonly number[];
   /** The number to make, from 101 to 999. */
   target: number;
   /** The fewest starting numbers that can make the target. */
   par: number;
   /** One way to make the target with `par` numbers. */
-  solution: Step[];
+  readonly solution: readonly Step[];
 }
 
 /**
@@ -24,6 +25,8 @@ export function publicDefinition({ numbers, target, par }: TargetPuzzle): Public
 }
 
 export const NUMBER_COUNT = 6;
+/** Every starting number is at most 100 and every target is at least 101, so at least two numbers are always needed. */
+export const MIN_PAR = 2;
 export const MIN_TARGET = 101;
 export const MAX_TARGET = 999;
 /** No starting number is above 100, so even the product of all six stays an exact whole number. */
@@ -31,13 +34,13 @@ export const MAX_STARTING_NUMBER = 100;
 
 /** Reads a stored or submitted definition, returning it only if it has the shape of a Target puzzle. */
 export function parsePuzzle(definition: unknown): TargetPuzzle | undefined {
-  if (typeof definition !== "object" || definition === null) return undefined;
-  const { numbers, target, par, solution } = definition as Record<string, unknown>;
+  if (!isRecord(definition)) return undefined;
+  const { numbers, target, par, solution } = definition;
   if (!Array.isArray(numbers) || numbers.length !== NUMBER_COUNT || !numbers.every(isStartingNumber)) return undefined;
-  if (!isWholeNumberFrom(target, MIN_TARGET, MAX_TARGET)) return undefined;
-  if (!isWholeNumberFrom(par, 1, NUMBER_COUNT)) return undefined;
+  if (!isIntBetween(target, MIN_TARGET, MAX_TARGET)) return undefined;
+  if (!isIntBetween(par, MIN_PAR, NUMBER_COUNT)) return undefined;
   if (!isStepList(solution)) return undefined;
-  return { numbers, target, par, solution };
+  return { numbers: [...numbers], target, par, solution: solution.map(normaliseStep) };
 }
 
 /**
@@ -50,9 +53,5 @@ export function repeatKeyOf(puzzle: Pick<TargetPuzzle, "numbers" | "target">): s
 }
 
 function isStartingNumber(value: unknown): value is number {
-  return isWholeNumberFrom(value, 1, MAX_STARTING_NUMBER);
-}
-
-function isWholeNumberFrom(value: unknown, min: number, max: number): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
+  return isIntBetween(value, 1, MAX_STARTING_NUMBER);
 }

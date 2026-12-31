@@ -1,9 +1,11 @@
+import { isIntBetween, isRecord } from "../parse";
+
 /** A published Sum Strike puzzle. Stored as JSON in `puzzles.definition`. */
 export interface SumStrikePuzzle {
   /** 7 rows of 7 digits, 1–9. */
-  grid: number[][];
+  readonly grid: number[][];
   /** Which cells stay (true) and which are struck out (false) in the one pattern that meets every target. */
-  solution: boolean[][];
+  readonly solution: readonly (readonly boolean[])[];
 }
 
 export const GRID_SIZE = 7;
@@ -20,10 +22,11 @@ export interface ByLine<T> {
 
 /** Reads a stored or submitted definition, returning it only if it has the shape of a Sum Strike puzzle. */
 export function parsePuzzle(definition: unknown): SumStrikePuzzle | undefined {
-  if (typeof definition !== "object" || definition === null) return undefined;
-  const { grid, solution } = definition as Record<string, unknown>;
+  if (!isRecord(definition)) return undefined;
+  const { grid, solution } = definition;
   if (!isSquareOf(grid, isDigit) || !isSquareOf(solution, isBoolean)) return undefined;
-  return { grid, solution };
+  if (!solution.some((row) => row.includes(false))) return undefined;
+  return { grid: grid.map((row) => row.slice()), solution: solution.map((row) => row.slice()) };
 }
 
 /** A grid's lines: its 7 rows, then its 7 columns, each as its 7 cells in order. */
@@ -90,11 +93,11 @@ export function isOnGrid(cell: readonly unknown[]): cell is Cell {
 }
 
 function isGridIndex(index: unknown): boolean {
-  return typeof index === "number" && Number.isInteger(index) && index >= 0 && index < GRID_SIZE;
+  return isIntBetween(index, 0, GRID_SIZE - 1);
 }
 
 function isDigit(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 9;
+  return isIntBetween(value, 1, 9);
 }
 
 function isBoolean(value: unknown): value is boolean {

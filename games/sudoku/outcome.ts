@@ -1,3 +1,4 @@
+import { isRecord } from "../parse";
 import { isSolved } from "./board";
 import { boardOf, type SudokuProgress } from "./progress";
 import { type Difficulty, isDifficulty, type PublicSudokuPuzzle } from "./puzzle";
@@ -25,8 +26,8 @@ export function countsTowardStreak(outcome: SudokuOutcome): boolean {
 
 /** An outcome stored earlier, if it has the shape of a Sudoku outcome. */
 export function parseOutcome(stored: unknown): SudokuOutcome | undefined {
-  if (typeof stored !== "object" || stored === null) return undefined;
-  const { solved, difficulty } = stored as Record<string, unknown>;
+  if (!isRecord(stored)) return undefined;
+  const { solved, difficulty } = stored;
   if (typeof solved !== "boolean" || !isDifficulty(difficulty)) return undefined;
   return { solved, difficulty };
 }

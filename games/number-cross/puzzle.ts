@@ -1,3 +1,4 @@
+import { isIntBetween, isRecord } from "../parse";
 import { weekdayOf } from "../weekday";
 
 export const SIZES = ["small", "medium", "large"] as const;
@@ -58,10 +59,10 @@ const layouts = new WeakMap<NumberCrossPuzzle, Layout>();
  * (at least one). Uniqueness and the size's bounds are the generator's.
  */
 export function parsePuzzle(definition: unknown): NumberCrossPuzzle | undefined {
-  if (typeof definition !== "object" || definition === null) return undefined;
-  const { size, grid, blanks } = definition as Record<string, unknown>;
+  if (!isRecord(definition)) return undefined;
+  const { size, grid, blanks } = definition;
   if (!isSize(size) || !isGridOf(GRID_SIZE_BY_SIZE[size], grid) || !Array.isArray(blanks)) return undefined;
-  const puzzle: NumberCrossPuzzle = { size, grid: grid.map((row) => [...row]), blanks: [] };
+  const puzzle: NumberCrossPuzzle = { size, grid: grid.map((row) => row.slice()), blanks: [] };
   for (const blank of blanks) {
     if (!Array.isArray(blank) || !isCellWithin(grid.length, blank)) return undefined;
     puzzle.blanks.push([blank[0], blank[1]]);
@@ -316,11 +317,11 @@ function keyOf([row, column]: Cell): number {
 }
 
 function isSize(value: unknown): value is Size {
-  return SIZES.includes(value as Size);
+  return SIZES.some((size) => size === value);
 }
 
 function isOperator(value: unknown): value is Operator {
-  return OPERATORS.includes(value as Operator);
+  return OPERATORS.some((operator) => operator === value);
 }
 
 function isSquare(value: unknown): value is Square {
@@ -330,7 +331,7 @@ function isSquare(value: unknown): value is Square {
 
 /** A whole number from 1 to 99, as every number in the grid is. */
 export function isGridNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= SMALLEST_NUMBER && value <= LARGEST_NUMBER;
+  return isIntBetween(value, SMALLEST_NUMBER, LARGEST_NUMBER);
 }
 
 function isGridOf(width: number, value: unknown): value is Square[][] {
@@ -342,10 +343,7 @@ function isGridOf(width: number, value: unknown): value is Square[][] {
 }
 
 function isCellWithin(width: number, cell: readonly unknown[]): cell is Cell {
-  return (
-    cell.length === 2 &&
-    cell.every((index) => Number.isInteger(index) && (index as number) >= 0 && (index as number) < width)
-  );
+  return cell.length === 2 && cell.every((index) => isIntBetween(index, 0, width - 1));
 }
 
 /** True when a move's cell could be on a grid of any size; whether it's one of the puzzle's blanks is up to the rules. */

@@ -3,21 +3,9 @@ import { countsTowardStreak, isFinished, outcomeOf, parseOutcome, type SudokuOut
 import { extendsProgress, hasStarted, replayProgress, startProgress, type SudokuProgress } from "./progress";
 import { parsePuzzle, type PublicSudokuPuzzle, repeatKeyOf, type SudokuPuzzle } from "./puzzle";
 
-/** Each puzzle's public part, made once, so replays against either share the boards the move log remembers. */
-const publicPuzzles = new WeakMap<SudokuPuzzle, PublicSudokuPuzzle>();
-
-/**
- * What players get of a puzzle: the givens and difficulty, never the solution. The same object every time for a
- * puzzle, because the move log remembers boards by puzzle object: a save checks the sent log against it here, then
- * works out the outcome from the board that check left, rather than replaying the log a third time.
- */
-function publicDefinition(puzzle: SudokuPuzzle): PublicSudokuPuzzle {
-  let publicPuzzle = publicPuzzles.get(puzzle);
-  if (!publicPuzzle) {
-    publicPuzzle = { givens: puzzle.givens, difficulty: puzzle.difficulty };
-    publicPuzzles.set(puzzle, publicPuzzle);
-  }
-  return publicPuzzle;
+/** What players get of a puzzle: the givens and difficulty, never the solution. */
+function publicDefinition({ givens, difficulty }: SudokuPuzzle): PublicSudokuPuzzle {
+  return { givens, difficulty };
 }
 
 /**
@@ -32,7 +20,7 @@ export const sudokuRules: GameRules<SudokuPuzzle, SudokuProgress, SudokuOutcome,
   publicDefinition,
   startProgress,
   hasStarted,
-  validateProgress: (puzzle, snapshot) => progressIfValid(replayProgress(publicDefinition(puzzle), snapshot)),
+  validateProgress: (puzzle, snapshot) => progressIfValid(replayProgress(puzzle, snapshot)),
   parseStoredProgress: (puzzle, stored) => progressIfValid(replayProgress(puzzle, stored)),
   extendsProgress,
   outcomeOf,

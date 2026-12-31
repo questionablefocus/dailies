@@ -6,6 +6,7 @@
  */
 
 import type { MoveLogProgress } from "./move-log";
+import { isIntBetween, isRecord } from "./parse";
 
 export const LIVES = 3;
 
@@ -54,9 +55,10 @@ export function isMistakeFree(outcome: LivesOutcome): boolean {
 
 /** The lives fields of an outcome stored earlier, if they have the right shape. */
 export function parseLivesOutcome(stored: unknown): LivesOutcome | undefined {
-  if (typeof stored !== "object" || stored === null) return undefined;
-  const { solved, mistakes, restarts } = stored as Record<string, unknown>;
-  if (typeof solved !== "boolean" || !isCount(mistakes, LIVES) || !isCount(restarts)) return undefined;
+  if (!isRecord(stored)) return undefined;
+  const { solved, mistakes, restarts } = stored;
+  if (typeof solved !== "boolean" || !isIntBetween(mistakes, 0, LIVES) || !isIntBetween(restarts, 0)) return undefined;
+  if (solved && mistakes === LIVES) return undefined;
   return { solved, mistakes, restarts };
 }
 
@@ -89,8 +91,4 @@ export function createLives<Puzzle, Move extends MoveWithAction, Board extends B
   }
 
   return { phaseOf, outcomeOf };
-}
-
-function isCount(value: unknown, max = Number.MAX_SAFE_INTEGER): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max;
 }

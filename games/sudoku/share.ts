@@ -1,7 +1,8 @@
+import { gameBySlug } from "../catalog";
 import type { SudokuOutcome } from "./outcome";
 import type { Difficulty } from "./puzzle";
 
-const GAME_NAME = "Sudoku";
+const GAME_NAME = gameBySlug.sudoku.name;
 
 const DIFFICULTY_NAMES: Record<Difficulty, string> = { medium: "Medium", hard: "Hard", expert: "Expert" };
 

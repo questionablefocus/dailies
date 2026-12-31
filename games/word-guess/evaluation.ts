@@ -5,10 +5,12 @@ export type LetterFeedback = "correct" | "present" | "absent";
  * answer outside the positions the guess already has `correct`.
  */
 export function evaluateGuess(answer: string, guess: string): LetterFeedback[] {
-  const unmatchedAnswerLetters = countUnmatchedAnswerLetters(answer, guess);
+  const answerLetters = [...answer];
+  const guessLetters = [...guess];
+  const unmatchedAnswerLetters = countUnmatchedAnswerLetters(answerLetters, guessLetters);
 
-  return [...guess].map((letter, index) => {
-    if (letter === answer[index]) return "correct";
+  return guessLetters.map((letter, index) => {
+    if (letter === answerLetters[index]) return "correct";
 
     const remaining = unmatchedAnswerLetters.get(letter) ?? 0;
     if (remaining === 0) return "absent";
@@ -18,10 +20,13 @@ export function evaluateGuess(answer: string, guess: string): LetterFeedback[] {
   });
 }
 
-function countUnmatchedAnswerLetters(answer: string, guess: string): Map<string, number> {
+function countUnmatchedAnswerLetters(
+  answerLetters: readonly string[],
+  guessLetters: readonly string[],
+): Map<string, number> {
   const counts = new Map<string, number>();
-  [...answer].forEach((letter, index) => {
-    if (guess[index] !== letter) counts.set(letter, (counts.get(letter) ?? 0) + 1);
+  answerLetters.forEach((letter, index) => {
+    if (guessLetters[index] !== letter) counts.set(letter, (counts.get(letter) ?? 0) + 1);
   });
   return counts;
 }
@@ -33,8 +38,10 @@ export function keyboardState(answer: string, guesses: readonly string[]): Reado
   const bestFeedbackByLetter = new Map<string, LetterFeedback>();
 
   for (const guess of guesses) {
+    const guessLetters = [...guess];
     evaluateGuess(answer, guess).forEach((feedback, index) => {
-      const letter = guess[index] as string;
+      const letter = guessLetters[index];
+      if (letter === undefined) return;
       const known = bestFeedbackByLetter.get(letter);
       if (!known || FEEDBACK_STRENGTH[feedback] > FEEDBACK_STRENGTH[known]) {
         bestFeedbackByLetter.set(letter, feedback);

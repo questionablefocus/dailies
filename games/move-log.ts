@@ -1,3 +1,5 @@
+import { isRecord } from "./parse";
+
 /**
  * Progress as an append-only log of moves, for games whose state is a board the moves are replayed on (Sum Strike and
  * Sudoku). A game supplies how its moves play out on its board (`BoardMoves`), its name and its move cap; the log
@@ -7,7 +9,7 @@
 
 /** A player's progress on one puzzle: every move, in order. Stored as JSON in `plays.progress`. */
 export interface MoveLogProgress<Move> {
-  moves: Move[];
+  readonly moves: readonly Move[];
 }
 
 /** What a move did to a board in play, or why the rules refuse it (leaving the board as it was). */
@@ -109,12 +111,12 @@ export function createMoveLog<
 
   /** Makes a move on the board the progress leads to, adding it to the log if the rules allow it. */
   function submitMove(puzzle: Puzzle, progress: Progress, move: Move): SubmitMoveResult<Move, Board, Effect, Refusal> {
-    if (isFull(progress)) return { accepted: false, reason: "too_many_moves" };
     const ownFields = game.parseMove(move);
     if (ownFields === undefined) throw new TypeError(`Not a ${game.name} move: ${JSON.stringify(move)}`);
     const board = game.copyToPlay(boardOf(puzzle, progress));
     const played = game.playMove(puzzle, board, ownFields);
     if (!played.accepted) return played;
+    if (isFull(progress)) return { accepted: false, reason: "too_many_moves" };
     const extended = { moves: [...progress.moves, ownFields] };
     rememberBoard(puzzle, extended, board);
     return { accepted: true, progress: extended, board, effect: played.effect };
@@ -139,8 +141,8 @@ export function createMoveLog<
 
   /** The log's moves, each with only its own fields, if it has the shape of a log and isn't over the cap. */
   function parseProgress(snapshot: unknown): Progress | undefined {
-    if (typeof snapshot !== "object" || snapshot === null) return undefined;
-    const { moves } = snapshot as Record<string, unknown>;
+    if (!isRecord(snapshot)) return undefined;
+    const { moves } = snapshot;
     if (!Array.isArray(moves) || moves.length > game.maxMoves) return undefined;
     const parsed: Move[] = [];
     for (const value of moves) {
