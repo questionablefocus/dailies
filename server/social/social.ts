@@ -26,12 +26,17 @@ export type FollowResult =
   | { kind: "answered"; profile: FriendProfile; following: number; answer: FollowAnswer };
 
 /**
- * What following back or removing a follower did: answered, or found nobody following the account with that ID, or
- * an account that hasn't started Friends.
+ * What a change on one of the Friends lists did (follow back, remove, unfollow): answered, or found nobody in the list
+ * with that ID, or an account that hasn't started Friends.
  */
-export type FollowerChange =
+export type FriendsListChange =
   | { kind: "answered"; answer: FollowAnswer }
-  | { kind: "not-a-follower" }
+  | { kind: "not-in-your-list" }
+  | { kind: "not-started" };
+
+/** What a change in settings did (rename, New code): the profile as it is now and the answer, or no profile. */
+export type SettingsChange =
+  | { kind: "answered"; profile: FriendProfile; answer: FollowAnswer }
   | { kind: "not-started" };
 
 /** One page of the account's followers, and which page it is, once a page past the last there can be is pulled back. */
@@ -58,7 +63,12 @@ const CODE_TRIES = 5;
 /** How long a code given up stays out of use: longer than a stale link or screenshot is likely to be used. */
 const RETIRED_CODE_DAYS = 365;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** After giving a code up, how long until the account may give up another (New code), or start Friends again. */
+const NEW_CODE_AFTER_MS = HOUR_MS;
+const START_AGAIN_AFTER_MS = DAY_MS;
 
 /**
  * Social application service: who is in Friends, by the auth service's account ID only (PLAN.md §1.5 "Social"). Reads
@@ -85,12 +95,17 @@ export function createSocial(db: D1Database) {
     ): Promise<{ problem: string } | { profile: FriendProfile; following: number }> {
       const check = checkDisplayName(typedName);
       if (!check.ok) return { problem: check.problem };
-      // An account that started already (another tab) may follow people by now.
-      const [profile, following] = await Promise.all([
-        insertProfile(accountId, check.name, now),
+      // An account that started already (another tab) keeps its profile, and may follow people by now.
+      const [existing, following, lastRetiredAt] = await Promise.all([
+        profiles.find(accountId),
         follows.countFollowing(accountId),
+        profiles.lastRetiredAt(accountId),
       ]);
-      return { profile, following };
+      if (existing) return { profile: existing, following };
+      if (isWithin(lastRetiredAt, START_AGAIN_AFTER_MS, now)) {
+        return { problem: "You left Friends less than a day ago. You can start again a day after leaving." };
+      }
+      return { profile: await insertProfile(accountId, check.name, now), following };
     },
 
     countFollowing(accountId: string): Promise<number> {
@@ -150,53 +165,105 @@ export function createSocial(db: D1Database) {
      * Follows back someone who follows the account (no one else). It isn't held back by their 500 followers, only by
      * the account's own 100 and the ceiling of 600 that only following and unfollowing in turn can reach.
      */
-    async followBack(accountId: string, publicId: string, now: Date): Promise<FollowerChange> {
+    async followBack(accountId: string, publicId: string, now: Date): Promise<FriendsListChange> {
       const [profile, following] = await Promise.all([profiles.find(accountId), follows.countFollowing(accountId)]);
       if (!profile) return { kind: "not-started" };
-      if (following >= CAPS.mostFollowing) return answeredChange(problem(AT_THE_CAP));
+      if (following >= CAPS.mostFollowing) return answeredListChange(problem(AT_THE_CAP));
       const followed = await follows.follow(accountId, { by: "follower", publicId }, now.toISOString(), CAPS);
       switch (followed.outcome) {
         case "followed":
-          return answeredChange(note(`You're following ${followed.displayName}.`));
+          return answeredListChange(note(`You're following ${followed.displayName}.`));
         case "already-following":
-          return answeredChange(note(`You already follow ${followed.displayName}.`));
+          return answeredListChange(note(`You already follow ${followed.displayName}.`));
         case "refused":
-          return answeredChange(problem(`Couldn't follow ${followed.displayName} back right now.`));
+          return answeredListChange(problem(`Couldn't follow ${followed.displayName} back right now.`));
         case "nobody":
-          return { kind: "not-a-follower" };
+          return { kind: "not-in-your-list" };
       }
     },
 
     /**
-     * Stops someone following the account; nobody is told. The answer says how they can follow again: from their
-     * Followers page if the account follows them, otherwise with its code.
+     * Stops someone following the account; nobody is told. The answer says how they can follow again, if they can:
+     * from their Followers page if the account follows them, or else with its code, unless it has 500 followers or
+     * more, when a code brings it no more.
      */
-    async removeFollower(accountId: string, publicId: string): Promise<FollowerChange> {
+    async removeFollower(accountId: string, publicId: string): Promise<FriendsListChange> {
       const [profile, removed] = await Promise.all([
         profiles.find(accountId),
-        follows.endFollow(accountId, publicId, "follower"),
+        follows.removeFollower(accountId, publicId),
       ]);
       if (!profile) return { kind: "not-started" };
-      if (!removed) return { kind: "not-a-follower" };
-      const { displayName, youFollowThem } = removed;
-      return answeredChange(
-        note(
-          youFollowThem
-            ? `${displayName} can follow you back from their Followers page.`
-            : `${displayName} can follow you again with your code.`,
-        ),
+      if (!removed) return { kind: "not-in-your-list" };
+      const { displayName, youFollowThem, yourFollowers } = removed;
+      if (youFollowThem)
+        return answeredListChange(note(`${displayName} can follow you back from their Followers page.`));
+      if (yourFollowers - 1 >= CAPS.mostFollowers)
+        return answeredListChange(note(`${displayName} no longer follows you.`));
+      return answeredListChange(
+        note(`${displayName} can follow you again with your code. To stop that, get a new code.`),
       );
     },
 
-    /** Stops following someone by their public ID, and returns their name, or undefined if the account didn't follow them. */
-    async unfollow(accountId: string, publicId: string): Promise<string | undefined> {
-      return (await follows.endFollow(accountId, publicId, "following"))?.displayName;
+    /** Stops following someone by their public ID. */
+    async unfollow(accountId: string, publicId: string): Promise<FriendsListChange> {
+      const [profile, name] = await Promise.all([profiles.find(accountId), follows.unfollow(accountId, publicId)]);
+      if (!profile) return { kind: "not-started" };
+      if (name === undefined) return { kind: "not-in-your-list" };
+      return answeredListChange(note(`You no longer follow ${name}.`));
+    },
+
+    /** Gives the account a new name, once it passes the name rules. */
+    async rename(accountId: string, typedName: string): Promise<SettingsChange> {
+      const check = checkDisplayName(typedName);
+      if (!check.ok) {
+        const profile = await profiles.find(accountId);
+        return profile ? { kind: "answered", profile, answer: problem(check.problem) } : { kind: "not-started" };
+      }
+      const profile = await profiles.rename(accountId, check.name);
+      if (!profile) return { kind: "not-started" };
+      return { kind: "answered", profile, answer: note(`Friends see you as ${profile.displayName} now.`) };
+    },
+
+    /**
+     * Gives the account a new random code, retiring the old one for a year, at most once an hour (counted in D1 per
+     * account, through the codes it gave up). People who follow the account keep following it.
+     */
+    async newCode(accountId: string, now: Date): Promise<SettingsChange> {
+      const [profile, lastRetiredAt] = await Promise.all([profiles.find(accountId), profiles.lastRetiredAt(accountId)]);
+      if (!profile) return { kind: "not-started" };
+      if (isWithin(lastRetiredAt, NEW_CODE_AFTER_MS, now)) {
+        return { kind: "answered", profile, answer: problem("You can get a new code once an hour. Try again later.") };
+      }
+      const times = { now: now.toISOString(), codesRetiredSince: codesRetiredSince(now) };
+      for (let attempt = 1; attempt <= CODE_TRIES; attempt++) {
+        const codes = { oldCode: profile.friendCode, newCode: newFriendCode() };
+        // oxlint-disable-next-line no-await-in-loop -- each try is only needed if the one before drew a code in use
+        const replaced = await profiles.replaceCode(accountId, codes, times);
+        if (!replaced) return { kind: "not-started" };
+        if (replaced.friendCode !== profile.friendCode) {
+          return {
+            kind: "answered",
+            profile: replaced,
+            answer: note("Your new code is ready. Your old code no longer works."),
+          };
+        }
+      }
+      throw new Error(`No free friend code in ${CODE_TRIES} tries`);
+    },
+
+    /**
+     * Leaves Friends: the account's code is retired, its follows either way and its profile deleted, at once and
+     * without notice. It can start again a day later, with a new code and public ID.
+     */
+    async leave(accountId: string, now: Date): Promise<"left" | "not-started"> {
+      if (!(await profiles.find(accountId))) return "not-started";
+      await profiles.leave(accountId, now.toISOString());
+      return "left";
     },
   };
 
   /** Stores a profile with a new random code and public ID, or finds the one the account has already. */
   async function insertProfile(accountId: string, displayName: string, now: Date): Promise<FriendProfile> {
-    const codesRetiredSince = new Date(now.getTime() - RETIRED_CODE_DAYS * DAY_MS).toISOString();
     for (let attempt = 1; attempt <= CODE_TRIES; attempt++) {
       // oxlint-disable-next-line no-await-in-loop -- each try is only needed if the one before drew a code in use
       const profile = await profiles.insertOrFindExisting(
@@ -207,7 +274,7 @@ export function createSocial(db: D1Database) {
           displayName,
           createdAt: now.toISOString(),
         },
-        { codesRetiredSince },
+        { codesRetiredSince: codesRetiredSince(now) },
       );
       if (profile) return profile;
     }
@@ -215,7 +282,17 @@ export function createSocial(db: D1Database) {
   }
 }
 
-function answeredChange(answer: FollowAnswer): FollowerChange {
+/** A code given up after this instant is still out of use. */
+function codesRetiredSince(now: Date): string {
+  return new Date(now.getTime() - RETIRED_CODE_DAYS * DAY_MS).toISOString();
+}
+
+/** Whether `instant` (an ISO timestamp, or null for never) is less than `ms` before `now`. */
+function isWithin(instant: string | null, ms: number, now: Date): boolean {
+  return instant !== null && now.getTime() - new Date(instant).getTime() < ms;
+}
+
+function answeredListChange(answer: FollowAnswer): FriendsListChange {
   return { kind: "answered", answer };
 }
 

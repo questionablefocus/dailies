@@ -55,7 +55,7 @@ export async function action({ request, context }: Route.ActionArgs) {
       : await social.removeFollower(accountId, person);
   if (change.kind === "not-started") return data<FollowersPageData>({ view: "not-started" }, 400);
   const list = { view: "followers" as const, ...(await social.followers(accountId, pageAsked(request))) };
-  if (change.kind === "not-a-follower") return data<FollowersPageData>({ ...list, answer: NOT_IN_YOUR_LIST }, 404);
+  if (change.kind === "not-in-your-list") return data<FollowersPageData>({ ...list, answer: NOT_IN_YOUR_LIST }, 404);
   return data<FollowersPageData>({ ...list, answer: change.answer }, change.answer.isProblem ? 400 : 200);
 }
 

@@ -199,3 +199,15 @@ describe("a follow from an account that hasn't started Friends (a crafted form)"
     expect(html).toMatch(/id="display-name"[^>]*value="Test"/);
   });
 });
+
+describe("an Unfollow from an account that hasn't started Friends (a crafted form, or a tab left open after leaving)", () => {
+  it("answers with the page that asks for a name first, as a visit would", async () => {
+    const sam = await inFriendsAs("Sam");
+    await sam.leave();
+
+    const response = await sam.unfollow("ANYONE");
+
+    expect(response.status).toBe(400);
+    expect(await answerTo(response)).toContain("Choose your name on Friends first");
+  });
+});

@@ -44,12 +44,15 @@ export function AddAFriend({ following, result }: { following: number; result?: 
         </button>
       </Form>
       {result && <FriendsAnswer answer={result} id="follow-answer" className="mt-2" />}
-      <nav aria-label="Your friends" className="mt-4 flex gap-6">
+      <nav aria-label="Your friends" className="mt-4 flex flex-wrap gap-x-6">
         <Link to="/friends/following" className="inline-flex min-h-11 items-center font-medium underline">
           {`Following · ${following}`}
         </Link>
         <Link to="/friends/followers" className="inline-flex min-h-11 items-center font-medium underline">
           Followers
+        </Link>
+        <Link to="/friends/settings" className="inline-flex min-h-11 items-center font-medium underline">
+          Settings
         </Link>
       </nav>
     </section>

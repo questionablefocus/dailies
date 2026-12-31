@@ -35,10 +35,31 @@ export type Follow =
   | { outcome: "followed" | "already-following" | "refused"; displayName: string }
   | { outcome: "nobody" };
 
+/** Someone who stopped following the account: whether it follows them, and its followers, before they stopped. */
+export interface RemovedFollower {
+  displayName: string;
+  youFollowThem: boolean;
+  yourFollowers: number;
+}
+
 /** Which way a follow runs from the account: someone it follows, or someone who follows it. */
 type Direction = "following" | "follower";
 
 export function createFollowRepository(db: D1Database) {
+  /** Deletes the follow between the account and the person with `publicId`, the way `direction` says it runs. */
+  const deleteFollow = (accountId: string, publicId: string, direction: Direction) => {
+    const [yours, theirs] =
+      direction === "following"
+        ? ["follower_account_id", "followed_account_id"]
+        : ["followed_account_id", "follower_account_id"];
+    return db
+      .prepare(
+        `DELETE FROM follows WHERE ${yours} = ?1
+         AND ${theirs} = (SELECT account_id FROM friend_profiles WHERE public_id = ?2)`,
+      )
+      .bind(accountId, publicId);
+  };
+
   return {
     async countFollowing(accountId: string): Promise<number> {
       const row = await db
@@ -69,7 +90,9 @@ export function createFollowRepository(db: D1Database) {
              WHERE follower.account_id = ?1 AND followed.${targetColumn} = ?2
                AND followed.account_id <> follower.account_id
                AND (SELECT COUNT(*) FROM follows WHERE follower_account_id = ?1) < ?4
-               AND CASE WHEN ${followsYou} THEN ${theirFollowers} < ?5 ELSE ?6 AND ${theirFollowers} < ?7 END
+               AND CASE WHEN ${followsYou} THEN ${theirFollowers} < ?5
+                        WHEN ?6 = 'code' THEN ${theirFollowers} < ?7
+                        ELSE 0 END
              ON CONFLICT DO NOTHING`,
           )
           .bind(
@@ -78,7 +101,7 @@ export function createFollowRepository(db: D1Database) {
             now,
             caps.mostFollowing,
             caps.mostFollowersEver,
-            target.by === "code" ? 1 : 0,
+            target.by,
             caps.mostFollowers,
           ),
         db
@@ -139,39 +162,46 @@ export function createFollowRepository(db: D1Database) {
       return { people, more: results.length > pageSize };
     },
 
+    /** Stops following the person with `publicId`, and returns their name, or undefined if the account didn't follow them. */
+    async unfollow(accountId: string, publicId: string): Promise<string | undefined> {
+      const [found] = await db.batch<{ display_name: string }>([
+        db
+          .prepare(
+            `SELECT them.display_name FROM follows JOIN friend_profiles AS them ON them.account_id = follows.followed_account_id
+             WHERE follows.follower_account_id = ?1 AND them.public_id = ?2`,
+          )
+          .bind(accountId, publicId),
+        deleteFollow(accountId, publicId, "following"),
+      ]);
+      return found?.results[0]?.display_name;
+    },
+
     /**
-     * Ends a follow between the account and the person with `publicId`: one the account makes (`following`, an
-     * unfollow) or one made of it (`follower`, a remove). Returns their name and whether the account follows them
-     * (as it stood before), or undefined if there was no such follow.
+     * Stops the person with `publicId` following the account. Returns their name, whether the account follows them and
+     * how many followers it had, as they stood before, or undefined if they didn't follow it.
      */
-    async endFollow(
-      accountId: string,
-      publicId: string,
-      direction: Direction,
-    ): Promise<{ displayName: string; youFollowThem: boolean } | undefined> {
-      const [yours, theirs] =
-        direction === "following"
-          ? ["follower_account_id", "followed_account_id"]
-          : ["followed_account_id", "follower_account_id"];
-      const [found] = await db.batch<{ display_name: string; you_follow_them: number }>([
+    async removeFollower(accountId: string, publicId: string): Promise<RemovedFollower | undefined> {
+      const [found] = await db.batch<{ display_name: string; you_follow_them: number; your_followers: number }>([
         db
           .prepare(
-            `SELECT them.display_name, EXISTS (
-               SELECT 1 FROM follows WHERE follower_account_id = ?1 AND followed_account_id = them.account_id
-             ) AS you_follow_them
-             FROM follows JOIN friend_profiles AS them ON them.account_id = follows.${theirs}
-             WHERE follows.${yours} = ?1 AND them.public_id = ?2`,
+            `SELECT them.display_name,
+               EXISTS (SELECT 1 FROM follows WHERE follower_account_id = ?1 AND followed_account_id = them.account_id)
+                 AS you_follow_them,
+               (SELECT COUNT(*) FROM follows WHERE followed_account_id = ?1) AS your_followers
+             FROM follows JOIN friend_profiles AS them ON them.account_id = follows.follower_account_id
+             WHERE follows.followed_account_id = ?1 AND them.public_id = ?2`,
           )
           .bind(accountId, publicId),
-        db
-          .prepare(
-            `DELETE FROM follows WHERE ${yours} = ?1
-             AND ${theirs} = (SELECT account_id FROM friend_profiles WHERE public_id = ?2)`,
-          )
-          .bind(accountId, publicId),
+        deleteFollow(accountId, publicId, "follower"),
       ]);
       const them = found?.results[0];
-      return them && { displayName: them.display_name, youFollowThem: them.you_follow_them === 1 };
+      return (
+        them && {
+          displayName: them.display_name,
+          youFollowThem: them.you_follow_them === 1,
+          yourFollowers: them.your_followers,
+        }
+      );
     },
   };
 }

@@ -1,7 +1,8 @@
 import { Form, Link, useNavigation } from "react-router";
 
 import type { FollowAnswer, Follower } from "../../server/social/social";
-import { FriendsAnswer, ROW_BUTTON_CLASS } from "./FriendsAnswer";
+import { FriendsAnswer } from "./FriendsAnswer";
+import { ROW_BUTTON_CLASS } from "./row-button";
 
 interface FollowersListProps {
   people: Follower[];

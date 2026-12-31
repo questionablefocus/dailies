@@ -39,13 +39,13 @@ export async function action({ request, context }: Route.ActionArgs) {
   const form = await request.formData();
   if (form.get("intent") !== "unfollow") refuseUnknownFriendsChange();
   const { social } = createServices(env);
-  const name = await social.unfollow(accountId, String(form.get("person") ?? ""));
+  const change = await social.unfollow(accountId, String(form.get("person") ?? ""));
+  if (change.kind === "not-started") return data<FollowingPageData>({ view: "not-started" }, 400);
   const people = await social.following(accountId);
-  if (name === undefined) {
-    return data<FollowingPageData>({ view: "following", people, answer: NOT_IN_YOUR_LIST }, { status: 404 });
+  if (change.kind === "not-in-your-list") {
+    return data<FollowingPageData>({ view: "following", people, answer: NOT_IN_YOUR_LIST }, 404);
   }
-  const answer = { message: `You no longer follow ${name}.`, isProblem: false };
-  return data<FollowingPageData>({ view: "following", people, answer });
+  return data<FollowingPageData>({ view: "following", people, answer: change.answer });
 }
 
 export default function FollowingPage({ loaderData, actionData }: Route.ComponentProps) {

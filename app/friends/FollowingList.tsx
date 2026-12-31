@@ -1,7 +1,8 @@
 import { Form, useNavigation } from "react-router";
 
 import type { FollowAnswer, FollowedPerson } from "../../server/social/social";
-import { FriendsAnswer, ROW_BUTTON_CLASS } from "./FriendsAnswer";
+import { FriendsAnswer } from "./FriendsAnswer";
+import { ROW_BUTTON_CLASS } from "./row-button";
 
 /** The people you follow, by name, each with Unfollow (no confirmation: following again takes their code). */
 export function FollowingList({ people, answer }: { people: FollowedPerson[]; answer?: FollowAnswer }) {

@@ -53,6 +53,73 @@ export function createProfileRepository(db: D1Database) {
       const row = stored?.results[0];
       return row ? profileFrom(row) : null;
     },
+
+    /** When the account last gave a code up (New code or Leave Friends), or null if it never has. */
+    async lastRetiredAt(accountId: string): Promise<string | null> {
+      const row = await db
+        .prepare("SELECT MAX(retired_at) AS retired_at FROM retired_friend_codes WHERE account_id = ?")
+        .bind(accountId)
+        .first<{ retired_at: string | null }>();
+      return row?.retired_at ?? null;
+    },
+
+    /** Gives the account's profile a new name, and returns the profile, or null if the account has none. */
+    async rename(accountId: string, displayName: string): Promise<FriendProfile | null> {
+      const [, stored] = await db.batch<ProfileRow>([
+        db.prepare("UPDATE friend_profiles SET display_name = ? WHERE account_id = ?").bind(displayName, accountId),
+        selectProfile(accountId),
+      ]);
+      const row = stored?.results[0];
+      return row ? profileFrom(row) : null;
+    },
+
+    /**
+     * Swaps the account's code `oldCode` for `newCode`, unless someone has the new one or it was retired after
+     * `codesRetiredSince`, and retires the old code in the same batch; then returns the account's profile, whose code
+     * shows whether it changed.
+     */
+    async replaceCode(
+      accountId: string,
+      { oldCode, newCode }: { oldCode: string; newCode: string },
+      { now, codesRetiredSince }: { now: string; codesRetiredSince: string },
+    ): Promise<FriendProfile | null> {
+      const [, , stored] = await db.batch<ProfileRow>([
+        db
+          .prepare(
+            `UPDATE friend_profiles SET friend_code = ?3 WHERE account_id = ?1 AND friend_code = ?2
+               AND NOT EXISTS (SELECT 1 FROM friend_profiles WHERE friend_code = ?3)
+               AND NOT EXISTS (SELECT 1 FROM retired_friend_codes WHERE code = ?3 AND retired_at > ?4)`,
+          )
+          .bind(accountId, oldCode, newCode, codesRetiredSince),
+        db
+          .prepare(
+            `INSERT INTO retired_friend_codes (code, account_id, retired_at) SELECT ?1, ?2, ?3 WHERE changes() > 0
+             ON CONFLICT (code) DO UPDATE SET account_id = excluded.account_id, retired_at = excluded.retired_at`,
+          )
+          .bind(oldCode, accountId, now),
+        selectProfile(accountId),
+      ]);
+      const row = stored?.results[0];
+      return row ? profileFrom(row) : null;
+    },
+
+    /**
+     * Leaves Friends in one batch: retires the account's code (a code given up again after its year updates its
+     * row), deletes its follows either way and then its profile. Blocks it made go too, with blocking (PR 6).
+     */
+    async leave(accountId: string, now: string): Promise<void> {
+      await db.batch([
+        db
+          .prepare(
+            `INSERT INTO retired_friend_codes (code, account_id, retired_at)
+             SELECT friend_code, account_id, ?2 FROM friend_profiles WHERE account_id = ?1
+             ON CONFLICT (code) DO UPDATE SET account_id = excluded.account_id, retired_at = excluded.retired_at`,
+          )
+          .bind(accountId, now),
+        db.prepare("DELETE FROM follows WHERE follower_account_id = ?1 OR followed_account_id = ?1").bind(accountId),
+        db.prepare("DELETE FROM friend_profiles WHERE account_id = ?").bind(accountId),
+      ]);
+    },
   };
 }
 

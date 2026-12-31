@@ -3,11 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RATE_LIMITS } from "../server/api/rate-limit-settings";
 import { MOST_TYPED_NAME_LENGTH } from "../server/social/display-name";
-import { FRIEND_CODE_ALPHABET, FRIEND_CODE_LENGTH, FRIEND_CODE_PATTERN } from "../server/social/friend-codes";
+import { FRIEND_CODE_PATTERN } from "../server/social/friend-codes";
 import { Browser, onTheRealClock } from "./browser";
+import { nextFriendCodesDrawnWillBe } from "./friends";
 import { requestUntilRefused, visibleText } from "./support";
-
-const realGetRandomValues = crypto.getRandomValues.bind(crypto);
 
 beforeEach(onTheRealClock);
 afterEach(() => vi.restoreAllMocks());
@@ -51,16 +50,6 @@ async function suggestedName(browser: Browser): Promise<string | undefined> {
 
 async function storedProfiles(): Promise<number> {
   return (await env.DB.prepare("SELECT COUNT(*) AS count FROM friend_profiles").first<{ count: number }>())!.count;
-}
-
-/** Makes the next friend codes drawn at random be `codes`, in order. */
-function nextFriendCodesDrawnWillBe(...codes: string[]): void {
-  vi.spyOn(crypto, "getRandomValues").mockImplementation(<T extends ArrayBufferView<ArrayBuffer>>(array: T): T => {
-    const code = array instanceof Uint8Array && array.length === FRIEND_CODE_LENGTH ? codes.shift() : undefined;
-    if (code === undefined) return realGetRandomValues(array);
-    (array as unknown as Uint8Array).set([...code].map((character) => FRIEND_CODE_ALPHABET.indexOf(character)));
-    return array;
-  });
 }
 
 describe("the name step", () => {
