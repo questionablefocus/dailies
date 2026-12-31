@@ -2,6 +2,7 @@ import { createAccess, everyoneHasTheArchive } from "./access/access";
 import { createPlayers } from "./players/players";
 import { createPlays } from "./plays/plays";
 import { createPuzzleCatalog } from "./puzzles/puzzle-catalog";
+import { createSocial } from "./social/social";
 import { createPuzzleStatsProjection } from "./stats/puzzle-stats";
 import { createStats } from "./stats/stats";
 
@@ -17,6 +18,7 @@ export function createServices(env: Env) {
     access: createAccess(everyoneHasTheArchive),
     plays,
     stats: createStats(plays, puzzleStats),
+    social: createSocial(env.DB),
   };
 }
 
