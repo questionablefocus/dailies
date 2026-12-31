@@ -1243,7 +1243,6 @@ nadir
 naive
 naked
 nanny
-nappy
 nasal
 nasty
 natal
@@ -1270,7 +1269,6 @@ nodal
 noise
 noisy
 nomad
-noose
 north
 notch
 novel
@@ -1452,7 +1450,6 @@ purge
 purse
 pushy
 putty
-pygmy
 pylon
 quack
 quail
@@ -1778,7 +1775,6 @@ soupy
 south
 space
 spade
-spank
 spare
 spark
 spasm
@@ -2152,7 +2148,6 @@ weedy
 weepy
 weigh
 weird
-welsh
 whack
 whale
 wharf

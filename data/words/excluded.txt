@@ -1,13 +1,15 @@
-# Words kept out of every list on top of the LDNOOBW blocklist: slurs, crude or
-# offensive words, and words that make poor puzzle answers. One word per line.
+# Never allowed anywhere: kept out of every list (the Guesswork answers and guesses, the Wordsmith dictionary), on
+# top of the LDNOOBW blocklist. Slurs, and crude, sexual or bodily words. List the base word: the build also leaves out
+# its simple inflections ("bints" from "bint"). One word per line.
 arse
 bimbo
-bints
+bint
 boche
 booby
 boong
 booty
 bugger
+chink
 chola
 cholo
 cissy
@@ -31,7 +33,9 @@ ginzo
 gippo
 gippy
 gipsy
+gonad
 gook
+gooky
 gyppo
 gypsy
 harem
@@ -49,7 +53,7 @@ kafir
 kike
 kraut
 lesbo
-lezes
+lez
 lezzy
 limey
 lubra
@@ -57,11 +61,11 @@ lynch
 mick
 midget
 moron
-munts
+munt
 nance
 nancy
 nazi
-ofays
+ofay
 paddy
 penis
 pimp
@@ -70,6 +74,7 @@ poop
 poove
 poovy
 prick
+pubic
 puke
 pussy
 queer
@@ -86,13 +91,14 @@ sperm
 spick
 spicks
 spics
-spiks
+spik
 squaw
-taigs
+taig
 tardo
 tramp
 turd
 vomit
 wench
+whity
 whore
 zambo

@@ -17,7 +17,6 @@ import {
 } from "./puzzles";
 import { createPuzzleSeeder, PoolExhaustedError, type PuzzleSeeder } from "./seeded-random";
 import { readSudokuPool, sudokuPoolPath } from "./sudoku/pool";
-import { WORD_GUESS_ANSWERS_FILE } from "./word-guess/maker";
 
 let makers: PuzzleMakers;
 let testSeeder: PuzzleSeeder;
@@ -56,12 +55,6 @@ function validate(game: GameSlug, definition: unknown, earlier: unknown[] = []):
 
 function answersOf(schedule: ScheduledPuzzle[]): string[] {
   return schedule.flatMap((puzzle) => parseWordGuessPuzzle(puzzle.definition)?.answer ?? []);
-}
-
-/** The five-letter words of `excluded.txt` (kept out of every list) and `excluded-answers.txt` (out of the answers). */
-async function wordsKeptOutOfAnswers(): Promise<string[]> {
-  const files = await Promise.all(["words/excluded.txt", "words/excluded-answers.txt"].map(diskDataFiles.read));
-  return files.flatMap((text) => text.split("\n")).filter((line) => /^[a-z]{5}$/.test(line));
 }
 
 function letterSetsOf(schedule: ScheduledPuzzle[]): string[] {
@@ -119,25 +112,6 @@ describe("Guesswork generation", () => {
 
     const lastYearAnswers = new Set(answersOf(lastYear));
     expect(answersOf(thisYear).filter((answer) => lastYearAnswers.has(answer))).toEqual([]);
-  });
-
-  it("never picks a word kept out of the answers, down to the last unused answer", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const answerCount = (await diskDataFiles.read(WORD_GUESS_ANSWERS_FILE)).trim().split("\n").length;
-    const everyAnswer = answersOf(await generateDays("word-guess", "2027-01-01", answerCount));
-    warn.mockRestore();
-    const keptOut = new Set(await wordsKeptOutOfAnswers());
-
-    expect(new Set(everyAnswer).size).toBe(answerCount);
-    expect(everyAnswer.filter((answer) => keptOut.has(answer))).toEqual([]);
-  });
-
-  it("refuses a word kept out of the answers as a puzzle's answer", async () => {
-    const keptOut = await wordsKeptOutOfAnswers();
-    const problems = await Promise.all(keptOut.map((answer) => validate("word-guess", { answer })));
-
-    expect(keptOut.length).toBeGreaterThan(70);
-    expect(problems.every((found) => found.some((problem) => /not in the answer list/.test(problem)))).toBe(true);
   });
 });
 

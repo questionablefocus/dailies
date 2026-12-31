@@ -4,11 +4,11 @@ Used by the puzzle generators and validators; the Guesswork lists and the Wordsm
 
 | File | Words | What it is |
 |---|---|---|
-| `word-guess-answers.txt` | 2,215 | Guesswork answers: familiar 5-letter base forms (no plurals or past tenses) |
-| `word-guess-guesses.txt` | 11,319 | Guesswork valid guesses: a broad 5-letter dictionary, a superset of the answers |
-| `anagram-dictionary.txt` | 39,155 | Wordsmith dictionary: common words of 4+ letters, in US and British spellings |
-| `excluded.txt` | hand-curated | Words kept out of every list on top of the blocklist (slurs, insults, crude words) |
-| `excluded-answers.txt` | hand-curated | Words kept out of the Guesswork answers but still accepted as guesses: everyday words with a well-known offensive or crude sense, fine to guess but not to show every player as the day's word ("chink", "fanny") |
+| `word-guess-answers.txt` | 2,210 | Guesswork answers: familiar 5-letter base forms (no plurals or past tenses) |
+| `word-guess-guesses.txt` | 11,314 | Guesswork valid guesses: a broad 5-letter dictionary, a superset of the answers |
+| `anagram-dictionary.txt` | 39,151 | Wordsmith dictionary: common words of 4+ letters, in US and British spellings |
+| `excluded.txt` | hand-curated | Never allowed anywhere: words kept out of every list on top of the blocklist (slurs, insults, crude, sexual or bodily words), listed as base words |
+| `excluded-answers.txt` | hand-curated | Allowed as a Guesswork guess, never the day's word: everyday words with a well-known offensive or crude sense ("welsh", "fanny") |
 | `allowed.txt` | hand-curated | Innocent words the blocklist's inflection rule would otherwise drop ("spices") |
 | `anagram-pool/` | 1,919 puzzles | Wordsmith puzzle pool, built from the dictionary: every 7-letter set with a pangram that makes 20–80 words and a max score of 50–400, with its words. `letter-sets.txt` lists the letter sets; `shard-NN.txt` hold 128 puzzles each, one per line (the letter set, then its words) |
 
@@ -33,8 +33,8 @@ The pool only grows or shrinks the choice of future puzzles: published puzzles s
 - **Guesswork answers**: headwords (lemmas, so no inflections) from the 12dicts `2+2+3frq` frequency list, tiers 1–18, that are 5 letters, in SCOWL `english-words` up to size 50 (common words, shared US/UK spelling) and in ENABLE (drops abbreviations and proper nouns), minus `excluded-answers.txt`.
 - **Guesswork guesses**: every 5-letter word in ENABLE or in SCOWL `english`/`american`/`british` words up to size 80, plus the answers.
 - **Wordsmith dictionary**: words of 4+ letters in SCOWL `english`/`american`/`british` words up to size 35 ("small", everyday words) that are also in ENABLE. Size 20 missed everyday words such as "bathtub", "laundry" and "flee". Across every possible letter set this gives a median of about 98 words, so the puzzle pool keeps only letter sets that make 20–80 words.
-- **Blocked words**: single words in the LDNOOBW list and `excluded.txt` are removed from every list, along with their simple inflections (`-s`, `-es`, `-d`, `-ed`, `-ing`), except words in `allowed.txt`. Both Guesswork lists were read by hand for slurs on 2026-12-31 (ethnic, racial and religious; about sexuality, gender or disability; words whose main meaning is a slur), adding 38 words to `excluded.txt` and starting `excluded-answers.txt`; PLAN.md's decisions log has the words kept and why.
-- **Removing a Guesswork word**: published puzzles are never regenerated, so check first that no published puzzle has it as its answer (`SELECT puzzle_date FROM puzzles WHERE game = 'word-guess' AND repeat_key = '<word>'`). Plays that already guessed it keep it.
+- **Blocked words**: single words in the LDNOOBW list and `excluded.txt` are removed from every list, along with their simple inflections (`-s`, `-es`, `-d`, `-ed`, `-ing`), except words in `allowed.txt`.
+- **Removing a word**: published puzzles keep the definition they were published with and are never regenerated, so check first that no published puzzle uses it: as a Guesswork answer (`SELECT puzzle_date FROM puzzles WHERE game = 'word-guess' AND repeat_key = '<word>'`) or among a Wordsmith puzzle's words (`... WHERE game = 'anagram' AND definition LIKE '%"<word>"%'`). Plays that already guessed or found it keep it. A word leaving the Wordsmith dictionary needs a pool rebuild, which can change unpublished pool puzzles' goal words: update the goal-word digest, and any line of `games/anagram/goal-words.golden.ts` for a puzzle not yet published.
 
 ## Sources and licences
 

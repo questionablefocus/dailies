@@ -1,7 +1,9 @@
-# Words kept out of Guesswork's answers but still accepted as guesses: an answer is shown to every player, so it
-# leaves out everyday words with a well-known offensive or crude sense. One word per line.
-chink
+# Allowed as a Guesswork guess, never the day's word: an answer is shown to every player, so this keeps out everyday
+# words with a well-known offensive or crude sense. One word per line.
 fanny
-gonad
 leper
-pubic
+nappy
+noose
+pygmy
+spank
+welsh

@@ -68,8 +68,10 @@ async function main(): Promise<void> {
   const enable = new Set(readWords(await download(sources.enable)));
   const isBlocked = createBlockedWordCheck(await download(sources.blockedWords));
   const isAllowed = (word: string) => enable.has(word) && !isBlocked(word);
+  const excludedAnswers = new Set(readWords(join(outputDir, "excluded-answers.txt")));
+  const isAllowedAnswer = (word: string) => isAllowed(word) && !excludedAnswers.has(word);
 
-  const answers = buildAnswers(twelveDictsDir, scowlDir, isAllowed);
+  const answers = buildAnswers(twelveDictsDir, scowlDir, isAllowedAnswer);
   const guesses = buildGuesses(scowlDir, enable, isBlocked, answers);
   const dictionary = buildAnagramDictionary(scowlDir, isAllowed);
 
@@ -78,17 +80,11 @@ async function main(): Promise<void> {
   writeWordList("anagram-dictionary.txt", dictionary);
 }
 
-/**
- * Familiar 5-letter base forms (no plurals or past tenses), most frequent first, leaving out `excluded-answers.txt`:
- * words fine to guess but not to show every player as the day's word.
- */
+/** Familiar 5-letter base forms (no plurals or past tenses), most frequent first. */
 function buildAnswers(twelveDictsDir: string, scowlDir: string, isAllowed: (word: string) => boolean): string[] {
   const commonSpellings = readScowlWords(scowlDir, ["english"], ANSWER_MAX_SCOWL_LEVEL);
   const lemmas = readFrequentLemmas(join(twelveDictsDir, "Lemmatized", "2+2+3frq.txt"), ANSWER_MAX_FREQUENCY_TIER);
-  const excludedAnswers = new Set(readWords(join(outputDir, "excluded-answers.txt")));
-  return lemmas.filter(
-    (word) => word.length === 5 && commonSpellings.has(word) && isAllowed(word) && !excludedAnswers.has(word),
-  );
+  return lemmas.filter((word) => word.length === 5 && commonSpellings.has(word) && isAllowed(word));
 }
 
 /** Every reasonable 5-letter word, including inflections and less common words. */

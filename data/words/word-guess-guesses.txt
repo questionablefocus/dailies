@@ -1710,7 +1710,6 @@ chimp
 china
 chine
 ching
-chink
 chino
 chins
 chips
@@ -3927,7 +3926,6 @@ golps
 gombo
 gomer
 gompa
-gonad
 gonef
 goner
 gongs
@@ -3944,7 +3942,6 @@ gooey
 goofs
 goofy
 googs
-gooky
 gools
 gooly
 goons
@@ -7486,7 +7483,6 @@ psora
 pssts
 psych
 psyop
-pubic
 pubis
 puces
 pucka
@@ -10888,7 +10884,6 @@ whiss
 whist
 white
 whits
-whity
 whizz
 whoas
 whole

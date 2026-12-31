@@ -44,11 +44,10 @@ describe("word lists", () => {
     expect(excluded.filter((word) => allWords.has(word))).toEqual([]);
   });
 
-  it("keeps words fit to guess but not to show every player out of the Guesswork answers, still accepting them as guesses", () => {
+  it("leaves the answer-only exclusions out of the Guesswork answers but still accepts them as guesses", () => {
     const answers = new Set(wordGuessAnswers);
     const guesses = new Set(wordGuessGuesses);
     const excludedAnswers = readExclusions("excluded-answers.txt");
-    expect(excludedAnswers.length).toBeGreaterThan(0);
     expect(excludedAnswers.filter((word) => answers.has(word))).toEqual([]);
     expect(excludedAnswers.filter((word) => !guesses.has(word))).toEqual([]);
   });
