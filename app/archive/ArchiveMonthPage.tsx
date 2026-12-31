@@ -19,7 +19,12 @@ export function ArchiveMonthPage({ archive }: { archive: ArchiveMonth }) {
         <GameIcon game={archive.game} className="size-7 shrink-0" />
         <span>
           {`${name} `}
-          <span className="font-normal text-stone-500">· Archive</span>
+          <span className="font-normal text-stone-500">
+            {"· "}
+            <Link to="/archive" className="underline">
+              Archive
+            </Link>
+          </span>
         </span>
       </h1>
       {archive.launched ? (

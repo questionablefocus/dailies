@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { games } from "../games/catalog";
 import {
   fixtureAnswerOn,
   newPlayer,
@@ -27,6 +28,31 @@ function linksIn(html: string): string[] {
   return [...html.matchAll(/<a[^>]*href="([^"]+)"/g)].map((match) => match[1]!);
 }
 
+describe("the archive's front page", () => {
+  it("lists every game, linking to its archive", async () => {
+    const response = await requestAsPlayer("/archive");
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(html).toContain("<title>Archive | Dailies</title>");
+    for (const game of games) expect(linksIn(html)).toContain(`/archive/${game.slug}`);
+    expect(visibleText(html)).toContain("Guesswork Find the hidden five-letter word in six guesses. Since 28 Dec 2026");
+  });
+
+  it("lists a game whose first puzzle is after the player's today as coming soon, without a link", async () => {
+    vi.setSystemTime(new Date("2026-12-30T12:00:00Z"));
+
+    const html = await (await requestAsPlayer("/archive")).text();
+
+    expect(visibleText(html)).toContain(
+      "Number Cross Place the missing numbers so every sum in the grid is true. Coming soon",
+    );
+    expect(linksIn(html)).not.toContain("/archive/number-cross");
+    expect(linksIn(html)).toContain("/archive/sudoku");
+  });
+});
+
 describe("a game's archive", () => {
   it("is this month's puzzles up to the player's today, newest first, with how far the player got with each", async () => {
     await Promise.all(
@@ -44,6 +70,7 @@ describe("a game's archive", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(html).toContain("<title>Guesswork archive · March 2027 | Dailies</title>");
+    expect(linksIn(html)).toContain("/archive");
     expect(puzzleListText(html, "Guesswork puzzles, March 2027")).toBe(
       "Today Play Thu In progress Tue 2 Mar Done Mon 1 Mar Play",
     );
