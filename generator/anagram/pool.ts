@@ -14,16 +14,20 @@ export interface AnagramPool {
   letterSets: readonly string[];
   /** The pool's puzzle for a letter set, or undefined if the letter set isn't in the pool. */
   puzzleFor(letterSet: string): Promise<AnagramPuzzle | undefined>;
+  /** Words never chosen as goal words, though they still score (`chooseGoalWords`). */
+  neverGoalWords: ReadonlySet<string>;
 }
 
 /**
  * The pool's files: an index of its letter sets, one per line, and its puzzles in shards of `POOL_SHARD_SIZE`, each
  * line a letter set then its words, separated by spaces. A publishing run loads the index and only the shards it
- * picks from, so it never compiles the whole pool. A puzzle's bonus words follow its words after a `|`.
+ * picks from, so it never compiles the whole pool. A puzzle's bonus words follow its words after a `|`. One more file,
+ * read with the index, lists the words never chosen as goal words, one per line.
  */
 export interface AnagramPoolFiles {
   letterSets: string;
   shards: string[];
+  neverGoalWords: string;
 }
 
 export const POOL_SHARD_SIZE = 128;
@@ -34,6 +38,9 @@ export const ANAGRAM_POOL_PATH = "words/anagram-pool";
 /** The index file's name in the pool's directory. */
 export const POOL_LETTER_SETS_FILE = "letter-sets.txt";
 
+/** The file of words never chosen as goal words, in the pool's directory. */
+export const POOL_NEVER_GOAL_WORDS_FILE = "never-goal-words.txt";
+
 /** A shard's file name in the pool's directory, such as "shard-03.txt". */
 export function poolShardFile(shard: number): string {
   return `shard-${String(shard).padStart(2, "0")}.txt`;
@@ -41,7 +48,10 @@ export function poolShardFile(shard: number): string {
 
 const BONUS_WORDS_SEPARATOR = "|";
 
-export function formatAnagramPool(puzzles: readonly AnagramPuzzle[]): AnagramPoolFiles {
+export function formatAnagramPool(
+  puzzles: readonly AnagramPuzzle[],
+  neverGoalWords: readonly string[],
+): AnagramPoolFiles {
   const lines = puzzles.map((puzzle) =>
     [puzzle.letters.join(""), ...puzzle.words, BONUS_WORDS_SEPARATOR, ...puzzle.bonusWords].join(" ").concat("\n"),
   );
@@ -50,12 +60,19 @@ export function formatAnagramPool(puzzles: readonly AnagramPuzzle[]): AnagramPoo
     shards: Array.from({ length: Math.ceil(lines.length / POOL_SHARD_SIZE) }, (_, shard) =>
       lines.slice(shard * POOL_SHARD_SIZE, (shard + 1) * POOL_SHARD_SIZE).join(""),
     ),
+    neverGoalWords: neverGoalWords.map((word) => `${word}\n`).join(""),
   };
 }
 
-/** Reads the pool from its sorted letter-set index, loading and splitting each shard once on first lookup. */
+/**
+ * Reads the pool from its sorted letter-set index and its words never chosen as goal words, loading and splitting each
+ * shard once on first lookup.
+ */
 export async function readAnagramPool(files: DataFiles): Promise<AnagramPool> {
-  const letterSetsFile = await files.read(`${ANAGRAM_POOL_PATH}/${POOL_LETTER_SETS_FILE}`);
+  const [letterSetsFile, neverGoalWordsFile] = await Promise.all([
+    files.read(`${ANAGRAM_POOL_PATH}/${POOL_LETTER_SETS_FILE}`),
+    files.read(`${ANAGRAM_POOL_PATH}/${POOL_NEVER_GOAL_WORDS_FILE}`),
+  ]);
   const loadShard = (shard: number) => files.read(`${ANAGRAM_POOL_PATH}/${poolShardFile(shard)}`);
   const letterSets = letterSetsFile.split("\n").filter((line) => line.length > 0);
   const shards = new Map<number, Promise<string[]>>();
@@ -77,6 +94,7 @@ export async function readAnagramPool(files: DataFiles): Promise<AnagramPool> {
 
   return {
     letterSets,
+    neverGoalWords: new Set(neverGoalWordsFile.split("\n").filter((line) => line.length > 0)),
     async puzzleFor(letterSet) {
       const position = binarySearch(letterSets, letterSet);
       if (position === -1) return undefined;

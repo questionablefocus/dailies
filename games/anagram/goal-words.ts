@@ -65,13 +65,14 @@ const GOAL_WORD_LENGTHS = [4, 4, 5, 5, 5, 6, 7] as const;
  * filled shortest first. A slot with no word of its length left takes the closest length, the shorter of two equally
  * close. A pangram is taken only when nothing else is left. Within a length, a word that isn't another listed word plus
  * an ending ("races", "raced", "racer") comes first, then fewer repeated letters, then a hash of the letters and the
- * word. Sorted by length, then by preference.
+ * word. Sorted by length, then by preference. A word in `neverGoalWords` is never chosen (it still scores): a goal
+ * word is shown to every player, like the day's Guesswork word, so it's held to the same bar.
  *
  * It runs in the publishing Cron Trigger, inside the Workers Free plan's 10 ms of CPU, so each word's attributes are
  * worked out once and each slot is one pass over the words left.
  */
-export function chooseGoalWords(puzzle: AnagramPuzzle): string[] {
-  const unchosen = candidatesInPreferenceOrder(puzzle);
+export function chooseGoalWords(puzzle: AnagramPuzzle, neverGoalWords: ReadonlySet<string>): string[] {
+  const unchosen = candidatesInPreferenceOrder(puzzle).filter(({ word }) => !neverGoalWords.has(word));
   const chosen: Candidate[] = [];
   for (const length of GOAL_WORD_LENGTHS) {
     const best = bestForSlot(unchosen, length);

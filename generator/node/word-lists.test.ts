@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { isSortedAndUnique } from "../sorted";
-import { containsBlockedStem, formsOf } from "../words/bonus-word-exclusions";
+import { containsBlockedStem } from "../words/bonus-word-exclusions";
+import { formsOf } from "../words/word-forms";
 import { parseWordList } from "../words/word-lists";
-import { ANAGRAM_POOL_DIR, loadWordLists } from "./load-word-lists";
+import { ANAGRAM_POOL_DIR, loadExcludedAnswers, loadWordLists } from "./load-word-lists";
 
 const wordsDir = join(import.meta.dirname, "..", "..", "data", "words");
 const { wordGuessAnswers, wordGuessGuesses, anagramDictionary, anagramBonusWords } = loadWordLists();
@@ -48,7 +49,7 @@ describe("word lists", () => {
   it("leaves the answer-only exclusions out of the Guesswork answers but still accepts them as guesses", () => {
     const answers = new Set(wordGuessAnswers);
     const guesses = new Set(wordGuessGuesses);
-    const excludedAnswers = readExclusions("excluded-answers.txt");
+    const excludedAnswers = loadExcludedAnswers();
     expect(excludedAnswers.filter((word) => answers.has(word))).toEqual([]);
     expect(excludedAnswers.filter((word) => !guesses.has(word))).toEqual([]);
   });

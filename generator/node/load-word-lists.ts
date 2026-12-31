@@ -26,6 +26,18 @@ function readWordList(fileName: string): string[] {
   return parseWordList(readFileSync(join(wordsDir, fileName), "utf8"));
 }
 
+/**
+ * The words never the day's Guesswork word (`excluded-answers.txt`): each line trimmed, keeping only lowercase words,
+ * so comments and stray spaces are dropped. The Guesswork word-list build, the Wordsmith pool build and the tests all
+ * read it here, so they can never read it differently.
+ */
+export function loadExcludedAnswers(): string[] {
+  return readFileSync(join(wordsDir, "excluded-answers.txt"), "utf8")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /^[a-z]+$/.test(line));
+}
+
 /** The Wordsmith pool's word sources, indexed from the committed word lists. */
 export function loadAnagramWordSources(): AnagramWordSources {
   const { anagramDictionary, anagramBonusWords } = loadWordLists();
