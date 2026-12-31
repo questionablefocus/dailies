@@ -187,7 +187,7 @@ export function createPlays(db: D1Database, { writeOnOutcomeChange }: { writeOnO
       playerIds: readonly string[],
     ): Promise<Map<string, PlaySummaryOf<G>>> {
       const stored = await repository.listSummariesForPuzzleByPlayers(puzzle.id, playerIds);
-      return new Map([...stored].map(([playerId, play]) => [playerId, withOutcomeOf(puzzle.game, play)]));
+      return new Map(stored.map(({ playerId, play }) => [playerId, withOutcomeOf(puzzle.game, play)]));
     },
 
     /** Every player's play of one puzzle. */

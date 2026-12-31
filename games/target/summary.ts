@@ -1,6 +1,13 @@
 import { pluralise } from "../counts";
 import { isOnPar, type TargetOutcome } from "./outcome";
 
+/** What friends get of a solved Target play: the numbers used and par. No steps. */
+export function outcomeForFriends(outcome: TargetOutcome): TargetOutcome {
+  return outcome.solved
+    ? { solved: true, numbersUsed: outcome.numbersUsed, par: outcome.par }
+    : { solved: false, numbersUsed: null, par: outcome.par };
+}
+
 /**
  * A solved Target play as friends see it: "Solved · 4 numbers, on par" or "Solved · 5 numbers, 2 over par". Only a
  * solved play is finished, so only a solved one is ever summed up.

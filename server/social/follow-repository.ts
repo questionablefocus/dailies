@@ -4,9 +4,13 @@ export interface FollowedPerson {
   displayName: string;
 }
 
-/** Someone an account follows, with their account ID: for reading their plays on the server, never for a page. */
-export interface FollowedAccount extends FollowedPerson {
+/**
+ * Someone an account follows, with their account ID: for reading their plays on the server, never for a page. The
+ * person is held, not extended, so a list of these can't pass for a page's `FollowedPerson[]`.
+ */
+export interface FollowedAccount {
   accountId: string;
+  person: FollowedPerson;
 }
 
 /** Someone who follows an account, as its followers list shows them: whether it follows them back too. */
@@ -124,8 +128,11 @@ export function createFollowRepository(db: D1Database) {
         .bind(accountId)
         .all<{ account_id: string; public_id: string; display_name: string }>();
       return results
-        .map((row) => ({ accountId: row.account_id, publicId: row.public_id, displayName: row.display_name }))
-        .toSorted((a, b) => a.displayName.localeCompare(b.displayName));
+        .map((row) => ({
+          accountId: row.account_id,
+          person: { publicId: row.public_id, displayName: row.display_name },
+        }))
+        .toSorted((a, b) => a.person.displayName.localeCompare(b.person.displayName));
     },
 
     /**

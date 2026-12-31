@@ -146,7 +146,7 @@ export function createSocial(db: D1Database) {
 
     /** The people the account follows, by name, as its pages show them. */
     async following(accountId: string): Promise<FollowedPerson[]> {
-      return (await follows.following(accountId)).map(({ publicId, displayName }) => ({ publicId, displayName }));
+      return (await follows.following(accountId)).map(({ person }) => person);
     },
 
     /**

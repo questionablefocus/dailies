@@ -161,11 +161,11 @@ export function createPlayRepository(db: D1Database) {
       return results.map((row) => ({ game: row.game, puzzleDate: row.puzzle_date }));
     },
 
-    /** Some players' plays of one puzzle, by player, in one query (the IDs bound as one JSON parameter). */
+    /** Some players' plays of one puzzle, each with its player, in one query (the IDs bound as one JSON parameter). */
     async listSummariesForPuzzleByPlayers(
       puzzleId: string,
       playerIds: readonly string[],
-    ): Promise<Map<string, StoredPlaySummary>> {
+    ): Promise<{ playerId: string; play: StoredPlaySummary }[]> {
       const { results } = await db
         .prepare(
           `SELECT player_id, ${PLAY_SUMMARY_COLUMNS} FROM plays
@@ -173,7 +173,7 @@ export function createPlayRepository(db: D1Database) {
         )
         .bind(puzzleId, JSON.stringify(playerIds))
         .all<PlaySummaryRow & { player_id: string }>();
-      return new Map(results.map((row) => [row.player_id, summaryFromRow(row)]));
+      return results.map((row) => ({ playerId: row.player_id, play: summaryFromRow(row) }));
     },
 
     async listSummariesByPuzzle(puzzleId: string): Promise<StoredPlaySummary[]> {

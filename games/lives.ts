@@ -74,6 +74,11 @@ export function restartsSuffix(restarts: number): string {
   return ` · ${pluralise(restarts, "restart")}`;
 }
 
+/** What friends get of a solved lives game's play: the lives fields alone, without a game's own (Number Cross's size). */
+export function livesOutcomeForFriends({ solved, mistakes, restarts }: LivesOutcome): LivesOutcome {
+  return { solved, mistakes, restarts };
+}
+
 /**
  * A solved lives game's play (Sum Strike, Number Cross) as friends see it: "Solved · 2 lives left", with its restarts
  * as the share text has them ("Solved · 3 lives left · 4 restarts"), so a restarted solve never reads as a perfect one.

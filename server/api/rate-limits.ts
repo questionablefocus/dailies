@@ -1,6 +1,7 @@
 import { clientAddressKey } from "./client-address";
 import { json } from "./player-request";
 import { RATE_LIMITS, type RateLimitName } from "./rate-limit-settings";
+import { isAskedForByAnotherSite } from "./same-origin";
 
 /** A Rate Limiting binding with the period it counts over, which is how long a refused client is asked to wait. */
 interface RateLimiter {
@@ -59,10 +60,34 @@ export function friendsReadLimits(env: Env): AccountLimits {
 }
 
 /**
- * For pages, which answer a refusal their own way: how many seconds the request's address or account must wait
- * before it's within `limits` again, or undefined if it's within them now. Counts the request, as `withinRateLimits`
- * does; a request nobody is signed in for has only its address counted, and one with `countAddress` false only its
- * account.
+ * Whether a Friends read counts against its client address: only one the site's own pages ask for. A read another
+ * site asks for (an `<img>` on its page, a link followed from it) counts against the account alone, so a page on
+ * another site can't use up a school's limit (PLAN.md §1.9). Changes always count the address.
+ */
+export function friendsReadCountsAddress(request: Request): boolean {
+  return !isAskedForByAnotherSite(request);
+}
+
+/**
+ * Responds with `respond()` unless a Friends read is over the reads limits, when the answer is a 429 and nothing else
+ * is done: for Friends' JSON endpoints. The address counts as `friendsReadCountsAddress` says; a request nobody is
+ * signed in for has only its address counted.
+ */
+export function withinFriendsReadLimits(
+  request: Request,
+  limits: AccountLimits,
+  accountId: string | undefined,
+  respond: () => Promise<Response>,
+): Promise<Response> {
+  const perAddress = friendsReadCountsAddress(request) ? limits.perAddress : null;
+  return withinLimits(addressAndIdentityChecks(request, perAddress, limits.perAccount, accountId), respond);
+}
+
+/**
+ * For the Friends pages, whose guard answers a refusal as a page: how many seconds the request's address or account
+ * must wait before it's within `limits` again, or undefined if it's within them now. Counts the request, as
+ * `withinRateLimits` does; a request nobody is signed in for has only its address counted, and one with
+ * `countAddress` false only its account.
  */
 export function waitBeforeAllowed(
   request: Request,
@@ -133,8 +158,7 @@ async function secondsUntilAllowed(checks: LimitCheck[]): Promise<number | undef
   return Math.max(...overLimit.map(({ limiter }) => limiter.periodSeconds));
 }
 
-/** A 429 `rate_limited` answer, saying when to try again. */
-export function tooManyRequests(retryAfterSeconds: number): Response {
+function tooManyRequests(retryAfterSeconds: number): Response {
   const response = json({ error: "rate_limited" }, 429);
   response.headers.set("Retry-After", String(retryAfterSeconds));
   return response;

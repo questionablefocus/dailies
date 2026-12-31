@@ -8,7 +8,8 @@ import { visibleText } from "./support";
 /** Someone signed in to their own account who has started Friends as `name`, with the code their page shows. */
 export async function inFriendsAs(name: string) {
   const browser = new Browser();
-  await browser.signIn({ email: `player-${crypto.randomUUID()}@example.com` });
+  const email = `player-${crypto.randomUUID()}@example.com`;
+  await browser.signIn({ email });
   const started = mainText(await (await browser.submitForm("/friends?index", { intent: "start", name })).text());
   const code = started.split(" ").find((word) => FRIEND_CODE_PATTERN.test(word));
   if (!code) throw new Error(`${name} has no code: ${started}`);
@@ -17,6 +18,7 @@ export async function inFriendsAs(name: string) {
     .first<{ account_id: string; public_id: string }>();
   return {
     browser,
+    email,
     code,
     accountId: row!.account_id,
     publicId: row!.public_id,

@@ -3,18 +3,24 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { GameSlug } from "../games/rules";
 import { RATE_LIMITS } from "../server/api/rate-limit-settings";
 import { Browser, onTheRealClock } from "./browser";
-import { guessworkPlays, targetPlays } from "./fixture-plays";
+import { guessworkPlays, targetPlays, wordsmithPlays } from "./fixture-plays";
 import { inFriendsAs } from "./friends";
-import { daysFromToday, type ProgressOn, publishFixturePuzzle, requestUntilRefused } from "./support";
+import {
+  daysFromToday,
+  type ProgressOn,
+  publishFixturePuzzle,
+  type RequestOptions,
+  requestUntilRefused,
+} from "./support";
 
-const { FRIENDS_READS_PER_ACCOUNT } = RATE_LIMITS;
+const { FRIENDS_READS_PER_ACCOUNT, FRIENDS_READS_PER_ADDRESS } = RATE_LIMITS;
 
 beforeEach(onTheRealClock);
 
 type InFriends = Awaited<ReturnType<typeof inFriendsAs>>;
 
-function friendsResults(browser: Browser, game: GameSlug, date: string): Promise<Response> {
-  return browser.request(`/api/v1/games/${game}/puzzles/${date}/friends`);
+function friendsResults(browser: Browser, game: GameSlug, date: string, init?: RequestOptions): Promise<Response> {
+  return browser.request(`/api/v1/games/${game}/puzzles/${date}/friends`, init);
 }
 
 async function plays(person: InFriends, game: GameSlug, date: string, progress: ProgressOn) {
@@ -108,6 +114,47 @@ describe("friends' results for a puzzle", () => {
 
   // Signing in runs on the real clock, so the earliest day before today with a puzzle for every run is 3 days ago, in the
   // free week: Access opens archive puzzles alike, and these answers don't tell the two apart.
+  it("give only what a finished play's summary reads, such as a Wordsmith play's milestone and words", async () => {
+    const today = daysFromToday(0);
+    await publishFixturePuzzle("anagram", today);
+    const alex = await inFriendsAs("Alex");
+    const sam = await inFriendsAs("Sam");
+    await alex.follow(sam.code);
+    await plays(sam, "anagram", today, wordsmithPlays.goalWordsOnly);
+    await plays(alex, "anagram", today, wordsmithPlays.goalWordsOnly);
+
+    expect(await friendsListedFor(alex, "anagram", today)).toEqual([
+      {
+        id: sam.publicId,
+        name: "Sam",
+        play: { status: "finished", onTheDay: true, outcome: { milestone: "lexicon", words: 7 } },
+      },
+    ]);
+  });
+
+  it("show a friend's play made signed out on another device once they sign in there", async () => {
+    const today = daysFromToday(0);
+    await publishFixturePuzzle("word-guess", today);
+    const alex = await inFriendsAs("Alex");
+    const sam = await inFriendsAs("Sam");
+    await alex.follow(sam.code);
+    await plays(alex, "word-guess", today, guessworkPlays.solvedInOne);
+    const samsPhone = new Browser();
+    expect((await samsPhone.saveProgress("word-guess", today, guessworkPlays.solvedInTwo(today))).ok).toBe(true);
+
+    const beforeSigningIn = await friendsListedFor(alex, "word-guess", today);
+    await samsPhone.signIn({ email: sam.email });
+
+    expect(beforeSigningIn).toEqual([{ id: sam.publicId, name: "Sam", play: null }]);
+    expect(await friendsListedFor(alex, "word-guess", today)).toEqual([
+      {
+        id: sam.publicId,
+        name: "Sam",
+        play: { status: "finished", onTheDay: true, outcome: { solved: true, guesses: 2 } },
+      },
+    ]);
+  });
+
   it("work for an earlier day's puzzle, a play finished after its day not counting as on the day", async () => {
     const earlierDay = daysFromToday(-3);
     await publishFixturePuzzle("word-guess", earlierDay);
@@ -152,5 +199,24 @@ describe("friends' results for a puzzle", () => {
     expect(refusal?.status).toBe(429);
     expect(refusal?.headers.get("Retry-After")).toBe("60");
     expect(await refusal?.json()).toEqual({ error: "rate_limited" });
+  });
+
+  it("don't count reads another site asks for against the address, as for Friends pages", async () => {
+    const browser = new Browser();
+    const ask = (site: string) => () =>
+      friendsResults(browser, "word-guess", daysFromToday(0), { headers: { "Sec-Fetch-Site": site } });
+
+    const { refusal: refusedFromAnotherSite } = await requestUntilRefused(
+      2 * FRIENDS_READS_PER_ADDRESS.limit + 1,
+      ask("cross-site"),
+    );
+    const { letThrough, refusal } = await requestUntilRefused(
+      2 * FRIENDS_READS_PER_ADDRESS.limit + 1,
+      ask("same-origin"),
+    );
+
+    expect(refusedFromAnotherSite).toBeUndefined();
+    expect(letThrough.length).toBeGreaterThanOrEqual(FRIENDS_READS_PER_ADDRESS.limit);
+    expect(refusal?.status).toBe(429);
   });
 });

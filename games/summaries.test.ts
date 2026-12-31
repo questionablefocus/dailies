@@ -1,28 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { summarizeOutcome as wordsmith } from "./anagram/summary";
 import type { GameSlug } from "./catalog";
-import { summarizeOutcome as numberCross } from "./number-cross/summary";
-import { gameRules, type OutcomeOf } from "./rules";
-import { summarizeOutcome as sudoku } from "./sudoku/summary";
-import { summarizeOutcome as sumStrike } from "./sum-strike/summary";
-import { summarizeOutcome as target } from "./target/summary";
-import { summarizeOutcome as guesswork } from "./word-guess/summary";
-
-/** Every game's summary: a game missing from here doesn't type-check. */
-const summaries: { [G in GameSlug]: (outcome: OutcomeOf<G>) => string } = {
-  "word-guess": guesswork,
-  anagram: wordsmith,
-  target,
-  "sum-strike": sumStrike,
-  sudoku,
-  "number-cross": numberCross,
-};
+import { gameRules } from "./rules";
+import { gameSummaries } from "./summaries";
 
 /**
- * Finished plays as each game stores them, and how friends see them. A summary is only asked for a finished play, so
- * every case is parsed with the game's own `parseOutcome` and must be finished by its rules first. Every game has at
- * least one, or this doesn't type-check.
+ * Finished plays as each game stores them, and how friends see them from only what the server sends friends of them
+ * (`outcomeForFriends`). A summary is only asked for a finished play, so every case is parsed with the game's own
+ * `parseOutcome` and must be finished by its rules first. Every game has at least one, or this doesn't type-check.
  */
 type SummaryCase = [stored: unknown, summary: string];
 
@@ -65,6 +50,7 @@ describe.each(Object.keys(gameRules) as GameSlug[])("%s's summary of a finished 
 
     expect(outcome).toBeDefined();
     expect(rules.isFinished(outcome as never)).toBe(true);
-    expect(summaries[game](outcome as never)).toBe(summary);
+    const { outcomeForFriends, summarizeOutcome } = gameSummaries[game];
+    expect(summarizeOutcome(outcomeForFriends(outcome as never) as never)).toBe(summary);
   });
 });
