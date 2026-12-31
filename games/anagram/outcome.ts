@@ -13,6 +13,8 @@ export interface AnagramOutcome {
   pangramsFound: number;
   /** How many of the puzzle's goal words have been found, out of `GOAL_WORD_COUNT`; all of them is done (`isDone`). */
   goalWordsFound: number;
+  /** How many bonus words have been found. They count for nothing else: not `words`, the score or the goal words. */
+  bonusWordsFound: number;
 }
 
 export function outcomeOf(puzzle: AnagramPuzzle, progress: AnagramProgress): AnagramOutcome {
@@ -24,6 +26,7 @@ export function outcomeOf(puzzle: AnagramPuzzle, progress: AnagramProgress): Ana
     milestone: milestoneProgress(puzzle.maxScore, score).current.id,
     pangramsFound: progress.foundWords.filter(isPangram).length,
     goalWordsFound,
+    bonusWordsFound: progress.bonusWords.length,
   };
 }
 
@@ -45,18 +48,19 @@ export function isFinished(outcome: AnagramOutcome): boolean {
 /**
  * An outcome stored with a play, if it has the shape of a Wordsmith outcome. Outcomes saved before goal words (2026-12-30)
  * have no goal progress: they read as done only with every word found (which includes every goal word), and get their
- * goal progress on the play's next save.
+ * goal progress on the play's next save. Outcomes saved before bonus words (2026-12-31) found none.
  */
 export function parseOutcome(stored: unknown): AnagramOutcome | undefined {
   if (!isRecord(stored)) return undefined;
-  const { words, score, milestone, pangramsFound, goalWordsFound } = stored;
+  const { words, score, milestone, pangramsFound, goalWordsFound, bonusWordsFound = 0 } = stored;
   if (!isIntBetween(words, 0) || !isIntBetween(score, 0) || !isIntBetween(pangramsFound, 0)) return undefined;
   if (pangramsFound > words || (words === 0) !== (score === 0)) return undefined;
   const reached = MILESTONES.find(({ id }) => id === milestone);
   if (!reached) return undefined;
   const resolvedGoalWords = goalWordsFound === undefined ? goalWordsFoundBeforeGoalWords(reached.id) : goalWordsFound;
   if (!isIntBetween(resolvedGoalWords, 0, GOAL_WORD_COUNT) || resolvedGoalWords > words) return undefined;
-  return { words, score, milestone: reached.id, pangramsFound, goalWordsFound: resolvedGoalWords };
+  if (!isIntBetween(bonusWordsFound, 0)) return undefined;
+  return { words, score, milestone: reached.id, pangramsFound, goalWordsFound: resolvedGoalWords, bonusWordsFound };
 }
 
 /** All that an outcome from before goal words says about them: every goal word is found once every word is. */

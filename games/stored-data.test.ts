@@ -22,10 +22,14 @@ const ANAGRAM_DEFINITION =
  * word), worked out the same from their progress, and its puzzle from before bonus words reads with none
  * (`definitionReadsAs`).
  */
-const storedRows: Record<
-  GameSlug,
-  { definition: string; definitionReadsAs?: unknown; repeatKey: string; plays: StoredPlay[] }
-> = {
+interface StoredRows {
+  definition: string;
+  definitionReadsAs?: unknown;
+  repeatKey: string;
+  plays: StoredPlay[];
+}
+
+const storedRows: Record<GameSlug, StoredRows> = {
   "word-guess": {
     definition: '{"answer":"dorky"}',
     repeatKey: "dorky",
@@ -47,16 +51,33 @@ const storedRows: Record<
         progress: '{"foundWords":["alto"]}',
         outcome: '{"words":1,"score":1,"milestone":"warming-up","pangramsFound":0}',
         readsAs: {
-          progress: { foundWords: ["alto"] },
-          outcome: { words: 1, score: 1, milestone: "warming-up", pangramsFound: 0, goalWordsFound: 0 },
+          progress: { foundWords: ["alto"], bonusWords: [] },
+          outcome: {
+            words: 1,
+            score: 1,
+            milestone: "warming-up",
+            pangramsFound: 0,
+            goalWordsFound: 0,
+            bonusWordsFound: 0,
+          },
         },
       },
       {
         progress: '{"foundWords":["alto","anon","aunt","auto","loan","loll","loon","loop","loot"]}',
         outcome: '{"words":9,"score":9,"milestone":"getting-going","pangramsFound":0}',
         readsAs: {
-          progress: { foundWords: ["alto", "anon", "aunt", "auto", "loan", "loll", "loon", "loop", "loot"] },
-          outcome: { words: 9, score: 9, milestone: "getting-going", pangramsFound: 0, goalWordsFound: 0 },
+          progress: {
+            foundWords: ["alto", "anon", "aunt", "auto", "loan", "loll", "loon", "loop", "loot"],
+            bonusWords: [],
+          },
+          outcome: {
+            words: 9,
+            score: 9,
+            milestone: "getting-going",
+            pangramsFound: 0,
+            goalWordsFound: 0,
+            bonusWordsFound: 0,
+          },
         },
       },
     ],
@@ -173,6 +194,33 @@ const storedRows: Record<
   },
 };
 
+/** A Wordsmith puzzle with bonus words (`anagram@4`) and plays of it, as the code that added them stores them. */
+const wordsmithWithBonusWords: StoredRows = {
+  definition:
+    '{"letters":["d","f","g","i","m","n","w"],"words":["digging","dimming","dining","dinning","find","finding",' +
+    '"fining","gigging","ginning","inning","midwifing","miming","mind","minding","mining","wigging","wind","winding",' +
+    '"wing","winging","wining","winning"],"pangrams":["midwifing"],"maxScore":133,"bonusWords":["indign","miff",' +
+    '"miffing","mini","minim","wingding"],"goalWords":["mind","find","wind","wing","mining","wining","dimming"]}',
+  repeatKey: "dfgimnw",
+  plays: [
+    {
+      progress: '{"foundWords":[],"bonusWords":["miff"]}',
+      outcome:
+        '{"words":0,"score":0,"milestone":"warming-up","pangramsFound":0,"goalWordsFound":0,"bonusWordsFound":1}',
+    },
+    {
+      progress: '{"foundWords":["mind","miming"],"bonusWords":["miff","wingding"]}',
+      outcome:
+        '{"words":2,"score":7,"milestone":"getting-going","pangramsFound":0,"goalWordsFound":1,"bonusWordsFound":2}',
+    },
+  ],
+};
+
+const storedRowsByVersion: [string, GameSlug, StoredRows][] = [
+  ...games.map(({ slug }): [string, GameSlug, StoredRows] => [slug, slug, storedRows[slug]]),
+  ["anagram@4", "anagram", wordsmithWithBonusWords],
+];
+
 interface StoredPlay {
   progress: string;
   outcome: string;
@@ -200,9 +248,7 @@ function readStoredPlay<G extends GameSlug>(game: G, definition: string, play: S
   };
 }
 
-describe.each(games.map((game) => game.slug))("%s data stored by earlier code", (game) => {
-  const rows = storedRows[game];
-
+describe.each(storedRowsByVersion)("%s data stored by earlier code", (_, game, rows) => {
   it("reads its puzzle definitions, with the repeat key migration 0002 gave them", () => {
     expect(readStoredPuzzle(game, rows.definition)).toEqual({
       puzzle: rows.definitionReadsAs ?? JSON.parse(rows.definition),

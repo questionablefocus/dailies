@@ -15,7 +15,7 @@ import { test } from "./support/test";
 /** Progress that finishes each game's puzzle, worked out from the puzzle as players get it. */
 const finishingProgress: { [G in GameSlug]: (puzzle: PublicPuzzleOf<G>) => ProgressOf<G> } = {
   "word-guess": (puzzle) => ({ guesses: [puzzle.answer] }),
-  anagram: (puzzle) => ({ foundWords: [...goalWordsOf(puzzle)] }),
+  anagram: (puzzle) => ({ foundWords: [...goalWordsOf(puzzle)], bonusWords: [] }),
   target: (puzzle) => {
     const solved = solveTarget(puzzle.numbers, puzzle.target);
     if (!solved) throw new Error(`Today's Target puzzle can't make ${puzzle.target}`);

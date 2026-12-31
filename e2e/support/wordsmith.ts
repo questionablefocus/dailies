@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 import { goalWordsOf } from "../../games/anagram/goal-words";
 import { countsTowardStreak, outcomeOf } from "../../games/anagram/outcome";
@@ -22,6 +22,7 @@ export const progress = (page: Page) => page.getByRole("region", { name: "Progre
 export const feedback = (page: Page) => page.getByRole("status", { name: "Word feedback" });
 export const currentWord = (page: Page) => page.getByLabel("Current word");
 const foundWords = (page: Page) => page.getByRole("region", { name: "Found words" });
+const bonusWords = (page: Page) => page.getByRole("region", { name: "Bonus words" });
 const letterTile = (page: Page, letter: string) =>
   page.getByRole("group", { name: "Letters" }).getByRole("button", { name: letter, exact: true });
 
@@ -47,7 +48,8 @@ export function shortWords(puzzle: AnagramPuzzle): string[] {
 /** The goal words, shortest first: finding them all makes the play done, which counts toward the daily streak. */
 export function wordsThatCountForTheStreak(puzzle: AnagramPuzzle): string[] {
   const words = [...goalWordsOf(puzzle)];
-  if (!countsTowardStreak(outcomeOf(puzzle, { foundWords: words }))) throw new Error("The goal words don't count");
+  if (!countsTowardStreak(outcomeOf(puzzle, { foundWords: words, bonusWords: [] })))
+    throw new Error("The goal words don't count");
   return words;
 }
 
@@ -70,7 +72,17 @@ export async function tapLetters(page: Page, word: string) {
 /** Checks the found words list; on a small screen (`smallScreen`) it starts collapsed, so this opens it first. */
 export async function expectFoundWords(page: Page, smallScreen: boolean, words: string[]) {
   const summary = `You have found ${words.length} ${words.length === 1 ? "word" : "words"}`;
-  if (smallScreen) await foundWords(page).getByRole("button", { name: summary }).click();
-  else await expect(foundWords(page).getByRole("heading", { name: summary })).toBeVisible();
-  await expect(foundWords(page).getByRole("listitem")).toHaveText(words.toSorted());
+  await expectWordList(foundWords(page), smallScreen, summary, words);
+}
+
+/** Checks the bonus words list, which, like the found words, starts collapsed on a small screen. */
+export async function expectBonusWords(page: Page, smallScreen: boolean, words: string[]) {
+  const summary = `${words.length} ${words.length === 1 ? "bonus word" : "bonus words"}, which don't score`;
+  await expectWordList(bonusWords(page), smallScreen, summary, words);
+}
+
+async function expectWordList(list: Locator, smallScreen: boolean, summary: string, words: string[]) {
+  if (smallScreen) await list.getByRole("button", { name: summary }).click();
+  else await expect(list.getByRole("heading", { name: summary })).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveText(words.toSorted());
 }

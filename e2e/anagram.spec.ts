@@ -9,6 +9,7 @@ import { test as base } from "./support/test";
 import {
   currentWord,
   enterWord,
+  expectBonusWords,
   expectFoundWords,
   feedback,
   openWordsmith,
@@ -38,6 +39,21 @@ test("today's puzzle shows its date and typing a pangram scores it with the bonu
   await expect(feedback(page)).toHaveText(`Pangram! +${scoreWord(pangram)}${goal}`);
   await expect(currentWord(page)).toHaveText("");
   await expect(progress(page)).toContainText(`Score ${scoreWord(pangram)}`);
+});
+
+test("a bonus word gets its own feedback and list, and doesn't change the score", async ({ page, today, isMobile }) => {
+  const word = shortestWord(today.definition);
+  const [bonusWord] = today.definition.bonusWords;
+  if (!bonusWord) throw new Error("Today's Wordsmith puzzle has no bonus words to test with");
+  await enterWord(page, word);
+  await expect(progress(page)).toContainText(`Score ${scoreWord(word)}`);
+
+  await enterWord(page, bonusWord);
+
+  await expect(feedback(page)).toHaveText("Bonus word!");
+  await expect(progress(page)).toContainText(`Score ${scoreWord(word)}`);
+  await expectBonusWords(page, isMobile, [bonusWord]);
+  await expectFoundWords(page, isMobile, [word]);
 });
 
 test("finding every goal word fills in its boxes and finishes the day on a small phone", async ({ page, today }) => {

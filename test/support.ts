@@ -4,7 +4,7 @@ import { vi } from "vitest";
 import numberCrossPoolFile from "../data/number-cross/pool.txt?raw";
 import { goalWordsOf } from "../games/anagram/goal-words";
 import type { AnagramPuzzle } from "../games/anagram/puzzle";
-import { centralPuzzle, puzzleWith } from "../games/anagram/test-puzzles";
+import { centralPuzzleWithBonusWords, puzzleWith } from "../games/anagram/test-puzzles";
 import type { GameSlug } from "../games/catalog";
 import { numberAt, type NumberCrossPuzzle, sizeOn } from "../games/number-cross/puzzle";
 import { difficultyOn, type SudokuPuzzle } from "../games/sudoku/puzzle";
@@ -85,12 +85,19 @@ export function fixtureAnswerOn(date: string): string {
   return FIXTURE_ANSWERS[fixtureIndexOn(date, FIXTURE_ANSWERS.length)]!;
 }
 
-/** The fixture Wordsmith puzzle on a date: `centralPuzzle` today, the same puzzle with other letters on other days. */
+/**
+ * The fixture Wordsmith puzzle on a date: `centralPuzzleWithBonusWords` today (bonus words "cantle", "eclat" and
+ * "lancer"), the same puzzle with other letters on other days.
+ */
 export function fixtureAnagramPuzzleOn(date: string): AnagramPuzzle {
   const swap = FIXTURE_LETTER_SWAPS[fixtureIndexOn(date, FIXTURE_LETTER_SWAPS.length)]!;
   const swapLetters = (word: string) => word.replace(/[lnt]/g, (letter) => swap["lnt".indexOf(letter)]!);
-  const letters = [...swapLetters(centralPuzzle.letters.join(""))].toSorted().join("");
-  return puzzleWith(letters, centralPuzzle.words.map(swapLetters).toSorted());
+  const { letters, words, bonusWords } = centralPuzzleWithBonusWords;
+  return puzzleWith(
+    [...swapLetters(letters.join(""))].toSorted().join(""),
+    words.map(swapLetters).toSorted(),
+    bonusWords.map(swapLetters).toSorted(),
+  );
 }
 
 /** The fixture Wordsmith puzzle's goal words on a date: every word but two of its four-letter words. */

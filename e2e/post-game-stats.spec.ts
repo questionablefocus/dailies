@@ -99,7 +99,7 @@ test("once Wordsmith is done, the player's milestone is picked out as the server
 
   await enterWord(page, words.at(-1)!);
 
-  const yourMilestone = outcomeOf(definition, { foundWords: words }).milestone;
+  const yourMilestone = outcomeOf(definition, { foundWords: words, bonusWords: [] }).milestone;
   await expect(yourBar(page, findMilestone(yourMilestone).name)).toBeVisible();
   expect(answers.at(-1)?.yourOutcome).toMatchObject({ milestone: yourMilestone, words: words.length });
 });

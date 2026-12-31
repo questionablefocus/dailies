@@ -14,7 +14,7 @@ import { submitWord } from "../../../games/anagram/progress";
 import { shareText } from "../../../games/anagram/share";
 import type { GameBundle, GameProps } from "../game-ui";
 import { feedbackFor, type SubmissionFeedback } from "./feedback";
-import { FoundWordsList } from "./FoundWordsList";
+import { BonusWordsList, FoundWordsList } from "./FoundWordsList";
 import { GoalWords } from "./GoalWords";
 import { LetterTiles } from "./LetterTiles";
 import { MilestoneTrack } from "./MilestoneTrack";
@@ -88,6 +88,7 @@ export function WordsmithGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
       {isDone(outcome) && outcome.milestone !== "every-word" && <ResultPanel outcome={outcome} />}
       <GoalWords goalWords={goalWords} foundWords={progress.foundWords} goalWordsFound={outcome.goalWordsFound} />
       <FoundWordsList words={progress.foundWords} />
+      <BonusWordsList words={progress.bonusWords} />
       <ShareButton result={shareText(puzzleNumber, outcome)} url={puzzleUrl} />
     </div>
   );
@@ -109,6 +110,7 @@ const FEEDBACK_STYLES: Record<SubmissionFeedback["kind"], string> = {
   goal: "bg-teal-200 text-teal-950 font-semibold",
   done: "bg-teal-700 text-white text-lg font-bold",
   pangram: "bg-amber-300 text-amber-950 text-lg font-bold motion-safe:animate-pangram-pop",
+  bonus: "bg-sky-100 text-sky-900",
   rejected: "bg-stone-200 text-stone-800",
 };
 

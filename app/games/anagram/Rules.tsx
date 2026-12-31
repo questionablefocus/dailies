@@ -25,6 +25,11 @@ export function WordsmithRules() {
           A word that uses all {LETTER_COUNT} letters scores {PANGRAM_BONUS} bonus points.
         </li>
       </ul>
+      <h3 className="mt-4 font-semibold">Bonus words</h3>
+      <p className="mt-1">
+        Less common words count as bonus words, listed on their own: they don't score or count toward goal words,
+        milestones or your streak.
+      </p>
       <h3 className="mt-4 font-semibold">Milestones</h3>
       <p className="mt-1">
         As your score grows you pass milestones, from {milestoneNames.at(0)} to {milestoneNames.at(-1)}. They're set

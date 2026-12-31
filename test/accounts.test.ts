@@ -90,7 +90,7 @@ describe("a second device signing in to the account", () => {
     await laptop.signIn({ email: "ada@example.com" });
 
     expect(await phone.savedProgress("word-guess", TODAY())).toEqual(solvedToday());
-    expect(await phone.savedProgress("anagram", TODAY())).toEqual({ foundWords: ["acre"] });
+    expect(await phone.savedProgress("anagram", TODAY())).toEqual({ foundWords: ["acre"], bonusWords: [] });
     expect(await phone.savedProgress("word-guess", YESTERDAY())).toEqual(oneGuess);
     expect(await currentGuessworkStreak(phone)).toBe(1);
   });

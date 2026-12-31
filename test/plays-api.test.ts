@@ -167,7 +167,56 @@ describe("saving progress", () => {
 
     const play = await playFrom(await player.saveProgress("anagram", today(), { foundWords: ["race", "acre"] }));
 
-    expect(play.progress).toEqual({ foundWords: ["acre", "care", "race"] });
+    expect(play.progress).toEqual({ foundWords: ["acre", "care", "race"], bonusWords: [] });
+  });
+
+  it("takes a Wordsmith bonus word apart from the found words, without changing the score", async () => {
+    const player = await newPlayer();
+    await playFrom(await player.saveProgress("anagram", today(), { foundWords: ["acre"] }));
+
+    const play = await playFrom(
+      await player.saveProgress("anagram", today(), { foundWords: ["acre"], bonusWords: ["eclat"] }),
+    );
+
+    expect(play.progress).toEqual({ foundWords: ["acre"], bonusWords: ["eclat"] });
+    expect(play.outcome).toEqual({
+      words: 1,
+      score: 1,
+      milestone: "warming-up",
+      pangramsFound: 0,
+      goalWordsFound: 1,
+      bonusWordsFound: 1,
+    });
+  });
+
+  it("keeps a play whose bonus word was later taken off the puzzle, and a stale tab's saves, without that word", async () => {
+    const player = await newPlayer();
+    await playFrom(await player.saveProgress("anagram", today(), { foundWords: ["acre"], bonusWords: ["eclat"] }));
+    await env.DB.prepare(
+      `UPDATE puzzles SET definition = json_set(definition, '$.bonusWords', json('["cantle","lancer"]'))
+       WHERE game = 'anagram'`,
+    ).run();
+
+    const loaded = await player.loadPuzzle("anagram", today());
+    const fromStaleTab = await playFrom(
+      await player.saveProgress("anagram", today(), { foundWords: ["acre", "care"], bonusWords: ["eclat", "lancer"] }),
+    );
+
+    expect(loaded.status).toBe(200);
+    expect(await loaded.json()).toMatchObject({ play: { progress: { foundWords: ["acre"], bonusWords: [] } } });
+    expect(fromStaleTab.progress).toEqual({ foundWords: ["acre", "care"], bonusWords: ["lancer"] });
+  });
+
+  it.each([
+    ["a found word in neither list", { foundWords: ["acre", "clean"], bonusWords: [] }],
+    ["a bonus word saved as a scoring word", { foundWords: ["acre", "eclat"] }],
+  ])("refuses Wordsmith progress with %s", async (_, progress) => {
+    const player = await newPlayer();
+
+    const response = await player.saveProgress("anagram", today(), progress);
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "invalid_progress" });
   });
 
   it("finishes a Wordsmith play once every goal word is found, and keeps taking words after", async () => {
