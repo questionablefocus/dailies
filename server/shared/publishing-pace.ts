@@ -1,3 +1,4 @@
+import { games } from "../../games/catalog";
 import { addDays, type CalendarDate, type DateRange } from "./calendar-date";
 
 /** Puzzles are published this many days ahead of today (UTC), so every time zone always has its puzzle. */
@@ -7,16 +8,22 @@ export const DAYS_AHEAD = 14;
 const DAYS_BEHIND = 1;
 
 /**
- * Each hourly run publishes at most this many puzzles per game, earliest first, to keep a run's CPU down: the Workers
- * Free plan allows 10 ms per Cron Trigger, and production runs that publish already use more (15–32 ms, once 96 ms),
- * getting by on Cloudflare's leeway for occasional overruns, so cutting a run's cost further is follow-up work. Once
- * the window is full, each game needs one more a day, so one a run is enough: a game more than a day behind (after
- * launching, or an outage) catches up a puzzle an hour, and no run costs more than the day's usual one.
+ * Each hourly run publishes one puzzle: the earliest missing date of any game, ties going to the game listed first.
+ * The Workers Free plan allows 10 ms of CPU per Cron Trigger run, and most of a publishing run's cost is per game
+ * (loading its pool or word list and its generator's first calls), so a run pays for one game only. Production runs
+ * that published one puzzle for each of six games used 15–32 ms (once 96 ms); one game's puzzle fits under 10 ms.
+ *
+ * 24 runs a day against 6 puzzles needed a day (one per game) leaves 18 spare runs to catch up with: a new game's
+ * launch-day puzzle comes in the first run after deploy and its 14 days ahead over the next 14 runs, and after a gap
+ * the earliest dates of every game come first, so yesterday's and today's puzzles are back within 12 runs.
+ *
+ * A date that fails gets skipped for that run and the next is tried, up to this many dates a run, so one bad date
+ * never holds up later dates or other games, and a run that keeps failing still costs at most a few games' loads.
  */
-export const MAX_PUZZLES_PER_GAME_PER_RUN = 1;
+export const MAX_TRIES_PER_RUN = 3;
 
-/** How many runs it takes to fill an empty publishing window. */
-export const RUNS_TO_FILL_WINDOW = Math.ceil((DAYS_BEHIND + 1 + DAYS_AHEAD) / MAX_PUZZLES_PER_GAME_PER_RUN);
+/** How many hourly runs it takes to fill every game's empty publishing window, one puzzle a run. */
+export const RUNS_TO_FILL_WINDOW = (DAYS_BEHIND + 1 + DAYS_AHEAD) * games.length;
 
 /** The dates that should be published on `today` (UTC): yesterday through `DAYS_AHEAD` days ahead. */
 export function publishingWindow(today: CalendarDate): DateRange {

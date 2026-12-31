@@ -4,13 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 
 import { chooseGoalWords, goalWordsOf } from "../games/anagram/goal-words";
 import { parsePuzzle as parseAnagramPuzzle } from "../games/anagram/puzzle";
-import { earliestFirstPuzzleDate, type GameSlug, games } from "../games/catalog";
+import { earliestFirstPuzzleDate, gameBySlug, type GameSlug, games } from "../games/catalog";
 import { SIZES } from "../games/number-cross/puzzle";
 import { DIFFICULTIES } from "../games/sudoku/puzzle";
-import { readAnagramPool } from "../generator/anagram/pool";
+import { ANAGRAM_POOL_PATH, readAnagramPool } from "../generator/anagram/pool";
 import type { DataFiles } from "../generator/data-files";
 import { NUMBER_CROSS_POOL_PATH, readNumberCrossPool } from "../generator/number-cross/pool";
-import { createPuzzleMakers, findScheduleProblems } from "../generator/puzzles";
+import { createPuzzleMakers, findScheduleProblems, type PuzzleMakers } from "../generator/puzzles";
 import { createPuzzleSeeder } from "../generator/seeded-random";
 import { readSudokuPool, SUDOKU_POOL_PATH } from "../generator/sudoku/pool";
 import { readSumStrikePool, SUM_STRIKE_POOL_PATH } from "../generator/sum-strike/pool";
@@ -37,18 +37,47 @@ interface PublishedRow {
 /** The day the first hourly run in production could publish. */
 const FIRST_PUZZLE_DAY = earliestFirstPuzzleDate();
 
+/** The day after the newest game's first day, when every game's publishing window starts on the same date. */
+const EVERY_GAME_LIVE_DAY = addDays(
+  games
+    .map((game) => game.firstPuzzleDate)
+    .toSorted()
+    .at(-1)!,
+  1,
+);
+
 /** Runs the Worker's own scheduled export, as the hourly Cron Trigger would at `instant`. */
 async function runHourlyCronAt(instant: string, workerEnv: Env = env) {
   const controller = createScheduledController({ scheduledTime: new Date(instant), cron: "0 * * * *" });
   await worker.scheduled(controller, workerEnv, createExecutionContext());
 }
 
-/** Runs the Cron Trigger as many times as it takes to fill an empty publishing window, as a fresh deploy would. */
-async function runHourlyCronUntilWindowIsFull(instant: string) {
-  for (let run = 0; run < RUNS_TO_FILL_WINDOW; run++) {
+/** Runs the Cron Trigger `runs` times at `instant`, one run after another. */
+async function runHourlyCronTimes(runs: number, instant: string) {
+  for (let run = 0; run < runs; run++) {
     // oxlint-disable-next-line no-await-in-loop -- runs happen one after another, an hour apart
     await runHourlyCronAt(instant);
   }
+}
+
+/** Runs the Cron Trigger as many times as it takes to fill an empty publishing window, as a fresh deploy would. */
+async function runHourlyCronUntilWindowIsFull(instant: string) {
+  await runHourlyCronTimes(RUNS_TO_FILL_WINDOW, instant);
+}
+
+/** Every published puzzle's game and date, in the order they were published. */
+async function publishedInOrder(): Promise<string[]> {
+  const { results } = await env.DB.prepare(`SELECT game, puzzle_date FROM puzzles ORDER BY rowid`).all<{
+    game: GameSlug;
+    puzzle_date: string;
+  }>();
+  return results.map((row) => `${row.puzzle_date} ${row.game}`);
+}
+
+async function deletePuzzles(where: string, ...values: string[]) {
+  await env.DB.prepare(`DELETE FROM puzzles WHERE ${where}`)
+    .bind(...values)
+    .run();
 }
 
 async function publishedPuzzles(game: GameSlug): Promise<PublishedRow[]> {
@@ -128,31 +157,39 @@ async function storeEarlierPuzzles(game: GameSlug, repeatKeys: readonly string[]
 }
 
 describe("the hourly puzzle publishing run", () => {
-  it("publishes at most one puzzle per game per run, earliest first", async () => {
-    await runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
+  it("publishes one puzzle a run, the earliest missing date of any game, ties going to the game listed first", async () => {
+    await runHourlyCronTimes(7, `${FIRST_PUZZLE_DAY}T00:00:00Z`);
 
-    for (const game of games) {
-      // oxlint-disable-next-line no-await-in-loop -- one game at a time keeps the assertion readable
-      expect(datesOf(await publishedPuzzles(game.slug))).toEqual({
-        first: game.firstPuzzleDate,
-        last: game.firstPuzzleDate,
-        count: 1,
-      });
-    }
+    // Guesswork and Wordsmith start on the first day, Target and Sum Strike the day after.
+    const day2 = addDays(FIRST_PUZZLE_DAY, 1);
+    expect(await publishedInOrder()).toEqual([
+      `${FIRST_PUZZLE_DAY} word-guess`,
+      `${FIRST_PUZZLE_DAY} anagram`,
+      `${day2} word-guess`,
+      `${day2} anagram`,
+      `${day2} target`,
+      `${day2} sum-strike`,
+      `${addDays(FIRST_PUZZLE_DAY, 2)} word-guess`,
+    ]);
   });
 
-  it.each(games)(
-    "fills $name from its first day through 14 days ahead over a few runs, numbered from #1",
-    async (game) => {
-      await runHourlyCronUntilWindowIsFull(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
+  it("fills every game from its first day through 14 days ahead over a few runs, numbered from #1", async () => {
+    await runHourlyCronUntilWindowIsFull(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
 
+    const lastDay = addDays(FIRST_PUZZLE_DAY, 14);
+    for (const game of games) {
+      // oxlint-disable-next-line no-await-in-loop -- one game at a time keeps the assertion readable
       const puzzles = await publishedPuzzles(game.slug);
-      const lastDay = addDays(FIRST_PUZZLE_DAY, 14);
       const count = daysBetween(game.firstPuzzleDate, lastDay) + 1;
-      expect(datesOf(puzzles)).toEqual({ first: game.firstPuzzleDate, last: lastDay, count });
+      expect({ game: game.slug, ...datesOf(puzzles) }).toEqual({
+        game: game.slug,
+        first: game.firstPuzzleDate,
+        last: lastDay,
+        count,
+      });
       expect(puzzles.map((puzzle) => puzzle.number)).toEqual(Array.from({ length: count }, (_, index) => index + 1));
-    },
-  );
+    }
+  });
 
   it("still publishes yesterday's puzzle, which is today west of UTC, when the first run is after midnight UTC", async () => {
     await runHourlyCronAt(`${addDays(FIRST_PUZZLE_DAY, 1)}T05:00:00Z`);
@@ -188,28 +225,29 @@ describe("the hourly puzzle publishing run", () => {
       );
     }
 
-    await runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
+    // Every game's window starts on the same date, so each of these runs publishes a different game.
+    await runHourlyCronTimes(games.length, `${EVERY_GAME_LIVE_DAY}T00:00:00Z`);
 
     for (const game of games) {
       // oxlint-disable-next-line no-await-in-loop -- one game at a time keeps the assertion readable
       const newPuzzles = (await publishedPuzzles(game.slug)).filter((puzzle) => puzzle.number > 0);
       const newKeys = newPuzzles.map((puzzle) => puzzle.repeatKey);
-      expect({ game: game.slug, published: newKeys.length > 0 }).toEqual({ game: game.slug, published: true });
+      expect({ game: game.slug, published: newKeys.length }).toEqual({ game: game.slug, published: 1 });
       expect(unusedKeysByGame[game.slug]).toEqual(expect.arrayContaining(newKeys));
     }
   });
 
-  it("tops up only the missing days on later runs, one new day per game once the window is full", async () => {
+  it("publishes each game's new day in turn after midnight once the window is full, changing nothing else", async () => {
     await runHourlyCronUntilWindowIsFull(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
-    const before = await publishedPuzzles("anagram");
+    const before = await publishedInOrder();
 
     await runHourlyCronAt(`${FIRST_PUZZLE_DAY}T23:00:00Z`);
-    expect(await publishedPuzzles("anagram")).toEqual(before);
+    expect(await publishedInOrder()).toEqual(before);
 
-    await runHourlyCronAt(`${addDays(FIRST_PUZZLE_DAY, 1)}T00:00:00Z`);
-    const nextDay = await publishedPuzzles("anagram");
-    expect(datesOf(nextDay)).toMatchObject({ last: addDays(FIRST_PUZZLE_DAY, 15), count: before.length + 1 });
-    expect(nextDay.slice(0, before.length)).toEqual(before);
+    const nextDay = addDays(FIRST_PUZZLE_DAY, 1);
+    await runHourlyCronTimes(games.length + 1, `${nextDay}T00:00:00Z`);
+    const newDay = addDays(FIRST_PUZZLE_DAY, 15);
+    expect(await publishedInOrder()).toEqual([...before, ...games.map((game) => `${newDay} ${game.slug}`)]);
   });
 
   it("catches up on several missing days over the next few runs", async () => {
@@ -221,6 +259,58 @@ describe("the hourly puzzle publishing run", () => {
 
     await runHourlyCronUntilWindowIsFull(`${weekLater}T01:00:00Z`);
     expect(datesOf(await publishedPuzzles("word-guess"))).toMatchObject({ last: addDays(weekLater, 14), count: 22 });
+  });
+
+  it("catches up after a gap with today's puzzle of every game first, then the days ahead", async () => {
+    await runHourlyCronUntilWindowIsFull(`${EVERY_GAME_LIVE_DAY}T00:00:00Z`);
+    const before = await publishedInOrder();
+    // No run for 15 days: yesterday's puzzles are the last published, so today's and every day ahead are missing.
+    const today = addDays(EVERY_GAME_LIVE_DAY, 15);
+
+    await runHourlyCronTimes(games.length, `${today}T00:00:00Z`);
+    expect((await publishedInOrder()).slice(before.length)).toEqual(games.map((game) => `${today} ${game.slug}`));
+
+    await runHourlyCronTimes(games.length, `${today}T06:00:00Z`);
+    const tomorrow = addDays(today, 1);
+    expect((await publishedInOrder()).slice(before.length + games.length)).toEqual(
+      games.map((game) => `${tomorrow} ${game.slug}`),
+    );
+  });
+
+  it("refills deleted days earliest first, starting with today's", async () => {
+    await runHourlyCronUntilWindowIsFull(`${EVERY_GAME_LIVE_DAY}T00:00:00Z`);
+    const today = addDays(EVERY_GAME_LIVE_DAY, 1);
+    await deletePuzzles("game = 'anagram' AND puzzle_date >= ?", today);
+    await deletePuzzles("game = 'sudoku' AND puzzle_date >= ?", addDays(today, 3));
+
+    await runHourlyCronTimes(3, `${today}T09:00:00Z`);
+
+    expect(datesOf(await publishedPuzzles("anagram"))).toMatchObject({ last: addDays(today, 2) });
+    expect(datesOf(await publishedPuzzles("sudoku"))).toMatchObject({ last: addDays(today, 2) });
+    await runHourlyCronUntilWindowIsFull(`${today}T10:00:00Z`);
+    for (const game of ["anagram", "sudoku"] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one game at a time keeps the assertion readable
+      expect(datesOf(await publishedPuzzles(game))).toMatchObject({ last: addDays(today, 14) });
+    }
+  });
+
+  it("publishes a newly launched game's first day in the first run after it's deployed, then its days ahead", async () => {
+    // Number Cross is the newest game: as if it had just been deployed, it has no puzzles while the others are full.
+    const launchDay = gameBySlug["number-cross"].firstPuzzleDate;
+    await runHourlyCronUntilWindowIsFull(`${launchDay}T00:00:00Z`);
+    await deletePuzzles("game = 'number-cross'");
+    const others = await publishedInOrder();
+
+    await runHourlyCronAt(`${launchDay}T01:00:00Z`);
+    expect(datesOf(await publishedPuzzles("number-cross"))).toEqual({ first: launchDay, last: launchDay, count: 1 });
+
+    await runHourlyCronTimes(14, `${launchDay}T02:00:00Z`);
+    expect(datesOf(await publishedPuzzles("number-cross"))).toEqual({
+      first: launchDay,
+      last: addDays(launchDay, 14),
+      count: 15,
+    });
+    expect((await publishedInOrder()).filter((puzzle) => !puzzle.endsWith("number-cross"))).toEqual(others);
   });
 
   it("publishes nothing dated before a game's first puzzle day", async () => {
@@ -237,27 +327,32 @@ describe("the hourly puzzle publishing run", () => {
     const run = runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`, { ...env, PUZZLE_SEED_SECRET: "" });
 
     await expect(run).rejects.toThrow("PUZZLE_SEED_SECRET is not set");
-    expect(await publishedPuzzles("word-guess")).toEqual([]);
-    expect(await publishedPuzzles("anagram")).toEqual([]);
+    expect(await publishedInOrder()).toEqual([]);
   });
 
-  it("fails when a game's puzzles can't be published, publishing none of that game's and all of the others'", async () => {
-    await runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
-    // Another puzzle already holds Guesswork #2, so the catalog refuses the next batch, which is it.
+  it("fails when the catalog refuses a date, skipping it and publishing the next most behind", async () => {
+    await runHourlyCronTimes(2, `${FIRST_PUZZLE_DAY}T00:00:00Z`);
+    // Another puzzle already holds Guesswork #2, so the catalog refuses the next Guesswork puzzle, which is it.
     await env.DB.prepare(
       `INSERT INTO puzzles (id, game, puzzle_date, number, definition, generator_version, created_at, repeat_key)
        VALUES ('01JZZZZZZZZZZZZZZZZZZZZZZZ', 'word-guess', '2099-01-01', 2, '{"answer":"zzzzz"}', 'test', '', 'zzzzz')`,
     ).run();
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await expect(runHourlyCronAt(`${FIRST_PUZZLE_DAY}T01:00:00Z`)).rejects.toThrow(
-      "Published 5 puzzles, skipped 1, 0 games failed",
+      "Published 1 puzzles, skipped 1, 0 games failed",
     );
 
+    const day2 = addDays(FIRST_PUZZLE_DAY, 1);
+    expect(logError).toHaveBeenCalledWith(
+      `Skipped word-guess ${day2}, to be tried again next run: catalog refused: already_published`,
+    );
+    logError.mockRestore();
     expect(datesOf(await publishedPuzzles("word-guess"))).toMatchObject({ count: 2, last: "2099-01-01" });
-    expect(datesOf(await publishedPuzzles("anagram"))).toMatchObject({ count: 2 });
+    expect(datesOf(await publishedPuzzles("anagram"))).toMatchObject({ count: 2, last: day2 });
   });
 
-  it("fails when a game's generation throws, still publishing the other games", async () => {
+  it("fails when a game's generation throws, still publishing the next game", async () => {
     // Every Guesswork answer is already used, so the Guesswork generator has nothing left to pick.
     await storeEarlierPuzzles("word-guess", (await bundledRepeatKeys())["word-guess"]);
 
@@ -270,18 +365,15 @@ describe("the hourly puzzle publishing run", () => {
     );
     expect(failure).toBeInstanceOf(AggregateError);
     expect(failure).toMatchObject({
-      message: "Published 5 puzzles, skipped 0, 1 games failed",
+      message: "Published 1 puzzles, skipped 0, 1 games failed",
       errors: [{ message: "Publishing word-guess failed", cause: { message: "Every Guesswork answer has been used" } }],
     });
     expect(logError).toHaveBeenCalledWith(
       expect.objectContaining({ cause: expect.objectContaining({ message: "Every Guesswork answer has been used" }) }),
     );
     logError.mockRestore();
-    expect(datesOf(await publishedPuzzles("anagram"))).toMatchObject({ count: 1 });
-    expect(datesOf(await publishedPuzzles("target"))).toMatchObject({ count: 1 });
-    expect(datesOf(await publishedPuzzles("sum-strike"))).toMatchObject({ count: 1 });
-    expect(datesOf(await publishedPuzzles("sudoku"))).toMatchObject({ count: 1 });
-    expect(datesOf(await publishedPuzzles("number-cross"))).toMatchObject({ count: 1 });
+    const datedFromTheFirstDay = (await publishedInOrder()).filter((puzzle) => puzzle >= FIRST_PUZZLE_DAY);
+    expect(datedFromTheFirstDay).toEqual([`${FIRST_PUZZLE_DAY} anagram`]);
   });
 });
 
@@ -350,34 +442,100 @@ async function storePlayOf(puzzle: PublishedRow) {
     .run();
 }
 
-describe("publishing a date range", () => {
+describe("publishing the earliest missing puzzle in a date range", () => {
   const range = { from: FIRST_PUZZLE_DAY, to: addDays(FIRST_PUZZLE_DAY, 4) };
+  const MAX_TRIES = 3;
 
-  it("reports an outcome for every date it tried, and nothing when no date is missing", async () => {
+  it("publishes one puzzle a call, and nothing once no date is missing", async () => {
     const { publishing } = createServices(env);
     const seeder = await createPuzzleSeeder("test-seed-secret");
-
-    const first = await publishing.publishMissing(range, seeder, 5);
-    const second = await publishing.publishMissing(range, seeder, 5);
-
-    expect(first.errors).toEqual([]);
     // Guesswork and Wordsmith on all 5 days, Target and Sum Strike on the 4 from their first day, Sudoku on the 3 from
     // its, and Number Cross on the 2 from its.
-    expect(first.outcomes).toHaveLength(23);
-    expect(first.outcomes.every((outcome) => outcome.status === "published")).toBe(true);
-    expect(second).toEqual({ outcomes: [], errors: [] });
+    const missing = 23;
+
+    const runs = [];
+    for (let call = 0; call <= missing; call++) {
+      // oxlint-disable-next-line no-await-in-loop -- each call publishes after the ones before it
+      runs.push(await publishing.publishEarliestMissing(range, seeder, MAX_TRIES));
+    }
+
+    expect(runs.slice(0, missing).map((run) => [run.errors, run.outcomes.map((outcome) => outcome.status)])).toEqual(
+      Array.from({ length: missing }, () => [[], ["published"]]),
+    );
+    expect(runs.at(-1)).toEqual({ outcomes: [], errors: [] });
   });
 
-  // A performance guard: on the Workers Free plan a cron run has 10 ms of CPU, and every hourly run but one a day
-  // finds nothing missing, so those runs must never load the Guesswork answers or the Wordsmith or Target pools.
-  it("doesn't load the answers or either pool when nothing is missing", async () => {
+  it("skips a date that fails validation, publishing the next most behind instead and later dates on later calls", async () => {
+    const makers = createPuzzleMakers(bundledDataFiles);
+    const failingDate = FIRST_PUZZLE_DAY;
+    const guesswork = makers["word-guess"];
+    const publishing = createPuzzlePublishing(puzzleCatalog(), {
+      ...makers,
+      "word-guess": {
+        ...guesswork,
+        validate: async (definition, usedKeys, date) =>
+          date === failingDate ? ["a broken puzzle"] : guesswork.validate(definition, usedKeys, date),
+      },
+    });
     const seeder = await createPuzzleSeeder("test-seed-secret");
-    await createServices(env).publishing.publishMissing(range, seeder, 5);
 
-    const run = createPuzzlePublishing(puzzleCatalog(), createPuzzleMakers(unreadableDataFiles)).publishMissing(
+    const first = await publishing.publishEarliestMissing(range, seeder, MAX_TRIES);
+    const second = await publishing.publishEarliestMissing(range, seeder, MAX_TRIES);
+
+    const failed = { game: "word-guess", date: failingDate, status: "skipped", reasons: ["a broken puzzle"] };
+    expect(first).toEqual({
+      outcomes: [failed, { game: "anagram", date: FIRST_PUZZLE_DAY, status: "published" }],
+      errors: [],
+    });
+    expect(second).toEqual({
+      outcomes: [failed, { game: "word-guess", date: addDays(FIRST_PUZZLE_DAY, 1), status: "published" }],
+      errors: [],
+    });
+  });
+
+  it("tries at most the given number of dates a call", async () => {
+    const makers = createPuzzleMakers(bundledDataFiles);
+    const failingMakers: PuzzleMakers = { ...makers };
+    for (const game of games) {
+      failingMakers[game.slug] = { ...makers[game.slug], validate: async () => ["a broken puzzle"] };
+    }
+    const publishing = createPuzzlePublishing(puzzleCatalog(), failingMakers);
+
+    const run = await publishing.publishEarliestMissing(range, await createPuzzleSeeder("test-seed-secret"), MAX_TRIES);
+
+    expect(run.outcomes.map((outcome) => outcome.status)).toEqual(["skipped", "skipped", "skipped"]);
+  });
+
+  // A performance guard: on the Workers Free plan a cron run has 10 ms of CPU, and most of a run's cost is loading a
+  // game's data, so a run loads only the data of the game it publishes, and a run with nothing missing loads none.
+  it("loads only the data files of the game it publishes", async () => {
+    const seeder = await createPuzzleSeeder("test-seed-secret");
+    const read: string[] = [];
+    const recordingDataFiles: DataFiles = {
+      read: (path) => {
+        read.push(path);
+        return bundledDataFiles.read(path);
+      },
+    };
+    const publishing = createPuzzlePublishing(puzzleCatalog(), createPuzzleMakers(recordingDataFiles));
+
+    await publishing.publishEarliestMissing(range, seeder, MAX_TRIES);
+    expect(read).toEqual([WORD_GUESS_ANSWERS_FILE]);
+
+    read.length = 0;
+    await publishing.publishEarliestMissing(range, seeder, MAX_TRIES);
+    expect(read.length).toBeGreaterThan(0);
+    expect(read.every((path) => path.startsWith(ANAGRAM_POOL_PATH))).toBe(true);
+  });
+
+  it("doesn't load any data file when nothing is missing", async () => {
+    const seeder = await createPuzzleSeeder("test-seed-secret");
+    await runHourlyCronUntilWindowIsFull(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
+
+    const run = createPuzzlePublishing(puzzleCatalog(), createPuzzleMakers(unreadableDataFiles)).publishEarliestMissing(
       range,
       seeder,
-      5,
+      MAX_TRIES,
     );
 
     await expect(run).resolves.toEqual({ outcomes: [], errors: [] });

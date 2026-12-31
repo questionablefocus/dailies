@@ -1,11 +1,5 @@
 import { type Game, type GameSlug, games } from "../../games/catalog";
-import {
-  type GeneratedPuzzle,
-  generateSchedule,
-  type PuzzleMaker,
-  type PuzzleMakers,
-  validPuzzlesOf,
-} from "../../generator/puzzles";
+import { generateSchedule, type PuzzleMakers } from "../../generator/puzzles";
 import type { PuzzleSeeder } from "../../generator/seeded-random";
 import type { PuzzleCatalog } from "../puzzles/puzzle-catalog";
 import { type CalendarDate, type DateRange, datesBetween } from "../shared/calendar-date";
@@ -15,21 +9,31 @@ export type PublishingOutcome =
   | { game: GameSlug; date: CalendarDate; status: "skipped"; reasons: string[] };
 
 export interface PublishingRun {
-  /** One per date tried, of every game that ran to the end. */
+  /** One per date tried, in the order they were tried. */
   outcomes: PublishingOutcome[];
-  /** One per game that failed, each wrapping the original error as its cause. */
+  /** One per game whose generation threw, each wrapping the original error as its cause. */
   errors: unknown[];
 }
 
-interface GameToTopUp {
-  game: Game;
-  missingDates: CalendarDate[];
+interface MissingPuzzle {
+  game: GameSlug;
+  date: CalendarDate;
+}
+
+/** Most behind first: the earliest date, and on the same date, the game listed first in the catalog. */
+function mostBehindFirst(first: MissingPuzzle, second: MissingPuzzle): number {
+  return first.date.localeCompare(second.date) || catalogIndexOf(first.game) - catalogIndexOf(second.game);
+}
+
+function catalogIndexOf(game: GameSlug): number {
+  return games.findIndex((listed) => listed.slug === game);
 }
 
 /**
- * Puzzle publishing application service: fills in every game's missing puzzles in a date range, a few per run. Each
- * puzzle is generated and validated against every earlier puzzle of its game, then a game's valid puzzles are
- * published together, all or nothing. Every date it tried ends up in the outcomes. Safe to run repeatedly.
+ * Puzzle publishing application service: publishes the missing puzzle that's most behind, one per run. A run pays
+ * to load only the game it publishes (its pool or word list, and its generator's first calls), which is most of a
+ * run's cost. A puzzle is generated and validated against every earlier puzzle of its game before it's published.
+ * Safe to run repeatedly.
  */
 export function createPuzzlePublishing(puzzles: PuzzleCatalog, makers: PuzzleMakers) {
   async function findMissingDates(game: Game, range: DateRange): Promise<CalendarDate[]> {
@@ -38,57 +42,72 @@ export function createPuzzlePublishing(puzzles: PuzzleCatalog, makers: PuzzleMak
     return datesBetween(from, range.to).filter((date) => !published.has(date));
   }
 
-  async function topUpGame(
-    { game, missingDates }: GameToTopUp,
-    maker: PuzzleMaker,
+  /** Every game's missing puzzles in the range, never before a game's first day, most behind first. */
+  async function findMissingPuzzles(range: DateRange): Promise<MissingPuzzle[]> {
+    const missingByGame = await Promise.all(
+      games.map(async (game) => (await findMissingDates(game, range)).map((date) => ({ game: game.slug, date }))),
+    );
+    return missingByGame.flat().toSorted(mostBehindFirst);
+  }
+
+  /**
+   * Reads a game's repeat keys the first time the run asks for them, and only for the games it tries: a run with nothing
+   * missing reads none. A run stops at the first puzzle it publishes, so they don't go stale within it.
+   */
+  function repeatKeysReadOncePerGame(): (game: GameSlug) => Promise<ReadonlySet<string>> {
+    const usedKeysByGame = new Map<GameSlug, Promise<ReadonlySet<string>>>();
+    return (game) => {
+      const usedKeys = usedKeysByGame.get(game) ?? puzzles.listRepeatKeys(game).then((keys) => new Set(keys));
+      usedKeysByGame.set(game, usedKeys);
+      return usedKeys;
+    };
+  }
+
+  /** Generates, validates and publishes one game's puzzle for one date: published, or skipped with the reasons. */
+  async function tryToPublish(
+    { game, date }: MissingPuzzle,
     seeder: PuzzleSeeder,
-  ): Promise<PublishingOutcome[]> {
-    const usedKeys = new Set(await puzzles.listRepeatKeys(game.slug));
-    const schedule = await generateSchedule(maker, seeder, game.slug, missingDates, usedKeys);
-    // If another run published any of these dates, answers or letter sets first, the database refuses the whole batch
-    // and the next run retries with up-to-date repeat keys.
-    const result = await puzzles.publish(validPuzzlesOf(schedule));
-    const refusal = result.published ? undefined : `catalog refused: ${result.reason}`;
-    return schedule.map((generated) => outcomeOf(generated, refusal));
+    usedKeys: ReadonlySet<string>,
+  ): Promise<PublishingOutcome> {
+    const [generated] = await generateSchedule(makers[game], seeder, game, [date], usedKeys);
+    if (!generated || generated.status === "invalid") return skipped(game, date, generated?.problems ?? []);
+    // If another run published this date, number or repeat key first, the database refuses it, and the next run
+    // retries with up-to-date repeat keys.
+    const result = await puzzles.publish([generated.puzzle]);
+    if (!result.published) return skipped(game, date, [`catalog refused: ${result.reason}`]);
+    return { game, date, status: "published" };
   }
 
   return {
     /**
-     * Publishes every game's earliest missing puzzles from `range.from` to `range.to`, up to `maxPerGame` each,
-     * never before a game's first day. Games are published independently: one game's error is returned in
-     * `errors` while the others still publish.
+     * Publishes the earliest missing puzzle of any game from `range.from` to `range.to` (ties go to the game listed
+     * first). A date that fails validation, or that the catalog refuses, is skipped for this run and the next most
+     * behind is tried, and a game whose generation throws is left until the next run, so one bad date or game never
+     * holds up the rest. At most `maxTries` dates are tried, so a run that keeps failing stays cheap.
      */
-    async publishMissing(range: DateRange, seeder: PuzzleSeeder, maxPerGame: number): Promise<PublishingRun> {
-      const gamesToTopUp = await Promise.all(
-        games.map(async (game) => ({
-          game,
-          missingDates: (await findMissingDates(game, range)).slice(0, maxPerGame),
-        })),
-      );
-      const withMissingDates = gamesToTopUp.filter(({ missingDates }) => missingDates.length > 0);
-      if (withMissingDates.length === 0) return { outcomes: [], errors: [] };
+    async publishEarliestMissing(range: DateRange, seeder: PuzzleSeeder, maxTries: number): Promise<PublishingRun> {
+      const run: PublishingRun = { outcomes: [], errors: [] };
+      const failedGames = new Set<GameSlug>();
+      const usedKeysOf = repeatKeysReadOncePerGame();
 
-      // The makers read the answers and the Wordsmith pool only when they generate, so a run with nothing due reads none.
-      const results = await Promise.allSettled(
-        withMissingDates.map((topUp) =>
-          topUpGame(topUp, makers[topUp.game.slug], seeder).catch((cause: unknown) => {
-            throw new Error(`Publishing ${topUp.game.slug} failed`, { cause });
-          }),
-        ),
-      );
-      return {
-        outcomes: results.flatMap((result) => (result.status === "fulfilled" ? result.value : [])),
-        errors: results.flatMap((result) => (result.status === "rejected" ? [result.reason] : [])),
-      };
+      let tries = 0;
+      for (const candidate of await findMissingPuzzles(range)) {
+        if (tries === maxTries) break;
+        if (failedGames.has(candidate.game)) continue;
+        tries += 1;
+        try {
+          // oxlint-disable-next-line no-await-in-loop -- the run stops at the first puzzle it publishes
+          const outcome = await tryToPublish(candidate, seeder, await usedKeysOf(candidate.game));
+          run.outcomes.push(outcome);
+          if (outcome.status === "published") break;
+        } catch (cause) {
+          run.errors.push(new Error(`Publishing ${candidate.game} failed`, { cause }));
+          failedGames.add(candidate.game);
+        }
+      }
+      return run;
     },
   };
-}
-
-function outcomeOf(generated: GeneratedPuzzle, refusal: string | undefined): PublishingOutcome {
-  if (generated.status === "invalid") return skipped(generated.game, generated.date, generated.problems);
-  const { game, date } = generated.puzzle;
-  if (refusal) return skipped(game, date, [refusal]);
-  return { game, date, status: "published" };
 }
 
 function skipped(game: GameSlug, date: CalendarDate, reasons: string[]): PublishingOutcome {
