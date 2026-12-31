@@ -4,7 +4,9 @@ import { data } from "react-router";
 import type { GameSlug } from "../../games/catalog";
 import { gameRules, type ProgressOf, publicDefinitionFor, type PublicPuzzleOf } from "../../games/rules";
 import { type PlayerRequest, recognisePlayer } from "../../server/api/player-request";
-import { openPuzzle, type PuzzleRefusal } from "../../server/open-puzzle";
+import { PUZZLE_REFUSAL_STATUS } from "../../server/api/puzzles";
+import { CorruptStoredDataError } from "../../server/game-adapters";
+import { openPuzzle } from "../../server/open-puzzle";
 import { createServices } from "../../server/services";
 import { type CalendarDate, isCalendarDate } from "../../server/shared/calendar-date";
 import type { UnavailablePuzzle } from "./PuzzleUnavailable";
@@ -25,8 +27,6 @@ export interface DailyPuzzlePage<G extends GameSlug> {
   /** True on the game's page for today (no date in the URL), which follows the player's local date. */
   isTodayPage: boolean;
 }
-
-const UNAVAILABLE_STATUS: Record<PuzzleRefusal, number> = { not_available: 404, locked: 403 };
 
 /** A daily puzzle page of one of the games in `G`, discriminated by `game`. */
 type DailyPuzzlePageFor<G extends GameSlug> = { [K in G]: DailyPuzzlePage<K> }[G];
@@ -52,14 +52,19 @@ export async function loadDailyPuzzle<G extends GameSlug>(
   const opened = await openPuzzle(services, { game, date, playerId: player.playerId, playerToday: player.today });
   if (!opened.opened) {
     const unavailable: UnavailablePuzzle = { unavailable: opened.reason, isToday: date === player.today };
-    throw data(unavailable, { status: UNAVAILABLE_STATUS[opened.reason], headers });
+    throw data(unavailable, { status: PUZZLE_REFUSAL_STATUS[opened.reason], headers });
   }
 
   const puzzle = publicDefinitionFor(game, opened.puzzle.definition);
-  if (puzzle === undefined) throw new Error(`The stored ${game} puzzle for ${date} has an invalid definition`);
-  const play = await services.plays.find(player.playerId, opened.puzzle.id);
-  const progress = play ? rules.parseStoredProgress(puzzle, play.progress) : rules.startProgress();
-  if (progress === undefined) throw new Error(`A saved ${game} play for ${date} has invalid progress`);
+  if (puzzle === undefined) {
+    throw new CorruptStoredDataError(`The stored ${game} puzzle for ${date} has an invalid definition`);
+  }
+  const play = await services.plays.findForPuzzle(player.playerId, {
+    id: opened.puzzle.id,
+    game,
+    definition: opened.puzzle.definition,
+  });
+  const progress = play ? play.progress : rules.startProgress();
 
   const page: DailyPuzzlePageFor<G> = {
     game,

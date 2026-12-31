@@ -1,7 +1,6 @@
 import { type Difficulty, DIFFICULTIES } from "../../games/sudoku/puzzle";
-import type { PlaySummaryOf } from "../plays/plays";
 import type { GameStats } from "./game-stats";
-import { percentage } from "./numbers";
+import { percentage, solveStats } from "./numbers";
 import { countIn } from "./puzzle-tally";
 
 export interface SudokuPlayerStats {
@@ -17,18 +16,17 @@ export interface SudokuPuzzleStats {
   solveRate: number;
 }
 
-type SudokuPlay = PlaySummaryOf<"sudoku">;
-
 /** Every stored play has started (a play is saved from the player's first move), so rates are of every play. */
 export const sudokuStats: GameStats<"sudoku", SudokuPlayerStats, SudokuPuzzleStats, "solved"> = {
   playerStats(plays) {
+    const { solved, solveRate } = solveStats(plays);
     return {
-      solved: solvedCount(plays),
-      solveRate: solveRateOf(plays),
+      solved: solved.length,
+      solveRate,
       solveRateByDifficulty: Object.fromEntries(
         DIFFICULTIES.map((difficulty) => {
           const ofDifficulty = plays.filter((play) => play.outcome.difficulty === difficulty);
-          return [difficulty, ofDifficulty.length === 0 ? null : solveRateOf(ofDifficulty)];
+          return [difficulty, ofDifficulty.length === 0 ? null : solveStats(ofDifficulty).solveRate];
         }),
       ) as Record<Difficulty, number | null>,
     };
@@ -42,11 +40,3 @@ export const sudokuStats: GameStats<"sudoku", SudokuPlayerStats, SudokuPuzzleSta
     return { solveRate: percentage(countIn(tally, "solved"), countIn(tally, "players")) };
   },
 };
-
-function solvedCount(plays: readonly SudokuPlay[]): number {
-  return plays.filter((play) => play.outcome.solved).length;
-}
-
-function solveRateOf(plays: readonly SudokuPlay[]): number {
-  return percentage(solvedCount(plays), plays.length);
-}

@@ -142,6 +142,15 @@ describe("a new visitor", () => {
     expect(await storedPlayCount()).toBe(0);
   });
 
+  it("is not stored when a save is invalid, empty, or refused", async () => {
+    const player = await newPlayer();
+
+    expect((await player.saveProgress("word-guess", TODAY, { guesses: [] })).status).toBe(422);
+    expect((await player.saveProgress("word-guess", TODAY, { guesses: ["xyzzy"] })).status).toBe(422);
+    expect((await player.saveProgress("word-guess", "2027-03-01", oneGuess)).status).toBe(404);
+    expect(await storedPlayerIds()).toEqual([]);
+  });
+
   it("with a malformed identity cookie is given a new identity", async () => {
     const response = await requestAsPlayer("/api/v1/games", playerCookies({ playerId: "not-a-player" }));
 

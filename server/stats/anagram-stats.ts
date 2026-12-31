@@ -1,5 +1,5 @@
 import { MILESTONES, type MilestoneId } from "../../games/anagram/milestones";
-import { isDone } from "../../games/anagram/outcome";
+import { type AnagramOutcome, isDone } from "../../games/anagram/outcome";
 import type { GameStats } from "./game-stats";
 import { meanOf, percentage, sum } from "./numbers";
 import { countIn } from "./puzzle-tally";
@@ -31,10 +31,8 @@ export const anagramStats: GameStats<"anagram", AnagramPlayerStats, AnagramPuzzl
       puzzlesDone: outcomes.filter(isDone).length,
       totalWordsFound: sum(outcomes.map((outcome) => outcome.words)),
       pangramsFound: sum(outcomes.map((outcome) => outcome.pangramsFound)),
-      bestScore: Math.max(0, ...outcomes.map((outcome) => outcome.score)),
-      puzzlesReachingMilestone: reachingEachMilestone(
-        (milestone) => outcomes.filter((outcome) => outcome.milestone === milestone).length,
-      ),
+      bestScore: outcomes.reduce((best, outcome) => Math.max(best, outcome.score), 0),
+      puzzlesReachingMilestone: countReachingEachMilestone(outcomes),
     };
   },
 
@@ -57,14 +55,24 @@ export const anagramStats: GameStats<"anagram", AnagramPlayerStats, AnagramPuzzl
   },
 };
 
+function countReachingEachMilestone(outcomes: readonly AnagramOutcome[]): Record<MilestoneId, number> {
+  const exact = new Map<MilestoneId, number>();
+  for (const outcome of outcomes) {
+    exact.set(outcome.milestone, (exact.get(outcome.milestone) ?? 0) + 1);
+  }
+  return reachingEachMilestone((milestone) => exact.get(milestone) ?? 0);
+}
+
 /**
  * For each milestone, how many plays got at least that far, given how many plays each milestone was the best one of
  * (a play's outcome holds the best milestone it reached).
  */
 function reachingEachMilestone(bestOf: (milestone: MilestoneId) => number): Record<MilestoneId, number> {
-  const best = MILESTONES.map(({ id }) => bestOf(id));
-  return Object.fromEntries(MILESTONES.map(({ id }, index) => [id, sum(best.slice(index))])) as Record<
-    MilestoneId,
-    number
-  >;
+  const cumulative = Array.from<number>({ length: MILESTONES.length });
+  let atOrAbove = 0;
+  for (let index = MILESTONES.length - 1; index >= 0; index -= 1) {
+    atOrAbove += bestOf(MILESTONES[index]!.id);
+    cumulative[index] = atOrAbove;
+  }
+  return Object.fromEntries(MILESTONES.map(({ id }, index) => [id, cumulative[index]!])) as Record<MilestoneId, number>;
 }

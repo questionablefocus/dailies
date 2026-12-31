@@ -16,7 +16,11 @@ export interface PlayRecord {
   startedAt: string;
   updatedAt: string;
   finishedAt: string | null;
+  version: number;
 }
+
+/** A new play to insert (version defaults to 1 in the database). */
+export type NewPlayRecord = Omit<PlayRecord, "version"> & { version?: number };
 
 interface PlayRow {
   id: string;
@@ -31,6 +35,7 @@ interface PlayRow {
   started_at: string;
   updated_at: string;
   finished_at: string | null;
+  version: number;
 }
 
 /** What choosing between two plays of one puzzle needs: which puzzle, whether it counted on the day, and how recent. */
@@ -47,12 +52,18 @@ export interface PlaySwap {
 /** What Stats needs from a play, as stored: its puzzle's date, how far it got, and whether it counted on the day. */
 export type StoredPlaySummary = Pick<PlayRecord, "game" | "puzzleDate" | "status" | "outcome" | "onTheDay">;
 
+/** One date on which a player's play of a game counted toward the daily streak. */
+export interface StoredStreakDate {
+  game: GameSlug;
+  puzzleDate: CalendarDate;
+}
+
 type PlaySummaryRow = Pick<PlayRow, "game" | "puzzle_date" | "status" | "outcome" | "on_the_day">;
 
 const PLAY_SUMMARY_COLUMNS = "game, puzzle_date, status, outcome, on_the_day";
 
 const PLAY_COLUMNS =
-  "id, player_id, puzzle_id, game, puzzle_date, status, progress, outcome, on_the_day, started_at, updated_at, finished_at";
+  "id, player_id, puzzle_id, game, puzzle_date, status, progress, outcome, on_the_day, started_at, updated_at, finished_at, version";
 
 export function createPlayRepository(db: D1Database) {
   return {
@@ -107,22 +118,20 @@ export function createPlayRepository(db: D1Database) {
       ]);
     },
 
-    async listSummariesByPlayer(playerId: string, game: GameSlug): Promise<StoredPlaySummary[]> {
+    async listAllSummariesByPlayer(playerId: string): Promise<StoredPlaySummary[]> {
       const { results } = await db
-        .prepare(`SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE player_id = ? AND game = ? ORDER BY puzzle_date`)
-        .bind(playerId, game)
+        .prepare(`SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE player_id = ? ORDER BY game, puzzle_date`)
+        .bind(playerId)
         .all<PlaySummaryRow>();
       return results.map(summaryFromRow);
     },
 
-    /** Read from `plays_on_the_day_by_player_game_date`, a partial index holding only plays that counted. */
-    async listSummariesOnTheDay(playerId: string, game: GameSlug): Promise<StoredPlaySummary[]> {
+    async listSummariesByPlayerSince(playerId: string, fromDate: CalendarDate): Promise<StoredPlaySummary[]> {
       const { results } = await db
         .prepare(
-          `SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE player_id = ? AND game = ? AND on_the_day = 1
-           ORDER BY puzzle_date`,
+          `SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE player_id = ? AND puzzle_date >= ? ORDER BY game, puzzle_date`,
         )
-        .bind(playerId, game)
+        .bind(playerId, fromDate)
         .all<PlaySummaryRow>();
       return results.map(summaryFromRow);
     },
@@ -143,6 +152,15 @@ export function createPlayRepository(db: D1Database) {
       return results.map(summaryFromRow);
     },
 
+    /** Read from the covering partial index `plays_on_the_day_by_player_game_date` alone, without touching JSON blobs. */
+    async listStreakDatesByPlayer(playerId: string): Promise<StoredStreakDate[]> {
+      const { results } = await db
+        .prepare("SELECT game, puzzle_date FROM plays WHERE player_id = ? AND on_the_day = 1")
+        .bind(playerId)
+        .all<{ game: GameSlug; puzzle_date: string }>();
+      return results.map((row) => ({ game: row.game, puzzleDate: row.puzzle_date }));
+    },
+
     async listSummariesByPuzzle(puzzleId: string): Promise<StoredPlaySummary[]> {
       const { results } = await db
         .prepare(`SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE puzzle_id = ?`)
@@ -155,10 +173,10 @@ export function createPlayRepository(db: D1Database) {
      * Inserts a new play, with `alongside` (if any) straight after it in the same batch. Returns false if the player
      * already has a play for this puzzle.
      */
-    insert(play: PlayRecord, alongside?: D1PreparedStatement): Promise<boolean> {
+    insert(play: NewPlayRecord, alongside?: D1PreparedStatement): Promise<boolean> {
       const statement = db
         .prepare(
-          `INSERT INTO plays (${PLAY_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+          `INSERT INTO plays (${PLAY_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
         )
         .bind(
           play.id,
@@ -173,22 +191,23 @@ export function createPlayRepository(db: D1Database) {
           play.startedAt,
           play.updatedAt,
           play.finishedAt,
+          play.version ?? 1,
         );
       return writeChangedRow(statement, alongside);
     },
 
     /**
-     * Updates a play only if it's still the player's and its progress is still `expectedProgress`, so concurrent saves
+     * Updates a play only if it's still the player's and its version is still `expectedVersion`, so concurrent saves
      * (or an account adopting the play meanwhile) can't overwrite each other. `on_the_day` never goes back to 0, even
      * if a save that read the play before it was set lands after. `alongside` (if any) goes straight after it in the
      * same batch.
      */
-    update(play: PlayRecord, expectedProgress: unknown, alongside?: D1PreparedStatement): Promise<boolean> {
+    update(play: PlayRecord, expectedVersion: number, alongside?: D1PreparedStatement): Promise<boolean> {
       const statement = db
         .prepare(
           `UPDATE plays SET status = ?, progress = ?, outcome = ?, on_the_day = MAX(on_the_day, ?), updated_at = ?,
-           finished_at = ?
-           WHERE id = ? AND player_id = ? AND progress = ?`,
+           finished_at = ?, version = version + 1
+           WHERE id = ? AND player_id = ? AND version = ?`,
         )
         .bind(
           play.status,
@@ -199,7 +218,7 @@ export function createPlayRepository(db: D1Database) {
           play.finishedAt,
           play.id,
           play.playerId,
-          JSON.stringify(expectedProgress),
+          expectedVersion,
         );
       return writeChangedRow(statement, alongside);
     },
@@ -229,6 +248,7 @@ function fromRow(row: PlayRow): PlayRecord {
     startedAt: row.started_at,
     updatedAt: row.updated_at,
     finishedAt: row.finished_at,
+    version: row.version,
   };
 }
 

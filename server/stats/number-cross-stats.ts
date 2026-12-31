@@ -1,8 +1,7 @@
 import { isMistakeFree } from "../../games/number-cross/outcome";
 import { type Size, SIZES } from "../../games/number-cross/puzzle";
-import type { PlaySummaryOf } from "../plays/plays";
 import type { GameStats } from "./game-stats";
-import { percentage } from "./numbers";
+import { percentage, solveStats } from "./numbers";
 import { countIn } from "./puzzle-tally";
 
 export interface NumberCrossPlayerStats {
@@ -22,8 +21,6 @@ export interface NumberCrossPuzzleStats {
   shareMistakeFree: number;
 }
 
-type NumberCrossPlay = PlaySummaryOf<"number-cross">;
-
 /** Every stored play has started (a play is saved from the player's first move), so rates are of every play. */
 export const numberCrossStats: GameStats<
   "number-cross",
@@ -32,14 +29,14 @@ export const numberCrossStats: GameStats<
   "solved" | "mistakeFree"
 > = {
   playerStats(plays) {
-    const solved = solvedPlays(plays);
+    const { solved, solveRate } = solveStats(plays);
     return {
       solved: solved.length,
-      solveRate: percentage(solved.length, plays.length),
+      solveRate,
       solveRateBySize: Object.fromEntries(
         SIZES.map((size) => {
           const ofSize = plays.filter((play) => play.outcome.size === size);
-          return [size, ofSize.length === 0 ? null : percentage(solvedPlays(ofSize).length, ofSize.length)];
+          return [size, ofSize.length === 0 ? null : solveStats(ofSize).solveRate];
         }),
       ) as Record<Size, number | null>,
       mistakeFreeSolves: solved.filter((play) => isMistakeFree(play.outcome)).length,
@@ -60,7 +57,3 @@ export const numberCrossStats: GameStats<
     };
   },
 };
-
-function solvedPlays(plays: readonly NumberCrossPlay[]): NumberCrossPlay[] {
-  return plays.filter((play) => play.outcome.solved);
-}
