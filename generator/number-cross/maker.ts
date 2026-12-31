@@ -1,7 +1,10 @@
-import { GAME_NAME, sizeOn } from "../../games/number-cross/puzzle";
+import { gameBySlug } from "../../games/catalog";
+import { sizeOn } from "../../games/number-cross/puzzle";
 import { createPoolMaker } from "../puzzle-pool";
 import { NUMBER_CROSS_POOL_PATH, readNumberCrossPool } from "./pool";
 import { validateNumberCrossPuzzleFromPool } from "./validate";
+
+const GAME_NAME = gameBySlug["number-cross"].name;
 
 export const NUMBER_CROSS_GENERATOR_VERSION = "number-cross@1";
 

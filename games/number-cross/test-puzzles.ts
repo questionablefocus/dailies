@@ -1,5 +1,5 @@
 import type { Move } from "./board";
-import { type Cell, definitionFromRepeatKey, type NumberCrossPuzzle, type Size } from "./puzzle";
+import { type Cell, definitionFromRepeatKey, numberAt, type NumberCrossPuzzle, type Size } from "./puzzle";
 
 /**
  * A puzzle from rows of space-separated squares: `.` for an empty square, a number, an operator or `=`, and `?` before
@@ -46,7 +46,7 @@ export const restart: Move = { action: "restart" };
 
 /** Every blank of a puzzle given its own number: a solve, in the order the blanks are listed. */
 export function solve(puzzle: NumberCrossPuzzle): Move[] {
-  return puzzle.blanks.map((cell) => place(cell, puzzle.grid[cell[0]]![cell[1]] as number));
+  return puzzle.blanks.map((cell) => place(cell, numberAt(puzzle, cell)));
 }
 
 /** Three wrong numbers on the Small example: every life lost. */

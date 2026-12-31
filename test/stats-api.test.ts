@@ -11,8 +11,10 @@ import {
   fixtureTargetPuzzleOn,
   newPlayer,
   publishFixturePuzzle,
-  solvingSudokuMovesOn,
   requestAsPlayer,
+  solvingNumberCrossMovesOn,
+  solvingSudokuMovesOn,
+  wrongNumberCrossMoveOn,
 } from "./support";
 
 const today = () => daysFromToday(0);
@@ -55,6 +57,12 @@ const oneStrike: ProgressOn = () => ({ moves: [strike(STRUCK_CELLS[0]!)] });
 const solvedSudoku: ProgressOn = (date) => ({ moves: solvingSudokuMovesOn(date) });
 const oneSudokuMove: ProgressOn = (date) => ({ moves: solvingSudokuMovesOn(date).slice(0, 1) });
 
+const solvedNumberCross: ProgressOn = (date) => ({ moves: solvingNumberCrossMovesOn(date) });
+const mistakeThenSolvedNumberCross: ProgressOn = (date) => ({
+  moves: [wrongNumberCrossMoveOn(date), ...solvingNumberCrossMovesOn(date)],
+});
+const oneNumberCrossMistake: ProgressOn = (date) => ({ moves: [wrongNumberCrossMoveOn(date)] });
+
 type Player = Awaited<ReturnType<typeof newPlayer>>;
 
 async function expectSaved(response: Promise<Response>) {
@@ -95,6 +103,7 @@ beforeEach(async () => {
       publishFixturePuzzle("target", date),
       publishFixturePuzzle("sum-strike", date),
       publishFixturePuzzle("sudoku", date),
+      publishFixturePuzzle("number-cross", date),
     ]),
   );
 });
@@ -166,6 +175,16 @@ describe("GET /api/v1/me/stats", () => {
           solved: 0,
           solveRate: 0,
           solveRateByDifficulty: { medium: null, hard: null, expert: null },
+        },
+        {
+          game: "number-cross",
+          puzzlesPlayed: 0,
+          currentStreak: 0,
+          bestStreak: 0,
+          solved: 0,
+          solveRate: 0,
+          solveRateBySize: { small: null, medium: null, large: null },
+          mistakeFreeSolves: 0,
         },
       ],
     });
@@ -330,6 +349,25 @@ describe("GET /api/v1/me/stats", () => {
     });
   });
 
+  it("reports Number Cross solves out of started puzzles, overall and for each size played, and mistake-free solves", async () => {
+    const player = await newPlayer();
+    // Today is a Wednesday (medium), and the two days before it are small.
+    await playOnTheDay(player, "number-cross", [0], solvedNumberCross);
+    await playOnTheDay(player, "number-cross", [1], mistakeThenSolvedNumberCross);
+    await playOnTheDay(player, "number-cross", [2], oneNumberCrossMistake);
+
+    expect(await statsOf(player, "number-cross")).toEqual({
+      game: "number-cross",
+      puzzlesPlayed: 3,
+      currentStreak: 2,
+      bestStreak: 2,
+      solved: 2,
+      solveRate: 67,
+      solveRateBySize: { small: 50, medium: 100, large: null },
+      mistakeFreeSolves: 1,
+    });
+  });
+
   it("measures streaks up to the player's local today", async () => {
     const player = await newPlayer({ timeZone: "Pacific/Kiritimati" });
     await playOnTheDay(player, "word-guess", [1], solvedInOne);
@@ -433,6 +471,25 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
       players: 3,
       completions: 2,
       solveRate: 67,
+    });
+  });
+
+  it("aggregates every player's Number Cross play of the puzzle", async () => {
+    await playByNewPlayers("number-cross", today(), [
+      solvedNumberCross,
+      mistakeThenSolvedNumberCross,
+      solvedNumberCross,
+      oneNumberCrossMistake,
+    ]);
+
+    const response = await puzzleStats("number-cross", today());
+
+    expect((await response.json<{ stats: unknown }>()).stats).toEqual({
+      game: "number-cross",
+      players: 4,
+      completions: 3,
+      solveRate: 75,
+      shareMistakeFree: 67,
     });
   });
 

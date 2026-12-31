@@ -1,8 +1,5 @@
 import { weekdayOf } from "../weekday";
 
-/** The game's name, until it joins the catalog (`games/catalog.ts`). */
-export const GAME_NAME = "Number Cross";
-
 export const SIZES = ["small", "medium", "large"] as const;
 
 export type Size = (typeof SIZES)[number];
@@ -92,6 +89,12 @@ function layoutOf(puzzle: NumberCrossPuzzle): Layout {
 /** Every equation in the grid: the across ones row by row, then the down ones column by column. */
 export function equationsOf(puzzle: NumberCrossPuzzle): readonly Equation[] {
   return layoutOf(puzzle).equations;
+}
+
+/** The operator and `=` squares of an equation: the squares just after `a` and `b`. */
+export function symbolSquaresOf({ numbers: [a, b], direction }: Equation): [Cell, Cell] {
+  const after = ([row, column]: Cell): Cell => (direction === "across" ? [row, column + 1] : [row + 1, column]);
+  return [after(a), after(b)];
 }
 
 /** The one or two equations a number cell is in (none for any other square). */

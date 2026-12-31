@@ -1,6 +1,9 @@
+import { gameBySlug } from "../catalog";
 import { livesAsHearts, restartsSuffix } from "../lives";
 import type { NumberCrossOutcome } from "./outcome";
-import { GAME_NAME, type Size } from "./puzzle";
+import type { Size } from "./puzzle";
+
+const GAME_NAME = gameBySlug["number-cross"].name;
 
 const SIZE_NAMES: Record<Size, string> = { small: "Small", medium: "Medium", large: "Large" };
 

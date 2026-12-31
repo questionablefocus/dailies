@@ -43,6 +43,12 @@ export const gameBySlug: { [G in GameSlug]: Game & { slug: G } } = {
     tagline: "Fill the grid so every row, column and box holds 1 to 9.",
     firstPuzzleDate: "2026-12-30",
   },
+  "number-cross": {
+    slug: "number-cross",
+    name: "Number Cross",
+    tagline: "Place the missing numbers so every sum in the grid is true.",
+    firstPuzzleDate: "2026-12-31",
+  },
 };
 
 /** Every game, in the order they're shown. */

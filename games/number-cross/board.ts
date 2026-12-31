@@ -91,6 +91,20 @@ export function isRuledOut(puzzle: NumberCrossPuzzle, board: Board, cell: Cell, 
   return index !== undefined && board.ruledOut[index]!.includes(number);
 }
 
+/**
+ * True when the number can be tried in the square: it's an empty blank, the bank has an unused copy of the number, and
+ * the number isn't ruled out there. Trying it either places it or is a mistake; anything else is refused.
+ */
+export function canTry(puzzle: NumberCrossPuzzle, board: Board, cell: Cell, number: number): boolean {
+  const index = blankIndexOf(puzzle, cell);
+  return (
+    index !== undefined &&
+    !board.placed[index] &&
+    unusedCopiesOf(puzzle, board, number) > 0 &&
+    !board.ruledOut[index]!.includes(number)
+  );
+}
+
 /** How many copies of a number the bank still has to place. */
 export function unusedCopiesOf(puzzle: NumberCrossPuzzle, board: Board, number: number): number {
   return puzzle.blanks.filter((blank, index) => !board.placed[index] && numberAt(puzzle, blank) === number).length;

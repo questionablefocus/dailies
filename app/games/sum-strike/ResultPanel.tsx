@@ -1,10 +1,11 @@
 import type { Ref } from "react";
 
+import { Lives } from "~/components/Lives";
 import { pluralise } from "~/components/numbers";
 
 import { livesLeft } from "../../../games/sum-strike/board";
 import { isMistakeFree, type SumStrikeOutcome } from "../../../games/sum-strike/outcome";
-import { Lives } from "./Lives";
+import { sumStrikeHearts } from "./ui";
 
 /** A solved puzzle: whether it went without a mistake, the lives left in the solving attempt, and any restarts. */
 export function ResultPanel({
@@ -20,7 +21,7 @@ export function ResultPanel({
       <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">
         {isMistakeFree(outcome) ? "Solved without a mistake!" : "Solved!"}
       </h2>
-      <Lives left={livesLeft(outcome.mistakes)} />
+      <Lives left={livesLeft(outcome.mistakes)} heartClassName={sumStrikeHearts} />
       {outcome.restarts > 0 && <p>{`After ${pluralise(outcome.restarts, "restart")}.`}</p>}
     </section>
   );

@@ -18,6 +18,7 @@ import {
   publishFixturePuzzle,
   puzzleCatalog,
   requestAsPlayer,
+  solvingNumberCrossMovesOn,
   visibleText,
 } from "./support";
 
@@ -96,6 +97,7 @@ async function publishTodaysPuzzles() {
     publishFixturePuzzle("target", today()),
     publishFixturePuzzle("sum-strike", today()),
     publishFixturePuzzle("sudoku", today()),
+    publishFixturePuzzle("number-cross", today()),
   ]);
 }
 
@@ -113,6 +115,9 @@ describe("home page", () => {
       "Sum Strike Strike out numbers until every row and column hits its target. Play",
     );
     expect(cardText(html, "sudoku")).toBe("Sudoku Fill the grid so every row, column and box holds 1 to 9. Play");
+    expect(cardText(html, "number-cross")).toBe(
+      "Number Cross Place the missing numbers so every sum in the grid is true. Play",
+    );
   });
 
   it("shows today's date once, at the top of the page, rather than on each card", async () => {
@@ -171,6 +176,17 @@ describe("home page", () => {
 
     expect(cardWithoutStreak(await playing.page("/"), "sudoku")).toMatch(/\. In progress$/);
     expect(cardWithoutStreak(await solver.page("/"), "sudoku")).toMatch(/\. Done$/);
+  });
+
+  it("shows a Number Cross play in progress until it is solved", async () => {
+    await publishTodaysPuzzles();
+    const playing = await newPlayer();
+    const solver = await newPlayer();
+    await playing.saveProgress("number-cross", today(), { moves: solvingNumberCrossMovesOn(today()).slice(0, 1) });
+    await solver.saveProgress("number-cross", today(), { moves: solvingNumberCrossMovesOn(today()) });
+
+    expect(cardWithoutStreak(await playing.page("/"), "number-cross")).toMatch(/\. In progress$/);
+    expect(cardWithoutStreak(await solver.page("/"), "number-cross")).toMatch(/\. Done$/);
   });
 
   it("shows a solved Target puzzle as done", async () => {
@@ -247,6 +263,7 @@ describe("home page", () => {
     expect(cardText(html, "target")).toContain("Today's puzzle is on its way Play");
     expect(cardText(html, "sum-strike")).toContain("Today's puzzle is on its way Play");
     expect(cardText(html, "sudoku")).toContain("Today's puzzle is on its way Play");
+    expect(cardText(html, "number-cross")).toContain("Today's puzzle is on its way Play");
   });
 
   it("gives a first-time visitor a player cookie and is never cached", async () => {

@@ -1,7 +1,7 @@
+import { gameBySlug } from "../catalog";
 import { createLives } from "../lives";
 import { createMoveLog, type MoveLogProgress, type SubmitMoveRefusal as MoveLogRefusal } from "../move-log";
 import { isSolved, type Move, type MoveRefusal, numberCrossMoves } from "./board";
-import { GAME_NAME } from "./puzzle";
 
 /**
  * A player's progress on one puzzle: every move, in order. Stored as JSON in `plays.progress`. Append-only, even though
@@ -17,7 +17,7 @@ export const MAX_MOVES = 500;
 
 export type SubmitMoveRefusal = MoveLogRefusal<MoveRefusal>;
 
-const moveLog = createMoveLog({ name: GAME_NAME, maxMoves: MAX_MOVES, ...numberCrossMoves });
+const moveLog = createMoveLog({ name: gameBySlug["number-cross"].name, maxMoves: MAX_MOVES, ...numberCrossMoves });
 
 export const { startProgress, hasStarted, boardOf, submitMove, replayProgress, extendsProgress } = moveLog;
 

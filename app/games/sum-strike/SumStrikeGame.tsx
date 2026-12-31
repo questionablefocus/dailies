@@ -3,6 +3,7 @@ import { useRef } from "react";
 import { ControlButton } from "~/components/ControlButton";
 import { FeedbackMessage } from "~/components/feedback";
 import { useFocusOnPhaseChange } from "~/components/focus-on-phase-change";
+import { Lives } from "~/components/Lives";
 import { MoveLimitNotice } from "~/components/move-log";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import { ShareButton } from "~/components/ShareButton";
@@ -12,10 +13,9 @@ import type { SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
 import { shareText } from "../../../games/sum-strike/share";
 import type { FeedbackKind } from "./feedback";
 import { Grid, type GridHandle } from "./Grid";
-import { Lives } from "./Lives";
 import { ModeToggle } from "./ModeToggle";
 import { ResultPanel } from "./ResultPanel";
-import { sumStrikeUi } from "./ui";
+import { sumStrikeHearts, sumStrikeUi } from "./ui";
 import { useSumStrikeGame } from "./useSumStrikeGame";
 
 export interface SumStrikeGameProps {
@@ -58,7 +58,7 @@ export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
         <ResultPanel outcome={outcome} headingRef={focusTargets.resultHeading} />
       ) : (
         <>
-          <Lives left={game.livesLeft} />
+          <Lives left={game.livesLeft} heartClassName={sumStrikeHearts} />
           <FeedbackMessage
             feedback={game.feedback}
             label="Feedback"

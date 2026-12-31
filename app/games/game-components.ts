@@ -34,6 +34,7 @@ const loadableGames: { [G in GameSlug]: LoadableGame<G> } = {
   target: loadableGame(() => import("./target/TargetGame").then((module) => module.TargetGame)),
   "sum-strike": loadableGame(() => import("./sum-strike/SumStrikeGame").then((module) => module.SumStrikeGame)),
   sudoku: loadableGame(() => import("./sudoku/SudokuGame").then((module) => module.SudokuGame)),
+  "number-cross": loadableGame(() => import("./number-cross/NumberCrossGame").then((module) => module.NumberCrossGame)),
 };
 
 /**

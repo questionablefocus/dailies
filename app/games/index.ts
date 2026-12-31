@@ -1,6 +1,7 @@
 import type { GameSlug } from "../../games/catalog";
 import { wordsmithUi } from "./anagram/ui";
 import type { GameUi } from "./game-ui";
+import { numberCrossUi } from "./number-cross/ui";
 import { sudokuUi } from "./sudoku/ui";
 import { sumStrikeUi } from "./sum-strike/ui";
 import { targetUi } from "./target/ui";
@@ -13,4 +14,5 @@ export const gameUis: { [G in GameSlug]: GameUi<G> } = {
   target: targetUi,
   "sum-strike": sumStrikeUi,
   sudoku: sudokuUi,
+  "number-cross": numberCrossUi,
 };

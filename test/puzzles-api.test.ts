@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   daysFromToday,
   fixtureDefinitionOn,
+  fixtureNumberCrossPuzzleOn,
   fixtureSudokuPuzzleOn,
   fixtureTargetPuzzleOn,
   newPlayer,
@@ -52,6 +53,13 @@ describe("GET /api/v1/games", () => {
         expect.objectContaining({
           slug: "sudoku",
           name: "Sudoku",
+          today: { date: today, puzzle: null },
+          recent: [],
+          currentStreak: 0,
+        }),
+        expect.objectContaining({
+          slug: "number-cross",
+          name: "Number Cross",
           today: { date: today, puzzle: null },
           recent: [],
           currentStreak: 0,
@@ -124,6 +132,16 @@ describe("GET /api/v1/games/:game/puzzles/:date", () => {
     const { puzzle } = await response.json<{ puzzle: { definition: object } }>();
     expect(puzzle.definition).toEqual({ givens, difficulty });
     expect(puzzle.definition).not.toHaveProperty("solution");
+  });
+
+  it("gives players the whole Number Cross puzzle, whose grid holds the solution, for offline play", async () => {
+    const today = daysFromToday(0);
+    await publishFixturePuzzle("number-cross", today);
+
+    const response = await requestAsPlayer(`/api/v1/games/number-cross/puzzles/${today}`);
+
+    const { puzzle } = await response.json<{ puzzle: { definition: object } }>();
+    expect(puzzle.definition).toEqual(fixtureNumberCrossPuzzleOn(today));
   });
 
   it("returns a puzzle from 6 days ago, the end of the free window", async () => {

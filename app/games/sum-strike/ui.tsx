@@ -3,6 +3,9 @@ import type { GameUi } from "../game-ui";
 import { SumStrikeIcon } from "./Icon";
 import { SumStrikeRules } from "./Rules";
 
+/** The hearts for lives left, in Sum Strike's violet. */
+export const sumStrikeHearts = "fill-violet-700 text-violet-700";
+
 /** Sum Strike's UI for pages outside the game: violet, like its circles. */
 export const sumStrikeUi: GameUi<"sum-strike"> = {
   theme: {

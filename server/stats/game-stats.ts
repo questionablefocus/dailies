@@ -3,6 +3,7 @@ import type { OutcomeOf } from "../../games/rules";
 import type { PlaySummaryOf } from "../plays/plays";
 import type { CalendarDate } from "../shared/calendar-date";
 import { anagramStats } from "./anagram-stats";
+import { numberCrossStats } from "./number-cross-stats";
 import type { CountInto, PuzzleTally, TallyKeyEveryGameHas } from "./puzzle-tally";
 import { sudokuStats } from "./sudoku-stats";
 import { sumStrikeStats } from "./sum-strike-stats";
@@ -25,6 +26,7 @@ const statsByGame = {
   target: targetStats,
   "sum-strike": sumStrikeStats,
   sudoku: sudokuStats,
+  "number-cross": numberCrossStats,
 } satisfies { [G in GameSlug]: GameStats<G, unknown, unknown> };
 
 export type GamePlayerStats<G extends GameSlug> = ReturnType<(typeof statsByGame)[G]["playerStats"]>;
