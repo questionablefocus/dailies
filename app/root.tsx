@@ -17,6 +17,7 @@ import { AccountMenu } from "./auth/AccountMenu";
 import { authClient } from "./auth/auth.server";
 import { sessionContext } from "./auth/session-context";
 import { StatsLink } from "./components/StatsLink";
+import { FriendsRefusal, friendsRefusalOf } from "./friends/FriendsRefusal";
 
 import "./app.css";
 
@@ -84,6 +85,8 @@ export default function App() {
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  const friendsRefusal = friendsRefusalOf(error);
+  if (friendsRefusal !== undefined) return <FriendsRefusal message={friendsRefusal} />;
   let message = "Something went wrong";
   let details = "An unexpected error occurred.";
   let stack: string | undefined;

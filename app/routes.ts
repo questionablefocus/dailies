@@ -5,6 +5,8 @@ export default [
   layout("routes/pages-showing-progress.tsx", [
     index("routes/home.tsx"),
     route("stats", "routes/stats.tsx"),
+    // Every Friends page goes under this route, whose middleware guards each one's loader and action.
+    route("friends", "routes/friends-layout.tsx", [index("routes/friends.tsx")]),
     route("archive/:game/:month?", "routes/archive.game.tsx"),
   ]),
   route("auth/sign-in", "routes/auth.sign-in.ts"),

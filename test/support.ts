@@ -387,3 +387,19 @@ function puzzleList(html: string, label: string): string {
 export function puzzleListText(html: string, label: string): string {
   return visibleText(puzzleList(html, label).replace(/<span class="sr-only">.*?<\/span>/gs, ""));
 }
+
+/**
+ * Makes requests one after another until one is refused with 429, giving up after `most`. Returns the statuses of the
+ * requests let through and the refusal. The limits count requests in windows on the clock, so a burst that starts near
+ * the end of a window gets more than the limit through before its first 429, but never twice the limit.
+ */
+export async function requestUntilRefused(most: number, request: (attempt: number) => Promise<Response>) {
+  const letThrough: number[] = [];
+  for (let attempt = 1; attempt <= most; attempt++) {
+    // oxlint-disable-next-line no-await-in-loop -- the limits are about requests one after another
+    const response = await request(attempt);
+    if (response.status === 429) return { letThrough, refusal: response };
+    letThrough.push(response.status);
+  }
+  return { letThrough, refusal: undefined };
+}

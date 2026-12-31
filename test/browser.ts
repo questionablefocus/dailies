@@ -2,6 +2,7 @@ import { vi } from "vitest";
 
 import type { GameSlug } from "../games/catalog";
 import { TIME_ZONE_COOKIE } from "../server/players/local-date";
+import { WORKER_TESTS_ORIGIN } from "./fake-dailies-app";
 import { daysFromToday, newClientAddress, requestAsPlayer, type RequestOptions } from "./support";
 
 /** The session cookie the auth client sets, spelled out so a rename fails the tests. */
@@ -18,10 +19,12 @@ const PAST_THE_SESSION_CHECK_MS = 16 * 60 * 1000;
 export class Browser {
   readonly #appCookies = new Map<string, string>();
   readonly #issuerCookies = new Map<string, string>();
-  readonly #address = newClientAddress();
+  readonly #address: string;
 
-  constructor({ timeZone = "UTC" } = {}) {
+  /** A browser on its own network, unless `address` puts it on another browser's. */
+  constructor({ timeZone = "UTC", address = newClientAddress() } = {}) {
     this.#appCookies.set(TIME_ZONE_COOKIE, timeZone);
+    this.#address = address;
   }
 
   /** Requests a path on Dailies with this browser's cookies, keeping any cookies the response sets. */
@@ -48,6 +51,19 @@ export class Browser {
       play: { progress: unknown } | null;
     }>();
     return play?.progress ?? null;
+  }
+
+  /** Submits a form on a page, as a browser does: a POST of its fields, from the page's site unless `origin` says. */
+  submitForm(
+    path: string,
+    fields: Record<string, string>,
+    { origin = WORKER_TESTS_ORIGIN }: { origin?: string | null } = {},
+  ): Promise<Response> {
+    return this.request(path, {
+      method: "POST",
+      body: new URLSearchParams(fields),
+      headers: origin === null ? {} : { Origin: origin },
+    });
   }
 
   /** Fetches a page as this browser and returns its HTML. */
