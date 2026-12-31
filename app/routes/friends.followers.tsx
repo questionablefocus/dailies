@@ -1,10 +1,11 @@
 import { env } from "cloudflare:workers";
-import { data, Link } from "react-router";
+import { Link } from "react-router";
 
 import { createServices } from "../../server/services";
-import { type ChangeAnswer, type FollowersPageShown, NOT_IN_YOUR_LIST } from "../../server/social/social";
+import type { ChangeAnswer, FollowersPageShown } from "../../server/social/social";
 import { FollowersList } from "../friends/FollowersList";
-import { accountMakingTheChange, refuseUnknownFriendsChange } from "../friends/friends-guard.server";
+import { answerListChange, changeAsked } from "../friends/friends-changes.server";
+import { accountMakingTheChange } from "../friends/friends-guard.server";
 import { friendsVisitor, type SignedOutPage } from "../friends/friends-visitor.server";
 import { FriendsSignedOut } from "../friends/FriendsSignedOut";
 import { noReloadAfterAChange } from "../friends/no-reload-after-a-change";
@@ -45,18 +46,19 @@ export async function loader({ request, context }: Route.LoaderArgs): Promise<Fo
 export async function action({ request, context }: Route.ActionArgs) {
   const { accountId } = accountMakingTheChange(context);
   const form = await request.formData();
-  const intent = form.get("intent");
-  if (intent !== "follow-back" && intent !== "remove") refuseUnknownFriendsChange();
-  const { social } = createServices(env);
   const person = String(form.get("person") ?? "");
-  const change =
-    intent === "follow-back"
-      ? await social.followBack(accountId, person, new Date())
-      : await social.removeFollower(accountId, person);
-  if (change.kind === "not-started") return data<FollowersPageData>({ view: "not-started" }, 400);
-  const list = { view: "followers" as const, ...(await social.followers(accountId, pageAsked(request))) };
-  if (change.kind === "not-in-your-list") return data<FollowersPageData>({ ...list, answer: NOT_IN_YOUR_LIST }, 404);
-  return data<FollowersPageData>({ ...list, answer: change.answer }, change.answer.isProblem ? 400 : 200);
+  const change = changeAsked(
+    {
+      "follow-back": () => createServices(env).social.followBack(accountId, person, new Date()),
+      remove: () => createServices(env).social.removeFollower(accountId, person),
+      block: () => createServices(env).social.block(accountId, person, new Date()),
+    },
+    form.get("intent"),
+  );
+  return answerListChange(await change(), async () => ({
+    view: "followers" as const,
+    ...(await createServices(env).social.followers(accountId, pageAsked(request))),
+  }));
 }
 
 export default function FollowersPage({ loaderData, actionData }: Route.ComponentProps) {

@@ -23,6 +23,7 @@ test("a player follows back someone who follows them, then removes them as a fol
   await expect(sam).toContainText("Following");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
 
+  await page.getByLabel("More for Sam").click();
   await page.getByRole("button", { name: "Remove Sam" }).click();
 
   await expect(page.getByText("Sam can follow you back from their Followers page.")).toBeVisible();

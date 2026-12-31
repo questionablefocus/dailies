@@ -4,7 +4,7 @@ import { data } from "react-router";
 import { createServices } from "../../server/services";
 import { nameToShowBack, suggestedDisplayName } from "../../server/social/display-name";
 import { MOST_TYPED_CODE_LENGTH } from "../../server/social/friend-codes";
-import type { FriendProfile } from "../../server/social/social";
+import type { ChangeAnswer, FriendProfile } from "../../server/social/social";
 import { AddAFriend, type FollowAnswerShown } from "../friends/AddAFriend";
 import { accountMakingTheChange, refuseUnknownFriendsChange } from "../friends/friends-guard.server";
 import { friendsVisitor, type SignedOutPage } from "../friends/friends-visitor.server";
@@ -23,7 +23,7 @@ export const shouldRevalidate = noReloadAfterAChange;
 /** What `/friends` shows. Its loader and its actions all answer with one of these, so the page is always whole. */
 type FriendsPageData =
   | SignedOutPage
-  | { view: "name-step"; name: string; problem?: string }
+  | { view: "name-step"; name: string; problem?: string; answer?: ChangeAnswer }
   | { view: "profile"; displayName: string; friendCode: string; following: number; follow?: FollowAnswerShown };
 
 export async function loader({ context }: Route.LoaderArgs): Promise<FriendsPageData> {
@@ -48,9 +48,16 @@ export async function action({ request, context }: Route.ActionArgs) {
 
 async function start(accountId: string, typedName: string) {
   const started = await createServices(env).social.startFriends(accountId, typedName, new Date());
-  if ("profile" in started) return profilePage(started.profile, started.following);
   const name = nameToShowBack(typedName);
-  return data<FriendsPageData>({ view: "name-step", name, problem: started.problem }, { status: 400 });
+  switch (started.kind) {
+    case "started":
+      return profilePage(started.profile, started.following);
+    case "refused-name":
+      return data<FriendsPageData>({ view: "name-step", name, problem: started.problem }, 400);
+    case "left-too-recently":
+      // A page message: the name is fine, it's the start that's too soon.
+      return data<FriendsPageData>({ view: "name-step", name, answer: started.answer }, 400);
+  }
 }
 
 async function follow(accountId: string, accountName: string | null, typedCode: string) {
@@ -83,7 +90,7 @@ export default function FriendsPage({ loaderData, actionData }: Route.ComponentP
     <>
       <h1 className="mb-4 text-2xl font-semibold">Friends</h1>
       {(page.view === "signed-out" || page.view === "unavailable") && <FriendsSignedOut signIn={page.view} />}
-      {page.view === "name-step" && <NameStep name={page.name} problem={page.problem} />}
+      {page.view === "name-step" && <NameStep name={page.name} problem={page.problem} answer={page.answer} />}
       {page.view === "profile" && (
         <div className="grid gap-4">
           <YourFriendCode displayName={page.displayName} friendCode={page.friendCode} />

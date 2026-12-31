@@ -35,6 +35,20 @@ export async function inFriendsAs(name: string) {
   };
 }
 
+/** How a row of the Following list reads: the name, Unfollow, and Block in the More menu. */
+export function followingRow(name: string): string {
+  return `${name} Unfollow ${moreMenu(name)}`;
+}
+
+/** How a row of the Followers list reads: the name, Follow back or Following, and Remove and Block in the More menu. */
+export function followerRow(name: string, { followedBack = false } = {}): string {
+  return `${name} ${followedBack ? "Following" : "Follow back"} ${moreMenu(name, "Remove ")}`;
+}
+
+function moreMenu(name: string, before = ""): string {
+  return `More ${before}${name} won't be able to follow you, and you'll stop following each other. Block`;
+}
+
 export function mainText(html: string): string {
   return visibleText(html.slice(html.indexOf("<main"), html.indexOf("</main>")));
 }

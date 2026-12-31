@@ -1,10 +1,11 @@
 import { env } from "cloudflare:workers";
-import { data, Link } from "react-router";
+import { Link } from "react-router";
 
 import { createServices } from "../../server/services";
-import { type ChangeAnswer, type FollowedPerson, NOT_IN_YOUR_LIST } from "../../server/social/social";
+import type { ChangeAnswer, FollowedPerson } from "../../server/social/social";
 import { FollowingList } from "../friends/FollowingList";
-import { accountMakingTheChange, refuseUnknownFriendsChange } from "../friends/friends-guard.server";
+import { answerListChange, changeAsked } from "../friends/friends-changes.server";
+import { accountMakingTheChange } from "../friends/friends-guard.server";
 import { friendsVisitor, type SignedOutPage } from "../friends/friends-visitor.server";
 import { FriendsSignedOut } from "../friends/FriendsSignedOut";
 import { noReloadAfterAChange } from "../friends/no-reload-after-a-change";
@@ -37,15 +38,18 @@ export async function loader({ context }: Route.LoaderArgs): Promise<FollowingPa
 export async function action({ request, context }: Route.ActionArgs) {
   const { accountId } = accountMakingTheChange(context);
   const form = await request.formData();
-  if (form.get("intent") !== "unfollow") refuseUnknownFriendsChange();
-  const { social } = createServices(env);
-  const change = await social.unfollow(accountId, String(form.get("person") ?? ""));
-  if (change.kind === "not-started") return data<FollowingPageData>({ view: "not-started" }, 400);
-  const people = await social.following(accountId);
-  if (change.kind === "not-in-your-list") {
-    return data<FollowingPageData>({ view: "following", people, answer: NOT_IN_YOUR_LIST }, 404);
-  }
-  return data<FollowingPageData>({ view: "following", people, answer: change.answer });
+  const person = String(form.get("person") ?? "");
+  const change = changeAsked(
+    {
+      unfollow: () => createServices(env).social.unfollow(accountId, person),
+      block: () => createServices(env).social.block(accountId, person, new Date()),
+    },
+    form.get("intent"),
+  );
+  return answerListChange(await change(), async () => ({
+    view: "following" as const,
+    people: await createServices(env).social.following(accountId),
+  }));
 }
 
 export default function FollowingPage({ loaderData, actionData }: Route.ComponentProps) {

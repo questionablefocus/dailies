@@ -1,11 +1,12 @@
 import type { AccountState } from "../auth/account";
 import { useSignInHref } from "../auth/sign-in-href";
+import { CARD_CLASS } from "./classes";
 
 /** What Friends is, for someone signed out, with a way to sign in where signing in works. */
 export function FriendsSignedOut({ signIn }: { signIn: Exclude<AccountState["signIn"], "signed-in"> }) {
   const href = useSignInHref();
   return (
-    <div className="rounded-lg border border-stone-200 bg-white p-4 shadow-sm">
+    <div className={CARD_CLASS}>
       <p>Follow your friends and see how you compare on each day's puzzles.</p>
       {signIn === "signed-out" ? (
         <a

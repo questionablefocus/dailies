@@ -22,6 +22,7 @@ afterEach(async () => {
       "friend_profiles",
       "retired_friend_codes",
       "follows",
+      "blocks",
     ].map((table) => env.DB.prepare(`DELETE FROM ${table}`)),
   );
 });

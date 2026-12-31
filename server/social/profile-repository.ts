@@ -122,16 +122,20 @@ export function createProfileRepository(db: D1Database) {
     },
 
     /**
-     * Leaves Friends in one batch: retires the account's code, deletes its follows either way and then its profile.
-     * Blocks it made go too, with blocking (PR 6). Answers whether the account had a profile to leave.
+     * Leaves Friends in one batch: retires the account's code, deletes its follows either way, the blocks it made and
+     * then its profile. Blocks others made of it stay: they're the other person's choice. Answers whether the account
+     * had a profile to leave.
      */
     async leave(accountId: string, now: string): Promise<boolean> {
-      const results = await db.batch([
+      const deleteProfile = db.prepare("DELETE FROM friend_profiles WHERE account_id = ?").bind(accountId);
+      const statements = [
         retireCode("SELECT friend_code, account_id, ?2 FROM friend_profiles WHERE account_id = ?1", accountId, now),
         db.prepare("DELETE FROM follows WHERE follower_account_id = ?1 OR followed_account_id = ?1").bind(accountId),
-        db.prepare("DELETE FROM friend_profiles WHERE account_id = ?").bind(accountId),
-      ]);
-      return (results[2]?.meta.changes ?? 0) > 0;
+        db.prepare("DELETE FROM blocks WHERE blocker_account_id = ?").bind(accountId),
+        deleteProfile,
+      ];
+      const results = await db.batch(statements);
+      return (results[statements.indexOf(deleteProfile)]?.meta.changes ?? 0) > 0;
     },
   };
 }

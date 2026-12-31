@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createFollowRepository } from "../server/social/follow-repository";
 import { FRIEND_CODE_PATTERN } from "../server/social/friend-codes";
-import { FOLLOW_CAPS } from "../server/social/social";
+import { createSocial, FOLLOW_CAPS } from "../server/social/social";
 import { Browser, onTheRealClock } from "./browser";
-import { answerTo, inFriendsAs, mainText, nextFriendCodesDrawnWillBe } from "./friends";
+import { answerTo, inFriendsAs, mainText, nextFriendCodesDrawnWillBe, followingRow } from "./friends";
 
 const NOBODY_WITH_THAT_CODE = "Couldn't follow anyone with that code. Check it with your friend.";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -37,7 +37,7 @@ describe("renaming", () => {
 
     expect(response.status).toBe(200);
     expect(await answerTo(response)).toContain("Friends see you as Samuel now.");
-    expect(await alex.following()).toContain("Samuel Unfollow");
+    expect(await alex.following()).toContain(followingRow("Samuel"));
   });
 
   it("refuses a name that breaks the rules, keeping what was typed", async () => {
@@ -67,11 +67,11 @@ describe("New code", () => {
     const newCode = codeIn(await answerTo(response));
 
     expect(response.status).toBe(200);
-    expect(newCode).toMatch(/^[A-Z0-9]{5}$/);
+    expect(newCode).toMatch(FRIEND_CODE_PATTERN);
     expect(newCode).not.toBe(sam.code);
     expect(await answerTo(await bea.follow(sam.code))).toContain(NOBODY_WITH_THAT_CODE);
     expect(await answerTo(await bea.follow(newCode!))).toContain("You're following Sam.");
-    expect(await alex.following()).toContain("Sam Unfollow");
+    expect(await alex.following()).toContain(followingRow("Sam"));
   });
 
   it("is refused a second time within the hour", async () => {
@@ -183,6 +183,37 @@ describe("leaving Friends", () => {
     expect(anotherNewCode.status).toBe(400);
   });
 
+  // HTTP can't stage these races, so they're staged through Social with a stale first read of the account's last
+  // given-up code: only the statements' own checks can then hold the limits.
+  it("refuses a start in the day after leaving even when the read that checks it is stale", async () => {
+    const sam = await inFriendsAs("Sam");
+    await sam.leave();
+
+    const started = await createSocial(withAStaleRetiredRead(env.DB)).startFriends(sam.accountId, "Sam", new Date());
+    const profiles = await env.DB.prepare("SELECT COUNT(*) AS count FROM friend_profiles WHERE account_id = ?")
+      .bind(sam.accountId)
+      .first<{ count: number }>();
+
+    expect(started.kind).toBe("left-too-recently");
+    expect(profiles?.count).toBe(0);
+  });
+
+  it("refuses a second New code within the hour even when the read that checks it is stale", async () => {
+    const sam = await inFriendsAs("Sam");
+    const firstNewCode = codeIn(await answerTo(await sam.newCode()));
+
+    const changed = await createSocial(withAStaleRetiredRead(env.DB)).newCode(sam.accountId, new Date());
+    const retired = await env.DB.prepare("SELECT COUNT(*) AS count FROM retired_friend_codes").first<{
+      count: number;
+    }>();
+
+    expect(changed.kind === "answered" && changed.answer.message).toBe(
+      "You can get a new code once an hour. Try again later.",
+    );
+    expect(changed.kind === "answered" && changed.profile.friendCode).toBe(firstNewCode);
+    expect(retired?.count).toBe(1);
+  });
+
   it("leaves no follow behind when a follow lands after the follower left (another tab)", async () => {
     const sam = await inFriendsAs("Sam");
     const alex = await inFriendsAs("Alex");
@@ -218,3 +249,25 @@ describe("the settings page", () => {
     expect(response.status).toBe(422);
   });
 });
+
+/**
+ * The database, except that its first read of an account's last given-up code answers "never", as a stale read would.
+ * It stands in for `profiles.lastRetiredAt` (in server/social/profile-repository.ts), found by its SQL's
+ * `MAX(retired_at)` and read with `.first()`: change that read and this must change with it.
+ */
+function withAStaleRetiredRead(db: D1Database): D1Database {
+  let stale = true;
+  return new Proxy(db, {
+    get(target, property) {
+      if (property === "prepare") {
+        return (sql: string) => {
+          if (!stale || !sql.includes("MAX(retired_at)")) return target.prepare(sql);
+          stale = false;
+          return { bind: () => ({ first: async () => ({ retired_at: null }) }) };
+        };
+      }
+      const value: unknown = Reflect.get(target, property);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
