@@ -139,7 +139,7 @@ export function fixtureTargetPuzzleOn(date: string): TargetPuzzle {
  */
 export function fixtureSumStrikePuzzleOn(date: string): SumStrikePuzzle {
   const shift = fixtureIndexOn(date, 81);
-  const grid = structuredClone(strikePuzzle.grid);
+  const grid = strikePuzzle.grid.map((row) => [...row]);
   grid[6]![6] = shifted(grid[6]![6]!, shift % 9);
   grid[5]![6] = shifted(grid[5]![6]!, Math.floor(shift / 9));
   return { grid, solution: strikePuzzle.solution };
@@ -283,6 +283,9 @@ export function playerIdFrom(response: Response): string | undefined {
   return response.headers.get("set-cookie")?.match(new RegExp(`${PLAYER_COOKIE}=([0-9A-Z]{26})`))?.[1];
 }
 
+/** A play of a puzzle, given the puzzle's date: each day has its own fixture answer and letters. */
+export type ProgressOn = (date: string) => unknown;
+
 /**
  * A visitor with the identity cookie from their first visit, who plays puzzles through the API from one client address
  * (their own unless `address` is given).
@@ -299,28 +302,50 @@ export async function newPlayer({ timeZone = "UTC", address = newClientAddress()
     });
   const saveProgressOnTheDay = (game: GameSlug, date: string, progress: unknown) =>
     atNoonOn(date, () => saveProgress(game, date, progress, date));
+  const playEachOnTheDay = async (game: GameSlug, plays: readonly { date: string; progress: unknown }[]) => {
+    for (const { date, progress } of plays) {
+      // oxlint-disable-next-line no-await-in-loop -- each save moves the shared clock, so saves can't overlap
+      const response = await saveProgressOnTheDay(game, date, progress);
+      if (response.status !== 200) throw new Error(`Could not save ${game} ${date}: HTTP ${response.status}`);
+    }
+  };
   return {
     playerId,
     address,
-    request: (path: string) => requestAsThisPlayer(path),
+    cookies,
+    request: (path: string, init: RequestOptions = {}) => requestAsThisPlayer(path, init),
     loadPuzzle: (game: GameSlug, date: string) => requestAsThisPlayer(`/api/v1/games/${game}/puzzles/${date}`),
     saveProgress,
     /** Saves progress at noon (UTC) on the puzzle's own date, so it counts as played on the day. */
     saveProgressOnTheDay,
     /** Plays each puzzle on its own date, one after another, so they all count toward the streak. */
-    async playEachOnTheDay(game: GameSlug, plays: readonly { date: string; progress: unknown }[]) {
-      for (const { date, progress } of plays) {
-        // oxlint-disable-next-line no-await-in-loop -- each save moves the shared clock, so saves can't overlap
-        const response = await saveProgressOnTheDay(game, date, progress);
-        if (response.status !== 200) throw new Error(`Could not save ${game} ${date}: HTTP ${response.status}`);
-      }
-    },
+    playEachOnTheDay,
+    /** Plays the puzzle from each of `daysAgo` on its own day, one after another. */
+    playOnTheDay: (game: GameSlug, daysAgo: readonly number[], progress: ProgressOn) =>
+      playEachOnTheDay(
+        game,
+        daysAgo.map((days) => {
+          const date = daysFromToday(-days);
+          return { date, progress: progress(date) };
+        }),
+      ),
+    /** Plays one puzzle per day on its day, `progresses[0]` the oldest, finishing with today's. */
+    playDailyUpToToday: (game: GameSlug, progresses: readonly ProgressOn[]) =>
+      playEachOnTheDay(
+        game,
+        progresses.map((progress, index) => {
+          const date = daysFromToday(index - progresses.length + 1);
+          return { date, progress: progress(date) };
+        }),
+      ),
     stats: () => requestAsThisPlayer("/api/v1/me/stats"),
     puzzleStats: (game: GameSlug, date: string) => requestAsThisPlayer(`/api/v1/games/${game}/puzzles/${date}/stats`),
     /** Fetches a page as this player and returns its HTML. */
     page: async (path: string) => (await requestAsThisPlayer(path)).text(),
   };
 }
+
+export type Player = Awaited<ReturnType<typeof newPlayer>>;
 
 /** Runs `action` with the clock moved to noon UTC on `date`, then puts the clock back. */
 async function atNoonOn<T>(date: string, action: () => Promise<T>): Promise<T> {
@@ -354,9 +379,4 @@ function puzzleList(html: string, label: string): string {
 /** A list of puzzles as it looks, leaving out text only screen readers get. */
 export function puzzleListText(html: string, label: string): string {
   return visibleText(puzzleList(html, label).replace(/<span class="sr-only">.*?<\/span>/gs, ""));
-}
-
-/** A list of puzzles as a screen reader reads it, leaving out text hidden from it. */
-export function puzzleListSpoken(html: string, label: string): string {
-  return visibleText(puzzleList(html, label).replace(/<span aria-hidden="true">.*?<\/span>/gs, ""));
 }

@@ -12,7 +12,13 @@ import {
   requestAsPlayer,
 } from "./support";
 
-const { SAVES_PER_PLAYER, SAVES_PER_ADDRESS, FIRST_SAVES_PER_ADDRESS, PUZZLE_STATS_PER_PLAYER } = RATE_LIMITS;
+const {
+  SAVES_PER_PLAYER,
+  SAVES_PER_ADDRESS,
+  FIRST_SAVES_PER_ADDRESS,
+  PUZZLE_STATS_PER_PLAYER,
+  PUZZLE_STATS_PER_ADDRESS,
+} = RATE_LIMITS;
 
 const today = () => daysFromToday(0);
 
@@ -102,15 +108,25 @@ describe("rate limits on saving progress", () => {
     const players = await Promise.all(Array.from({ length: 12 }, () => newPlayer()));
     await Promise.all(players.map((player) => player.saveProgress("sum-strike", today(), progressAfterMoves(1))));
 
-    const { letThrough, refusal } = await requestUntilRefused(2 * SAVES_PER_ADDRESS.limit + 1, (attempt) => {
-      const player = players[attempt % players.length]!;
-      const moves = 1 + Math.ceil(attempt / players.length);
-      return saveFrom(classroom, moves, playerCookies({ playerId: player.playerId }));
-    });
+    // Send concurrent per-player waves so 150+ saves complete well inside the 10 s rate-limit window.
+    const letThrough: number[] = [];
+    let refusal: Response | undefined;
+    const maxWaves = Math.ceil((2 * SAVES_PER_ADDRESS.limit + 1) / players.length);
+    for (let wave = 1; wave <= maxWaves && !refusal; wave++) {
+      // oxlint-disable-next-line no-await-in-loop -- each wave advances every player by one move after the previous wave
+      const responses = await Promise.all(
+        players.map((player) => saveFrom(classroom, wave + 1, playerCookies({ playerId: player.playerId }))),
+      );
+      for (const response of responses) {
+        if (response.status === 429) refusal ??= response;
+        else letThrough.push(response.status);
+      }
+    }
 
     expect(letThrough.length).toBeGreaterThanOrEqual(SAVES_PER_ADDRESS.limit);
     expect(letThrough.every((status) => status === 200)).toBe(true);
     expect(refusal?.status).toBe(429);
+    expect(refusal?.headers.get("Retry-After")).toBe(String(SAVES_PER_ADDRESS.periodSeconds));
   });
 });
 
@@ -181,5 +197,30 @@ describe("rate limits on puzzle stats", () => {
     expect(letThrough.length).toBeGreaterThanOrEqual(PUZZLE_STATS_PER_PLAYER.limit);
     expect(letThrough.every((status) => status === 200)).toBe(true);
     expect(refusal?.status).toBe(429);
+  });
+
+  it("count multiple players behind one IPv6 /64 against the puzzle stats address limit", async () => {
+    const network = randomClientNetwork();
+    // Enough distinct players that none hits PUZZLE_STATS_PER_PLAYER before the /64 hits PUZZLE_STATS_PER_ADDRESS.
+    const players = await Promise.all(
+      Array.from({ length: 10 }, (_, index) => newPlayer({ address: `${network}:0:0:0:${(index + 1).toString(16)}` })),
+    );
+
+    const letThrough: number[] = [];
+    let refusal: Response | undefined;
+    const maxWaves = Math.ceil((2 * PUZZLE_STATS_PER_ADDRESS.limit + 1) / players.length);
+    for (let wave = 1; wave <= maxWaves && !refusal; wave++) {
+      // oxlint-disable-next-line no-await-in-loop -- waves of concurrent reads across distinct players on one /64
+      const responses = await Promise.all(players.map((player) => player.puzzleStats("sum-strike", today())));
+      for (const response of responses) {
+        if (response.status === 429) refusal ??= response;
+        else letThrough.push(response.status);
+      }
+    }
+
+    expect(letThrough.length).toBeGreaterThanOrEqual(PUZZLE_STATS_PER_ADDRESS.limit);
+    expect(letThrough.every((status) => status === 200)).toBe(true);
+    expect(refusal?.status).toBe(429);
+    expect(refusal?.headers.get("Retry-After")).toBe(String(PUZZLE_STATS_PER_ADDRESS.periodSeconds));
   });
 });

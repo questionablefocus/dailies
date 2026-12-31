@@ -1,19 +1,34 @@
 import { type Browser, expect, type Page } from "@playwright/test";
 
-import { progressSaved, UNTIL_SAVED } from "./support/daily-puzzle";
-import { guess, openGuesswork, savedGuesses, todaysGuesswork } from "./support/guesswork";
+import { flushProgressSave, progressSaved } from "./support/daily-puzzle";
+import { guess, openGuesswork, savedGuesses, todaysGuesswork, waitUntilGuessworkReady } from "./support/guesswork";
 import { howToPlaySeen } from "./support/how-to-play";
 import { accountMenu, newEmail, signInFromTheHeader } from "./support/signing-in";
 import { test } from "./support/test";
 
-/** Another device: a browser context of its own, with no cookies or storage from this one. */
-async function anotherDevice(browser: Browser, baseURL: string, extraHTTPHeaders: Record<string, string>) {
+/** Runs `action` on another device (a fresh browser context), always closing it afterwards. */
+async function withAnotherDevice(
+  browser: Browser,
+  baseURL: string,
+  extraHTTPHeaders: Record<string, string>,
+  action: (laptop: Page) => Promise<void>,
+) {
   const context = await browser.newContext({ baseURL, extraHTTPHeaders, storageState: howToPlaySeen(baseURL) });
-  return context.newPage();
+  try {
+    await action(await context.newPage());
+  } finally {
+    await context.close();
+  }
 }
 
 function guessworkCard(page: Page) {
   return page.getByRole("link", { name: /^Guesswork / });
+}
+
+/** Waits for Guesswork to be playable after `signInFromTheHeader(..., { from: "/word-guess" })` returns to it. */
+async function signInOnGuesswork(page: Page, email: string) {
+  await signInFromTheHeader(page, email, { from: "/word-guess" });
+  await waitUntilGuessworkReady(page);
 }
 
 test("a player who played without an account signs in and keeps their streak", async ({ page }) => {
@@ -38,19 +53,18 @@ test("a second device signs in to the account and carries on with the first devi
   extraHTTPHeaders,
 }) => {
   const email = newEmail();
-  await signInFromTheHeader(page, email, { from: "/word-guess" });
-  await openGuesswork(page);
+  await signInOnGuesswork(page, email);
   const { wrongGuesses, date } = await todaysGuesswork(page);
   await guess(page, wrongGuesses[0]!);
-  await expect.poll(() => savedGuesses(page, date), UNTIL_SAVED).toEqual([wrongGuesses[0]]);
-  const laptop = await anotherDevice(browser, baseURL!, extraHTTPHeaders!);
+  await flushProgressSave(page, date);
 
-  await signInFromTheHeader(laptop, email, { from: "/word-guess" });
+  await withAnotherDevice(browser, baseURL!, extraHTTPHeaders!, async (laptop) => {
+    await signInFromTheHeader(laptop, email, { from: "/word-guess" });
 
-  await expect(
-    laptop.getByRole("group", { name: "Guess 1", exact: true }).getByRole("img").first(),
-  ).toHaveAccessibleName(new RegExp(`^${wrongGuesses[0]![0]!.toUpperCase()}, `));
-  await laptop.context().close();
+    await expect(
+      laptop.getByRole("group", { name: "Guess 1", exact: true }).getByRole("img").first(),
+    ).toHaveAccessibleName(new RegExp(`^${wrongGuesses[0]![0]!.toUpperCase()}, `));
+  });
 });
 
 test("signing out first sends the moves the device hasn't saved yet, to the account", async ({
@@ -60,8 +74,7 @@ test("signing out first sends the moves the device hasn't saved yet, to the acco
   extraHTTPHeaders,
 }) => {
   const email = newEmail();
-  await signInFromTheHeader(page, email, { from: "/word-guess" });
-  await openGuesswork(page);
+  await signInOnGuesswork(page, email);
   const { wrongGuesses, date } = await todaysGuesswork(page);
   await guess(page, wrongGuesses[0]!);
 
@@ -71,18 +84,17 @@ test("signing out first sends the moves the device hasn't saved yet, to the acco
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
   expect(await savedGuesses(page, date)).toBeUndefined();
-  const laptop = await anotherDevice(browser, baseURL!, extraHTTPHeaders!);
-  await signInFromTheHeader(laptop, email);
-  expect(await savedGuesses(laptop, date)).toEqual([wrongGuesses[0]]);
-  await laptop.context().close();
+  await withAnotherDevice(browser, baseURL!, extraHTTPHeaders!, async (laptop) => {
+    await signInFromTheHeader(laptop, email);
+    expect(await savedGuesses(laptop, date)).toEqual([wrongGuesses[0]]);
+  });
 });
 
 test("signing out says so when the device's moves still can't be saved, and signs out only when asked", async ({
   page,
 }) => {
   const email = newEmail();
-  await signInFromTheHeader(page, email, { from: "/word-guess" });
-  await openGuesswork(page);
+  await signInOnGuesswork(page, email);
   const { wrongGuesses } = await todaysGuesswork(page);
   await page.route("**/play", (route) => route.abort("internetdisconnected"));
   await guess(page, wrongGuesses[0]!);

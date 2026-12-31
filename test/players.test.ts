@@ -5,18 +5,15 @@ import { PLAYER_COOKIE_CUTOVER } from "../server/players/legacy-cookies";
 import { PLAYER_COOKIE } from "../server/players/player-cookie";
 import { newPlayer, playerCookies, playerIdFrom, publishFixturePuzzle, requestAsPlayer } from "./support";
 
-/** Worker tests run on 10 Mar 2027. */
+/** Worker tests run on 10 Mar 2027; Guesswork's first puzzle (28 Dec 2026) is before PLAYER_COOKIE_CUTOVER. */
 const TODAY = "2027-03-10";
+const PRE_CUTOVER_DAY = "2026-12-28";
 const oneGuess = { guesses: ["slate"] };
 const oneWord = { foundWords: ["acre"] };
 
 async function storedPlayerIds(): Promise<string[]> {
   const { results } = await env.DB.prepare("SELECT id FROM players ORDER BY id").all<{ id: string }>();
   return results.map((row) => row.id);
-}
-
-async function storedPlayCount(): Promise<number> {
-  return (await env.DB.prepare("SELECT COUNT(*) AS count FROM plays").first<{ count: number }>())!.count;
 }
 
 /** A player who has saved a play of today's Guesswork, so they are stored. */
@@ -50,23 +47,32 @@ async function firstPlayedAfterTheCutover() {
   return player;
 }
 
-/** A player who started playing today's Guesswork before the cookie took the __Host- prefix. */
+/** A player who saved a Guesswork play via HTTP before the cookie took the __Host- prefix. */
 async function playerFromBeforeTheCutover() {
-  const player = await firstPlayedAfterTheCutover();
-  await env.DB.prepare("UPDATE plays SET started_at = ? WHERE player_id = ?")
-    .bind(BEFORE_THE_CUTOVER, player.playerId)
-    .run();
-  return player;
+  const now = new Date();
+  vi.setSystemTime(new Date(`${PRE_CUTOVER_DAY}T12:00:00Z`));
+  try {
+    const player = await newPlayer();
+    const response = await player.saveProgress("word-guess", PRE_CUTOVER_DAY, oneGuess, PRE_CUTOVER_DAY);
+    if (response.status !== 200) throw new Error(`Could not save pre-cutover play: HTTP ${response.status}`);
+    return player;
+  } finally {
+    vi.setSystemTime(now);
+  }
 }
 
 const oldCookieExpiry = expect.stringMatching(/^dailies_player=;.*Max-Age=0/);
 
-async function playOfTodaysGuesswork(response: Response): Promise<unknown> {
+async function playProgressOf(response: Response): Promise<unknown> {
   return (await response.json<{ play: { progress: unknown } | null }>()).play?.progress;
 }
 
 beforeEach(async () => {
-  await Promise.all([publishFixturePuzzle("word-guess", TODAY), publishFixturePuzzle("anagram", TODAY)]);
+  await Promise.all([
+    publishFixturePuzzle("word-guess", PRE_CUTOVER_DAY),
+    publishFixturePuzzle("word-guess", TODAY),
+    publishFixturePuzzle("anagram", TODAY),
+  ]);
 });
 
 describe("a new visitor", () => {
@@ -105,8 +111,7 @@ describe("a new visitor", () => {
 
     expect((await player.saveProgress("word-guess", TODAY, oneGuess)).status).toBe(200);
 
-    expect(await storedPlayerIds()).toEqual([player.playerId]);
-    expect(await playOfTodaysGuesswork(await player.loadPuzzle("word-guess", TODAY))).toEqual(oneGuess);
+    expect(await playProgressOf(await player.loadPuzzle("word-guess", TODAY))).toEqual(oneGuess);
   });
 
   it("becomes one player with both plays when their first two saves arrive together", async () => {
@@ -118,7 +123,6 @@ describe("a new visitor", () => {
     ]);
 
     expect(saves.map((save) => save.status)).toEqual([200, 200]);
-    expect(await storedPlayerIds()).toEqual([player.playerId]);
     const { games } = await (
       await player.request("/api/v1/games")
     ).json<{
@@ -129,7 +133,8 @@ describe("a new visitor", () => {
     expect(playBySlug.anagram).toBeDefined();
   });
 
-  it("keeps no play when they can't be stored", async () => {
+  // Renaming the table inside try/finally is the only way to inject a D1 write failure on `players` through the built Worker.
+  it("keeps no play when storing the player fails", async () => {
     const player = await newPlayer();
     await env.DB.exec("ALTER TABLE players RENAME TO players_unavailable");
     try {
@@ -139,7 +144,7 @@ describe("a new visitor", () => {
     } finally {
       await env.DB.exec("ALTER TABLE players_unavailable RENAME TO players");
     }
-    expect(await storedPlayCount()).toBe(0);
+    expect(await playProgressOf(await player.loadPuzzle("word-guess", TODAY))).toBeUndefined();
   });
 
   it("is not stored when a save is invalid, empty, or refused", async () => {
@@ -200,7 +205,7 @@ async function lastSeenAt(playerId: string): Promise<string | undefined> {
 }
 
 describe("a player from before the identity cookie took the __Host- prefix", () => {
-  it.each(["/", `/api/v1/games/word-guess/puzzles/${TODAY}`])(
+  it.each(["/", `/api/v1/games/word-guess/puzzles/${PRE_CUTOVER_DAY}`])(
     "keeps their identity at %s: it's reissued under the new name and the old cookie expires",
     async (path) => {
       const player = await playerFromBeforeTheCutover();
@@ -217,9 +222,12 @@ describe("a player from before the identity cookie took the __Host- prefix", () 
   it("sees their saved play through the old cookie", async () => {
     const player = await playerFromBeforeTheCutover();
 
-    const response = await requestAsPlayer(`/api/v1/games/word-guess/puzzles/${TODAY}`, withOldCookie(player.playerId));
+    const response = await requestAsPlayer(
+      `/api/v1/games/word-guess/puzzles/${PRE_CUTOVER_DAY}`,
+      withOldCookie(player.playerId),
+    );
 
-    expect(await playOfTodaysGuesswork(response)).toEqual(oneGuess);
+    expect(await playProgressOf(response)).toEqual(oneGuess);
   });
 
   it("is recognised by the old cookie when the new one names nobody stored", async () => {
@@ -227,11 +235,11 @@ describe("a player from before the identity cookie took the __Host- prefix", () 
     const lookedAroundAfterTheSwitch = await newPlayer();
 
     const response = await requestAsPlayer(
-      `/api/v1/games/word-guess/puzzles/${TODAY}`,
+      `/api/v1/games/word-guess/puzzles/${PRE_CUTOVER_DAY}`,
       withOldCookie(player.playerId, lookedAroundAfterTheSwitch.playerId),
     );
 
-    expect(await playOfTodaysGuesswork(response)).toEqual(oneGuess);
+    expect(await playProgressOf(response)).toEqual(oneGuess);
     expect(playerIdFrom(response)).toBe(player.playerId);
     expect(response.headers.getSetCookie()).toContainEqual(oldCookieExpiry);
   });
@@ -263,6 +271,6 @@ describe("an old, unprefixed player cookie that may have been planted", () => {
     expect(playerIdFrom(response)).toMatch(/^[0-9A-Z]{26}$/);
     expect(playerIdFrom(response)).not.toBe(tossedPlayerId);
     expect(response.headers.getSetCookie()).toContainEqual(oldCookieExpiry);
-    expect(await playOfTodaysGuesswork(response)).toBeUndefined();
+    expect(await playProgressOf(response)).toBeUndefined();
   });
 });

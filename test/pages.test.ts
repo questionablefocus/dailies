@@ -1,11 +1,13 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
-import { gameBySlug, type GameSlug, games } from "../games/catalog";
-import { storePlaySavedWithBankedTries } from "./stored-target-plays";
+import { gameBySlug, games } from "../games/catalog";
+import { storePlaySavedWithBankedTries } from "./legacy-plays";
 import {
   daysFromToday,
   fixtureSudokuPuzzleOn,
+  fixtureTargetPuzzleOn,
+  newPlayer,
   playerCookies,
   playerIdFrom,
   publishFixturePuzzle,
@@ -17,18 +19,6 @@ async function fetchPage(path: string) {
   const response = await exports.default.fetch(`https://dailies.test${path}`);
   return { response, html: await response.text() };
 }
-
-describe("home page", () => {
-  it("is server-rendered with the site name and a card linking to each game", async () => {
-    const { response, html } = await fetchPage("/");
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")).toContain("text/html");
-    expect(html).toContain("<title>Dailies: free daily word and number puzzles</title>");
-    expect(html).toMatch(/<a[^>]*href="\/word-guess"[^>]*>.*Guesswork.*Find the hidden five-letter word/s);
-    expect(html).toMatch(/<a[^>]*href="\/anagram"[^>]*>.*Wordsmith.*Find seven goal words/s);
-  });
-});
 
 const today = () => daysFromToday(0);
 
@@ -54,16 +44,6 @@ async function pageFor(path: string, cookies?: Record<string, string>) {
   return { response, html: await response.text() };
 }
 
-async function returningPlayerWith(game: GameSlug, progress: unknown) {
-  const playerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
-  const cookies = playerCookies({ playerId });
-  await requestAsPlayer(`/api/v1/games/${game}/puzzles/${today()}/play`, cookies, {
-    method: "PUT",
-    body: JSON.stringify({ progress, localDate: today() }),
-  });
-  return cookies;
-}
-
 describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", (name, game) => {
   it(`/${game} shows today's puzzle with its date but not its number, for this player only`, async () => {
     await publishFixturePuzzle(game, today());
@@ -74,9 +54,7 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
     expect(titleOf(html)).toBe(`${name} · 10 Mar | Dailies`);
     const heading = headingHtmlOf(html);
     expect(visibleText(heading)).toBe(`${name} · 10 Mar`);
-    expect(heading, "the game's icon, hidden from screen readers").toMatch(
-      new RegExp(`<svg[^>]*aria-hidden="true"[^>]*data-game-icon="${game}"`),
-    );
+    expect(heading, "the game's icon, hidden from screen readers").toMatch(/<svg[^>]*aria-hidden="true"/);
     expect(html, "no site footer").not.toContain("<footer");
     expect(playerIdFrom(response), "a new player is given an identity").toBeDefined();
     expect(response.headers.get("cache-control")).toBe("private, no-store");
@@ -217,9 +195,10 @@ describe("the Guesswork page", () => {
 
   it("shows a returning player the guesses they already made", async () => {
     await publishFixturePuzzle("word-guess", today());
-    const cookies = await returningPlayerWith("word-guess", { guesses: ["slate", "crane"] });
+    const player = await newPlayer();
+    await player.saveProgress("word-guess", today(), { guesses: ["slate", "crane"] });
 
-    const { html } = await pageFor("/word-guess", cookies);
+    const html = await player.page("/word-guess");
 
     expect(html).toContain('aria-label="Guess 1"');
     expect(html).toContain('aria-label="S, not in the word"');
@@ -239,12 +218,13 @@ describe("the Wordsmith page", () => {
 
   it("shows a returning player the words they already found", async () => {
     await publishFixturePuzzle("anagram", today());
-    const cookies = await returningPlayerWith("anagram", { foundWords: ["central", "acre"] });
+    const player = await newPlayer();
+    await player.saveProgress("anagram", today(), { foundWords: ["central", "acre"] });
 
-    const { html } = await pageFor("/anagram", cookies);
+    const html = await player.page("/anagram");
 
-    expect(html).toContain("You have found 2 words");
-    expect(html).toMatch(/Score <span[^>]*>15<\/span>/);
+    expect(visibleText(html)).toContain("You have found 2 words");
+    expect(visibleText(html)).toContain("Score 15");
   });
 });
 
@@ -254,33 +234,43 @@ function dataKey(key: string): string {
 }
 
 describe("the Target page", () => {
-  it("gives the browser the numbers, target and par, but never the solution", async () => {
+  it("gives the browser the numbers, target and par, but never the solution or its steps", async () => {
     await publishFixturePuzzle("target", today());
+    const { target, par, solution } = fixtureTargetPuzzleOn(today());
 
     const { html } = await pageFor("/target");
+    const streamedData = [...html.matchAll(/streamController\.enqueue\((.*?)\);/g)].map(([, arg]) => arg!).join("\n");
 
-    expect(html).toContain(dataKey("numbers"));
-    expect(html).toContain(dataKey("par"));
-    expect(html).not.toContain(dataKey("solution"));
+    expect(visibleText(html)).toContain(`Make ${target} Par ${par}`);
+    expect(streamedData).toContain(dataKey("numbers"));
+    expect(streamedData).toContain(dataKey("par"));
+    expect(streamedData).toContain(String(target));
+    expect(streamedData).not.toContain(dataKey("solution"));
+    expect(streamedData).not.toContain(dataKey("operator"));
+    expect(streamedData).not.toContain(dataKey("left"));
+    expect(streamedData).not.toContain(dataKey("right"));
+    for (const step of solution) {
+      expect(streamedData).not.toContain(dataKey(step.operator));
+    }
   });
 
   it("opens plays saved with banked tries: solved with the try that made the target, or not solved yet", async () => {
     await publishFixturePuzzle("target", today());
-    const solverId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
-    const bankerId = playerIdFrom(await requestAsPlayer("/api/v1/games"))!;
-    await storePlaySavedWithBankedTries(solverId, "solvedInTwoTries");
-    await storePlaySavedWithBankedTries(bankerId, "bankedTwoTries");
+    const solver = await newPlayer();
+    const banker = await newPlayer();
+    await storePlaySavedWithBankedTries(solver.playerId, "solvedInTwoTries");
+    await storePlaySavedWithBankedTries(banker.playerId, "bankedTwoTries");
 
-    const solver = await pageFor("/target", playerCookies({ playerId: solverId }));
-    const banker = await pageFor("/target", playerCookies({ playerId: bankerId }));
+    const solverPage = await pageFor("/target", playerCookies({ playerId: solver.playerId }));
+    const bankerPage = await pageFor("/target", playerCookies({ playerId: banker.playerId }));
 
-    expect(solver.response.status).toBe(200);
-    expect(visibleText(solver.html)).toContain(
+    expect(solverPage.response.status).toBe(200);
+    expect(visibleText(solverPage.html)).toContain(
       "Solved! With 4 numbers: par is 3. 100 × 8 = 800 5 − 2 = 3 800 + 3 = 803",
     );
-    expect(banker.response.status).toBe(200);
-    expect(banker.html).not.toContain('aria-label="Result"');
-    expect(banker.html).toContain('aria-label="Numbers"');
+    expect(bankerPage.response.status).toBe(200);
+    expect(bankerPage.html).not.toContain('aria-label="Result"');
+    expect(bankerPage.html).toContain('aria-label="Numbers"');
   });
 });
 

@@ -17,7 +17,6 @@ export function GameIcon({ game, className = "size-6 shrink-0" }: { game: GameSl
       strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
-      data-game-icon={game}
       className={className}
     >
       <Icon />

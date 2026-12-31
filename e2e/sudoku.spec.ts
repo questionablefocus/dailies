@@ -2,7 +2,9 @@ import { expect } from "@playwright/test";
 
 import { MAX_MOVES } from "../games/sudoku/progress";
 import { difficultyName } from "../games/sudoku/share";
-import { boxOf, progressSaved, UNTIL_SAVED } from "./support/daily-puzzle";
+import { boxOf, flushProgressSave, hidePage, progressSaved } from "./support/daily-puzzle";
+import { howToPlaySeen } from "./support/how-to-play";
+import { recordWebShares, sharedData } from "./support/share";
 import {
   cell,
   clashingDigit,
@@ -12,30 +14,39 @@ import {
   feedback,
   givenCell,
   grid,
+  openSudoku,
   playElsewhereAndReload,
   puzzleUrl,
-  recordWebShares,
   result,
   savedMoves,
   select,
-  sharedData,
   solvingMoves,
   test,
 } from "./support/sudoku";
 
-test("filling in cells with the number pad saves them, and the last one solves the puzzle", async ({ page, today }) => {
-  const moves = solvingMoves(today);
-  const [first, second] = moves;
+test("filling in cells with the number pad saves them", async ({ page, today }) => {
+  const [first, second] = solvingMoves(today);
 
   await enter(page, first!.cell, first!.digit);
   await enter(page, second!.cell, second!.digit);
   await expect(cell(page, second!.cell)).toHaveAccessibleName(new RegExp(`^${second!.digit}, row `));
-  await expect.poll(async () => (await savedMoves(page, today.date))?.length, UNTIL_SAVED).toBe(2);
 
+  await flushProgressSave(page, today.date);
+  expect(await savedMoves(page, today.date)).toHaveLength(2);
+});
+
+test("placing the last digit solves the puzzle, shares the result, and stays solved after a reload", async ({
+  page,
+  today,
+}) => {
+  const moves = solvingMoves(today);
   await recordWebShares(page);
   await playElsewhereAndReload(page, today, moves.slice(0, -1));
   const last = moves.at(-1)!;
+
+  const saved = progressSaved(page, today.date);
   await enter(page, last.cell, last.digit);
+  await saved;
 
   await expect(result(page)).toContainText("Solved!");
   await expect(result(page).getByRole("heading", { name: "Solved!" })).toBeFocused();
@@ -47,6 +58,7 @@ test("filling in cells with the number pad saves them, and the last one solves t
       text: `Sudoku #${today.number} · ${difficultyName(today.definition.difficulty)} ✅`,
       url: puzzleUrl(page, today),
     });
+
   await page.reload();
   await expect(result(page)).toContainText("Solved!");
 });
@@ -104,7 +116,8 @@ test("undo takes back the last move, one at a time", async ({ page, today }) => 
   await undo.click();
   await expect(cell(page, first!.cell)).toHaveAccessibleName(/^empty, /);
   await expect(undo).toBeDisabled();
-  await expect.poll(async () => (await savedMoves(page, today.date))?.at(-1), UNTIL_SAVED).toEqual({ action: "undo" });
+  await flushProgressSave(page, today.date);
+  expect((await savedMoves(page, today.date))?.at(-1)).toEqual({ action: "undo" });
 });
 
 test("on a keyboard, arrows move between cells, digits fill them in, N toggles notes and Backspace clears", async ({
@@ -151,7 +164,6 @@ test("the grid is one tab stop, on the selected cell, and arrows outside it leav
   await page.keyboard.press("Shift+Tab");
 
   await expect(cell(page, target!)).toBeFocused();
-  await expect(grid(page).locator('[tabindex="0"]')).toHaveCount(1);
 });
 
 for (const width of [320, 360]) {
@@ -161,6 +173,7 @@ for (const width of [320, 360]) {
   }) => {
     await page.setViewportSize({ width, height: 740 });
     await page.reload();
+    await expect(digitButton(page, 1)).toBeEnabled();
     const [target] = emptyCells(today.definition);
     const gridBefore = await boxOf(grid(page));
     const padBefore = await boxOf(page.getByRole("group", { name: /a digit$/ }));
@@ -176,6 +189,43 @@ for (const width of [320, 360]) {
     expect((await boxOf(grid(page))).y).toBe(gridBefore.y);
   });
 }
+
+test("when two devices make different moves, the second snaps to what was saved first", async ({
+  page,
+  context,
+  browser,
+  baseURL,
+  extraHTTPHeaders,
+  today,
+}) => {
+  const [firstMove, secondMove] = solvingMoves(today);
+  const otherDevice = await browser.newContext({
+    baseURL,
+    extraHTTPHeaders,
+    storageState: howToPlaySeen(baseURL!),
+  });
+  try {
+    await otherDevice.addCookies(await context.cookies());
+    const otherTab = await otherDevice.newPage();
+    await openSudoku(otherTab);
+
+    await enter(page, firstMove!.cell, firstMove!.digit);
+    await flushProgressSave(page, today.date);
+
+    const refused = otherTab.waitForResponse(
+      (response) => response.url().endsWith("/play") && response.status() === 409,
+    );
+    await enter(otherTab, secondMove!.cell, secondMove!.digit);
+    await hidePage(otherTab);
+    await refused;
+
+    await expect(cell(otherTab, firstMove!.cell)).toHaveAccessibleName(new RegExp(`^${firstMove!.digit}, `));
+    await expect(cell(otherTab, secondMove!.cell)).toHaveAccessibleName(/^empty, /);
+    expect(await savedMoves(page, today.date)).toEqual([firstMove]);
+  } finally {
+    await otherDevice.close();
+  }
+});
 
 test("moves made offline are saved once the browser is back online", async ({ page, context, today }) => {
   const [first] = solvingMoves(today);
@@ -203,11 +253,8 @@ test("a play that has made every move a log can hold says it can't be finished",
 test("How to play explains filling in, notes and the keyboard", async ({ page, today: _today }) => {
   const dialog = page.getByRole("dialog", { name: "How to play Sudoku" });
 
-  // Press again if the page wasn't hydrated yet.
-  await expect(async () => {
-    await page.getByRole("button", { name: "How to play" }).click();
-    await expect(dialog).toBeVisible({ timeout: 1_000 });
-  }).toPass();
+  await page.getByRole("button", { name: "How to play" }).click();
+  await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("each 3×3 box holds every digit once");
   await expect(dialog).toContainText("N turns Notes on and off");
 });

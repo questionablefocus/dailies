@@ -5,8 +5,9 @@ import { games, type GameSlug } from "../games/catalog";
 import type { ProgressOf, PublicPuzzleOf } from "../games/rules";
 import { countSolutions } from "../generator/sudoku/count-solutions";
 import { solveTarget } from "../generator/target/solver";
-import { expectShareButtonCentred, puzzleFor, todaysDate } from "./support/daily-puzzle";
+import { expectShareButtonCentred, puzzleFor, saveProgressViaApi, todaysDate } from "./support/daily-puzzle";
 import { solvingMoves } from "./support/number-cross";
+import { abortWebShare, clipboardWriteCount, copyInsteadOfSharing, failClipboardWrite } from "./support/share";
 import { emptyCells } from "./support/sudoku";
 import { cellsOf } from "./support/sum-strike";
 import { test } from "./support/test";
@@ -35,18 +36,15 @@ const finishingProgress: { [G in GameSlug]: (puzzle: PublicPuzzleOf<G>) => Progr
 async function finishThroughTheApi<G extends GameSlug>(page: Page, game: G, date: string) {
   const { definition } = await puzzleFor<PublicPuzzleOf<G>>(page, game, date);
   const progress = finishingProgress[game](definition);
-  const saved = await page.request.put(`/api/v1/games/${game}/puzzles/${date}/play`, {
-    data: { progress, localDate: date },
-  });
-  expect(saved.ok(), `finishing today's ${game} is saved`).toBe(true);
+  await saveProgressViaApi(page, game, date, progress);
 }
 
-/** Takes the clipboard path, which shows "Copied", whatever the browser's Web Share support. */
-async function copyInsteadOfSharing(page: Page) {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "share", { value: undefined });
-    Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => undefined } });
-  });
+/** Waits for the finished puzzle page to hydrate (How everyone did fetches stats only after hydration). */
+async function openFinishedPuzzle(page: Page, game: GameSlug, date: string) {
+  await page.goto(`/${game}/${date}`);
+  const howEveryoneDid = page.getByRole("region", { name: "How everyone did" });
+  await expect(howEveryoneDid).toBeVisible();
+  await expect(howEveryoneDid).toContainText("Players");
 }
 
 for (const game of games) {
@@ -55,22 +53,44 @@ for (const game of games) {
   }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await copyInsteadOfSharing(page);
-    await page.goto("/");
     const date = await todaysDate(page, game.slug);
     test.skip(date < game.firstPuzzleDate, "There is no puzzle before the first day");
     await finishThroughTheApi(page, game.slug, date);
 
-    await page.goto(`/${game.slug}/${date}`);
+    await openFinishedPuzzle(page, game.slug, date);
     const share = page.getByRole("button", { name: "Share" });
     await expect(share).toBeVisible();
     await expectShareButtonCentred(page);
 
-    // Tap again if the page wasn't hydrated yet.
-    await expect(async () => {
-      await share.click();
-      await expect(page.getByText("Copied", { exact: true })).toBeVisible({ timeout: 1_000 });
-    }).toPass();
+    await share.click();
+    await expect(page.getByText("Copied", { exact: true })).toBeVisible();
     await expectShareButtonCentred(page);
     await expect(page.getByText("Copied", { exact: true }), "still showing after the check").toBeVisible();
   });
 }
+
+test("when the clipboard write fails, Share reports that the result couldn't be copied", async ({ page }) => {
+  await failClipboardWrite(page);
+  const date = await todaysDate(page, "word-guess");
+  await finishThroughTheApi(page, "word-guess", date);
+
+  await openFinishedPuzzle(page, "word-guess", date);
+  await page.getByRole("button", { name: "Share" }).click();
+
+  await expect(page.getByText("Couldn't copy your result", { exact: true })).toBeVisible();
+});
+
+test("when the player cancels the Web Share sheet (AbortError), Share doesn't fall back to the clipboard", async ({
+  page,
+}) => {
+  await abortWebShare(page);
+  const date = await todaysDate(page, "word-guess");
+  await finishThroughTheApi(page, "word-guess", date);
+
+  await openFinishedPuzzle(page, "word-guess", date);
+  await page.getByRole("button", { name: "Share" }).click();
+
+  await expect(page.getByText("Copied", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Couldn't copy your result", { exact: true })).toHaveCount(0);
+  expect(await clipboardWriteCount(page)).toBe(0);
+});

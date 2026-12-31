@@ -4,7 +4,7 @@ import { MAX_GUESSES, WORD_LENGTH, type WordGuessPuzzle } from "./puzzle";
 /** A player's progress on a puzzle. Stored as JSON in `plays.progress`. */
 export interface WordGuessProgress {
   /** Every accepted guess so far, normalised, in the order they were made. */
-  readonly guesses: string[];
+  readonly guesses: readonly string[];
 }
 
 /** Raw input length cap before normalising, to keep untrusted snapshots inside the Workers CPU budget. */

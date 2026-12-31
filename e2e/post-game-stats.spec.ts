@@ -2,10 +2,20 @@ import { expect, type Page } from "@playwright/test";
 
 import { findMilestone } from "../games/anagram/milestones";
 import { outcomeOf } from "../games/anagram/outcome";
-import { earliestFirstPuzzleDate } from "../games/catalog";
-import { addDays, calendarDateIn } from "../server/shared/calendar-date";
-import { shortDate, timeZoneCookie, todaysDate } from "./support/daily-puzzle";
+import type { SumStrikePuzzle } from "../games/sum-strike/puzzle";
+import type { PublicTargetPuzzle } from "../games/target/puzzle";
+import { adjacentLiveDays, advanceOvernight, puzzleFor, shortDate, todaysDate } from "./support/daily-puzzle";
 import { guess, openGuesswork, todaysGuesswork } from "./support/guesswork";
+import { howToPlaySeen } from "./support/how-to-play";
+import {
+  enter,
+  openSudoku,
+  playElsewhereAndReload,
+  solvingMoves as sudokuSolvingMoves,
+  sudokuPuzzle,
+} from "./support/sudoku";
+import { cellsOf, openSumStrike, tapCells } from "./support/sum-strike";
+import { openTarget, playSteps, withParSolution } from "./support/target";
 import { test } from "./support/test";
 import { enterWord, openWordsmith, wordsmithPuzzle, wordsThatCountForTheStreak } from "./support/wordsmith";
 
@@ -27,10 +37,6 @@ async function recordStatsAnswers(page: Page) {
   });
   return answers;
 }
-
-test.beforeEach(async ({ page }) => {
-  await page.clock.install();
-});
 
 /** A promise that resolves once `open` is called. */
 function gate() {
@@ -98,30 +104,80 @@ test("once Wordsmith is done, the player's milestone is picked out as the server
   expect(answers.at(-1)?.yourOutcome).toMatchObject({ milestone: yourMilestone, words: words.length });
 });
 
+test("after solving Target, how everyone did appears with players, solve % and on par %", async ({ page }) => {
+  const answers = await recordStatsAnswers(page);
+  await openTarget(page);
+  const date = await todaysDate(page, "target");
+  const puzzle = withParSolution((await puzzleFor<PublicTargetPuzzle>(page, "target", date)).definition);
+  await expect(howEveryoneDid(page)).toHaveCount(0);
+
+  await playSteps(page, puzzle, puzzle.solution);
+
+  await expect(howEveryoneDid(page)).toContainText("Players");
+  await expect(howEveryoneDid(page)).toContainText("Solve %");
+  await expect(howEveryoneDid(page)).toContainText("On par %");
+  expect(answers.at(-1)?.yourOutcome).toMatchObject({ solved: true, numbersUsed: puzzle.par, par: puzzle.par });
+});
+
+test("after solving Sum Strike, how everyone did appears with players, solve % and no mistakes %", async ({ page }) => {
+  const answers = await recordStatsAnswers(page);
+  await openSumStrike(page);
+  const date = await todaysDate(page, "sum-strike");
+  const puzzle = (await puzzleFor<SumStrikePuzzle>(page, "sum-strike", date)).definition;
+  await expect(howEveryoneDid(page)).toHaveCount(0);
+
+  await tapCells(page, cellsOf(puzzle).struck);
+
+  await expect(howEveryoneDid(page)).toContainText("Players");
+  await expect(howEveryoneDid(page)).toContainText("Solve %");
+  await expect(howEveryoneDid(page)).toContainText("No mistakes %");
+  expect(answers.at(-1)?.yourOutcome).toMatchObject({ solved: true, mistakes: 0, restarts: 0 });
+});
+
+test("after solving Sudoku, how everyone did appears with players and solve %", async ({ page }) => {
+  const answers = await recordStatsAnswers(page);
+  await openSudoku(page);
+  const date = await todaysDate(page, "sudoku");
+  const today = await sudokuPuzzle(page, date);
+  const moves = sudokuSolvingMoves(today);
+  await playElsewhereAndReload(page, today, moves.slice(0, -1));
+  await expect(howEveryoneDid(page)).toHaveCount(0);
+
+  const last = moves.at(-1)!;
+  await enter(page, last.cell, last.digit);
+
+  await expect(howEveryoneDid(page)).toContainText("Players");
+  await expect(howEveryoneDid(page)).toContainText("Solve %");
+  expect(answers.at(-1)?.yourOutcome).toMatchObject({ solved: true, difficulty: today.definition.difficulty });
+});
+
 test("when the page moves on to a new day's puzzle, the panel goes with the old one", async ({
   browser,
   baseURL,
   extraHTTPHeaders,
 }) => {
-  const timeZone = "Etc/GMT+12";
-  const day = calendarDateIn(timeZone, new Date())!;
-  test.skip(day < earliestFirstPuzzleDate(), "There is no puzzle before the first day");
-  const context = await browser.newContext({ baseURL, extraHTTPHeaders, timezoneId: timeZone });
-  const page = await context.newPage();
-  await page.clock.install({ time: new Date(`${day}T23:58:00-12:00`) });
-  await openGuesswork(page);
-  const { answer } = await todaysGuesswork(page);
-  await guess(page, answer);
-  await expect(howEveryoneDid(page)).toBeVisible();
+  const { day, nextDay, startZone, nextDayZone } = adjacentLiveDays();
+  const context = await browser.newContext({
+    baseURL,
+    extraHTTPHeaders,
+    timezoneId: startZone,
+    storageState: howToPlaySeen(baseURL!),
+  });
+  try {
+    const page = await context.newPage();
+    await page.clock.install({ time: new Date(`${day}T12:05:00Z`) });
+    await openGuesswork(page);
+    const { answer } = await todaysGuesswork(page);
+    await guess(page, answer);
+    await expect(howEveryoneDid(page)).toBeVisible();
 
-  // The server's clock is the real one, so move the player a day ahead (UTC+12) for the night to pass there too.
-  await context.addCookies([{ ...timeZoneCookie(baseURL!), value: "Etc/GMT-12" }]);
-  await page.clock.setSystemTime(new Date(`${addDays(day, 1)}T00:02:00-12:00`));
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await advanceOvernight(context, page, baseURL!, nextDayZone, nextDay);
 
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(`· ${shortDate(addDays(day, 1))}`);
-  await expect(howEveryoneDid(page)).toHaveCount(0);
-  await context.close();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(`· ${shortDate(nextDay)}`);
+    await expect(howEveryoneDid(page)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
 });
 
 test("if how everyone did can't be loaded, the panel says so and can try again", async ({ page }) => {
@@ -142,6 +198,7 @@ test("if how everyone did can't be loaded, the panel says so and can try again",
 });
 
 test("if the server says there have been too many asks, the panel asks again when it says to", async ({ page }) => {
+  await page.clock.install();
   let asks = 0;
   await page.route(PUZZLE_STATS, async (route) => {
     asks += 1;
@@ -165,6 +222,7 @@ test("if the server says there have been too many asks, the panel asks again whe
 test("if the server keeps saying there have been too many asks, the panel stops asking and says so", async ({
   page,
 }) => {
+  await page.clock.install();
   let asks = 0;
   await page.route(PUZZLE_STATS, (route) => {
     asks += 1;

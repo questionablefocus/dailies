@@ -14,11 +14,19 @@ export const test = base.extend<{ today: DailyNumberCross }>({
   today: async ({ page }, provide) => {
     const date = await todaysDate(page, "number-cross");
     base.skip(date < gameBySlug["number-cross"].firstPuzzleDate, "Number Cross has no puzzle before its first day");
-    await page.goto("/number-cross");
-    await page.waitForLoadState("networkidle");
+    await openNumberCross(page);
     await provide(await puzzleFor<NumberCrossPuzzle>(page, "number-cross", date));
   },
 });
+
+export async function openNumberCross(page: Page, path = "/number-cross") {
+  await page.goto(path);
+  const firstBankNumber = bank(page).getByRole("button").first();
+  await expect(firstBankNumber.or(result(page))).toBeVisible();
+  if (await firstBankNumber.isVisible()) {
+    await expect(firstBankNumber).toBeEnabled();
+  }
+}
 
 export const feedback = (page: Page) => page.getByRole("status", { name: "Feedback" });
 export const result = (page: Page) => page.getByRole("region", { name: "Result" });
@@ -38,24 +46,9 @@ export function bankNumber(page: Page, number: number) {
     .first();
 }
 
-/**
- * Taps a square until it's chosen (the grid's tab stop), tapping again if the page wasn't hydrated yet. The first
- * empty square takes Tab focus even in the server's HTML, so when the square already does, another one is chosen first.
- */
-export async function choose(page: Page, puzzle: NumberCrossPuzzle, cell: Cell) {
-  if ((await square(page, cell).getAttribute("tabindex")) === "0") {
-    const other =
-      puzzle.blanks.find((blank) => blank[0] !== cell[0] || blank[1] !== cell[1]) ?? numberCellsOf(puzzle)[0]!;
-    await tapUntilChosen(page, other);
-  }
-  await tapUntilChosen(page, cell);
-}
-
-async function tapUntilChosen(page: Page, cell: Cell) {
-  await expect(async () => {
-    await square(page, cell).click();
-    await expect(square(page, cell)).toHaveAttribute("tabindex", "0", { timeout: 1_000 });
-  }).toPass();
+/** Chooses a square in the hydrated grid. */
+export async function choose(page: Page, _puzzle: NumberCrossPuzzle, cell: Cell) {
+  await square(page, cell).click();
 }
 
 /** Chooses a square, then taps a number in the bank for it. */
@@ -79,12 +72,6 @@ export function mistakes(puzzle: NumberCrossPuzzle, count: number): Extract<Move
         .map((number) => ({ action: "place" as const, cell, number })),
     )
     .slice(0, count);
-}
-
-function numberCellsOf(puzzle: NumberCrossPuzzle): Cell[] {
-  return puzzle.grid.flatMap((squares, row) =>
-    squares.flatMap((value, column): Cell[] => (typeof value === "number" ? [[row, column]] : [])),
-  );
 }
 
 export async function savedMoves(page: Page, date: string): Promise<NumberCrossProgress["moves"] | undefined> {

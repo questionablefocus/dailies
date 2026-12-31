@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { gameBySlug } from "../games/catalog";
 import type { WordGuessPuzzle } from "../games/word-guess/puzzle";
-import { progressSaved, puzzleFor, shortDate } from "./support/daily-puzzle";
+import { flushProgressSave, puzzleFor, shortDate } from "./support/daily-puzzle";
 import { expectGuessInRow, guess, guessOnceTheWordListLoads, openGuesswork } from "./support/guesswork";
 import { test } from "./support/test";
 
@@ -23,9 +23,8 @@ test("a player opens an older puzzle by its link, makes a move and finds it kept
   await openGuesswork(page, `/word-guess/${oldestPuzzleDate}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Guesswork · ${shortDate(oldestPuzzleDate)}`);
 
-  const saved = progressSaved(page, oldestPuzzleDate);
   await guess(page, wrongGuess);
-  await saved;
+  await flushProgressSave(page, oldestPuzzleDate);
 
   await page.reload();
   await expectGuessInRow(page, 1, wrongGuess);
@@ -36,6 +35,7 @@ test("a player opens a game's archive, plays an older puzzle and sees it in prog
 }) => {
   const wrongGuess = await aWrongGuessFor(page, oldestPuzzleDate);
   await page.goto(`/archive/word-guess/${oldestPuzzleDate.slice(0, 7)}`);
+  await page.waitForFunction(() => "__reactRouterDataRouter" in window);
   const oldestPuzzle = page.locator(`a[href="/word-guess/${oldestPuzzleDate}"]`);
   await expect(oldestPuzzle).toHaveAccessibleName(/ Play$/);
 
@@ -53,6 +53,7 @@ test("from the home page, a player browses the archive, plays an older puzzle an
 }) => {
   const wrongGuess = await aWrongGuessFor(page, oldestPuzzleDate);
   await page.goto("/");
+  await page.waitForFunction(() => "__reactRouterDataRouter" in window);
 
   await page.getByRole("link", { name: "Browse the archive" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Archive" })).toBeVisible();

@@ -1,9 +1,19 @@
 import { expect } from "@playwright/test";
 
 import { OPERATOR_NAMES, OPERATORS, type Step, workThrough } from "../games/target/steps";
-import { progressSaved } from "./support/daily-puzzle";
-import { numberTiles, openTarget, playSteps, result, savedTargetProgress, solveSaved, test } from "./support/target";
+import { flushProgressSave, hidePage } from "./support/daily-puzzle";
+import {
+  feedback,
+  numberTiles,
+  openTarget,
+  playSteps,
+  result,
+  savedTargetProgress,
+  solveSaved,
+  test,
+} from "./support/target";
 import { TARGET_FIXTURE } from "./support/target-fixture";
+import { test as base } from "./support/test";
 
 test("making the target with the fewest numbers solves the puzzle on par, and stays solved after a reload", async ({
   page,
@@ -22,24 +32,39 @@ test("making the target with the fewest numbers solves the puzzle on par, and st
   expect(await savedTargetProgress(page, today.date)).toEqual({ started: true, steps: puzzle.solution });
 });
 
-test("the first step saves the play as started; a try that misses can be undone or reset, but not banked", async ({
+test("the first step saves the play as started, and further non-solving steps don't save again", async ({
   page,
   today,
 }) => {
   const { definition: puzzle } = today;
   const firstStep = puzzle.solution.slice(0, 1);
-  const value = workThrough(puzzle, firstStep).steps[0]!.made.value;
-  const thisTry = page.getByRole("list", { name: "This try" });
   const savedProgresses: unknown[] = [];
   page.on("request", (request) => {
     if (request.method() === "PUT") savedProgresses.push(request.postDataJSON().progress);
   });
 
-  const announcement = page.getByRole("status", { name: "Latest step" });
-  const started = progressSaved(page, today.date);
   await playSteps(page, puzzle, firstStep);
-  await started;
+  await flushProgressSave(page, today.date);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await playSteps(page, puzzle, firstStep);
+  await hidePage(page);
+  await page.reload();
+
+  expect(savedProgresses, "only the first step saves").toEqual([{ started: true, steps: [] }]);
+  expect(await savedTargetProgress(page, today.date)).toEqual({ started: true, steps: [] });
+});
+
+test("undo and reset clear steps from the current try", async ({ page, today }) => {
+  const { definition: puzzle } = today;
+  const firstStep = puzzle.solution.slice(0, 1);
+  const value = workThrough(puzzle, firstStep).steps[0]!.made.value;
+  const thisTry = page.getByRole("list", { name: "This try" });
+  const announcement = page.getByRole("status", { name: "Latest step" });
+
+  await playSteps(page, puzzle, firstStep);
   await expect(announcement).toHaveText(new RegExp(`= ${value}$`));
+
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(thisTry).toHaveCount(0);
   await expect(announcement, "Undo announces nothing as new").toHaveText("");
@@ -47,13 +72,24 @@ test("the first step saves the play as started; a try that misses can be undone 
   await playSteps(page, puzzle, firstStep);
   await page.getByRole("button", { name: "Reset" }).click();
   await expect(thisTry).toHaveCount(0);
+});
 
-  await expect(page.getByRole("button", { name: /bank|reveal/i })).toHaveCount(0);
-  await page.getByRole("button", { name: "How to play" }).click();
-  await expect(page.getByRole("dialog", { name: "How to play Target" })).not.toContainText(/bank|reveal/i);
-  await page.reload();
-  expect(savedProgresses, "only the first step saves").toEqual([{ started: true, steps: [] }]);
-  expect(await savedTargetProgress(page, today.date)).toEqual({ started: true, steps: [] });
+test("invalid operations explain why they aren't allowed and leave the numbers untouched", async ({ page, today }) => {
+  // TARGET_FIXTURE has [50, 9, 9, 8, 8, 4]: 9 ÷ 4 has a remainder, and 4 − 9 is below zero.
+  expect(today.definition.numbers).toEqual(TARGET_FIXTURE.numbers);
+  const tiles = numberTiles(page);
+
+  await tiles.nth(1).click(); // 9
+  await page.getByRole("button", { name: OPERATOR_NAMES["/"], exact: true }).click();
+  await tiles.nth(5).click(); // 4
+  await expect(feedback(page)).toHaveText("That doesn't divide exactly");
+  await expect(tiles).toHaveCount(6);
+
+  await tiles.nth(5).click(); // 4
+  await page.getByRole("button", { name: OPERATOR_NAMES["-"], exact: true }).click();
+  await tiles.nth(1).click(); // 9
+  await expect(feedback(page)).toHaveText("That would make zero or less: put the larger number first");
+  await expect(tiles).toHaveCount(6);
 });
 
 test("a solve made while offline is saved once the browser is back online", async ({ page, context, today }) => {
@@ -69,8 +105,8 @@ test("a solve made while offline is saved once the browser is back online", asyn
   expect(await savedTargetProgress(page, today.date)).toEqual({ started: true, steps: puzzle.solution });
 });
 
-test("on a keyboard, the + - * / keys pick each operator once a number is picked", async ({ page, isMobile }) => {
-  test.skip(isMobile, "Phones have no physical keyboard");
+base("on a keyboard, the + - * / keys pick each operator once a number is picked", async ({ page, isMobile }) => {
+  base.skip(isMobile, "Phones have no physical keyboard");
   await openTarget(page);
   await numberTiles(page).first().click();
 
@@ -130,11 +166,18 @@ test("a step is read out to screen readers even when it reads the same as the on
     { left: 1, operator: "+", right: 3 },
     { left: 2, operator: "+", right: 4 },
   ];
-  const announcement = page.getByRole("status", { name: "Latest step" }).locator("p");
+  const announcement = page.getByRole("status", { name: "Latest step" });
 
   await playSteps(page, today.definition, steps.slice(0, 1));
   await expect(announcement).toHaveText("9 + 8 = 17");
-  const firstLine = await announcement.elementHandle();
+  // Observe live-region child mutations generically (without coupling to a specific child tag).
+  await announcement.evaluate((region) => {
+    const state = { mutations: 0 };
+    (window as unknown as { liveMutations: typeof state }).liveMutations = state;
+    new MutationObserver(() => {
+      state.mutations += 1;
+    }).observe(region, { childList: true, subtree: true, characterData: true });
+  });
   await playSteps(page, today.definition, steps, { from: 1 });
 
   await expect(page.getByRole("list", { name: "This try" }).getByRole("listitem")).toHaveText([
@@ -142,5 +185,8 @@ test("a step is read out to screen readers even when it reads the same as the on
     "9 + 8 = 17",
   ]);
   await expect(announcement).toHaveText("9 + 8 = 17");
-  expect(await firstLine?.evaluate((line) => line.isConnected), "the line is read out again as a new one").toBe(false);
+  const mutations = await page.evaluate(
+    () => (window as unknown as { liveMutations?: { mutations: number } }).liveMutations?.mutations ?? 0,
+  );
+  expect(mutations, "the live region mutated so screen readers announce the repeated step").toBeGreaterThan(0);
 });

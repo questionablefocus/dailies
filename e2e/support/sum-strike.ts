@@ -1,4 +1,4 @@
-import { type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { LIVES } from "../../games/sum-strike/board";
 import type { SumStrikeProgress } from "../../games/sum-strike/progress";
@@ -11,11 +11,18 @@ export type DailySumStrike = DailyPuzzle<SumStrikePuzzle>;
 /** Tests that start on today's Sum Strike page, knowing today's puzzle as the player's browser sees it. */
 export const test = base.extend<{ today: DailySumStrike }>({
   today: async ({ page }, provide) => {
-    await page.goto("/sum-strike");
-    await page.waitForLoadState("networkidle");
+    await openSumStrike(page);
     await provide(await puzzleFor(page, "sum-strike", await todaysDate(page, "sum-strike")));
   },
 });
+
+export async function openSumStrike(page: Page, path = "/sum-strike") {
+  await page.goto(path);
+  await expect(modeSwitch(page).or(result(page))).toBeVisible();
+  if (await modeSwitch(page).isVisible()) {
+    await expect(modeSwitch(page)).toBeEnabled();
+  }
+}
 
 export const feedback = (page: Page) => page.getByRole("status", { name: "Feedback" });
 export const result = (page: Page) => page.getByRole("region", { name: "Result" });

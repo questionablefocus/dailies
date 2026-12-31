@@ -2,66 +2,103 @@ import { expect, type Page } from "@playwright/test";
 
 import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import type { GameSlug } from "../games/catalog";
+import { OPERATOR_NAMES } from "../games/target/steps";
 import { puzzleFor, todaysDate } from "./support/daily-puzzle";
-import { guessOnceTheWordListLoads, row } from "./support/guesswork";
+import { guessOnceTheWordListLoads, openGuesswork, row } from "./support/guesswork";
+import { cell as sudokuCell, emptyCells, openSudoku, sudokuPuzzle } from "./support/sudoku";
+import { modeSwitch, openSumStrike } from "./support/sum-strike";
+import { numberTiles, openTarget } from "./support/target";
 import { test } from "./support/test";
-import { shortestWord } from "./support/wordsmith";
+import { openWordsmith, shortestWord } from "./support/wordsmith";
 
 const howToPlay = (page: Page, gameName: string) => page.getByRole("dialog", { name: `How to play ${gameName}` });
 const helpButton = (page: Page) => page.getByRole("button", { name: "How to play" });
 
-/** What each game shows for letters typed on a physical keyboard. */
-interface GamePage {
+interface GameModalSpec {
   slug: GameSlug;
   name: string;
-  expectTyped(page: Page, letters: string): Promise<void>;
-  /** Types a valid word, presses Enter, and checks the game took it as a guess or a found word. */
-  submitAWord(page: Page): Promise<void>;
+  open(page: Page): Promise<void>;
+  /** Sets up any pre-condition before opening How to play and presses physical keys that would affect the game if not isolated. */
+  pressGameKeysWhileOpen(page: Page): Promise<() => Promise<void>>;
 }
 
-const GAME_PAGES: readonly GamePage[] = [
+const GAME_MODALS: readonly GameModalSpec[] = [
   {
     slug: "word-guess",
     name: "Guesswork",
-    async expectTyped(page, letters) {
-      const tiles = row(page, 1).getByRole("img");
-      for (const [index, letter] of [...letters].entries()) {
-        // oxlint-disable-next-line no-await-in-loop -- one tile after another
-        await expect(tiles.nth(index)).toHaveAccessibleName(letter.toUpperCase());
-      }
-      await expect(row(page, 1).getByRole("img", { name: "empty" })).toHaveCount(5 - letters.length);
-    },
-    async submitAWord(page) {
-      await guessOnceTheWordListLoads(page, "sound");
+    open: (page) => openGuesswork(page),
+    async pressGameKeysWhileOpen(page) {
+      await helpButton(page).click();
+      await page.keyboard.press("a");
+      return async () => {
+        await expect(row(page, 1).getByRole("img", { name: "empty" })).toHaveCount(5);
+      };
     },
   },
   {
     slug: "anagram",
     name: "Wordsmith",
-    async expectTyped(page, letters) {
-      await expect(page.getByLabel("Current word")).toHaveText(letters);
+    open: (page) => openWordsmith(page),
+    async pressGameKeysWhileOpen(page) {
+      await helpButton(page).click();
+      await page.keyboard.press("a");
+      return async () => {
+        await expect(page.getByLabel("Current word")).toHaveText("");
+      };
     },
-    async submitAWord(page) {
-      const date = await todaysDate(page, "anagram");
-      const word = shortestWord((await puzzleFor<AnagramPuzzle>(page, "anagram", date)).definition);
-      await page.keyboard.type(word);
-      await page.keyboard.press("Enter");
-      await expect(page.getByRole("status", { name: "Word feedback" })).toContainText("+");
+  },
+  {
+    slug: "target",
+    name: "Target",
+    open: (page) => openTarget(page),
+    async pressGameKeysWhileOpen(page) {
+      await numberTiles(page).first().click();
+      await expect(numberTiles(page).first()).toHaveAttribute("aria-pressed", "true");
+      await helpButton(page).click();
+      await page.keyboard.type("+");
+      await page.keyboard.press("Backspace");
+      return async () => {
+        await expect(page.getByRole("button", { name: OPERATOR_NAMES["+"], exact: true })).toHaveAttribute(
+          "aria-pressed",
+          "false",
+        );
+        await expect(numberTiles(page).first()).toHaveAttribute("aria-pressed", "true");
+      };
+    },
+  },
+  {
+    slug: "sum-strike",
+    name: "Sum Strike",
+    open: (page) => openSumStrike(page),
+    async pressGameKeysWhileOpen(page) {
+      await expect(modeSwitch(page)).not.toBeChecked();
+      await helpButton(page).click();
+      await page.keyboard.press("o");
+      return async () => {
+        await expect(modeSwitch(page)).not.toBeChecked();
+      };
+    },
+  },
+  {
+    slug: "sudoku",
+    name: "Sudoku",
+    open: (page) => openSudoku(page),
+    async pressGameKeysWhileOpen(page) {
+      const today = await sudokuPuzzle(page, await todaysDate(page, "sudoku"));
+      const [firstEmpty] = emptyCells(today.definition);
+      await sudokuCell(page, firstEmpty!).click();
+      await helpButton(page).click();
+      await page.keyboard.press("n");
+      await page.keyboard.press("5");
+      return async () => {
+        await expect(page.getByRole("button", { name: "Notes", exact: true })).toHaveAttribute("aria-pressed", "false");
+        await expect(sudokuCell(page, firstEmpty!)).toHaveAccessibleName(/^empty, row /);
+      };
     },
   },
 ];
 
-/** Types a letter and waits for the game to show it, which means the page is hydrated, then deletes it. */
-async function waitUntilPlayable(page: Page, game: GamePage) {
-  await expect(async () => {
-    await page.keyboard.press("a");
-    await game.expectTyped(page, "a");
-  }).toPass();
-  await page.keyboard.press("Backspace");
-  await game.expectTyped(page, "");
-}
-
-for (const game of GAME_PAGES) {
+for (const game of GAME_MODALS) {
   const { slug, name } = game;
 
   test.describe(`How to play ${name} on a first visit`, () => {
@@ -75,16 +112,14 @@ for (const game of GAME_PAGES) {
       await page.keyboard.press("Escape");
       await expect(howToPlay(page, name)).toBeHidden();
 
-      await page.reload();
-      await waitUntilPlayable(page, game);
+      await game.open(page);
       await expect(howToPlay(page, name)).toBeHidden();
     });
   });
 
   test.describe(`How to play ${name}`, () => {
     test.beforeEach(async ({ page }) => {
-      await page.goto(`/${slug}`);
-      await waitUntilPlayable(page, game);
+      await game.open(page);
     });
 
     test("opened from the keyboard, closing gives focus back to the ? button", async ({ page }) => {
@@ -99,28 +134,48 @@ for (const game of GAME_PAGES) {
       await expect(helpButton(page)).toBeFocused();
     });
 
-    test("opened and closed with the mouse, a word typed afterwards is submitted with Enter", async ({ page }) => {
-      await helpButton(page).click();
-      await howToPlay(page, name).getByRole("button", { name: "Close" }).click();
-      await expect(howToPlay(page, name)).toBeHidden();
+    test("physical keyboard shortcuts are isolated while the modal is open", async ({ page }) => {
+      const verifyUntouched = await game.pressGameKeysWhileOpen(page);
+      await expect(howToPlay(page, name)).toBeVisible();
 
-      await game.submitAWord(page);
-
-      await expect(howToPlay(page, name)).toBeHidden();
-    });
-
-    test("typing while it's open leaves the game alone", async ({ page }) => {
-      await helpButton(page).click();
-
-      await page.keyboard.press("a");
       // Enter presses the focused Close button.
       await page.keyboard.press("Enter");
 
       await expect(howToPlay(page, name)).toBeHidden();
-      await game.expectTyped(page, "");
+      await verifyUntouched();
     });
   });
 }
+
+test("after closing How to play Guesswork with the mouse, a word typed afterwards submits with Enter", async ({
+  page,
+}) => {
+  await openGuesswork(page);
+  await helpButton(page).click();
+  await howToPlay(page, "Guesswork").getByRole("button", { name: "Close" }).click();
+  await expect(howToPlay(page, "Guesswork")).toBeHidden();
+
+  await guessOnceTheWordListLoads(page, "sound");
+
+  await expect(howToPlay(page, "Guesswork")).toBeHidden();
+});
+
+test("after closing How to play Wordsmith with the mouse, a word typed afterwards submits with Enter", async ({
+  page,
+}) => {
+  await openWordsmith(page);
+  await helpButton(page).click();
+  await howToPlay(page, "Wordsmith").getByRole("button", { name: "Close" }).click();
+  await expect(howToPlay(page, "Wordsmith")).toBeHidden();
+
+  const date = await todaysDate(page, "anagram");
+  const word = shortestWord((await puzzleFor<AnagramPuzzle>(page, "anagram", date)).definition);
+  await page.keyboard.type(word);
+  await page.keyboard.press("Enter");
+
+  await expect(page.getByRole("status", { name: "Word feedback" })).toContainText("+");
+  await expect(howToPlay(page, "Wordsmith")).toBeHidden();
+});
 
 test("after clicking Share mid-game in Wordsmith, a word typed afterwards is submitted with Enter", async ({
   page,
@@ -128,22 +183,19 @@ test("after clicking Share mid-game in Wordsmith, a word typed afterwards is sub
   await page.addInitScript(() => {
     navigator.share = async () => {};
   });
-  const wordsmith = GAME_PAGES.find((game) => game.slug === "anagram")!;
-  await page.goto("/anagram");
-  await waitUntilPlayable(page, wordsmith);
+  await openWordsmith(page);
+  const date = await todaysDate(page, "anagram");
+  const word = shortestWord((await puzzleFor<AnagramPuzzle>(page, "anagram", date)).definition);
 
   await page.getByRole("button", { name: "Share" }).click();
+  await page.keyboard.type(word);
+  await page.keyboard.press("Enter");
 
-  await wordsmith.submitAWord(page);
+  await expect(page.getByRole("status", { name: "Word feedback" })).toContainText("+");
 });
 
 test("How to play Guesswork shows what each tile colour means, with the board's own tiles", async ({ page }) => {
-  await page.goto("/word-guess");
-  // A click before the page hydrates would do nothing.
-  await waitUntilPlayable(
-    page,
-    GAME_PAGES.find((game) => game.slug === "word-guess")!,
-  );
+  await openGuesswork(page);
   await helpButton(page).click();
   const dialog = howToPlay(page, "Guesswork");
 

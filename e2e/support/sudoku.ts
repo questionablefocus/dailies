@@ -5,7 +5,7 @@ import type { Move } from "../../games/sudoku/board";
 import type { SudokuProgress } from "../../games/sudoku/progress";
 import { type Cell, columnOf, type PublicSudokuPuzzle, rowOf } from "../../games/sudoku/puzzle";
 import { countSolutions } from "../../generator/sudoku/count-solutions";
-import { type DailyPuzzle, puzzleFor, savedProgress, todaysDate } from "./daily-puzzle";
+import { type DailyPuzzle, puzzleFor, savedProgress, saveProgressViaApi, todaysDate } from "./daily-puzzle";
 import { test as base } from "./test";
 
 /** Today's Sudoku as the player's browser sees it, without a solution, and its solution worked out by the test. */
@@ -16,14 +16,31 @@ export const test = base.extend<{ today: DailySudoku }>({
   today: async ({ page }, provide) => {
     const date = await todaysDate(page, "sudoku");
     base.skip(date < gameBySlug.sudoku.firstPuzzleDate, "Sudoku has no puzzle before its first day");
-    await page.goto("/sudoku");
-    await page.waitForLoadState("networkidle");
-    const puzzle = await puzzleFor<PublicSudokuPuzzle>(page, "sudoku", date);
-    const { first: solution } = countSolutions(puzzle.definition.givens);
-    if (!solution) throw new Error("Today's Sudoku has no solution");
-    await provide({ ...puzzle, solution });
+    await openSudoku(page);
+    await provide(await sudokuPuzzle(page, date));
   },
 });
+
+export async function openSudoku(page: Page, path = "/sudoku") {
+  await page.goto(path);
+  await waitUntilSudokuReady(page);
+}
+
+export async function waitUntilSudokuReady(page: Page) {
+  const playable = digitButton(page, 1);
+  const finished = result(page).or(page.getByText("move limit"));
+  await expect(playable.or(finished)).toBeVisible();
+  if (await playable.isVisible()) {
+    await expect(playable).toBeEnabled();
+  }
+}
+
+export async function sudokuPuzzle(page: Page, date: string): Promise<DailySudoku> {
+  const puzzle = await puzzleFor<PublicSudokuPuzzle>(page, "sudoku", date);
+  const { first: solution } = countSolutions(puzzle.definition.givens);
+  if (!solution) throw new Error("Today's Sudoku has no solution");
+  return { ...puzzle, solution };
+}
 
 export const feedback = (page: Page) => page.getByRole("status", { name: "Feedback" });
 export const result = (page: Page) => page.getByRole("region", { name: "Result" });
@@ -41,22 +58,9 @@ export function digitButton(page: Page, digit: number) {
   return page.getByRole("group", { name: /a digit$/ }).getByRole("button", { name: String(digit), exact: true });
 }
 
-/**
- * Taps a cell until it's selected (the grid's tab stop), tapping again if the page wasn't hydrated yet. The first empty
- * cell starts selected, even in the server's HTML, so tapping it can't show the page has hydrated: when the cell is
- * already selected, another one is selected first.
- */
+/** Selects a cell in the hydrated grid. */
 export async function select(page: Page, cellIndex: Cell) {
-  if ((await cell(page, cellIndex).getAttribute("tabindex")) === "0")
-    await tapUntilSelected(page, cellIndex === 0 ? 1 : 0);
-  await tapUntilSelected(page, cellIndex);
-}
-
-async function tapUntilSelected(page: Page, cellIndex: Cell) {
-  await expect(async () => {
-    await cell(page, cellIndex).click();
-    await expect(cell(page, cellIndex)).toHaveAttribute("tabindex", "0", { timeout: 1_000 });
-  }).toPass();
+  await cell(page, cellIndex).click();
 }
 
 /** Selects a cell and taps a digit for it. */
@@ -96,30 +100,13 @@ export function clashingDigit(today: DailySudoku, cellIndex: Cell): number {
 
 /** Saves progress for today's puzzle through the API, as another tab or device would, then reloads the page. */
 export async function playElsewhereAndReload(page: Page, today: DailySudoku, moves: readonly Move[]) {
-  const saved = await page.request.put(`/api/v1/games/sudoku/puzzles/${today.date}/play`, {
-    data: { progress: { moves }, localDate: today.date },
-  });
-  if (!saved.ok()) throw new Error(`Saving progress failed: ${saved.status()}`);
+  await saveProgressViaApi(page, "sudoku", today.date, { moves });
   await page.reload();
-  await page.waitForLoadState("networkidle");
+  await waitUntilSudokuReady(page);
 }
 
 export async function savedMoves(page: Page, date: string): Promise<SudokuProgress["moves"] | undefined> {
   return (await savedProgress<SudokuProgress>(page, "sudoku", date))?.moves;
-}
-
-/** Stands in for the Web Share API from the next page load, recording what the page shares. */
-export async function recordWebShares(page: Page) {
-  await page.addInitScript(() => {
-    navigator.share = async (data?: ShareData) => {
-      (window as unknown as { shared?: ShareData }).shared = data;
-    };
-  });
-}
-
-/** What the page last shared through the Web Share API. */
-export function sharedData(page: Page): Promise<ShareData | undefined> {
-  return page.evaluate(() => (window as unknown as { shared?: ShareData }).shared);
 }
 
 /** Today's puzzle's permalink, which a share carries. */

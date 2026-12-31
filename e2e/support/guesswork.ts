@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import type { WordGuessProgress } from "../../games/word-guess/game";
 import type { WordGuessPuzzle } from "../../games/word-guess/puzzle";
 import { puzzleFor, savedProgress, todaysDate } from "./daily-puzzle";
+import { test as base } from "./test";
 
 export interface DailyGuesswork {
   date: string;
@@ -11,6 +12,14 @@ export interface DailyGuesswork {
   /** Valid guesses that aren't the answer. */
   wrongGuesses: string[];
 }
+
+/** Tests that request `today` start on today's Guesswork page, knowing today's puzzle as the browser sees it. */
+export const test = base.extend<{ today: DailyGuesswork }>({
+  today: async ({ page }, provide) => {
+    await openGuesswork(page);
+    await provide(await todaysGuesswork(page));
+  },
+});
 
 export const row = (page: Page, number: number) => page.getByRole("group", { name: `Guess ${number}`, exact: true });
 
@@ -23,11 +32,34 @@ export async function expectGuessInRow(page: Page, number: number, word: string)
   }
 }
 
-export async function openGuesswork(page: Page, path = "/word-guess") {
-  await page.goto(path);
-  // Waits for the word list too, which loads after the page.
-  await page.waitForLoadState("networkidle");
+/** Waits until the Guesswork board is hydrated and the valid-guess word list chunk has loaded (even from cache). */
+export async function waitUntilGuessworkReady(page: Page) {
   await expect(page.getByRole("button", { name: "Enter" })).toBeEnabled();
+  await page.waitForFunction(
+    () => performance.getEntriesByType("resource").some((entry) => entry.name.includes("word-guess-guesses")),
+    undefined,
+    { polling: 50 },
+  );
+}
+
+/**
+ * Opens Guesswork and waits until the board is hydrated and the valid-guess word list chunk has loaded (so a test
+ * going offline immediately afterwards won't race the chunk load). Uses `waitForResponse` rather than `performance`
+ * so it also works when `page.clock.install()` is active.
+ */
+export async function openGuesswork(page: Page, path = "/word-guess") {
+  const guessListReady = page.waitForResponse(
+    (response) => response.url().includes("word-guess-guesses") && response.ok(),
+  );
+  await page.goto(path);
+  await expect(page.getByRole("button", { name: "Enter" })).toBeEnabled();
+  await (await guessListReady).finished();
+}
+
+/** Reloads Guesswork and waits for hydration and the word list chunk before returning. */
+export async function reloadGuesswork(page: Page) {
+  await page.reload();
+  await waitUntilGuessworkReady(page);
 }
 
 export async function todaysGuesswork(page: Page): Promise<DailyGuesswork> {
@@ -39,7 +71,7 @@ export async function todaysGuesswork(page: Page): Promise<DailyGuesswork> {
   return { date, number, answer: definition.answer, wrongGuesses };
 }
 
-export async function savedGuesses(page: Page, date: string): Promise<string[] | undefined> {
+export async function savedGuesses(page: Page, date: string): Promise<readonly string[] | undefined> {
   return (await savedProgress<WordGuessProgress>(page, "word-guess", date))?.guesses;
 }
 

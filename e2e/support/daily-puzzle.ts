@@ -1,8 +1,8 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { type BrowserContext, expect, type Locator, type Page } from "@playwright/test";
 
 import { QUIET_BEFORE_SENDING_MS } from "../../app/play/save-timing";
 import { earliestFirstPuzzleDate, type GameSlug } from "../../games/catalog";
-import { calendarDateIn, toCalendarDate } from "../../server/shared/calendar-date";
+import { addDays, calendarDateIn, toCalendarDate } from "../../server/shared/calendar-date";
 import { test } from "./test";
 
 export interface DailyPuzzle<Definition> {
@@ -35,9 +35,23 @@ export async function savedProgress<Progress>(page: Page, game: GameSlug, date: 
   return play?.progress;
 }
 
+/** Saves progress on a puzzle through the API, as another tab or device would. */
+export async function saveProgressViaApi(
+  page: Page,
+  game: GameSlug,
+  date: string,
+  progress: unknown,
+  localDate = date,
+) {
+  const response = await page.request.put(`/api/v1/games/${game}/puzzles/${date}/play`, {
+    data: { progress, localDate },
+  });
+  expect(response.ok(), `saving ${game} ${date} via API`).toBe(true);
+  return response;
+}
+
 /**
- * For `expect.poll` on progress saved on the server: the page sends progress a few seconds after the player's last
- * move (app/play/progress-saver.ts), longer than `expect.poll` waits by default.
+ * For `expect.poll` on progress saved on the server when waiting out the normal debounce window.
  */
 export const UNTIL_SAVED = { timeout: QUIET_BEFORE_SENDING_MS + 10_000 } as const;
 
@@ -46,6 +60,38 @@ export function progressSaved(page: Page, date: string) {
   return page.waitForResponse(
     (response) => response.request().method() === "PUT" && response.url().includes(`/${date}/play`) && response.ok(),
   );
+}
+
+/** Dispatches a background visibility transition (as switching tabs does), flushing queued saves immediately. */
+export async function hidePage(page: Page) {
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+  });
+}
+
+/** Flushes queued progress on `page` immediately via the visibilitychange path and waits for the server's 200. */
+export async function flushProgressSave(page: Page, date: string) {
+  const saved = progressSaved(page, date);
+  await hidePage(page);
+  await saved;
+}
+
+/** Counts `PUT .../play` save requests sent by `page` from here on. */
+export function countSaves(page: Page) {
+  let count = 0;
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && request.url().endsWith("/play")) count += 1;
+  });
+  return {
+    /** The saves sent so far, flushed after a round-trip so Playwright has delivered all request events. */
+    async sent(): Promise<number> {
+      await page.evaluate(() => fetch("/api/health"));
+      return count;
+    },
+    current: () => count,
+  };
 }
 
 /** A date as daily puzzle pages show it, for example "10 Mar". */
@@ -62,13 +108,52 @@ export function longDate(date: string): string {
     .replace(",", "");
 }
 
-/** A time zone where the date isn't the date in UTC right now: UTC+14 from 10:00 UTC, otherwise UTC−12. */
+/**
+ * A time zone where the date isn't UTC's date right now, with >=1 hour margin around the 10:00–12:00 UTC crossover.
+ */
 export function timeZoneOnAnotherDate(): { timeZone: string; localDate: string } {
-  const timeZone = new Date().getUTCHours() >= 10 ? "Pacific/Kiritimati" : "Etc/GMT+12";
-  const localDate = calendarDateIn(timeZone, new Date())!;
-  expect(localDate).not.toBe(toCalendarDate(new Date()));
+  const now = new Date();
+  const timeZone = now.getUTCHours() >= 11 ? "Pacific/Kiritimati" : "Etc/GMT+12";
+  const localDate = calendarDateIn(timeZone, now)!;
+  expect(localDate).not.toBe(toCalendarDate(now));
   test.skip(localDate < earliestFirstPuzzleDate(), "There is no puzzle before the first day");
   return { timeZone, localDate };
+}
+
+/**
+ * Two adjacent calendar dates (`day`, `nextDay`) that are BOTH "today" somewhere on Earth right now with at least
+ * 2 hours of margin before either rolls over, avoiding any UTC midnight or noon skip/flake window.
+ */
+export function adjacentLiveDays(): { day: string; nextDay: string; startZone: string; nextDayZone: string } {
+  const now = new Date();
+  const utcHour = now.getUTCHours();
+  const [startZone, nextDayZone] =
+    utcHour < 10
+      ? (["Etc/GMT+12", "UTC"] as const)
+      : utcHour < 20
+        ? (["UTC", "Pacific/Kiritimati"] as const)
+        : (["Etc/GMT+12", "Etc/GMT-6"] as const);
+  const day = calendarDateIn(startZone, now)!;
+  const nextDay = calendarDateIn(nextDayZone, now)!;
+  expect(nextDay).toBe(addDays(day, 1));
+  test.skip(day < earliestFirstPuzzleDate(), "There is no puzzle before the first day");
+  return { day, nextDay, startZone, nextDayZone };
+}
+
+/**
+ * Moves a page with an installed Playwright clock from 23:58 on `day` to 00:02 on `nextDay`, shifting the server's
+ * time-zone cookie to `nextDayZone` so the real server clock agrees the night has passed, then focuses the window.
+ */
+export async function advanceOvernight(
+  context: BrowserContext,
+  page: Page,
+  baseURL: string,
+  nextDayZone: string,
+  nextDay: string,
+) {
+  await context.addCookies([{ ...timeZoneCookie(baseURL), value: nextDayZone }]);
+  await page.clock.setSystemTime(new Date(`${nextDay}T12:02:00Z`));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 }
 
 /** The cookie names, spelled out so a rename that drops the __Host- prefix fails the tests. */

@@ -14,6 +14,7 @@ const fontSize = (control: Locator) => control.evaluate((element) => getComputed
 
 test("the header's Stats icon is named by a tooltip that keyboard focus shows and Escape hides", async ({ page }) => {
   await page.goto("/");
+  await page.waitForFunction(() => "__reactRouterDataRouter" in window);
   const stats = page.getByRole("link", { name: "Stats" });
   const tooltip = page.getByRole("tooltip", { name: "Stats" });
   await expect(stats.locator("svg")).toBeVisible();
