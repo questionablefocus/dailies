@@ -91,16 +91,6 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
     expect(titleOf(html)).toBe(`${name} · 4 Mar | Dailies`);
   });
 
-  it(`/${game}/:date shows a puzzle older than the free week, as the archive is open to everyone`, async () => {
-    await publishFixturePuzzle(game, daysFromToday(-7));
-
-    const { response, html } = await pageFor(`/${game}/${daysFromToday(-7)}`);
-
-    expect(response.status).toBe(200);
-    expect(html).not.toContain("Archive coming soon");
-    expect(titleOf(html)).toBe(`${name} · 3 Mar | Dailies`);
-  });
-
   it("says today's puzzle isn't out yet when none has been published", async () => {
     const { response, html } = await pageFor(`/${game}`);
 

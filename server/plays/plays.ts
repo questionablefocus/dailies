@@ -125,16 +125,15 @@ export function createPlays(db: D1Database, { writeOnOutcomeChange }: { writeOnO
       return stored.map((play) => withOutcomeOf(game, play));
     },
 
-    /**
-     * A player's plays of one game that counted on the day, plus all their plays from `from` to `to`, oldest puzzle
-     * first: what the streak and a range of recent puzzles need, without the archive plays outside that range.
-     */
-    async listOnTheDayOrBetween<G extends GameSlug>(
-      playerId: string,
-      game: G,
-      { from, to }: DateRange,
-    ): Promise<PlaySummaryOf<G>[]> {
-      const stored = await repository.listSummariesOnTheDayOrBetween(playerId, game, from, to);
+    /** A player's plays of one game that counted toward the streak on the day, oldest puzzle first. */
+    async listOnTheDay<G extends GameSlug>(playerId: string, game: G): Promise<PlaySummaryOf<G>[]> {
+      const stored = await repository.listSummariesOnTheDay(playerId, game);
+      return stored.map((play) => withOutcomeOf(game, play));
+    },
+
+    /** A player's plays of one game's puzzles dated in `dates`, oldest puzzle first. */
+    async listBetween<G extends GameSlug>(playerId: string, game: G, dates: DateRange): Promise<PlaySummaryOf<G>[]> {
+      const stored = await repository.listSummariesBetween(playerId, game, dates.from, dates.to);
       return stored.map((play) => withOutcomeOf(game, play));
     },
 

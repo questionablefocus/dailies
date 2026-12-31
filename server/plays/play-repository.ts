@@ -115,8 +115,19 @@ export function createPlayRepository(db: D1Database) {
       return results.map(summaryFromRow);
     },
 
-    /** Read from `plays_on_the_day_by_player_game_date` and `plays_by_player_game_date`, so no other play is read. */
-    async listSummariesOnTheDayOrBetween(
+    /** Read from `plays_on_the_day_by_player_game_date`, a partial index holding only plays that counted. */
+    async listSummariesOnTheDay(playerId: string, game: GameSlug): Promise<StoredPlaySummary[]> {
+      const { results } = await db
+        .prepare(
+          `SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE player_id = ? AND game = ? AND on_the_day = 1
+           ORDER BY puzzle_date`,
+        )
+        .bind(playerId, game)
+        .all<PlaySummaryRow>();
+      return results.map(summaryFromRow);
+    },
+
+    async listSummariesBetween(
       playerId: string,
       game: GameSlug,
       from: CalendarDate,
@@ -124,10 +135,8 @@ export function createPlayRepository(db: D1Database) {
     ): Promise<StoredPlaySummary[]> {
       const { results } = await db
         .prepare(
-          `SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE player_id = ?1 AND game = ?2 AND on_the_day = 1
-           UNION
-           SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE player_id = ?1 AND game = ?2 AND puzzle_date BETWEEN ?3 AND ?4
-           ORDER BY puzzle_date`,
+          `SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays
+           WHERE player_id = ? AND game = ? AND puzzle_date BETWEEN ? AND ? ORDER BY puzzle_date`,
         )
         .bind(playerId, game, from, to)
         .all<PlaySummaryRow>();
