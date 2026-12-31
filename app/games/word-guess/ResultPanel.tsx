@@ -1,9 +1,9 @@
 import type { Ref } from "react";
 
-import { pluralise } from "~/components/numbers";
 import { ResultCard } from "~/components/ResultCard";
 import { ShareButton } from "~/components/ShareButton";
 
+import { pluralise } from "../../../games/counts";
 import { guessworkUi } from "./ui";
 
 interface ResultPanelProps {

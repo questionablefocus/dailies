@@ -47,17 +47,18 @@ export async function action({ request, context }: Route.ActionArgs) {
   const { accountId } = accountMakingTheChange(context);
   const form = await request.formData();
   const person = String(form.get("person") ?? "");
+  const { social } = createServices(env);
   const change = changeAsked(
     {
-      "follow-back": () => createServices(env).social.followBack(accountId, person, new Date()),
-      remove: () => createServices(env).social.removeFollower(accountId, person),
-      block: () => createServices(env).social.block(accountId, person, new Date()),
+      "follow-back": () => social.followBack(accountId, person, new Date()),
+      remove: () => social.removeFollower(accountId, person),
+      block: () => social.block(accountId, person, new Date()),
     },
     form.get("intent"),
   );
   return answerListChange(await change(), async () => ({
     view: "followers" as const,
-    ...(await createServices(env).social.followers(accountId, pageAsked(request))),
+    ...(await social.followers(accountId, pageAsked(request))),
   }));
 }
 

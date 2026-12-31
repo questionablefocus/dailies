@@ -1,4 +1,5 @@
 import { gameBySlug } from "../catalog";
+import { pluralise } from "../counts";
 import type { TargetOutcome } from "./outcome";
 
 const GAME_NAME = gameBySlug.target.name;
@@ -8,6 +9,5 @@ const GAME_NAME = gameBySlug.target.name;
  */
 export function shareText(puzzleNumber: number, outcome: TargetOutcome): string | undefined {
   if (!outcome.solved) return undefined;
-  const numbers = `${outcome.numbersUsed} ${outcome.numbersUsed === 1 ? "number" : "numbers"}`;
-  return `${GAME_NAME} #${puzzleNumber} 🎯 · ${numbers} (par ${outcome.par})`;
+  return `${GAME_NAME} #${puzzleNumber} 🎯 · ${pluralise(outcome.numbersUsed, "number")} (par ${outcome.par})`;
 }

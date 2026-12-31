@@ -1,6 +1,6 @@
 import { Form, Link, useNavigation } from "react-router";
 
-import { type BlockedPerson, blockedName, type ChangeAnswer } from "../../server/social/social";
+import type { BlockedPerson, ChangeAnswer } from "../../server/social/social";
 import { BUTTON_CLASS, CARD_CLASS } from "./classes";
 import { DisplayNameField } from "./DisplayNameField";
 import { FriendsAnswer } from "./FriendsAnswer";
@@ -108,11 +108,11 @@ function BlockedList({ blocked, submitting }: { blocked: BlockedPerson[]; submit
         <ul aria-labelledby="blocked" className="mt-2 divide-y divide-stone-200">
           {blocked.map((person) => (
             <li key={person.publicId} className="flex min-h-11 items-center gap-2 py-1">
-              <span className="min-w-0 flex-1 truncate">{blockedName(person)}</span>
+              <span className="min-w-0 flex-1 truncate">{person.displayName}</span>
               <PersonChangeForm
                 intent="unblock"
                 personId={person.publicId}
-                personName={blockedName(person)}
+                personName={person.displayName}
                 action="Unblock"
                 submitting={submitting}
               />

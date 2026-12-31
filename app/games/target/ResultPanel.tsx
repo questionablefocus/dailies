@@ -1,8 +1,8 @@
 import type { Ref } from "react";
 
-import { pluralise } from "~/components/numbers";
 import { ResultCard } from "~/components/ResultCard";
 
+import { pluralise } from "../../../games/counts";
 import { isOnPar, type TargetOutcome } from "../../../games/target/outcome";
 import type { TryRecord } from "../../../games/target/steps";
 import { targetUi } from "./ui";

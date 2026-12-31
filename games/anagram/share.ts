@@ -1,7 +1,9 @@
 import { gameBySlug } from "../catalog";
-import { findMilestone, hasReachedMilestone, SCORING_MILESTONES } from "./milestones";
+import { pluralise } from "../counts";
+import { hasReachedMilestone, SCORING_MILESTONES } from "./milestones";
 import { type AnagramOutcome, isDone } from "./outcome";
 import { GOAL_WORD_COUNT } from "./puzzle";
+import { milestoneAndWords } from "./summary";
 
 const GAME_NAME = gameBySlug.anagram.name;
 const REACHED_SEGMENT = "🟨";
@@ -17,9 +19,8 @@ export function shareText(puzzleNumber: number, outcome: AnagramOutcome): string
   const heading = isDone(outcome)
     ? `${GAME_NAME} #${puzzleNumber} ✅ ${goal}`
     : `${GAME_NAME} #${puzzleNumber} · ${goal}`;
-  const bonus =
-    outcome.bonusWordsFound > 0 ? [`+${pluralise(outcome.bonusWordsFound, "bonus word", "bonus words")}`] : [];
-  const summary = [heading, findMilestone(outcome.milestone).name, pluralise(outcome.words, "word", "words"), ...bonus];
+  const bonus = outcome.bonusWordsFound > 0 ? [`+${pluralise(outcome.bonusWordsFound, "bonus word")}`] : [];
+  const summary = [heading, milestoneAndWords(outcome), ...bonus];
   return `${summary.join(" · ")}\n${milestoneBar(outcome)}`;
 }
 
@@ -28,8 +29,4 @@ function milestoneBar(outcome: AnagramOutcome): string {
   return SCORING_MILESTONES.map((milestone) =>
     hasReachedMilestone(outcome.milestone, milestone.id) ? REACHED_SEGMENT : UNREACHED_SEGMENT,
   ).join("");
-}
-
-function pluralise(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
 }

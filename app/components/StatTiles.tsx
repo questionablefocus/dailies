@@ -1,4 +1,4 @@
-import { formatCount } from "./numbers";
+import { formatCount } from "../../games/counts";
 
 /** Headline numbers as a row of tiles, the number above its label. */
 export function StatTiles({ tiles }: { tiles: readonly (readonly [label: string, value: number])[] }) {

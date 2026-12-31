@@ -3,12 +3,10 @@ import { env } from "cloudflare:workers";
 import type { RouterContextProvider } from "react-router";
 
 import { createServices } from "../../server/services";
-import type { FriendProfile } from "../../server/social/social";
+import type { FriendProfile, Social } from "../../server/social/social";
 import { accountState } from "../auth/account";
 import { authClient } from "../auth/auth.server";
 import { sessionContext } from "../auth/session-context";
-
-type Social = ReturnType<typeof createServices>["social"];
 
 /** What every Friends page shows someone who isn't signed in, or where signing in isn't set up. */
 export type SignedOutPage = { view: "signed-out" | "unavailable" };

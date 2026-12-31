@@ -63,4 +63,11 @@ export interface GameBundle<G extends GameSlug> {
   /** How to play the game, shown in the game's help panel. */
   Rules: ComponentType;
   PuzzleStatsDetail: PuzzleStatsDetail<G>;
+  /**
+   * A finished play as friends see it ("Solved in 4", "Done · Wordy · 23 words"): the game's `summarizeOutcome` from
+   * `games/<game>/summary.ts`, so the Friends panel never branches on the game. Only ever asked for a finished play
+   * (`rules.isFinished`): the server sends an outcome only once its play is finished, and the panel says "Playing"
+   * otherwise.
+   */
+  summarizeOutcome: (outcome: OutcomeOf<G>) => string;
 }

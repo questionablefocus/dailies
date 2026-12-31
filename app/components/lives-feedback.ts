@@ -1,6 +1,6 @@
+import { pluralise } from "../../games/counts";
 import { LIVES } from "../../games/lives";
 import { moveLogRefusalMessage } from "./move-log";
-import { pluralise } from "./numbers";
 
 /** A mistake is shown in its own calm colour; every other message is plain. */
 export type LivesFeedbackKind = "mistake" | "plain";

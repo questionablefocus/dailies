@@ -39,16 +39,17 @@ export async function action({ request, context }: Route.ActionArgs) {
   const { accountId } = accountMakingTheChange(context);
   const form = await request.formData();
   const person = String(form.get("person") ?? "");
+  const { social } = createServices(env);
   const change = changeAsked(
     {
-      unfollow: () => createServices(env).social.unfollow(accountId, person),
-      block: () => createServices(env).social.block(accountId, person, new Date()),
+      unfollow: () => social.unfollow(accountId, person),
+      block: () => social.block(accountId, person, new Date()),
     },
     form.get("intent"),
   );
   return answerListChange(await change(), async () => ({
     view: "following" as const,
-    people: await createServices(env).social.following(accountId),
+    people: await social.following(accountId),
   }));
 }
 

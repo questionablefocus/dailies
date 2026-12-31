@@ -7,6 +7,7 @@ import { useIsHydrated } from "~/hooks/useIsHydrated";
 
 import { sumStrikeRules } from "../../../games/sum-strike";
 import { shareText } from "../../../games/sum-strike/share";
+import { summarizeOutcome } from "../../../games/sum-strike/summary";
 import type { GameBundle, GameProps } from "../game-ui";
 import { Grid } from "./Grid";
 import { ModeToggle } from "./ModeToggle";
@@ -60,4 +61,5 @@ export const sumStrikeBundle: GameBundle<"sum-strike"> = {
   rules: sumStrikeRules,
   Rules: SumStrikeRules,
   PuzzleStatsDetail: SumStrikePuzzleStats,
+  summarizeOutcome,
 };

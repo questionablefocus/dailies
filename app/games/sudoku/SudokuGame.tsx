@@ -11,6 +11,7 @@ import { useIsHydrated } from "~/hooks/useIsHydrated";
 import { sudokuRules } from "../../../games/sudoku";
 import { canUndo } from "../../../games/sudoku/board";
 import { difficultyName, shareText } from "../../../games/sudoku/share";
+import { summarizeOutcome } from "../../../games/sudoku/summary";
 import type { GameBundle, GameProps } from "../game-ui";
 import { Grid } from "./Grid";
 import { NumberPad } from "./NumberPad";
@@ -108,4 +109,5 @@ export const sudokuBundle: GameBundle<"sudoku"> = {
   rules: sudokuRules,
   Rules: SudokuRules,
   PuzzleStatsDetail: SudokuPuzzleStats,
+  summarizeOutcome,
 };
