@@ -54,20 +54,25 @@ test("each row's target is on its left and each column's above it", async ({ pag
   expect(Math.abs(columnTargetBox.x - columnStart.x)).toBeLessThan(columnStart.width / 2);
 });
 
-test("the grid fits a 360 px wide phone and stays put as rows are completed", async ({ page, today }) => {
-  await page.setViewportSize({ width: 360, height: 740 });
-  const firstRowStrikes = cellsOf(today.definition).struck.filter(([row]) => row === 0);
-  const before = await boxOf(cell(page, [3, 3]));
+for (const width of [320, 360]) {
+  test(`the grid fits a ${width} px wide phone, centred, and stays put as rows are completed`, async ({
+    page,
+    today,
+  }) => {
+    await page.setViewportSize({ width, height: 740 });
+    const firstRowStrikes = cellsOf(today.definition).struck.filter(([row]) => row === 0);
+    const before = await boxOf(cell(page, [3, 3]));
 
-  await tapCells(page, firstRowStrikes);
-  await expect(rowTarget(page, 0)).toHaveAccessibleName(/, complete$/);
+    await tapCells(page, firstRowStrikes);
+    await expect(rowTarget(page, 0)).toHaveAccessibleName(/, complete$/);
 
-  expect((await boxOf(cell(page, [3, 3]))).x).toBe(before.x);
-  const grid = await boxOf(page.getByRole("table", { name: "Grid" }));
-  expect(grid.x).toBeGreaterThanOrEqual(0);
-  expect(grid.x + grid.width).toBeLessThanOrEqual(360);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-});
+    expect((await boxOf(cell(page, [3, 3]))).x).toBe(before.x);
+    const grid = await boxOf(page.getByRole("table", { name: "Grid" }));
+    expect(grid.x).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(grid.x - (width - grid.x - grid.width))).toBeLessThanOrEqual(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
 
 test("on a 360 px wide phone, no message moves the grid", async ({ page, today }) => {
   await page.setViewportSize({ width: 360, height: 740 });

@@ -1,4 +1,4 @@
-import type { LivesGameLook } from "../../components/LivesGame";
+import type { LivesGameLook } from "../../components/LivesGamePage";
 import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
 import { SumStrikeIcon } from "./Icon";

@@ -76,7 +76,7 @@ export function Grid({
 }
 
 /** Every cell and target is the same square, so the grid's columns and rows line up. */
-const SQUARE_SIZE = "h-10 w-10 sm:h-12 sm:w-12";
+const SQUARE_SIZE = "size-[min(2.5rem,calc((100cqw_-_56px)/7))] sm:size-12";
 
 /** How a cell is read out to screen readers. */
 const CELL_STATE_LABELS: Record<CellState, string> = {

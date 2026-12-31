@@ -1,6 +1,6 @@
 import { useRef } from "react";
 
-import { LivesGame } from "~/components/LivesGame";
+import { LivesGamePage } from "~/components/LivesGamePage";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 
 import type { NumberCrossProgress } from "../../../games/number-cross/progress";
@@ -29,7 +29,7 @@ export function NumberCrossGame({ puzzle, puzzleNumber, puzzleUrl, progress, onP
   useNumberCrossKeyboard(game, phase === "playing");
 
   return (
-    <LivesGame
+    <LivesGamePage
       look={numberCrossLook}
       phase={phase}
       outcome={game.outcome}
@@ -38,7 +38,6 @@ export function NumberCrossGame({ puzzle, puzzleNumber, puzzleUrl, progress, onP
       puzzleUrl={puzzleUrl}
       onRestart={game.restart}
       boardFocus={grid}
-      className="@container flex w-full flex-col items-center gap-4"
       above={
         <p className={`rounded-full px-3 py-0.5 text-sm font-medium ${numberCrossUi.theme.soft}`}>
           {sizeName(puzzle.size)}

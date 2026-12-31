@@ -1,6 +1,6 @@
 import { SIZES } from "../../../games/number-cross/puzzle";
 import { sizeName } from "../../../games/number-cross/share";
-import type { LivesGameLook } from "../../components/LivesGame";
+import type { LivesGameLook } from "../../components/LivesGamePage";
 import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
 import { NumberCrossIcon } from "./Icon";

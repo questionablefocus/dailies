@@ -17,7 +17,7 @@ export const LIVES_FEEDBACK_STYLES: Readonly<Record<LivesFeedbackKind, string>> 
   plain: "bg-stone-200 text-stone-800",
 };
 
-export const OUT_OF_LIVES_MESSAGE = "Out of lives. Restart to try again.";
+const OUT_OF_LIVES_MESSAGE = "Out of lives. Restart to try again.";
 
 /** What a restart says. */
 export const RESTARTED_FEEDBACK: LivesFeedback = {

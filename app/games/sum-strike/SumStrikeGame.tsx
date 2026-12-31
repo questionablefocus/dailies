@@ -1,6 +1,6 @@
 import { useRef } from "react";
 
-import { LivesGame } from "~/components/LivesGame";
+import { LivesGamePage } from "~/components/LivesGamePage";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 
 import type { SumStrikeProgress } from "../../../games/sum-strike/progress";
@@ -37,7 +37,7 @@ export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
   );
 
   return (
-    <LivesGame
+    <LivesGamePage
       look={sumStrikeLook}
       phase={phase}
       outcome={game.outcome}

@@ -2,7 +2,6 @@ import {
   afterMistakeMessage,
   type LivesFeedback,
   livesRefusalMessage,
-  OUT_OF_LIVES_MESSAGE,
   RESTARTED_FEEDBACK,
 } from "~/components/lives-feedback";
 
@@ -35,11 +34,8 @@ function refusalMessage(reason: SubmitMoveRefusal): string {
 /** What a move did, for the player, when it's worth saying. */
 export function effectFeedback(effect: MoveEffect, livesLeft: number): LivesFeedback | undefined {
   if (effect === "mistake") {
-    const message =
-      livesLeft === 0
-        ? `That number stays in. ${OUT_OF_LIVES_MESSAGE}`
-        : `That number stays in. It's circled for you. ${afterMistakeMessage(livesLeft)}`;
-    return { message, kind: "mistake" };
+    const happened = livesLeft === 0 ? "That number stays in." : "That number stays in. It's circled for you.";
+    return { message: `${happened} ${afterMistakeMessage(livesLeft)}`, kind: "mistake" };
   }
   if (effect === "restarted") return RESTARTED_FEEDBACK;
   return undefined;
