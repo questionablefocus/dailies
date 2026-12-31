@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { Browser, signInPath } from "../browser";
 
-describe("Dailies where signing in isn't set up, as in production until it goes live", () => {
+describe("Dailies where signing in isn't set up, as on previews", () => {
   it.each(["/", "/stats", "/word-guess"])("shows nothing about signing in on %s", async (path) => {
     const page = await new Browser().request(path);
     const html = await page.text();

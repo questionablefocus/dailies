@@ -1,7 +1,7 @@
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
-/** Tests of Dailies where signing in isn't set up, as in production until it goes live. */
+/** Tests of Dailies where signing in isn't set up, as on previews. */
 const WITHOUT_SIGN_IN_TESTS = "test/without-sign-in/**/*.test.ts";
 
 /**
