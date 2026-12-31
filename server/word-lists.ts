@@ -24,17 +24,13 @@ export function isValidWordGuess(word: string): boolean {
 
 /**
  * Every data file a puzzle maker may read, each its own module imported the first time it's read. Keys are relative to
- * `data/`, such as "./words/word-guess-answers.txt". Left out: the files only used to build the word lists and the
- * Wordsmith pool, and the guess list, which is imported above.
+ * `data/`, such as "./words/word-guess-answers.txt". Only what the makers read is listed: each game's own data folder,
+ * and from `data/words/` the Guesswork answers and the Wordsmith pool. Everything else in `data/words/` (the guess list,
+ * imported above, the Wordsmith dictionary and the exclusion lists) only builds the lists, so it stays out of the Worker
+ * unless named here. A new game's folder goes here too: publishing it fails in the Worker tests until it does.
  */
 const dataFiles = import.meta.glob<string>(
-  [
-    "./**/*.txt",
-    "!./words/anagram-dictionary.txt",
-    "!./words/allowed.txt",
-    "!./words/excluded.txt",
-    "!./words/word-guess-guesses.txt",
-  ],
+  ["./{number-cross,sudoku,sum-strike,target}/*.txt", "./words/word-guess-answers.txt", "./words/anagram-pool/*.txt"],
   { base: "../data", query: "?raw", import: "default" },
 );
 

@@ -209,15 +209,40 @@ describe("saving progress", () => {
     expect(response.status).toBe(500);
   });
 
-  it("keeps a saved play going when a word it used has since left the guess list", async () => {
-    const player = await newPlayer();
-    await playFrom(await player.saveProgress("word-guess", today(), { guesses: ["slate"] }));
-    // As if a later word-list build had dropped "slate" after it was guessed: store a guess the list never had.
-    await env.DB.prepare(`UPDATE plays SET progress = '{"guesses":["xyzzy"]}'`).run();
+  describe("a word taken out of the Guesswork guess list, such as a slur", () => {
+    const removedWord = "squaw";
 
-    const play = await playFrom(await player.saveProgress("word-guess", today(), { guesses: ["xyzzy", "crane"] }));
+    it("is refused as a new guess, as not in the word list", async () => {
+      const player = await newPlayer();
 
-    expect(play).toMatchObject({ status: "finished", progress: { guesses: ["xyzzy", "crane"] } });
+      const response = await player.saveProgress("word-guess", today(), { guesses: ["slate", removedWord] });
+
+      expect(response.status).toBe(422);
+      expect(await response.json()).toEqual({ error: "invalid_progress" });
+    });
+
+    it("stays in a play that guessed it before it was taken out, which carries on and finishes", async () => {
+      const player = await newPlayer();
+      await playFrom(await player.saveProgress("word-guess", today(), { guesses: ["slate"] }));
+      // The play as saved when the word was still in the list.
+      await env.DB.prepare("UPDATE plays SET progress = ?")
+        .bind(JSON.stringify({ guesses: [removedWord] }))
+        .run();
+
+      const carriedOn = await playFrom(
+        await player.saveProgress("word-guess", today(), { guesses: [removedWord, "slate"] }),
+      );
+      const finished = await playFrom(
+        await player.saveProgress("word-guess", today(), { guesses: [removedWord, "slate", "crane"] }),
+      );
+
+      expect(carriedOn).toMatchObject({ status: "in_progress", progress: { guesses: [removedWord, "slate"] } });
+      expect(finished).toMatchObject({
+        status: "finished",
+        progress: { guesses: [removedWord, "slate", "crane"] },
+        outcome: { solved: true, guesses: 3 },
+      });
+    });
   });
 });
 

@@ -1,0 +1,9 @@
+# Allowed as a Guesswork guess, never the day's word: an answer is shown to every player, so this keeps out everyday
+# words with a well-known offensive or crude sense. One word per line.
+fanny
+leper
+nappy
+noose
+pygmy
+spank
+welsh

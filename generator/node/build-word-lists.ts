@@ -68,8 +68,10 @@ async function main(): Promise<void> {
   const enable = new Set(readWords(await download(sources.enable)));
   const isBlocked = createBlockedWordCheck(await download(sources.blockedWords));
   const isAllowed = (word: string) => enable.has(word) && !isBlocked(word);
+  const excludedAnswers = new Set(readWords(join(outputDir, "excluded-answers.txt")));
+  const isAllowedAnswer = (word: string) => isAllowed(word) && !excludedAnswers.has(word);
 
-  const answers = buildAnswers(twelveDictsDir, scowlDir, isAllowed);
+  const answers = buildAnswers(twelveDictsDir, scowlDir, isAllowedAnswer);
   const guesses = buildGuesses(scowlDir, enable, isBlocked, answers);
   const dictionary = buildAnagramDictionary(scowlDir, isAllowed);
 

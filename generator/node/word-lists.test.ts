@@ -9,9 +9,9 @@ import { ANAGRAM_POOL_DIR, loadWordLists } from "./load-word-lists";
 
 const wordsDir = join(import.meta.dirname, "..", "..", "data", "words");
 const { wordGuessAnswers, wordGuessGuesses, anagramDictionary } = loadWordLists();
-const excluded = parseWordList(readFileSync(join(wordsDir, "excluded.txt"), "utf8")).filter(
-  (line) => !line.startsWith("#"),
-);
+const readExclusions = (fileName: string) =>
+  parseWordList(readFileSync(join(wordsDir, fileName), "utf8")).filter((line) => !line.startsWith("#"));
+const excluded = readExclusions("excluded.txt");
 
 describe("word lists", () => {
   it("has a couple of thousand sorted, unique five-letter Guesswork answers", () => {
@@ -42,6 +42,14 @@ describe("word lists", () => {
   it("leaves out excluded words", () => {
     const allWords = new Set([...wordGuessAnswers, ...wordGuessGuesses, ...anagramDictionary]);
     expect(excluded.filter((word) => allWords.has(word))).toEqual([]);
+  });
+
+  it("leaves the answer-only exclusions out of the Guesswork answers but still accepts them as guesses", () => {
+    const answers = new Set(wordGuessAnswers);
+    const guesses = new Set(wordGuessGuesses);
+    const excludedAnswers = readExclusions("excluded-answers.txt");
+    expect(excludedAnswers.filter((word) => answers.has(word))).toEqual([]);
+    expect(excludedAnswers.filter((word) => !guesses.has(word))).toEqual([]);
   });
 
   it("is small enough to bundle into the Worker", () => {

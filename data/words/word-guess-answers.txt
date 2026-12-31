@@ -369,7 +369,6 @@ chill
 chime
 chimp
 china
-chink
 chino
 chirp
 chive
@@ -687,7 +686,6 @@ faith
 faker
 false
 fancy
-fanny
 farce
 fatal
 fatty
@@ -846,7 +844,6 @@ gnash
 gnome
 godly
 golly
-gonad
 goner
 goody
 gooey
@@ -1084,7 +1081,6 @@ leggy
 legit
 lemon
 lemur
-leper
 letup
 levee
 level
@@ -1247,7 +1243,6 @@ nadir
 naive
 naked
 nanny
-nappy
 nasal
 nasty
 natal
@@ -1274,7 +1269,6 @@ nodal
 noise
 noisy
 nomad
-noose
 north
 notch
 novel
@@ -1444,7 +1438,6 @@ prude
 prune
 psalm
 psych
-pubic
 pudgy
 puffy
 pulpy
@@ -1457,7 +1450,6 @@ purge
 purse
 pushy
 putty
-pygmy
 pylon
 quack
 quail
@@ -1783,7 +1775,6 @@ soupy
 south
 space
 spade
-spank
 spare
 spark
 spasm
@@ -1823,7 +1814,6 @@ spurn
 spurt
 squad
 squat
-squaw
 squid
 stack
 staff
@@ -2158,7 +2148,6 @@ weedy
 weepy
 weigh
 weird
-welsh
 whack
 whale
 wharf
