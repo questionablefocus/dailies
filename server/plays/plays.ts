@@ -1,7 +1,7 @@
 import type { GameSlug } from "../../games/catalog";
 import { gameRules, type OutcomeOf } from "../../games/rules";
 import { adapterFor, CorruptStoredDataError, type ProgressRejection, type ProgressState } from "../game-adapters";
-import type { CalendarDate } from "../shared/calendar-date";
+import type { CalendarDate, DateRange } from "../shared/calendar-date";
 import { newUlid } from "../shared/ulid";
 import {
   createPlayRepository,
@@ -122,6 +122,19 @@ export function createPlays(db: D1Database, { writeOnOutcomeChange }: { writeOnO
     /** Every play of one game by a player, oldest puzzle first. */
     async listByPlayer<G extends GameSlug>(playerId: string, game: G): Promise<PlaySummaryOf<G>[]> {
       const stored = await repository.listSummariesByPlayer(playerId, game);
+      return stored.map((play) => withOutcomeOf(game, play));
+    },
+
+    /**
+     * A player's plays of one game that counted on the day, plus all their plays from `from` to `to`, oldest puzzle
+     * first: what the streak and a range of recent puzzles need, without the archive plays outside that range.
+     */
+    async listOnTheDayOrBetween<G extends GameSlug>(
+      playerId: string,
+      game: G,
+      { from, to }: DateRange,
+    ): Promise<PlaySummaryOf<G>[]> {
+      const stored = await repository.listSummariesOnTheDayOrBetween(playerId, game, from, to);
       return stored.map((play) => withOutcomeOf(game, play));
     },
 

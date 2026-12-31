@@ -51,7 +51,9 @@ async function todaysGame<G extends GameSlug>(
 ): Promise<TodaysGameFor<G>> {
   const [published, plays] = await Promise.all([
     services.puzzles.listPublished(slug, freeWindow.from, freeWindow.to),
-    services.plays.listByPlayer(player.playerId, slug),
+    // The streak needs only plays that counted on the day, and the list only the free window's: archive plays outside
+    // it are never read, so the home page's reads don't grow with them.
+    services.plays.listOnTheDayOrBetween(player.playerId, slug, freeWindow),
   ]);
   const playsByDate = new Map(plays.map((play) => [play.puzzleDate, play]));
   const recent: PuzzleWithPlay<G>[] = published.toReversed().map(({ date, number }) => {

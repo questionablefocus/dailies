@@ -1,5 +1,5 @@
 import { createPuzzleMakers } from "../generator/puzzles";
-import { createAccess } from "./access/access";
+import { createAccess, everyoneHasTheArchive } from "./access/access";
 import { createPlayers } from "./players/players";
 import { createPlays } from "./plays/plays";
 import { createPuzzlePublishing } from "./publishing/puzzle-publishing";
@@ -17,7 +17,7 @@ export function createServices(env: Env) {
   return {
     puzzles,
     players: createPlayers(env.DB, plays),
-    access: createAccess(),
+    access: createAccess(everyoneHasTheArchive),
     plays,
     stats: createStats(plays, puzzleStats),
     publishing: createPuzzlePublishing(puzzles, createPuzzleMakers(bundledDataFiles)),

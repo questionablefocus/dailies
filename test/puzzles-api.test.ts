@@ -153,14 +153,13 @@ describe("GET /api/v1/games/:game/puzzles/:date", () => {
     expect(response.status).toBe(200);
   });
 
-  it("refuses a puzzle 8 days old as locked", async () => {
+  it("returns a puzzle 8 days old, from the archive, which is open to everyone", async () => {
     const eightDaysAgo = daysFromToday(-8);
     await publishFixturePuzzle("word-guess", eightDaysAgo);
 
     const response = await requestAsPlayer(`/api/v1/games/word-guess/puzzles/${eightDaysAgo}`);
 
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: "locked" });
+    expect(response.status).toBe(200);
   });
 
   it("does not reveal tomorrow's puzzle", async () => {

@@ -62,7 +62,6 @@ beforeEach(async () => {
     publishFixturePuzzle("sudoku", today()),
     publishFixturePuzzle("number-cross", today()),
     publishFixturePuzzle("word-guess", daysFromToday(-1)),
-    publishFixturePuzzle("word-guess", daysFromToday(-8)),
   ]);
 });
 
@@ -195,10 +194,9 @@ describe("saving progress", () => {
     expect(after.updatedAt).not.toBe(done.updatedAt);
   });
 
-  it("refuses to save progress on a locked or unpublished puzzle", async () => {
+  it("refuses to save progress on an unpublished puzzle", async () => {
     const player = await newPlayer();
 
-    expect((await player.saveProgress("word-guess", daysFromToday(-8), { guesses: [] })).status).toBe(403);
     expect((await player.saveProgress("anagram", daysFromToday(-1), { foundWords: [] })).status).toBe(404);
   });
 

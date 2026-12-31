@@ -115,6 +115,25 @@ export function createPlayRepository(db: D1Database) {
       return results.map(summaryFromRow);
     },
 
+    /** Read from `plays_on_the_day_by_player_game_date` and `plays_by_player_game_date`, so no other play is read. */
+    async listSummariesOnTheDayOrBetween(
+      playerId: string,
+      game: GameSlug,
+      from: CalendarDate,
+      to: CalendarDate,
+    ): Promise<StoredPlaySummary[]> {
+      const { results } = await db
+        .prepare(
+          `SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE player_id = ?1 AND game = ?2 AND on_the_day = 1
+           UNION
+           SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE player_id = ?1 AND game = ?2 AND puzzle_date BETWEEN ?3 AND ?4
+           ORDER BY puzzle_date`,
+        )
+        .bind(playerId, game, from, to)
+        .all<PlaySummaryRow>();
+      return results.map(summaryFromRow);
+    },
+
     async listSummariesByPuzzle(puzzleId: string): Promise<StoredPlaySummary[]> {
       const { results } = await db
         .prepare(`SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE puzzle_id = ?`)
