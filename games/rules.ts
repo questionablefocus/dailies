@@ -1,5 +1,6 @@
 import { wordsmithRules } from "./anagram";
 import type { GameRules } from "./game-rules";
+import { numberCrossRules } from "./number-cross";
 import { sudokuRules } from "./sudoku";
 import { sumStrikeRules } from "./sum-strike";
 import { targetRules } from "./target";
@@ -12,6 +13,7 @@ const rulesBySlug = {
   target: targetRules,
   "sum-strike": sumStrikeRules,
   sudoku: sudokuRules,
+  "number-cross": numberCrossRules,
 };
 
 type RulesBySlug = typeof rulesBySlug;

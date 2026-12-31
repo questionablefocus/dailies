@@ -6,6 +6,7 @@ import type { ProgressOf, PublicPuzzleOf } from "../games/rules";
 import { countSolutions } from "../generator/sudoku/count-solutions";
 import { solveTarget } from "../generator/target/solver";
 import { expectShareButtonCentred, puzzleFor, todaysDate } from "./support/daily-puzzle";
+import { solvingMoves } from "./support/number-cross";
 import { emptyCells } from "./support/sudoku";
 import { cellsOf } from "./support/sum-strike";
 import { test } from "./support/test";
@@ -27,6 +28,7 @@ const finishingProgress: { [G in GameSlug]: (puzzle: PublicPuzzleOf<G>) => Progr
     if (!solution) throw new Error("Today's Sudoku has no solution");
     return { moves: emptyCells(puzzle).map((cell) => ({ action: "place", cell, digit: Number(solution[cell]) })) };
   },
+  "number-cross": (puzzle) => ({ moves: solvingMoves(puzzle) }),
 };
 
 /** Finishes the game's puzzle for a date through the API, as another tab or device would. */

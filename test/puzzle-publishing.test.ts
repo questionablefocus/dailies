@@ -5,9 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 import { chooseGoalWords, goalWordsOf } from "../games/anagram/goal-words";
 import { parsePuzzle as parseAnagramPuzzle } from "../games/anagram/puzzle";
 import { earliestFirstPuzzleDate, type GameSlug, games } from "../games/catalog";
+import { SIZES } from "../games/number-cross/puzzle";
 import { DIFFICULTIES } from "../games/sudoku/puzzle";
 import { readAnagramPool } from "../generator/anagram/pool";
 import type { DataFiles } from "../generator/data-files";
+import { NUMBER_CROSS_POOL_PATH, readNumberCrossPool } from "../generator/number-cross/pool";
 import { createPuzzleMakers, findScheduleProblems } from "../generator/puzzles";
 import { createPuzzleSeeder } from "../generator/seeded-random";
 import { readSudokuPool, SUDOKU_POOL_PATH } from "../generator/sudoku/pool";
@@ -86,22 +88,25 @@ async function bundledRepeatKeys(): Promise<{ [G in GameSlug]: readonly string[]
     target: readTargetPool(await bundledDataFiles.read(TARGET_POOL_PATH)).repeatKeys,
     "sum-strike": readSumStrikePool(await bundledDataFiles.read(SUM_STRIKE_POOL_PATH)).repeatKeys,
     sudoku: readSudokuPool(await bundledDataFiles.read(SUDOKU_POOL_PATH)).repeatKeys,
+    "number-cross": readNumberCrossPool(await bundledDataFiles.read(NUMBER_CROSS_POOL_PATH)).repeatKeys,
   };
 }
 
 /**
- * The repeat keys a test leaves unused: each pool's first two, or for Sudoku, whose puzzles depend on the weekday, the
- * first two of each difficulty.
+ * The repeat keys a test leaves unused: each pool's first two, or for Sudoku and Number Cross, whose puzzles depend on
+ * the weekday, the first two of each difficulty or size.
  */
 async function twoUnusedRepeatKeysOfEach(): Promise<{ [G in GameSlug]: readonly string[] }> {
   const repeatKeys = await bundledRepeatKeys();
   const sudokuPool = readSudokuPool(await bundledDataFiles.read(SUDOKU_POOL_PATH));
+  const numberCrossPool = readNumberCrossPool(await bundledDataFiles.read(NUMBER_CROSS_POOL_PATH));
   return {
     "word-guess": repeatKeys["word-guess"].slice(0, 2),
     anagram: repeatKeys.anagram.slice(0, 2),
     target: repeatKeys.target.slice(0, 2),
     "sum-strike": repeatKeys["sum-strike"].slice(0, 2),
     sudoku: DIFFICULTIES.flatMap((difficulty) => sudokuPool.repeatKeysOf(difficulty).slice(0, 2)),
+    "number-cross": SIZES.flatMap((size) => numberCrossPool.repeatKeysOf(size).slice(0, 2)),
   };
 }
 
@@ -245,7 +250,7 @@ describe("the hourly puzzle publishing run", () => {
     ).run();
 
     await expect(runHourlyCronAt(`${FIRST_PUZZLE_DAY}T01:00:00Z`)).rejects.toThrow(
-      "Published 8 puzzles, skipped 2, 0 games failed",
+      "Published 10 puzzles, skipped 2, 0 games failed",
     );
 
     expect(datesOf(await publishedPuzzles("word-guess"))).toMatchObject({ count: 3, last: "2099-01-01" });
@@ -265,7 +270,7 @@ describe("the hourly puzzle publishing run", () => {
     );
     expect(failure).toBeInstanceOf(AggregateError);
     expect(failure).toMatchObject({
-      message: "Published 8 puzzles, skipped 0, 1 games failed",
+      message: "Published 10 puzzles, skipped 0, 1 games failed",
       errors: [{ message: "Publishing word-guess failed", cause: { message: "Every Guesswork answer has been used" } }],
     });
     expect(logError).toHaveBeenCalledWith(
@@ -276,6 +281,7 @@ describe("the hourly puzzle publishing run", () => {
     expect(datesOf(await publishedPuzzles("target"))).toMatchObject({ count: 2 });
     expect(datesOf(await publishedPuzzles("sum-strike"))).toMatchObject({ count: 2 });
     expect(datesOf(await publishedPuzzles("sudoku"))).toMatchObject({ count: 2 });
+    expect(datesOf(await publishedPuzzles("number-cross"))).toMatchObject({ count: 2 });
   });
 });
 
@@ -355,8 +361,9 @@ describe("publishing a date range", () => {
     const second = await publishing.publishMissing(range, seeder, 5);
 
     expect(first.errors).toEqual([]);
-    // Guesswork and Wordsmith on all 5 days, Target and Sum Strike on the 4 from their first day, Sudoku on the 3 from its.
-    expect(first.outcomes).toHaveLength(21);
+    // Guesswork and Wordsmith on all 5 days, Target and Sum Strike on the 4 from their first day, Sudoku on the 3 from
+    // its, and Number Cross on the 2 from its.
+    expect(first.outcomes).toHaveLength(23);
     expect(first.outcomes.every((outcome) => outcome.status === "published")).toBe(true);
     expect(second).toEqual({ outcomes: [], errors: [] });
   });

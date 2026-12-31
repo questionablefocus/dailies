@@ -30,8 +30,11 @@ import {
   fixtureAnagramPuzzleOn,
   fixtureAnswerOn,
   fixtureGoalWordsOn,
+  fixtureNumberCrossPuzzleOn,
   newPlayer,
   publishFixturePuzzle,
+  solvingNumberCrossMovesOn,
+  wrongNumberCrossMoveOn,
 } from "./support";
 
 const today = () => daysFromToday(0);
@@ -57,6 +60,7 @@ beforeEach(async () => {
     publishFixturePuzzle("target", today()),
     publishFixturePuzzle("sum-strike", today()),
     publishFixturePuzzle("sudoku", today()),
+    publishFixturePuzzle("number-cross", today()),
     publishFixturePuzzle("word-guess", daysFromToday(-1)),
     publishFixturePuzzle("word-guess", daysFromToday(-8)),
   ]);
@@ -116,6 +120,7 @@ describe("saving progress", () => {
     ["target", { started: false, steps: [] }],
     ["sum-strike", { moves: [] }],
     ["sudoku", { moves: [] }],
+    ["number-cross", { moves: [] }],
   ] as const)("refuses to start a %s play with no moves", async (game, progress) => {
     const player = await newPlayer();
 
@@ -451,6 +456,60 @@ describe("saving Sudoku progress", () => {
     expect(await response.json()).toEqual({ error: "invalid_progress" });
   });
 });
+
+/** Today's Number Cross fixture is a medium pool puzzle: placing each blank's own number solves it. */
+describe("saving Number Cross progress", () => {
+  it("saves placed numbers and mistakes, and finishes the play once every blank is filled", async () => {
+    const player = await newPlayer();
+
+    const started = await playFrom(await player.saveProgress("number-cross", today(), { moves: [mistake()] }));
+    const solved = await playFrom(
+      await player.saveProgress("number-cross", today(), { moves: [mistake(), ...solving()] }),
+    );
+
+    expect(started).toMatchObject({
+      status: "in_progress",
+      outcome: { solved: false, mistakes: 1, restarts: 0, size: "medium" },
+    });
+    expect(solved).toMatchObject({ status: "finished", onTheDay: true, outcome: { solved: true, mistakes: 1 } });
+  });
+
+  it.each([
+    ["a number placed in a given square", () => ({ moves: [{ ...solving()[0]!, cell: givenNumberCrossCell() }] })],
+    ["a number the bank doesn't have", () => ({ moves: [{ ...solving()[0]!, number: numberNotInBank() }] })],
+    ["the same wrong number twice in one square", () => ({ moves: [mistake(), mistake()] })],
+    ["a restart with lives left", () => ({ moves: [mistake(), { action: "restart" }] })],
+    ["a move after the solve", () => ({ moves: [...solving(), mistake()] })],
+    ["a square off every grid", () => ({ moves: [{ ...solving()[0]!, cell: [9, 0] }] })],
+  ])("rejects tampered Number Cross progress: %s", async (_, progress) => {
+    const player = await newPlayer();
+
+    const response = await player.saveProgress("number-cross", today(), progress());
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "invalid_progress" });
+  });
+});
+
+const solving = () => solvingNumberCrossMovesOn(today());
+const mistake = () => wrongNumberCrossMoveOn(today());
+
+/** A number square of today's Number Cross fixture that isn't a blank. */
+function givenNumberCrossCell(): [number, number] {
+  const { grid, blanks } = fixtureNumberCrossPuzzleOn(today());
+  for (const [row, squares] of grid.entries()) {
+    for (const [column, square] of squares.entries()) {
+      const isBlank = blanks.some((blank) => blank[0] === row && blank[1] === column);
+      if (typeof square === "number" && !isBlank) return [row, column];
+    }
+  }
+  throw new Error("Every number square is a blank");
+}
+
+function numberNotInBank(): number {
+  const bank = new Set(solvingNumberCrossMovesOn(today()).map((move) => move.number));
+  return Array.from({ length: 99 }, (_, index) => index + 1).find((number) => !bank.has(number))!;
+}
 
 describe("the daily streak flag", () => {
   it("is set when a play qualifies on the puzzle's own date", async () => {

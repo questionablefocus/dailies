@@ -1,10 +1,12 @@
 import { env, exports } from "cloudflare:workers";
 import { vi } from "vitest";
 
+import numberCrossPoolFile from "../data/number-cross/pool.txt?raw";
 import { goalWordsOf } from "../games/anagram/goal-words";
 import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import { centralPuzzle, puzzleWith } from "../games/anagram/test-puzzles";
 import type { GameSlug } from "../games/catalog";
+import { type NumberCrossPuzzle, sizeOn } from "../games/number-cross/puzzle";
 import { difficultyOn, type SudokuPuzzle } from "../games/sudoku/puzzle";
 import { sudokuPuzzle } from "../games/sudoku/test-puzzles";
 import type { SumStrikePuzzle } from "../games/sum-strike/puzzle";
@@ -12,6 +14,7 @@ import { strikePuzzle } from "../games/sum-strike/test-puzzles";
 import type { TargetPuzzle } from "../games/target/puzzle";
 import type { Step } from "../games/target/steps";
 import { puzzle803 } from "../games/target/test-puzzles";
+import { readNumberCrossPool } from "../generator/number-cross/pool";
 import { TIME_ZONE_COOKIE } from "../server/players/local-date";
 import { PLAYER_COOKIE } from "../server/players/player-cookie";
 import { createPuzzleCatalog } from "../server/puzzles/puzzle-catalog";
@@ -166,6 +169,30 @@ export function fixtureSudokuPuzzleOn(date: string): SudokuPuzzle {
   };
 }
 
+const numberCrossPool = readNumberCrossPool(numberCrossPoolFile);
+
+/**
+ * The fixture Number Cross puzzle on a date: one of the pool's puzzles of the date's size (`sizeOn`), as the generator
+ * picks, a different one each day.
+ */
+export function fixtureNumberCrossPuzzleOn(date: string): NumberCrossPuzzle {
+  const repeatKeys = numberCrossPool.repeatKeysOf(sizeOn(date));
+  return numberCrossPool.puzzleFor(repeatKeys[fixtureIndexOn(date, repeatKeys.length)]!)!;
+}
+
+/** Moves that place the right number in every blank of the date's Number Cross fixture, solving it. */
+export function solvingNumberCrossMovesOn(date: string) {
+  const { grid, blanks } = fixtureNumberCrossPuzzleOn(date);
+  return blanks.map((cell) => ({ action: "place" as const, cell, number: grid[cell[0]]![cell[1]] as number }));
+}
+
+/** A move that puts a bank number that isn't its own in the first blank of the date's Number Cross fixture: a mistake. */
+export function wrongNumberCrossMoveOn(date: string) {
+  const [first] = solvingNumberCrossMovesOn(date);
+  const wrong = solvingNumberCrossMovesOn(date).find((move) => move.number !== first!.number)!;
+  return { ...first!, number: wrong.number };
+}
+
 /** Moves that fill every empty cell of the date's Sudoku fixture with its solution, solving it. */
 export function solvingSudokuMovesOn(date: string) {
   const { givens, solution } = fixtureSudokuPuzzleOn(date);
@@ -181,6 +208,7 @@ const fixtureDefinitions: { [G in GameSlug]: (date: string) => unknown } = {
   target: fixtureTargetPuzzleOn,
   "sum-strike": fixtureSumStrikePuzzleOn,
   sudoku: fixtureSudokuPuzzleOn,
+  "number-cross": fixtureNumberCrossPuzzleOn,
 };
 
 export function fixtureDefinitionOn(game: GameSlug, date: string): unknown {

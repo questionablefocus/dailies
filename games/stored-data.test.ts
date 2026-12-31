@@ -6,7 +6,7 @@ import { gameRules, publicDefinitionFor } from "./rules";
 /**
  * Rows as the code before the shared rules contract stored them (puzzles from `word-guess@1` and `anagram@1`, plays
  * saved through the API), copied verbatim from a database it wrote. Production holds rows of exactly these shapes, so
- * every one must still read back the same. Target's, Sum Strike's and Sudoku's rows are the shapes they launched with, so
+ * every one must still read back the same. Target's, Sum Strike's, Sudoku's and Number Cross's rows are the shapes they launched with, so
  * they stay readable too.
  * Target's plays from before banking was removed read as the rules read them now (`readsAs`): solved by their last try,
  * or not yet solved. Wordsmith's plays from before goal words read with their goal progress (none of these found a goal
@@ -136,6 +136,25 @@ const storedRows: Record<GameSlug, { definition: string; repeatKey: string; play
           '{"moves":[{"action":"note","cell":2,"digit":1},{"action":"note","cell":2,"digit":4},{"action":"place",' +
           '"cell":2,"digit":5},{"action":"clear","cell":2},{"action":"place","cell":3,"digit":6},{"action":"undo"}]}',
         outcome: '{"solved":false,"difficulty":"hard"}',
+      },
+    ],
+  },
+  "number-cross": {
+    definition:
+      '{"size":"small","grid":[[12,"*",2,"=",24],[null,null,"+",null,"*"],[null,null,46,null,3],' +
+      '[null,null,"=",null,"="],[null,null,48,null,72]],"blanks":[[0,0],[0,2],[2,4]]}',
+    repeatKey: "small ?12*?2=24 ..+.* ..46.?3 ..=.= ..48.72",
+    plays: [
+      {
+        progress: '{"moves":[{"action":"place","cell":[2,4],"number":3},{"action":"place","cell":[0,0],"number":2}]}',
+        outcome: '{"solved":false,"mistakes":1,"restarts":0,"size":"small"}',
+      },
+      {
+        progress:
+          '{"moves":[{"action":"place","cell":[0,0],"number":2},{"action":"place","cell":[0,0],"number":3},' +
+          '{"action":"place","cell":[0,2],"number":12},{"action":"restart"},{"action":"place","cell":[2,4],' +
+          '"number":3},{"action":"place","cell":[0,2],"number":2},{"action":"place","cell":[0,0],"number":12}]}',
+        outcome: '{"solved":true,"mistakes":0,"restarts":1,"size":"small"}',
       },
     ],
   },

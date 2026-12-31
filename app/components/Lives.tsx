@@ -1,24 +1,27 @@
-import { LIVES } from "../../../games/sum-strike/board";
+import { LIVES } from "../../games/lives";
 
-/** Hearts for the lives left in this attempt, filled for each life left, read out as "2 of 3 lives left". */
-export function Lives({ left }: { left: number }) {
+/**
+ * Hearts for the lives left in this attempt, filled for each life left in the game's colour (`heartClassName`, fill and
+ * text), read out as "2 of 3 lives left".
+ */
+export function Lives({ left, heartClassName }: { left: number; heartClassName: string }) {
   return (
     <p className="flex gap-1.5">
       {Array.from({ length: LIVES }, (_, life) => (
         // oxlint-disable-next-line react/no-array-index-key -- the hearts never move
-        <Heart key={life} filled={life < left} />
+        <Heart key={life} filledClassName={life < left ? heartClassName : undefined} />
       ))}
       <span className="sr-only">{`${left} of ${LIVES} lives left`}</span>
     </p>
   );
 }
 
-function Heart({ filled }: { filled: boolean }) {
+function Heart({ filledClassName }: { filledClassName: string | undefined }) {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      className={`size-7 ${filled ? "fill-violet-700 text-violet-700" : "fill-none text-stone-500"}`}
+      className={`size-7 ${filledClassName ?? "fill-none text-stone-500"}`}
       stroke="currentColor"
       strokeWidth="2"
       strokeLinejoin="round"

@@ -43,10 +43,13 @@ export function useRovingGrid<Container extends HTMLElement>({
   size,
   selected,
   onSelect,
+  step = (position, direction) => stepFrom(position, direction, size),
 }: {
   size: number;
   selected: GridPosition;
   onSelect: (position: GridPosition) => void;
+  /** Where an arrow key goes from a cell: by default the next cell that way, stopping at the edge. */
+  step?: (position: GridPosition, direction: Direction) => GridPosition;
 }) {
   const container = useRef<Container>(null);
   const focusSelected = () =>
@@ -65,7 +68,7 @@ export function useRovingGrid<Container extends HTMLElement>({
         const direction = DIRECTION_OF_KEY[event.key];
         if (!direction) return;
         event.preventDefault();
-        onSelect(stepFrom(position, direction, size));
+        onSelect(step(position, direction));
       },
     };
   }

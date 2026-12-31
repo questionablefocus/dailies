@@ -1,7 +1,7 @@
+import { gameBySlug } from "../catalog";
 import { weekdayOf } from "../weekday";
 
-/** The game's name, until it joins the catalog (`games/catalog.ts`). */
-export const GAME_NAME = "Number Cross";
+export const GAME_NAME = gameBySlug["number-cross"].name;
 
 export const SIZES = ["small", "medium", "large"] as const;
 

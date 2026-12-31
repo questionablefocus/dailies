@@ -3,6 +3,7 @@ import { repeatKeyOf } from "../games/rules";
 import { type CalendarDate, isCalendarDate } from "../server/shared/calendar-date";
 import { createWordsmithMaker } from "./anagram/maker";
 import type { DataFiles } from "./data-files";
+import { createNumberCrossMaker } from "./number-cross/maker";
 import type { PuzzleSeeder } from "./seeded-random";
 import { createSudokuMaker } from "./sudoku/maker";
 import { createSumStrikeMaker } from "./sum-strike/maker";
@@ -43,6 +44,7 @@ export function createPuzzleMakers(files: DataFiles): PuzzleMakers {
     target: createTargetMaker(files),
     "sum-strike": createSumStrikeMaker(files),
     sudoku: createSudokuMaker(files),
+    "number-cross": createNumberCrossMaker(files),
   };
 }
 

@@ -14,7 +14,9 @@ import {
   newPlayer,
   publishFixturePuzzle,
   requestAsPlayer,
+  solvingNumberCrossMovesOn,
   solvingSudokuMovesOn,
+  wrongNumberCrossMoveOn,
 } from "./support";
 
 /** Ways a player can play the puzzle of each game on `today`: the progress they save, one save after another. */
@@ -50,6 +52,10 @@ const playPathsOn = (today: string): Record<GameSlug, unknown[][]> => ({
   ].map((path) => path.map((moves) => ({ moves }))),
   sudoku: [
     [solvingSudokuMovesOn(today).slice(0, 1), solvingSudokuMovesOn(today).slice(0, 5), solvingSudokuMovesOn(today)],
+  ].map((path) => path.map((moves) => ({ moves }))),
+  "number-cross": [
+    [solvingNumberCrossMovesOn(today).slice(0, 1), solvingNumberCrossMovesOn(today)],
+    [[wrongNumberCrossMoveOn(today)], [wrongNumberCrossMoveOn(today), ...solvingNumberCrossMovesOn(today)]],
   ].map((path) => path.map((moves) => ({ moves }))),
 });
 
