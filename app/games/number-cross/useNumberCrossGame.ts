@@ -1,12 +1,13 @@
 import { useState } from "react";
 
 import { useFeedback } from "~/components/feedback";
+import type { LivesFeedback, LivesFeedbackKind } from "~/components/lives-feedback";
 
 import { bankWithUse, canTry, isFilled, isRuledOut, livesLeft, type Move } from "../../../games/number-cross/board";
 import { outcomeOf } from "../../../games/number-cross/outcome";
 import { boardOf, type NumberCrossProgress, phaseOf, submitMove } from "../../../games/number-cross/progress";
 import { blankIndexOf, type Cell, type NumberCrossPuzzle } from "../../../games/number-cross/puzzle";
-import { effectFeedback, type FeedbackKind, type NumberCrossFeedback, refusalFeedback } from "./feedback";
+import { effectFeedback, refusalFeedback } from "./feedback";
 
 export interface NumberCrossGameOptions {
   puzzle: NumberCrossPuzzle;
@@ -34,7 +35,7 @@ export function useNumberCrossGame({ puzzle, progress, onProgress }: NumberCross
   const [chosen, setChosen] = useState<Cell>();
   const [picked, setPicked] = useState<number>();
   const [typed, setTyped] = useState("");
-  const { feedback, show, clear: clearFeedback } = useFeedback<FeedbackKind>();
+  const { feedback, show, clear: clearFeedback } = useFeedback<LivesFeedbackKind>();
   // Worked out once per progress: the rules remember the board each replay or move leads to.
   const board = boardOf(puzzle, progress);
   const chosenEmptyBlank =
@@ -47,7 +48,7 @@ export function useNumberCrossGame({ puzzle, progress, onProgress }: NumberCross
     ruledOut: !used && chosenEmptyBlank !== undefined && isRuledOut(puzzle, board, chosenEmptyBlank, number),
   }));
 
-  function showFeedback({ message, kind }: NumberCrossFeedback) {
+  function showFeedback({ message, kind }: LivesFeedback) {
     show(message, kind);
   }
 
@@ -135,7 +136,6 @@ export function useNumberCrossGame({ puzzle, progress, onProgress }: NumberCross
     bank,
     outcome: outcomeOf(puzzle, progress),
     phase: phaseOf(puzzle, progress),
-    livesLeft: livesLeft(board.mistakes),
     chosen,
     picked,
     typed,

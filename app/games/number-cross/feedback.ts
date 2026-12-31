@@ -1,22 +1,15 @@
-import { moveLogRefusalMessage } from "~/components/move-log";
-import { pluralise } from "~/components/numbers";
+import {
+  afterMistakeMessage,
+  type LivesFeedback,
+  livesRefusalMessage,
+  RESTARTED_FEEDBACK,
+} from "~/components/lives-feedback";
 
-import { LIVES, type Move, type MoveEffect } from "../../../games/number-cross/board";
+import type { Move, MoveEffect } from "../../../games/number-cross/board";
 import type { SubmitMoveRefusal } from "../../../games/number-cross/progress";
 
-/** A mistake is shown in its own calm colour; every other message is plain. */
-export type FeedbackKind = "mistake" | "plain";
-
-/** A message for the player, and how it's shown. */
-export interface NumberCrossFeedback {
-  message: string;
-  kind: FeedbackKind;
-}
-
-const OUT_OF_LIVES = "Out of lives. Restart to try again.";
-
 /** Why a move wasn't made, for the player. */
-export function refusalFeedback(reason: SubmitMoveRefusal, move: Move): NumberCrossFeedback {
+export function refusalFeedback(reason: SubmitMoveRefusal, move: Move): LivesFeedback {
   return { message: refusalMessage(reason, move.action === "place" ? move.number : undefined), kind: "plain" };
 }
 
@@ -31,21 +24,18 @@ function refusalMessage(reason: SubmitMoveRefusal, number: number | undefined): 
     case "ruled_out":
       return `${number} is ruled out here.`;
     case "out_of_lives":
-      return OUT_OF_LIVES;
     case "lives_left":
-      return "You can restart once you're out of lives.";
     case "solved":
     case "too_many_moves":
-      return moveLogRefusalMessage(reason);
+      return livesRefusalMessage(reason);
   }
 }
 
 /** What a move did, for the player, when it's worth saying. */
-export function effectFeedback(effect: MoveEffect, move: Move, livesLeft: number): NumberCrossFeedback | undefined {
+export function effectFeedback(effect: MoveEffect, move: Move, livesLeft: number): LivesFeedback | undefined {
   if (effect === "mistake" && move.action === "place") {
-    const after = livesLeft === 0 ? OUT_OF_LIVES : `${pluralise(livesLeft, "life", "lives")} left.`;
-    return { message: `${move.number} doesn't go there. ${after}`, kind: "mistake" };
+    return { message: `${move.number} doesn't go there. ${afterMistakeMessage(livesLeft)}`, kind: "mistake" };
   }
-  if (effect === "restarted") return { message: `Grid cleared. You have ${LIVES} lives again.`, kind: "plain" };
+  if (effect === "restarted") return RESTARTED_FEEDBACK;
   return undefined;
 }
