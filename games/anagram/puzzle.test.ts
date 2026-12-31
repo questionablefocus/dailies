@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parsePuzzle } from "./puzzle";
-import { centralPuzzle } from "./test-puzzles";
+import { centralPuzzle, centralPuzzleWithBonusWords } from "./test-puzzles";
 
 const goalWords = ["race", "acre", "lace", "crane", "trace", "react", "rental"];
 const centralWithGoalWords = { ...centralPuzzle, goalWords };
@@ -13,6 +13,18 @@ describe("parsing a Wordsmith puzzle definition", () => {
 
   it("accepts a puzzle with its goal words stored", () => {
     expect(parsePuzzle(centralWithGoalWords)).toEqual(centralWithGoalWords);
+  });
+
+  it("reads a puzzle published before bonus words as having none", () => {
+    const { bonusWords: _, ...publishedBefore } = centralWithGoalWords;
+
+    expect(parsePuzzle(publishedBefore)).toEqual({ ...publishedBefore, bonusWords: [] });
+  });
+
+  it("accepts a puzzle with its bonus words stored", () => {
+    const published = { ...centralPuzzleWithBonusWords, goalWords };
+
+    expect(parsePuzzle(JSON.parse(JSON.stringify(published)))).toEqual(published);
   });
 
   it.each([
@@ -38,6 +50,11 @@ describe("parsing a Wordsmith puzzle definition", () => {
     ["has no pangram", { ...centralPuzzle, pangrams: [] }],
     ["has a duplicate pangram", { ...centralPuzzle, pangrams: ["central", "central"] }],
     ["has a pangram that is not a word", { ...centralPuzzle, pangrams: ["centrals"] }],
+    ["has a bonus word that is also a word", { ...centralPuzzle, bonusWords: ["eclat", "race"] }],
+    ["has a duplicate bonus word", { ...centralPuzzle, bonusWords: ["eclat", "eclat"] }],
+    ["has a bonus word with letters outside the puzzle", { ...centralPuzzle, bonusWords: ["crank"] }],
+    ["has a bonus word shorter than 4 letters", { ...centralPuzzle, bonusWords: ["ace"] }],
+    ["has bonus words that aren't a list of words", { ...centralPuzzle, bonusWords: "eclat" }],
     ["has a pangram that doesn't use every letter", { ...centralPuzzle, pangrams: ["central", "rental"] }],
     ["has no max score", { ...centralPuzzle, maxScore: undefined }],
     ["has zero max score", { ...centralPuzzle, maxScore: 0 }],

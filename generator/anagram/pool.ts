@@ -19,7 +19,7 @@ export interface AnagramPool {
 /**
  * The pool's files: an index of its letter sets, one per line, and its puzzles in shards of `POOL_SHARD_SIZE`, each
  * line a letter set then its words, separated by spaces. A publishing run loads the index and only the shards it
- * picks from, so it never compiles the whole pool.
+ * picks from, so it never compiles the whole pool. A puzzle's bonus words follow its words after a `|`.
  */
 export interface AnagramPoolFiles {
   letterSets: string;
@@ -39,8 +39,12 @@ export function poolShardFile(shard: number): string {
   return `shard-${String(shard).padStart(2, "0")}.txt`;
 }
 
+const BONUS_WORDS_SEPARATOR = "|";
+
 export function formatAnagramPool(puzzles: readonly AnagramPuzzle[]): AnagramPoolFiles {
-  const lines = puzzles.map((puzzle) => `${puzzle.letters.join("")} ${puzzle.words.join(" ")}\n`);
+  const lines = puzzles.map((puzzle) =>
+    [puzzle.letters.join(""), ...puzzle.words, BONUS_WORDS_SEPARATOR, ...puzzle.bonusWords].join(" ").concat("\n"),
+  );
   return {
     letterSets: puzzles.map((puzzle) => `${puzzle.letters.join("")}\n`).join(""),
     shards: Array.from({ length: Math.ceil(lines.length / POOL_SHARD_SIZE) }, (_, shard) =>
@@ -80,11 +84,16 @@ export async function readAnagramPool(files: DataFiles): Promise<AnagramPool> {
       if (!line?.startsWith(`${letterSet} `)) {
         throw new Error(`The ${gameBySlug.anagram.name} pool's shard doesn't match its index at "${letterSet}"`);
       }
-      return puzzleFromWords(letterSet, line.split(" ").slice(1));
+      const words = line.split(" ").slice(1);
+      const separator = words.indexOf(BONUS_WORDS_SEPARATOR);
+      if (separator === -1) {
+        throw new Error(`The ${gameBySlug.anagram.name} pool's line for "${letterSet}" has no bonus words separator`);
+      }
+      return puzzleFromWords(letterSet, words.slice(0, separator), words.slice(separator + 1));
     },
   };
 }
 
-export function puzzleFromWords(letterSet: string, words: string[]): AnagramPuzzle {
-  return { letters: [...letterSet], words, pangrams: words.filter(isPangram), maxScore: totalScore(words) };
+export function puzzleFromWords(letterSet: string, words: string[], bonusWords: string[]): AnagramPuzzle {
+  return { letters: [...letterSet], words, pangrams: words.filter(isPangram), maxScore: totalScore(words), bonusWords };
 }

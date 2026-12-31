@@ -10,16 +10,16 @@ export interface AnagramPoolValidationContext {
 
 /**
  * Lists everything wrong with a Wordsmith puzzle definition for publishing: its shape, its letters, that they
- * haven't been used before, and that it is exactly the pool's puzzle for those letters with the goal words
- * `chooseGoalWords` picks. No problems means it can be published. (Only new puzzles are validated: puzzles published
- * before `anagram@3`, without goal words, are read by `parsePuzzle` and never validated again.)
+ * haven't been used before, and that it is exactly the pool's puzzle for those letters, bonus words included, with
+ * the goal words `chooseGoalWords` picks. No problems means it can be published. (Only new puzzles are validated:
+ * puzzles published before `anagram@4`, without bonus words, are read by `parsePuzzle` and never validated again.)
  */
 export async function validateAnagramPuzzleFromPool(
   definition: unknown,
   { pool, usedLetterSets }: AnagramPoolValidationContext,
 ): Promise<string[]> {
   if (!hasAnagramPuzzleShape(definition)) {
-    return ["definition must have letters, words and pangrams (string arrays), a maxScore and goalWords"];
+    return ["definition must have letters, words, pangrams, bonusWords and goalWords (string arrays) and a maxScore"];
   }
   const letterSet = definition.letters.join("");
   const letterProblems = findLetterProblems(definition.letters);
@@ -36,7 +36,8 @@ function isSamePuzzle(puzzle: AnagramPuzzle, other: AnagramPuzzle): boolean {
   return (
     puzzle.maxScore === other.maxScore &&
     isSameList(puzzle.words, other.words) &&
-    isSameList(puzzle.pangrams, other.pangrams)
+    isSameList(puzzle.pangrams, other.pangrams) &&
+    isSameList(puzzle.bonusWords, other.bonusWords)
   );
 }
 
@@ -65,6 +66,7 @@ function hasAnagramPuzzleShape(definition: unknown): definition is Required<Anag
     isStringArray(candidate?.words) &&
     isStringArray(candidate?.pangrams) &&
     typeof candidate?.maxScore === "number" &&
+    isStringArray(candidate?.bonusWords) &&
     isStringArray(candidate?.goalWords)
   );
 }

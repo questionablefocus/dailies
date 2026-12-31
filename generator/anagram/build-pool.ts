@@ -18,28 +18,48 @@ export const DEFAULT_PLAYABILITY_BOUNDS: PlayabilityBounds = {
   maxScore: 400,
 };
 
-/** Every 7-letter set that spells a pangram and makes a playable puzzle, in letter-set order. */
-export function findPlayablePuzzles(
-  dictionary: AnagramDictionary,
-  bounds: PlayabilityBounds = DEFAULT_PLAYABILITY_BOUNDS,
-): AnagramPuzzle[] {
-  return dictionary.pangramLetterSets
-    .map((letterSet) => puzzleFromWords(letterSet, dictionary.wordsMakeableFrom([...letterSet])))
-    .filter((puzzle) => isPlayable(puzzle, bounds));
+/**
+ * The words puzzles are made from: the dictionary of common words, which score, and the less common words accepted as
+ * bonus words (none of them in the dictionary).
+ */
+export interface AnagramWordSources {
+  dictionary: AnagramDictionary;
+  bonusWords: AnagramDictionary;
 }
 
 /**
- * Everything wrong with a pool puzzle, checked against the whole dictionary: its word list must be exactly the
- * dictionary words its letters make, with a pangram and a playable size. Too costly for the Worker, so it runs over
- * pool puzzles in CI. (Pangrams and max score aren't checked: reading the pool works them out from the words.)
+ * Every 7-letter set that spells a pangram and makes a playable puzzle, with its bonus words, in letter-set order. Only
+ * the dictionary's words decide whether a puzzle is playable.
+ */
+export function findPlayablePuzzles(
+  { dictionary, bonusWords }: AnagramWordSources,
+  bounds: PlayabilityBounds = DEFAULT_PLAYABILITY_BOUNDS,
+): AnagramPuzzle[] {
+  return dictionary.pangramLetterSets.flatMap((letterSet) => {
+    const letters = [...letterSet];
+    const puzzle = puzzleFromWords(
+      letterSet,
+      dictionary.wordsMakeableFrom(letters),
+      bonusWords.wordsMakeableFrom(letters),
+    );
+    return isPlayable(puzzle, bounds) ? [puzzle] : [];
+  });
+}
+
+/**
+ * Everything wrong with a pool puzzle, checked against the whole word lists: its word list must be exactly the
+ * dictionary words its letters make, and its bonus words exactly the bonus words they make, with a pangram and a
+ * playable size. Too costly for the Worker, so it runs over pool puzzles in CI. (Pangrams and max score aren't checked:
+ * reading the pool works them out from the words.)
  */
 export function findPoolPuzzleProblems(
   puzzle: AnagramPuzzle,
-  dictionary: AnagramDictionary,
+  { dictionary, bonusWords }: AnagramWordSources,
   bounds: PlayabilityBounds = DEFAULT_PLAYABILITY_BOUNDS,
 ): string[] {
   return [
     ...findWordListProblems(puzzle, dictionary),
+    ...findBonusWordProblems(puzzle, bonusWords),
     ...(puzzle.pangrams.length > 0 ? [] : ["has no pangram"]),
     ...findPlayabilityProblems(puzzle, bounds),
   ];
@@ -68,6 +88,24 @@ function findWordListProblems(puzzle: AnagramPuzzle, dictionary: AnagramDictiona
     ...describeWords(notInDictionary, "not in the dictionary"),
     ...describeWords(missing, "missing from the word list"),
     ...(isSortedAndUnique(puzzle.words) ? [] : ["words must be sorted with no duplicates"]),
+  ];
+}
+
+function findBonusWordProblems(puzzle: AnagramPuzzle, bonusWords: AnagramDictionary): string[] {
+  const listed = puzzle.bonusWords;
+  const expected = bonusWords.wordsMakeableFrom(puzzle.letters);
+  const expectedSet = new Set(expected);
+  const listedSet = new Set(listed);
+  return [
+    ...describeWords(
+      listed.filter((word) => !expectedSet.has(word)),
+      "listed as bonus words that aren't bonus words the letters make",
+    ),
+    ...describeWords(
+      expected.filter((word) => !listedSet.has(word)),
+      "missing from the bonus words",
+    ),
+    ...(isSortedAndUnique(listed) ? [] : ["bonus words must be sorted with no duplicates"]),
   ];
 }
 

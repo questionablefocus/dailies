@@ -18,7 +18,7 @@
     "db:migrate:production": "node scripts/apply-d1-migrations.ts production",
     "check:production-build": "node scripts/check-production-build.ts",
     "deploy:production": "pnpm build && pnpm check:production-build && wrangler deploy --tag \"$(git rev-parse --short HEAD)\"",
-    "words:build": "node generator/node/build-word-lists.ts",
+    "words:build": "node --import ./generator/node/resolve-extensionless-imports.ts generator/node/build-word-lists.ts",
     "puzzles:build-pool": "node --import ./generator/node/resolve-extensionless-imports.ts generator/node/build-anagram-pool.ts",
     "puzzles:build-sum-strike-pool": "node --import ./generator/node/resolve-extensionless-imports.ts generator/node/build-sum-strike-pool.ts",
     "puzzles:build-number-cross-pool": "node --import ./generator/node/resolve-extensionless-imports.ts generator/node/build-number-cross-pool.ts",

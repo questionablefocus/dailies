@@ -6,8 +6,10 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+import { containsBlockedStem, formsOf } from "../words/bonus-word-exclusions";
 
 interface Source {
   fileName: string;
@@ -36,10 +38,22 @@ const sources = {
     url: "https://raw.githubusercontent.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/5faf2ba42d7b1c0977169ec3611df25a3c08eb13/en",
     sha256: "af851ecef1d5f212caba17339b12ac39cc2fef7d78c74876f67237644fcee8bd",
   },
+  profaneWords: {
+    fileName: "profane-words.json",
+    url: "https://raw.githubusercontent.com/zautumnz/profane-words/5640f4b87c2bc1f47996637c4670facaefefc1b6/words.json",
+    sha256: "d5c219eb74e02a0b790ac3f1e3d6579c69a174347fb87f019f2fa8b78be336a4",
+  },
+  profanityList: {
+    fileName: "profanity-list-en.json",
+    url: "https://raw.githubusercontent.com/dsojevic/profanity-list/c27924319aa9bd6f917e3782b4f4b6604a50b652/en.json",
+    sha256: "bcf8bfc09dd3f7480972cb041a4cba291a6ff16a6fbf29022d5d679e3c39502c",
+  },
 } satisfies Record<string, Source>;
 
 /** SCOWL size levels: 35 is "small" (common words), 70 is "large" (most dictionary words). */
 const ANAGRAM_DICTIONARY_MAX_SCOWL_LEVEL = 35;
+/** Wordsmith bonus words go up to "large": valid but less common words, short of 80's rarely seen ones. */
+const ANAGRAM_BONUS_MAX_SCOWL_LEVEL = 70;
 const GUESS_LIST_MAX_SCOWL_LEVEL = 80;
 /** 12dicts frequency tiers run from 1 (most frequent) to 21. */
 const ANSWER_MAX_FREQUENCY_TIER = 18;
@@ -66,7 +80,8 @@ async function main(): Promise<void> {
     return target;
   });
   const enable = new Set(readWords(await download(sources.enable)));
-  const isBlocked = createBlockedWordCheck(await download(sources.blockedWords));
+  const blocklistFile = await download(sources.blockedWords);
+  const isBlocked = createBlockedWordCheck(blocklistFile);
   const isAllowed = (word: string) => enable.has(word) && !isBlocked(word);
   const excludedAnswers = new Set(readWords(join(outputDir, "excluded-answers.txt")));
   const isAllowedAnswer = (word: string) => isAllowed(word) && !excludedAnswers.has(word);
@@ -74,10 +89,23 @@ async function main(): Promise<void> {
   const answers = buildAnswers(twelveDictsDir, scowlDir, isAllowedAnswer);
   const guesses = buildGuesses(scowlDir, enable, isBlocked, answers);
   const dictionary = buildAnagramDictionary(scowlDir, isAllowed);
+  const mayBeBonusWord = createBonusWordCheck({
+    enable,
+    dictionary,
+    properNames: readScowlProperNames(scowlDir),
+    blockedWords: [
+      ...readWords(blocklistFile),
+      ...readWords(join(outputDir, "excluded.txt")),
+      ...readWords(join(outputDir, "excluded-bonus-words.txt")),
+      ...readProfaneWords(await download(sources.profaneWords), await download(sources.profanityList)),
+    ],
+  });
+  const bonusWords = buildAnagramBonusWords(scowlDir, mayBeBonusWord);
 
   writeWordList("word-guess-answers.txt", answers);
   writeWordList("word-guess-guesses.txt", guesses);
   writeWordList("anagram-dictionary.txt", dictionary);
+  writeWordList("anagram-bonus-words.txt", bonusWords);
 }
 
 /** Familiar 5-letter base forms (no plurals or past tenses), most frequent first. */
@@ -103,6 +131,68 @@ function buildGuesses(
 function buildAnagramDictionary(scowlDir: string, isAllowed: (word: string) => boolean): string[] {
   const scowl = readScowlWords(scowlDir, SCOWL_SPELLINGS, ANAGRAM_DICTIONARY_MAX_SCOWL_LEVEL);
   return [...scowl].filter((word) => word.length >= 4 && isAllowed(word));
+}
+
+/** Valid but less common words of 4+ letters, accepted as bonus words when a puzzle's letters make them. */
+function buildAnagramBonusWords(scowlDir: string, mayBeBonusWord: (word: string) => boolean): string[] {
+  return [...readScowlWords(scowlDir, SCOWL_SPELLINGS, ANAGRAM_BONUS_MAX_SCOWL_LEVEL)].filter(mayBeBonusWord);
+}
+
+interface BonusWordSources {
+  enable: ReadonlySet<string>;
+  dictionary: readonly string[];
+  /** Proper names, trademarks and abbreviations, lowercased. */
+  properNames: ReadonlySet<string>;
+  /** Every blocked, excluded or profane word; each is left out in all its forms. */
+  blockedWords: readonly string[];
+}
+
+/**
+ * Whether a word may be a bonus word: 4+ letters, in ENABLE, not already in the dictionary, with at most 7 different
+ * letters (no puzzle can make more), not a proper name or trademark, not any form of a blocked word, and not containing
+ * strong profanity. Leaving out a borderline word costs nothing; accepting a slur can't be undone once published.
+ */
+function createBonusWordCheck({ enable, dictionary, properNames, blockedWords }: BonusWordSources) {
+  const common = new Set(dictionary);
+  const blocked = new Set(blockedWords.flatMap(formsOf));
+  return (word: string) =>
+    word.length >= 4 &&
+    new Set(word).size <= 7 &&
+    enable.has(word) &&
+    !common.has(word) &&
+    !properNames.has(word) &&
+    !blocked.has(word) &&
+    !containsBlockedStem(word);
+}
+
+function isProperNameFile(name: string): boolean {
+  const level = /-(?:proper-names|upper|abbreviations)\.(\d+)$/.exec(name)?.[1];
+  return level !== undefined && Number(level) <= ANAGRAM_BONUS_MAX_SCOWL_LEVEL;
+}
+
+/**
+ * Every word SCOWL lists capitalised (proper names, trademarks such as "Xerox") or as an abbreviation, up to the bonus
+ * words' size, lowercased. (Its larger sizes add rare surnames such as "Osprey", which would only drop real words.)
+ */
+function readScowlProperNames(scowlDir: string): Set<string> {
+  const names = new Set<string>();
+  for (const file of readdirSync(scowlDir).filter(isProperNameFile)) {
+    for (const line of readFileSync(join(scowlDir, file), "latin1").split(/\r?\n/)) {
+      const name = line.trim().toLowerCase();
+      if (LOWERCASE_WORD.test(name)) names.add(name);
+    }
+  }
+  return names;
+}
+
+/** The single words of the two profanity lists: one a JSON array of words, the other of entries whose `match` lists them. */
+function readProfaneWords(profaneWordsFile: string, profanityListFile: string): string[] {
+  const profaneWords = JSON.parse(readFileSync(profaneWordsFile, "utf8")) as string[];
+  const entries = JSON.parse(readFileSync(profanityListFile, "utf8")) as { match: string }[];
+  const matches = entries.flatMap((entry) => entry.match.split("|"));
+  return [...profaneWords, ...matches]
+    .map((word) => word.trim().toLowerCase())
+    .filter((word) => LOWERCASE_WORD.test(word));
 }
 
 function readScowlWords(scowlDir: string, spellings: string[], maxLevel: number): Set<string> {

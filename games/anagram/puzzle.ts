@@ -15,6 +15,12 @@ export interface AnagramPuzzle {
    * their goal words are worked out from the puzzle (`goalWordsOf`).
    */
   readonly goalWords?: readonly string[];
+  /**
+   * Valid but less common words the letters make, accepted as bonus words that never score or count toward goal words,
+   * milestones or the streak. None of them is in `words`. Stored since `anagram@4`; puzzles published before then have
+   * none, so they read with an empty list.
+   */
+  readonly bonusWords: readonly string[];
 }
 
 export const LETTER_COUNT = 7;
@@ -25,7 +31,7 @@ export const GOAL_WORD_COUNT = 7;
 /** Reads a stored or submitted definition, returning it only if it has the shape of a Wordsmith puzzle. */
 export function parsePuzzle(definition: unknown): AnagramPuzzle | undefined {
   if (!isRecord(definition)) return undefined;
-  const { letters, words, pangrams, maxScore, goalWords } = definition;
+  const { letters, words, pangrams, maxScore, goalWords, bonusWords } = definition;
   if (!isListOf(letters, (letter) => /^[a-z]$/.test(letter)) || !isSortedLetterSet(letters)) return undefined;
   const letterSet = new Set(letters);
   const isWordOfPuzzle = (word: string) =>
@@ -38,14 +44,17 @@ export function parsePuzzle(definition: unknown): AnagramPuzzle | undefined {
     return undefined;
   }
   if (!isIntBetween(maxScore, 1)) return undefined;
-  const parsed: AnagramPuzzle = {
+  if (goalWords !== undefined && !areGoalWordsOf(goalWords, wordSet)) return undefined;
+  const storedBonusWords = bonusWords ?? [];
+  if (!areBonusWordsOf(storedBonusWords, isWordOfPuzzle, wordSet)) return undefined;
+  return {
     letters: [...letters],
     words: [...words],
     pangrams: [...pangrams],
     maxScore,
+    ...(goalWords === undefined ? {} : { goalWords: [...goalWords] }),
+    bonusWords: [...storedBonusWords],
   };
-  if (goalWords === undefined) return parsed;
-  return areGoalWordsOf(goalWords, wordSet) ? { ...parsed, goalWords: [...goalWords] } : undefined;
 }
 
 /** Stored goal words: 7 distinct words from the puzzle's list, shortest first, each at least `MIN_WORD_LENGTH` letters. */
@@ -57,6 +66,16 @@ function areGoalWordsOf(goalWords: unknown, wordSet: ReadonlySet<string>): goalW
     new Set(goalWords).size === GOAL_WORD_COUNT &&
     goalWords.every((word, index) => index === 0 || goalWords[index - 1]!.length <= word.length)
   );
+}
+
+/** Stored bonus words: distinct words the puzzle's letters make, none of them in its word list. */
+function areBonusWordsOf(
+  bonusWords: unknown,
+  isWordOfPuzzle: (word: string) => boolean,
+  wordSet: ReadonlySet<string>,
+): bonusWords is string[] {
+  const isBonusWord = (word: string) => isWordOfPuzzle(word) && !wordSet.has(word);
+  return isListOf(bonusWords, isBonusWord) && new Set(bonusWords).size === bonusWords.length;
 }
 
 /** What may never repeat across Wordsmith puzzles: the letter set, such as "acelnrt" (`parsePuzzle` requires sorted letters). */
