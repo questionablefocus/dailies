@@ -83,3 +83,8 @@ export function suggestedDisplayName(accountName: string | null): string {
 function graphemesOf(text: string): string[] {
   return Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text), ({ segment }) => segment);
 }
+
+/** A refused name to put back in the box, unless it's too long to be anyone's, when the box starts empty. */
+export function nameToShowBack(typed: string): string {
+  return typed.length > MOST_TYPED_NAME_LENGTH ? "" : typed;
+}

@@ -22,11 +22,12 @@ export type FriendsVisitor<T> =
 /**
  * Works out who is visiting a Friends page, for its loader. For an account, it reads the profile and, at the same
  * time, whatever else the page shows (`readPageData`), so a page is one round of reads. That read runs for an account
- * that hasn't started Friends too (it finds nothing, as such an account has no follows), the price of one round.
+ * that hasn't started Friends too (it finds nothing, as such an account has no follows), the price of one round. A page
+ * that shows nothing but the profile reads nothing else.
  */
-export async function friendsVisitor<T>(
+export async function friendsVisitor<T = undefined>(
   context: Readonly<RouterContextProvider>,
-  readPageData: (social: Social, accountId: string) => Promise<T>,
+  readPageData: (social: Social, accountId: string) => Promise<T> = async () => undefined as T,
 ): Promise<FriendsVisitor<T>> {
   const session = context.get(sessionContext);
   const { signIn } = accountState(session, (await authClient()) !== null);

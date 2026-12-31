@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { Browser, onTheRealClock } from "./browser";
@@ -48,13 +49,14 @@ describe("the people who follow you", () => {
     expect(await bea.followers()).not.toContain("Sam");
   });
 
-  it("pulls a page past the last there can be back to the last, and links from beyond the end to the first", async () => {
+  it("shows a page past the last there can be as the last, which links back to the first", async () => {
     const alex = await inFriendsAs("Alex");
     const fans = await storeProfiles("Fan", 101);
     await storeFollows(fans.map((fan) => ({ follower: fan, followed: alex.accountId })));
 
     const farAway = await alex.followers(9e15);
 
+    expect(farAway).toBe(await alex.followers(6));
     expect(farAway).toContain("No more followers. First page");
   });
 });
@@ -84,19 +86,27 @@ describe("following back", () => {
   });
 
   it("never takes anyone past 600 followers, however they follow and unfollow in turn", async () => {
-    const alex = await inFriendsAs("Alex");
     const sam = await inFriendsAs("Sam");
-    await sam.follow(alex.code);
-    const fans = Array.from({ length: 599 }, (_, index) => ({ follower: `fan-${index}`, followed: sam.accountId }));
-    await storeFollows(fans);
-    await storeFollows([{ follower: "one-more-fan", followed: sam.accountId }]);
+    const xia = await inFriendsAs("Xia");
+    const yuri = await inFriendsAs("Yuri");
+    await storeFollows(
+      Array.from({ length: 599 }, (_, index) => ({ follower: `fan-${index}`, followed: sam.accountId })),
+    );
+    await sam.follow(xia.code);
+    await sam.follow(yuri.code);
 
-    const followBack = await alex.followBack(sam.publicId);
-    const byCode = await answerTo(await alex.follow(sam.code));
+    await xia.followBack(sam.publicId);
+    await sam.unfollow(xia.publicId);
+    const yurisFollowBack = await yuri.followBack(sam.publicId);
+    const yurisCode = await answerTo(await yuri.follow(sam.code));
+    const samsFollowers = await env.DB.prepare("SELECT COUNT(*) AS count FROM follows WHERE followed_account_id = ?")
+      .bind(sam.accountId)
+      .first<{ count: number }>();
 
-    expect(followBack.status).toBe(400);
-    expect(await answerTo(followBack)).toContain("Couldn't follow Sam back right now. Sam Follow back Remove");
-    expect(byCode).toContain("Couldn't follow anyone with that code.");
+    expect(yurisFollowBack.status).toBe(400);
+    expect(await answerTo(yurisFollowBack)).toContain("Couldn't follow Sam back right now.");
+    expect(yurisCode).toContain("Couldn't follow anyone with that code.");
+    expect(samsFollowers?.count).toBe(600);
   });
 
   it("is allowed up to the 600th follower", async () => {
@@ -150,7 +160,9 @@ describe("removing a follower", () => {
     const response = await alex.removeFollower(sam.publicId);
 
     expect(response.status).toBe(200);
-    expect(await answerTo(response)).toContain("Sam can follow you again with your code. Nobody follows you yet.");
+    expect(await answerTo(response)).toContain(
+      "Sam can follow you again with your code. To stop that, get a new code. Nobody follows you yet.",
+    );
     expect(await sam.following()).toContain("You don't follow anyone yet.");
   });
 
@@ -164,6 +176,17 @@ describe("removing a follower", () => {
 
     expect(await answerTo(response)).toContain("Sam can follow you back from their Followers page.");
     expect(await sam.followers()).toContain("Alex Follow back Remove");
+  });
+
+  it("says only that they no longer follow you when a code can't bring them back (you have 500 followers)", async () => {
+    const alex = await inFriendsAs("Alex");
+    const sam = await inFriendsAs("Sam");
+    await sam.follow(alex.code);
+    await storeFollows(
+      Array.from({ length: 500 }, (_, index) => ({ follower: `fan-${index}`, followed: alex.accountId })),
+    );
+
+    expect(await answerTo(await alex.removeFollower(sam.publicId))).toContain("Sam no longer follows you.");
   });
 
   it("answers a second Remove of the same person with the list and a 404", async () => {

@@ -1,10 +1,11 @@
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useIsHydrated } from "../hooks/useIsHydrated";
+import { BUTTON_CLASS, CARD_CLASS } from "./classes";
 
 /** The code friends follow you with, ready to copy, and the name they'll see. */
 export function YourFriendCode({ displayName, friendCode }: { displayName: string; friendCode: string }) {
   return (
-    <section aria-labelledby="your-friend-code" className="rounded-lg border border-stone-200 bg-white p-4 shadow-sm">
+    <section aria-labelledby="your-friend-code" className={CARD_CLASS}>
       <h2 id="your-friend-code" className="font-semibold">
         Your friend code
       </h2>
@@ -25,12 +26,7 @@ function CopyButton({ text }: { text: string }) {
   const hydrated = useIsHydrated();
   return (
     <>
-      <button
-        type="button"
-        onClick={() => copy(text)}
-        disabled={!hydrated}
-        className="min-h-11 rounded-full border border-stone-300 px-5 font-medium hover:bg-stone-100 disabled:opacity-60"
-      >
+      <button type="button" onClick={() => copy(text)} disabled={!hydrated} className={BUTTON_CLASS}>
         Copy
       </button>
       <output className="text-sm text-stone-600">

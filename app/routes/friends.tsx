@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { data } from "react-router";
 
 import { createServices } from "../../server/services";
-import { MOST_TYPED_NAME_LENGTH, suggestedDisplayName } from "../../server/social/display-name";
+import { nameToShowBack, suggestedDisplayName } from "../../server/social/display-name";
 import { MOST_TYPED_CODE_LENGTH } from "../../server/social/friend-codes";
 import type { FriendProfile } from "../../server/social/social";
 import { AddAFriend, type FollowAnswerShown } from "../friends/AddAFriend";
@@ -49,8 +49,7 @@ export async function action({ request, context }: Route.ActionArgs) {
 async function start(accountId: string, typedName: string) {
   const started = await createServices(env).social.startFriends(accountId, typedName, new Date());
   if ("profile" in started) return profilePage(started.profile, started.following);
-  // A name too long to be anyone's isn't sent back to the page.
-  const name = typedName.length > MOST_TYPED_NAME_LENGTH ? "" : typedName;
+  const name = nameToShowBack(typedName);
   return data<FriendsPageData>({ view: "name-step", name, problem: started.problem }, { status: 400 });
 }
 

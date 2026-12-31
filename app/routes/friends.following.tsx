@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { data, Link } from "react-router";
 
 import { createServices } from "../../server/services";
-import { type FollowAnswer, type FollowedPerson, NOT_IN_YOUR_LIST } from "../../server/social/social";
+import { type ChangeAnswer, type FollowedPerson, NOT_IN_YOUR_LIST } from "../../server/social/social";
 import { FollowingList } from "../friends/FollowingList";
 import { accountMakingTheChange, refuseUnknownFriendsChange } from "../friends/friends-guard.server";
 import { friendsVisitor, type SignedOutPage } from "../friends/friends-visitor.server";
@@ -20,7 +20,7 @@ export const shouldRevalidate = noReloadAfterAChange;
 type FollowingPageData =
   | SignedOutPage
   | { view: "not-started" }
-  | { view: "following"; people: FollowedPerson[]; answer?: FollowAnswer };
+  | { view: "following"; people: FollowedPerson[]; answer?: ChangeAnswer };
 
 export async function loader({ context }: Route.LoaderArgs): Promise<FollowingPageData> {
   const visitor = await friendsVisitor(context, (social, accountId) => social.following(accountId));
@@ -39,13 +39,13 @@ export async function action({ request, context }: Route.ActionArgs) {
   const form = await request.formData();
   if (form.get("intent") !== "unfollow") refuseUnknownFriendsChange();
   const { social } = createServices(env);
-  const name = await social.unfollow(accountId, String(form.get("person") ?? ""));
+  const change = await social.unfollow(accountId, String(form.get("person") ?? ""));
+  if (change.kind === "not-started") return data<FollowingPageData>({ view: "not-started" }, 400);
   const people = await social.following(accountId);
-  if (name === undefined) {
-    return data<FollowingPageData>({ view: "following", people, answer: NOT_IN_YOUR_LIST }, { status: 404 });
+  if (change.kind === "not-in-your-list") {
+    return data<FollowingPageData>({ view: "following", people, answer: NOT_IN_YOUR_LIST }, 404);
   }
-  const answer = { message: `You no longer follow ${name}.`, isProblem: false };
-  return data<FollowingPageData>({ view: "following", people, answer });
+  return data<FollowingPageData>({ view: "following", people, answer: change.answer });
 }
 
 export default function FollowingPage({ loaderData, actionData }: Route.ComponentProps) {

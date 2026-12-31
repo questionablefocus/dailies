@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { data, Link } from "react-router";
 
 import { createServices } from "../../server/services";
-import { type FollowAnswer, type FollowersPageShown, NOT_IN_YOUR_LIST } from "../../server/social/social";
+import { type ChangeAnswer, type FollowersPageShown, NOT_IN_YOUR_LIST } from "../../server/social/social";
 import { FollowersList } from "../friends/FollowersList";
 import { accountMakingTheChange, refuseUnknownFriendsChange } from "../friends/friends-guard.server";
 import { friendsVisitor, type SignedOutPage } from "../friends/friends-visitor.server";
@@ -17,7 +17,7 @@ export function meta(): Route.MetaDescriptors {
 export const shouldRevalidate = noReloadAfterAChange;
 
 /** One page of the followers list as the page shows it, with what a change answered. */
-type FollowersListPage = { view: "followers" } & FollowersPageShown & { answer?: FollowAnswer };
+type FollowersListPage = { view: "followers" } & FollowersPageShown & { answer?: ChangeAnswer };
 
 /** What `/friends/followers` shows; its loader and its action answer with one of these. */
 type FollowersPageData = SignedOutPage | { view: "not-started" } | FollowersListPage;
@@ -55,7 +55,7 @@ export async function action({ request, context }: Route.ActionArgs) {
       : await social.removeFollower(accountId, person);
   if (change.kind === "not-started") return data<FollowersPageData>({ view: "not-started" }, 400);
   const list = { view: "followers" as const, ...(await social.followers(accountId, pageAsked(request))) };
-  if (change.kind === "not-a-follower") return data<FollowersPageData>({ ...list, answer: NOT_IN_YOUR_LIST }, 404);
+  if (change.kind === "not-in-your-list") return data<FollowersPageData>({ ...list, answer: NOT_IN_YOUR_LIST }, 404);
   return data<FollowersPageData>({ ...list, answer: change.answer }, change.answer.isProblem ? 400 : 200);
 }
 

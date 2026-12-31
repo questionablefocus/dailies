@@ -10,6 +10,7 @@ export default [
       index("routes/friends.tsx"),
       route("following", "routes/friends.following.tsx"),
       route("followers", "routes/friends.followers.tsx"),
+      route("settings", "routes/friends.settings.tsx"),
     ]),
     route("archive/:game/:month?", "routes/archive.game.tsx"),
   ]),

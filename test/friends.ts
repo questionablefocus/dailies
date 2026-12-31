@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
+import { vi } from "vitest";
 
-import { FRIEND_CODE_PATTERN } from "../server/social/friend-codes";
+import { FRIEND_CODE_ALPHABET, FRIEND_CODE_LENGTH, FRIEND_CODE_PATTERN } from "../server/social/friend-codes";
 import { Browser } from "./browser";
 import { visibleText } from "./support";
 
@@ -27,6 +28,10 @@ export async function inFriendsAs(name: string) {
       browser.submitForm("/friends/followers", { intent: "follow-back", person: publicId }),
     removeFollower: (publicId: string) =>
       browser.submitForm("/friends/followers", { intent: "remove", person: publicId }),
+    settings: async (search = "") => mainText(await browser.page(`/friends/settings${search}`)),
+    rename: (newName: string) => browser.submitForm("/friends/settings", { intent: "rename", name: newName }),
+    newCode: () => browser.submitForm("/friends/settings", { intent: "new-code" }),
+    leave: () => browser.submitForm("/friends/settings", { intent: "leave" }),
   };
 }
 
@@ -66,4 +71,16 @@ export async function storeProfiles(name: string, count: number): Promise<string
     ),
   );
   return accountIds;
+}
+
+const realGetRandomValues = crypto.getRandomValues.bind(crypto);
+
+/** Makes the next friend codes drawn at random be `codes`, in order. */
+export function nextFriendCodesDrawnWillBe(...codes: string[]): void {
+  vi.spyOn(crypto, "getRandomValues").mockImplementation(<T extends ArrayBufferView<ArrayBuffer>>(array: T): T => {
+    const code = array instanceof Uint8Array && array.length === FRIEND_CODE_LENGTH ? codes.shift() : undefined;
+    if (code === undefined) return realGetRandomValues(array);
+    (array as unknown as Uint8Array).set([...code].map((character) => FRIEND_CODE_ALPHABET.indexOf(character)));
+    return array;
+  });
 }
