@@ -43,7 +43,7 @@ export function Bank({
 
 function bankStyle({ used, ruledOut, pressed }: { used: boolean; ruledOut: boolean; pressed: boolean }): string {
   if (used) return "border-stone-200 bg-stone-100 text-stone-400";
-  if (pressed) return "border-orange-700 bg-orange-700 text-white";
+  if (pressed) return "border-lime-700 bg-lime-700 text-white";
   if (ruledOut) return "border-stone-300 bg-white text-stone-500 line-through decoration-2";
-  return "border-orange-300 bg-white text-stone-900";
+  return "border-lime-600 bg-white text-stone-900";
 }

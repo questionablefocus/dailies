@@ -85,9 +85,10 @@ export function Grid({
         squares.map((square, column) => {
           const cell: Cell = [row, column];
           const key = `${row},${column}`;
+          if (square === null) return <EmptySquare key={key} size={puzzle.size} />;
           if (typeof square !== "number") {
             return (
-              <SymbolSquare key={key} square={square} size={puzzle.size} complete={completeSymbols.has(String(cell))} />
+              <SymbolSquare key={key} symbol={square} size={puzzle.size} complete={completeSymbols.has(String(cell))} />
             );
           }
           const isChosen = chosen !== undefined && chosen[0] === row && chosen[1] === column;
@@ -125,16 +126,24 @@ const SQUARE_SIZES: Record<Size, string> = {
 
 const SYMBOLS: Record<Operator | "=", string> = { "+": "+", "-": "−", "*": "×", "/": "÷", "=": "=" };
 
-/** An operator, `=` or an empty square: drawn only, green once its equation is complete. */
-function SymbolSquare({ square, size, complete }: { square: Operator | "=" | null; size: Size; complete: boolean }) {
+/** A square outside every equation: bare background, drawn only. */
+function EmptySquare({ size }: { size: Size }) {
+  return <div aria-hidden="true" className={SQUARE_SIZES[size]} />;
+}
+
+/**
+ * An operator or `=`: drawn only, boxed like the numbers so each equation reads as one strip of squares, and green once
+ * its equation is complete.
+ */
+function SymbolSquare({ symbol, size, complete }: { symbol: Operator | "="; size: Size; complete: boolean }) {
   return (
     <div
       aria-hidden="true"
-      className={`flex ${SQUARE_SIZES[size]} items-center justify-center font-semibold ${
-        complete ? "text-emerald-700" : "text-stone-500"
+      className={`flex ${SQUARE_SIZES[size]} items-center justify-center rounded-md border border-stone-300 bg-stone-100 font-semibold ${
+        complete ? "text-emerald-700" : "text-stone-600"
       }`}
     >
-      {square === null ? "" : SYMBOLS[square]}
+      {SYMBOLS[symbol]}
     </div>
   );
 }
@@ -164,10 +173,10 @@ function NumberSquare({
   const filled = isFilled(puzzle, board, cell);
   const number = numberAt(puzzle, cell);
   const style = !blank
-    ? "bg-white font-bold text-stone-900 shadow-sm"
+    ? "border border-stone-400 bg-white font-bold text-stone-900 shadow-sm"
     : filled
-      ? "bg-orange-50 font-semibold text-orange-800 shadow-sm"
-      : "border-2 border-dashed border-orange-400 bg-white text-stone-500";
+      ? "border border-lime-600 bg-lime-50 font-semibold text-lime-800 shadow-sm"
+      : "border-2 border-dashed border-lime-700 bg-white text-stone-500";
   return (
     <GameButton
       {...rovingProps}
@@ -176,7 +185,7 @@ function NumberSquare({
       onClick={() => onTap(cell)}
       onBlur={onBlur}
       className={`flex ${SQUARE_SIZES[puzzle.size]} items-center justify-center rounded-md tabular-nums outline-offset-2 ${style} ${
-        chosen ? "ring-2 ring-orange-600" : ""
+        chosen ? "ring-2 ring-lime-700" : ""
       }`}
     >
       {filled ? number : typed}
