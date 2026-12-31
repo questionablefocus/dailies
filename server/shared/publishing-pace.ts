@@ -1,5 +1,5 @@
 import { games } from "../../games/catalog";
-import { addDays, type CalendarDate, type DateRange } from "./calendar-date";
+import { addDays, type CalendarDate, type DateRange, datesTodaySomewhere, toCalendarDate } from "./calendar-date";
 
 /** Puzzles are published this many days ahead of today (UTC), so every time zone always has its puzzle. */
 export const DAYS_AHEAD = 14;
@@ -7,25 +7,32 @@ export const DAYS_AHEAD = 14;
 /** Yesterday in UTC is still today west of UTC, so its puzzle is published too. */
 const DAYS_BEHIND = 1;
 
+/** The dates a run publishes for, and which of them players can be on right now. */
+export interface PublishingWindow extends DateRange {
+  /** The dates that are today somewhere on Earth: their puzzles are needed first. */
+  liveDates: readonly CalendarDate[];
+}
+
 /**
- * Each hourly run publishes one puzzle: the earliest missing date of any game, ties going to the game listed first.
- * The Workers Free plan allows 10 ms of CPU per Cron Trigger run, and most of a publishing run's cost is per game
- * (loading its pool or word list and its generator's first calls), so a run pays for one game only. Production runs
- * that published one puzzle for each of six games used 15–32 ms (once 96 ms); one game's puzzle fits under 10 ms.
+ * The publishing pace, the one place it's set out (PLAN.md's decisions log, 2026-12-31, has the measurements behind
+ * it). Each hourly run publishes one puzzle, because most of a run's CPU is loading a game's pool or word list and its
+ * generator's first calls, and Workers Free allows a Cron Trigger 10 ms. The most needed puzzle goes first: dates that
+ * are today somewhere on Earth before the rest, then the earliest date, then the game listed first in the catalog.
  *
- * 24 runs a day against 6 puzzles needed a day (one per game) leaves 18 spare runs to catch up with: a new game's
- * launch-day puzzle comes in the first run after deploy and its 14 days ahead over the next 14 runs, and after a gap
- * the earliest dates of every game come first, so yesterday's and today's puzzles are back within 12 runs.
+ * The games need one puzzle each a day, so 24 runs a day leave the rest for catching up: each game's new day 14 ahead
+ * comes in the first runs after midnight UTC, and a new game's launch-day puzzle in the first run after it's deployed.
  *
- * A date that fails gets skipped for that run and the next is tried, up to this many dates a run, so one bad date
- * never holds up later dates or other games, and a run that keeps failing still costs at most a few games' loads.
+ * A date that fails is skipped for the run and that game's other dates go behind every other game's, so a failing date
+ * or game never holds up the rest; a run tries at most this many dates. A date that keeps failing is retried every
+ * hour, and once it leaves the window its puzzle is never published: a gap in the archive that breaks streaks.
  */
 export const MAX_TRIES_PER_RUN = 3;
 
 /** How many hourly runs it takes to fill every game's empty publishing window, one puzzle a run. */
 export const RUNS_TO_FILL_WINDOW = (DAYS_BEHIND + 1 + DAYS_AHEAD) * games.length;
 
-/** The dates that should be published on `today` (UTC): yesterday through `DAYS_AHEAD` days ahead. */
-export function publishingWindow(today: CalendarDate): DateRange {
-  return { from: addDays(today, -DAYS_BEHIND), to: addDays(today, DAYS_AHEAD) };
+/** The dates that should be published at `now`: yesterday through `DAYS_AHEAD` days ahead, in UTC. */
+export function publishingWindow(now: Date): PublishingWindow {
+  const today = toCalendarDate(now);
+  return { from: addDays(today, -DAYS_BEHIND), to: addDays(today, DAYS_AHEAD), liveDates: datesTodaySomewhere(now) };
 }

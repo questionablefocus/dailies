@@ -59,6 +59,23 @@ export type GeneratedPuzzle =
   | { status: "invalid"; game: GameSlug; date: CalendarDate; problems: string[] };
 
 /**
+ * Generates one game's puzzle for a date and validates it against the repeat keys already used: a valid puzzle, ready
+ * to publish, or the problems that keep it from being published.
+ */
+export async function generatePuzzle(
+  maker: PuzzleMaker,
+  seeder: PuzzleSeeder,
+  game: GameSlug,
+  date: CalendarDate,
+  usedKeys: ReadonlySet<string>,
+): Promise<GeneratedPuzzle> {
+  const definition = await maker.generate(await seeder(game, date), usedKeys, date);
+  const problems = await maker.validate(definition, usedKeys, date);
+  if (problems.length > 0) return { status: "invalid", game, date, problems };
+  return { status: "valid", puzzle: { game, date, generatorVersion: maker.generatorVersion, definition } };
+}
+
+/**
  * Generates a puzzle for each date in order and validates it against the repeat keys of every earlier puzzle of the
  * game, including the ones generated before it, so answers and letter sets never repeat.
  */
@@ -73,15 +90,9 @@ export async function generateSchedule(
   const schedule: GeneratedPuzzle[] = [];
   for (const date of dates) {
     // oxlint-disable-next-line no-await-in-loop -- each puzzle must not repeat the ones before it
-    const definition = await maker.generate(await seeder(game, date), usedKeys, date);
-    // oxlint-disable-next-line no-await-in-loop -- each puzzle must not repeat the ones before it
-    const problems = await maker.validate(definition, usedKeys, date);
-    if (problems.length > 0) {
-      schedule.push({ status: "invalid", game, date, problems });
-      continue;
-    }
-    rememberRepeatKey(game, definition, usedKeys);
-    schedule.push({ status: "valid", puzzle: { game, date, generatorVersion: maker.generatorVersion, definition } });
+    const generated = await generatePuzzle(maker, seeder, game, date, usedKeys);
+    if (generated.status === "valid") rememberRepeatKey(game, generated.puzzle.definition, usedKeys);
+    schedule.push(generated);
   }
   return schedule;
 }

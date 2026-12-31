@@ -1,8 +1,9 @@
 import { type Game, type GameSlug, games } from "../../games/catalog";
-import { generateSchedule, type PuzzleMakers } from "../../generator/puzzles";
+import { generatePuzzle, type PuzzleMakers } from "../../generator/puzzles";
 import type { PuzzleSeeder } from "../../generator/seeded-random";
 import type { PuzzleCatalog } from "../puzzles/puzzle-catalog";
 import { type CalendarDate, type DateRange, datesBetween } from "../shared/calendar-date";
+import type { PublishingWindow } from "../shared/publishing-pace";
 
 export type PublishingOutcome =
   | { game: GameSlug; date: CalendarDate; status: "published" }
@@ -20,20 +21,10 @@ interface MissingPuzzle {
   date: CalendarDate;
 }
 
-/** Most behind first: the earliest date, and on the same date, the game listed first in the catalog. */
-function mostBehindFirst(first: MissingPuzzle, second: MissingPuzzle): number {
-  return first.date.localeCompare(second.date) || catalogIndexOf(first.game) - catalogIndexOf(second.game);
-}
-
-function catalogIndexOf(game: GameSlug): number {
-  return games.findIndex((listed) => listed.slug === game);
-}
-
 /**
- * Puzzle publishing application service: publishes the missing puzzle that's most behind, one per run. A run pays
- * to load only the game it publishes (its pool or word list, and its generator's first calls), which is most of a
- * run's cost. A puzzle is generated and validated against every earlier puzzle of its game before it's published.
- * Safe to run repeatedly.
+ * Puzzle publishing application service: publishes the most needed missing puzzle, one per run, so a run pays to load
+ * only the game it publishes (the pace is set out in `server/shared/publishing-pace.ts`). A puzzle is generated and
+ * validated against every earlier puzzle of its game before it's published. Safe to run repeatedly.
  */
 export function createPuzzlePublishing(puzzles: PuzzleCatalog, makers: PuzzleMakers) {
   async function findMissingDates(game: Game, range: DateRange): Promise<CalendarDate[]> {
@@ -42,25 +33,19 @@ export function createPuzzlePublishing(puzzles: PuzzleCatalog, makers: PuzzleMak
     return datesBetween(from, range.to).filter((date) => !published.has(date));
   }
 
-  /** Every game's missing puzzles in the range, never before a game's first day, most behind first. */
-  async function findMissingPuzzles(range: DateRange): Promise<MissingPuzzle[]> {
-    const missingByGame = await Promise.all(
-      games.map(async (game) => (await findMissingDates(game, range)).map((date) => ({ game: game.slug, date }))),
-    );
-    return missingByGame.flat().toSorted(mostBehindFirst);
-  }
-
   /**
-   * Reads a game's repeat keys the first time the run asks for them, and only for the games it tries: a run with nothing
-   * missing reads none. A run stops at the first puzzle it publishes, so they don't go stale within it.
+   * Every game's missing puzzles in the window, never before a game's first day, most needed first: dates that are
+   * today somewhere before the rest, then the earliest. The games are listed in catalog order and the sort is stable,
+   * so on the same date the game listed first goes first.
    */
-  function repeatKeysReadOncePerGame(): (game: GameSlug) => Promise<ReadonlySet<string>> {
-    const usedKeysByGame = new Map<GameSlug, Promise<ReadonlySet<string>>>();
-    return (game) => {
-      const usedKeys = usedKeysByGame.get(game) ?? puzzles.listRepeatKeys(game).then((keys) => new Set(keys));
-      usedKeysByGame.set(game, usedKeys);
-      return usedKeys;
-    };
+  async function findMissingPuzzles(window: PublishingWindow): Promise<MissingPuzzle[]> {
+    const missingByGame = await Promise.all(
+      games.map(async (game) => (await findMissingDates(game, window)).map((date) => ({ game: game.slug, date }))),
+    );
+    const notLive = (date: CalendarDate) => Number(!window.liveDates.includes(date));
+    return missingByGame
+      .flat()
+      .toSorted((first, second) => notLive(first.date) - notLive(second.date) || first.date.localeCompare(second.date));
   }
 
   /** Generates, validates and publishes one game's puzzle for one date: published, or skipped with the reasons. */
@@ -69,8 +54,8 @@ export function createPuzzlePublishing(puzzles: PuzzleCatalog, makers: PuzzleMak
     seeder: PuzzleSeeder,
     usedKeys: ReadonlySet<string>,
   ): Promise<PublishingOutcome> {
-    const [generated] = await generateSchedule(makers[game], seeder, game, [date], usedKeys);
-    if (!generated || generated.status === "invalid") return skipped(game, date, generated?.problems ?? []);
+    const generated = await generatePuzzle(makers[game], seeder, game, date, usedKeys);
+    if (generated.status === "invalid") return skipped(game, date, generated.problems);
     // If another run published this date, number or repeat key first, the database refuses it, and the next run
     // retries with up-to-date repeat keys.
     const result = await puzzles.publish([generated.puzzle]);
@@ -80,29 +65,34 @@ export function createPuzzlePublishing(puzzles: PuzzleCatalog, makers: PuzzleMak
 
   return {
     /**
-     * Publishes the earliest missing puzzle of any game from `range.from` to `range.to` (ties go to the game listed
-     * first). A date that fails validation, or that the catalog refuses, is skipped for this run and the next most
-     * behind is tried, and a game whose generation throws is left until the next run, so one bad date or game never
-     * holds up the rest. At most `maxTries` dates are tried, so a run that keeps failing stays cheap.
+     * Publishes the most needed missing puzzle in the window, trying the missing puzzles as a queue. A date that fails
+     * validation, or that the catalog refuses, is skipped for this run and its game's other dates move behind every
+     * other game's; a game whose generation throws is dropped for the run. So a failing date or game never holds up
+     * the others. At most `maxTries` dates are tried.
      */
-    async publishEarliestMissing(range: DateRange, seeder: PuzzleSeeder, maxTries: number): Promise<PublishingRun> {
+    async publishNextPuzzle(window: PublishingWindow, seeder: PuzzleSeeder, maxTries: number): Promise<PublishingRun> {
       const run: PublishingRun = { outcomes: [], errors: [] };
-      const failedGames = new Set<GameSlug>();
-      const usedKeysOf = repeatKeysReadOncePerGame();
+      // Read for the games the run tries and only those, so a run with nothing missing reads none.
+      const usedKeysByGame = new Map<GameSlug, ReadonlySet<string>>();
+      let queue = await findMissingPuzzles(window);
 
-      let tries = 0;
-      for (const candidate of await findMissingPuzzles(range)) {
-        if (tries === maxTries) break;
-        if (failedGames.has(candidate.game)) continue;
-        tries += 1;
+      for (let tries = 0; tries < maxTries; tries++) {
+        const [next, ...rest] = queue;
+        if (!next) break;
+        const ofThisGame = (candidate: MissingPuzzle) => candidate.game === next.game;
+        const ofOtherGames = (candidate: MissingPuzzle) => candidate.game !== next.game;
         try {
+          // oxlint-disable-next-line no-await-in-loop -- read once per game, the first time the run tries it
+          const usedKeys = usedKeysByGame.get(next.game) ?? new Set(await puzzles.listRepeatKeys(next.game));
+          usedKeysByGame.set(next.game, usedKeys);
           // oxlint-disable-next-line no-await-in-loop -- the run stops at the first puzzle it publishes
-          const outcome = await tryToPublish(candidate, seeder, await usedKeysOf(candidate.game));
+          const outcome = await tryToPublish(next, seeder, usedKeys);
           run.outcomes.push(outcome);
           if (outcome.status === "published") break;
+          queue = [...rest.filter(ofOtherGames), ...rest.filter(ofThisGame)];
         } catch (cause) {
-          run.errors.push(new Error(`Publishing ${candidate.game} failed`, { cause }));
-          failedGames.add(candidate.game);
+          run.errors.push(new Error(`Publishing ${next.game} failed`, { cause }));
+          queue = rest.filter(ofOtherGames);
         }
       }
       return run;

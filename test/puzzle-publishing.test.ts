@@ -17,7 +17,11 @@ import { readSumStrikePool, SUM_STRIKE_POOL_PATH } from "../generator/sum-strike
 import { readTargetPool, TARGET_POOL_PATH } from "../generator/target/pool";
 import { WORD_GUESS_ANSWERS_FILE } from "../generator/word-guess/maker";
 import { parseWordList } from "../generator/words/word-lists";
-import { createPuzzlePublishing } from "../server/publishing/puzzle-publishing";
+import {
+  createPuzzlePublishing,
+  type PublishingRun,
+  type PuzzlePublishing,
+} from "../server/publishing/puzzle-publishing";
 import { createServices } from "../server/services";
 import { addDays, daysBetween, toCalendarDate } from "../server/shared/calendar-date";
 import { RUNS_TO_FILL_WINDOW } from "../server/shared/publishing-pace";
@@ -156,6 +160,29 @@ async function storeEarlierPuzzles(game: GameSlug, repeatKeys: readonly string[]
   );
 }
 
+/** Each game's puzzle on a date, as `publishedInOrder` lists it, in catalog order. */
+function eachGameOn(date: string): string[] {
+  return games.map((game) => `${date} ${game.slug}`);
+}
+
+/** Every game's maker, with Guesswork's failing validation on the dates `fails` picks. */
+function makersWithGuessworkFailingOn(fails: (date: string) => boolean): PuzzleMakers {
+  const makers = createPuzzleMakers(bundledDataFiles);
+  const guesswork = makers["word-guess"];
+  return {
+    ...makers,
+    "word-guess": {
+      ...guesswork,
+      validate: async (definition, usedKeys, date) =>
+        fails(date) ? ["a broken puzzle"] : guesswork.validate(definition, usedKeys, date),
+    },
+  };
+}
+
+function skippedGuesswork(date: string) {
+  return { game: "word-guess", date, status: "skipped", reasons: ["a broken puzzle"] };
+}
+
 describe("the hourly puzzle publishing run", () => {
   it("publishes one puzzle a run, the earliest missing date of any game, ties going to the game listed first", async () => {
     await runHourlyCronTimes(7, `${FIRST_PUZZLE_DAY}T00:00:00Z`);
@@ -261,20 +288,23 @@ describe("the hourly puzzle publishing run", () => {
     expect(datesOf(await publishedPuzzles("word-guess"))).toMatchObject({ last: addDays(weekLater, 14), count: 22 });
   });
 
-  it("catches up after a gap with today's puzzle of every game first, then the days ahead", async () => {
+  it("catches up after a 16-day outage with the dates players are on first: today's and tomorrow's at noon UTC", async () => {
     await runHourlyCronUntilWindowIsFull(`${EVERY_GAME_LIVE_DAY}T00:00:00Z`);
     const before = await publishedInOrder();
-    // No run for 15 days: yesterday's puzzles are the last published, so today's and every day ahead are missing.
-    const today = addDays(EVERY_GAME_LIVE_DAY, 15);
-
-    await runHourlyCronTimes(games.length, `${today}T00:00:00Z`);
-    expect((await publishedInOrder()).slice(before.length)).toEqual(games.map((game) => `${today} ${game.slug}`));
-
-    await runHourlyCronTimes(games.length, `${today}T06:00:00Z`);
+    // The last puzzles published are 14 days ahead of the last run, so yesterday's and every day after are missing.
+    // At noon UTC yesterday is over everywhere (UTC−12 has reached today), and tomorrow has begun in UTC+14.
+    const today = addDays(EVERY_GAME_LIVE_DAY, 16);
+    const yesterday = addDays(today, -1);
     const tomorrow = addDays(today, 1);
-    expect((await publishedInOrder()).slice(before.length + games.length)).toEqual(
-      games.map((game) => `${tomorrow} ${game.slug}`),
-    );
+
+    await runHourlyCronTimes(3 * games.length + 1, `${today}T12:00:00Z`);
+
+    expect((await publishedInOrder()).slice(before.length)).toEqual([
+      ...eachGameOn(today),
+      ...eachGameOn(tomorrow),
+      ...eachGameOn(yesterday),
+      `${addDays(today, 2)} word-guess`,
+    ]);
   });
 
   it("refills deleted days earliest first, starting with today's", async () => {
@@ -330,7 +360,7 @@ describe("the hourly puzzle publishing run", () => {
     expect(await publishedInOrder()).toEqual([]);
   });
 
-  it("fails when the catalog refuses a date, skipping it and publishing the next most behind", async () => {
+  it("fails when the catalog refuses a date, skipping it and publishing another game's puzzle", async () => {
     await runHourlyCronTimes(2, `${FIRST_PUZZLE_DAY}T00:00:00Z`);
     // Another puzzle already holds Guesswork #2, so the catalog refuses the next Guesswork puzzle, which is it.
     await env.DB.prepare(
@@ -442,53 +472,79 @@ async function storePlayOf(puzzle: PublishedRow) {
     .run();
 }
 
-describe("publishing the earliest missing puzzle in a date range", () => {
-  const range = { from: FIRST_PUZZLE_DAY, to: addDays(FIRST_PUZZLE_DAY, 4) };
+describe("publishing the next puzzle in a window", () => {
+  // No date is live, so the earliest goes first.
+  const window = { from: FIRST_PUZZLE_DAY, to: addDays(FIRST_PUZZLE_DAY, 4), liveDates: [] };
   const MAX_TRIES = 3;
+  // Guesswork and Wordsmith on all 5 days, Target and Sum Strike on the 4 from their first day, Sudoku on the 3 from its,
+  // and Number Cross on the 2 from its.
+  const MISSING = 23;
+  const MISSING_EXCEPT_GUESSWORK = MISSING - 5;
+
+  async function publishTimes(publishing: PuzzlePublishing, calls: number): Promise<PublishingRun[]> {
+    const seeder = await createPuzzleSeeder("test-seed-secret");
+    const runs: PublishingRun[] = [];
+    for (let call = 0; call < calls; call++) {
+      // oxlint-disable-next-line no-await-in-loop -- each call publishes after the ones before it
+      runs.push(await publishing.publishNextPuzzle(window, seeder, MAX_TRIES));
+    }
+    return runs;
+  }
 
   it("publishes one puzzle a call, and nothing once no date is missing", async () => {
-    const { publishing } = createServices(env);
-    const seeder = await createPuzzleSeeder("test-seed-secret");
-    // Guesswork and Wordsmith on all 5 days, Target and Sum Strike on the 4 from their first day, Sudoku on the 3 from
-    // its, and Number Cross on the 2 from its.
-    const missing = 23;
+    const runs = await publishTimes(createServices(env).publishing, MISSING + 1);
 
-    const runs = [];
-    for (let call = 0; call <= missing; call++) {
-      // oxlint-disable-next-line no-await-in-loop -- each call publishes after the ones before it
-      runs.push(await publishing.publishEarliestMissing(range, seeder, MAX_TRIES));
-    }
-
-    expect(runs.slice(0, missing).map((run) => [run.errors, run.outcomes.map((outcome) => outcome.status)])).toEqual(
-      Array.from({ length: missing }, () => [[], ["published"]]),
+    expect(runs.slice(0, MISSING).map((run) => [run.errors, run.outcomes.map((outcome) => outcome.status)])).toEqual(
+      Array.from({ length: MISSING }, () => [[], ["published"]]),
     );
     expect(runs.at(-1)).toEqual({ outcomes: [], errors: [] });
   });
 
-  it("skips a date that fails validation, publishing the next most behind instead and later dates on later calls", async () => {
-    const makers = createPuzzleMakers(bundledDataFiles);
-    const failingDate = FIRST_PUZZLE_DAY;
-    const guesswork = makers["word-guess"];
-    const publishing = createPuzzlePublishing(puzzleCatalog(), {
-      ...makers,
-      "word-guess": {
-        ...guesswork,
-        validate: async (definition, usedKeys, date) =>
-          date === failingDate ? ["a broken puzzle"] : guesswork.validate(definition, usedKeys, date),
-      },
-    });
-    const seeder = await createPuzzleSeeder("test-seed-secret");
+  it("doesn't let a game whose every date fails validation hold up the other games", async () => {
+    const publishing = createPuzzlePublishing(
+      puzzleCatalog(),
+      makersWithGuessworkFailingOn(() => true),
+    );
 
-    const first = await publishing.publishEarliestMissing(range, seeder, MAX_TRIES);
-    const second = await publishing.publishEarliestMissing(range, seeder, MAX_TRIES);
+    const runs = await publishTimes(publishing, MISSING_EXCEPT_GUESSWORK + 1);
 
-    const failed = { game: "word-guess", date: failingDate, status: "skipped", reasons: ["a broken puzzle"] };
-    expect(first).toEqual({
-      outcomes: [failed, { game: "anagram", date: FIRST_PUZZLE_DAY, status: "published" }],
+    for (const run of runs.slice(0, MISSING_EXCEPT_GUESSWORK)) {
+      expect(run.errors).toEqual([]);
+      expect(run.outcomes).toEqual([
+        skippedGuesswork(FIRST_PUZZLE_DAY),
+        expect.objectContaining({ status: "published" }),
+      ]);
+    }
+    for (const game of games.filter((listed) => listed.slug !== "word-guess")) {
+      // oxlint-disable-next-line no-await-in-loop -- one game at a time keeps the assertion readable
+      const published = await publishedPuzzles(game.slug);
+      expect({ game: game.slug, ...datesOf(published) }).toEqual({
+        game: game.slug,
+        first: game.firstPuzzleDate,
+        last: window.to,
+        count: daysBetween(game.firstPuzzleDate, window.to) + 1,
+      });
+    }
+    expect(runs.at(-1)?.outcomes).toEqual([0, 1, 2].map((days) => skippedGuesswork(addDays(FIRST_PUZZLE_DAY, days))));
+  });
+
+  it("skips a date that fails validation, publishing its game's later dates once the other games are done", async () => {
+    const publishing = createPuzzlePublishing(
+      puzzleCatalog(),
+      makersWithGuessworkFailingOn((date) => date === FIRST_PUZZLE_DAY),
+    );
+
+    const runs = await publishTimes(publishing, MISSING_EXCEPT_GUESSWORK + 1);
+
+    expect(runs[0]).toEqual({
+      outcomes: [skippedGuesswork(FIRST_PUZZLE_DAY), { game: "anagram", date: FIRST_PUZZLE_DAY, status: "published" }],
       errors: [],
     });
-    expect(second).toEqual({
-      outcomes: [failed, { game: "word-guess", date: addDays(FIRST_PUZZLE_DAY, 1), status: "published" }],
+    expect(runs.at(-1)).toEqual({
+      outcomes: [
+        skippedGuesswork(FIRST_PUZZLE_DAY),
+        { game: "word-guess", date: addDays(FIRST_PUZZLE_DAY, 1), status: "published" },
+      ],
       errors: [],
     });
   });
@@ -499,11 +555,10 @@ describe("publishing the earliest missing puzzle in a date range", () => {
     for (const game of games) {
       failingMakers[game.slug] = { ...makers[game.slug], validate: async () => ["a broken puzzle"] };
     }
-    const publishing = createPuzzlePublishing(puzzleCatalog(), failingMakers);
 
-    const run = await publishing.publishEarliestMissing(range, await createPuzzleSeeder("test-seed-secret"), MAX_TRIES);
+    const [run] = await publishTimes(createPuzzlePublishing(puzzleCatalog(), failingMakers), 1);
 
-    expect(run.outcomes.map((outcome) => outcome.status)).toEqual(["skipped", "skipped", "skipped"]);
+    expect(run?.outcomes.map((outcome) => outcome.status)).toEqual(["skipped", "skipped", "skipped"]);
   });
 
   // A performance guard: on the Workers Free plan a cron run has 10 ms of CPU, and most of a run's cost is loading a
@@ -519,11 +574,11 @@ describe("publishing the earliest missing puzzle in a date range", () => {
     };
     const publishing = createPuzzlePublishing(puzzleCatalog(), createPuzzleMakers(recordingDataFiles));
 
-    await publishing.publishEarliestMissing(range, seeder, MAX_TRIES);
+    await publishing.publishNextPuzzle(window, seeder, MAX_TRIES);
     expect(read).toEqual([WORD_GUESS_ANSWERS_FILE]);
 
     read.length = 0;
-    await publishing.publishEarliestMissing(range, seeder, MAX_TRIES);
+    await publishing.publishNextPuzzle(window, seeder, MAX_TRIES);
     expect(read.length).toBeGreaterThan(0);
     expect(read.every((path) => path.startsWith(ANAGRAM_POOL_PATH))).toBe(true);
   });
@@ -532,8 +587,8 @@ describe("publishing the earliest missing puzzle in a date range", () => {
     const seeder = await createPuzzleSeeder("test-seed-secret");
     await runHourlyCronUntilWindowIsFull(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
 
-    const run = createPuzzlePublishing(puzzleCatalog(), createPuzzleMakers(unreadableDataFiles)).publishEarliestMissing(
-      range,
+    const run = createPuzzlePublishing(puzzleCatalog(), createPuzzleMakers(unreadableDataFiles)).publishNextPuzzle(
+      window,
       seeder,
       MAX_TRIES,
     );
