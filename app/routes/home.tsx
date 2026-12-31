@@ -13,6 +13,7 @@ import { GameIcon } from "../games/icons";
 import { playStateOf } from "../games/play-status";
 import { RecentPuzzles } from "../home/RecentPuzzles";
 import { useTodayInThisBrowser } from "../hooks/useTodayInThisBrowser";
+import { afterSendingUnsentProgress } from "../play/send-progress-before-reading";
 import type { Route } from "./+types/home";
 
 export function meta(): Route.MetaDescriptors {
@@ -35,6 +36,11 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     new Date(),
   );
   return data({ today: player.today, games: await todaysGames(services, player) }, { headers: identityCookie });
+}
+
+/** Moves made on a game page just before coming here are sent before this page reads the player's progress. */
+export function clientLoader(args: Route.ClientLoaderArgs) {
+  return afterSendingUnsentProgress(args);
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {

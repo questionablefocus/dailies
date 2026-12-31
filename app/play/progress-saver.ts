@@ -185,12 +185,13 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
 const LAST_SEND_TIMEOUT_MS = 10_000;
 
 /**
- * Sends every puzzle's unsent progress in this browser at once, oldest first for each puzzle, as a last try before
- * signing out. Returns true when nothing is left unsent, and gives up after `LAST_SEND_TIMEOUT_MS`.
+ * Sends every puzzle's unsent progress in this browser at once, oldest first for each puzzle: as a last try before
+ * signing out, and before a page that shows the player's progress reads it. Returns true when nothing is left unsent,
+ * and gives up after `giveUpAfterMs`.
  */
-export async function sendAllUnsentProgress(): Promise<boolean> {
+export async function sendAllUnsentProgress({ giveUpAfterMs = LAST_SEND_TIMEOUT_MS } = {}): Promise<boolean> {
   const puzzles = games.flatMap(({ slug }) => datesWithUnsentProgress(slug).map((date) => ({ game: slug, date })));
-  const timedOut = new Promise<void>((resolve) => setTimeout(resolve, LAST_SEND_TIMEOUT_MS));
+  const timedOut = new Promise<void>((resolve) => setTimeout(resolve, giveUpAfterMs));
   await Promise.race([Promise.all(puzzles.map(sendPuzzlesQueueInOrder)), timedOut]);
   return puzzles.every((puzzle) => readUnsentProgress(puzzle).length === 0);
 }

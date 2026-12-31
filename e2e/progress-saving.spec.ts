@@ -31,6 +31,14 @@ async function stopTheClock(page: Page) {
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
 }
 
+/**
+ * Lets the page's timers run again before an in-app navigation: React Router's navigation to a page with a
+ * `clientLoader` (the home and stats pages) waits on a timer, which a paused clock would hold forever.
+ */
+async function letTheClockRun(page: Page) {
+  await page.clock.resume();
+}
+
 async function makeMove(page: Page, move: SolvingMove) {
   await enter(page, move.cell, move.digit);
   await expect(cell(page, move.cell)).toHaveAccessibleName(new RegExp(`^${move.digit}, `));
@@ -172,6 +180,7 @@ test("a solve made while a save is on its way is saved, even once the player has
   await save.reached;
 
   await makeMove(page, moves.at(-1)!);
+  await letTheClockRun(page);
   await page.getByRole("link", { name: "Dailies", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   save.letThrough();
@@ -185,6 +194,7 @@ test("going to another page in the app saves the latest move", async ({ page, to
   await makeMove(page, move!);
 
   const saved = progressSaved(page, today.date);
+  await letTheClockRun(page);
   await page.getByRole("link", { name: "Stats" }).click();
   await expect(page).toHaveURL(/\/stats$/);
   await saved;
