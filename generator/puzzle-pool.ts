@@ -40,6 +40,28 @@ export function readLinePool<Puzzle>(
   };
 }
 
+/** A pool file of one puzzle per line, each written as its repeat key, for games whose key holds the whole puzzle. */
+export function formatRepeatKeyPool<Puzzle>(
+  puzzles: readonly Puzzle[],
+  repeatKeyOf: (puzzle: Puzzle) => string,
+): string {
+  return puzzles.map((puzzle) => `${repeatKeyOf(puzzle)}\n`).join("");
+}
+
+/**
+ * Reads a pool file written by `formatRepeatKeyPool`: each line is its own repeat key, so reading the pool is a split,
+ * and a line is parsed (strictly, throwing if it isn't a puzzle's key) when its puzzle is asked for.
+ */
+export function readRepeatKeyPool<Puzzle>(
+  poolFile: string,
+  puzzleFromRepeatKey: (repeatKey: string) => Puzzle,
+): PuzzlePool<Puzzle> {
+  return readLinePool(poolFile, {
+    keyOfLine: (line) => line,
+    parseLine: (_line, repeatKey) => puzzleFromRepeatKey(repeatKey),
+  });
+}
+
 /**
  * Picks a puzzle the game hasn't used yet, at random from the puzzle's seed, among `repeatKeys` (by default the whole
  * pool). Throws once those are used up, naming them (`name`, such as "Target" or "hard Sudoku").

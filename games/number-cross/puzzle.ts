@@ -148,6 +148,34 @@ export function repeatKeyOf(puzzle: NumberCrossPuzzle): string {
   return [puzzle.size, ...rows].join(" ");
 }
 
+/** A square in a repeat key's row: a blank's number, a number, an operator, `=` or `.` for an empty square. */
+const REPEAT_KEY_SQUARE = /\?[1-9]\d?|[1-9]\d?|[-+*/=.]/g;
+
+/** The puzzle a repeat key spells out (how a pool line is written). Throws if the key isn't exactly a puzzle's. */
+export function puzzleFromRepeatKey(repeatKey: string): NumberCrossPuzzle {
+  const puzzle = parsePuzzle(definitionFromRepeatKey(repeatKey));
+  if (!puzzle || repeatKeyOf(puzzle) !== repeatKey) throw new Error(`Not a Number Cross repeat key: "${repeatKey}"`);
+  return puzzle;
+}
+
+/**
+ * The size, grid and blanks a repeat key spells out, read square by square and not checked: `puzzleFromRepeatKey`
+ * checks them, and tests use it to write grids that break the rules.
+ */
+export function definitionFromRepeatKey(repeatKey: string): { size: string; grid: Square[][]; blanks: Cell[] } {
+  const [size = "", ...rows] = repeatKey.split(" ");
+  const blanks: Cell[] = [];
+  const grid = rows.map((row, rowIndex) =>
+    (row.match(REPEAT_KEY_SQUARE) ?? []).map((token, column): Square => {
+      if (token === ".") return null;
+      if (token.startsWith("?")) blanks.push([rowIndex, column]);
+      const number = Number(token.replace("?", ""));
+      return Number.isNaN(number) ? (token as Square) : number;
+    }),
+  );
+  return { size, grid, blanks };
+}
+
 /**
  * The size of the puzzle for a date (`YYYY-MM-DD`), from the weekday of the date itself: Monday and Tuesday small,
  * Wednesday to Friday medium, Saturday and Sunday large. Throws if it isn't a date.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bankOf, equationsOf, equationsThrough, parsePuzzle, repeatKeyOf, sizeOn } from "./puzzle";
+import { bankOf, equationsOf, equationsThrough, parsePuzzle, puzzleFromRepeatKey, repeatKeyOf, sizeOn } from "./puzzle";
 import { largePuzzle, puzzleFrom, repeatedNumberPuzzle, smallPuzzle, smallRows, threeCell } from "./test-puzzles";
 
 describe("Reading a Number Cross puzzle", () => {
@@ -14,6 +14,8 @@ describe("Reading a Number Cross puzzle", () => {
     ["an unknown size", { ...smallPuzzle, size: "huge" }],
     ["a grid that isn't the size's width", { ...largePuzzle, size: "medium" }],
     ["no blanks", { ...smallPuzzle, blanks: [] }],
+    ["a number over 99", { ...smallPuzzle, grid: withSquare(smallPuzzle.grid, [4, 4], 100) }],
+    ["a number that isn't whole", { ...smallPuzzle, grid: withSquare(smallPuzzle.grid, [0, 2], 1.5) }],
     ["the same blank twice", { ...smallPuzzle, blanks: [threeCell, threeCell] }],
     ["a blank on an operator", { ...smallPuzzle, blanks: [[0, 1]] }],
     ["a blank on an empty square", { ...smallPuzzle, blanks: [[1, 0]] }],
@@ -23,8 +25,6 @@ describe("Reading a Number Cross puzzle", () => {
   });
 
   it.each([
-    ["a number over 99", ["?50 + 50 = 100", "* . . . -", "2 . . . 5", "= . . . =", "100 . . . 95"]],
-    ["a number that isn't whole", ["?1.5 * 2 = 3", "* . . . -", "2 . . . 1", "= . . . =", "3 . . . 2"]],
     ["an equation that isn't true", ["?12 * 2 = 25", ". . + . *", ". . 46 . 3", ". . = . =", ". . 48 . 75"]],
     ["division that isn't exact", ["?7 / 2 = 3", "* . . . -", "3 . . . 1", "= . . . =", "21 . . . 2"]],
     [
@@ -61,6 +61,16 @@ describe("Reading a Number Cross puzzle", () => {
     expect(bankOf(repeatedNumberPuzzle)).toEqual([6, 6]);
   });
 
+  it("reads a puzzle back from its repeat key, refusing anything else", () => {
+    expect(puzzleFromRepeatKey(repeatKeyOf(largePuzzle))).toEqual(largePuzzle);
+    expect(() => puzzleFromRepeatKey("small ?12*?2=25 ..+.* ..46.?3 ..=.= ..48.72")).toThrow(
+      "Not a Number Cross repeat key",
+    );
+    expect(() => puzzleFromRepeatKey("small ?12*?2=24 ..+.* ..46.?03 ..=.= ..48.72")).toThrow(
+      "Not a Number Cross repeat key",
+    );
+  });
+
   it("never repeats the same grid and blanks", () => {
     expect(repeatKeyOf(smallPuzzle)).toBe("small ?12*?2=24 ..+.* ..46.?3 ..=.= ..48.72");
     expect(repeatKeyOf({ ...smallPuzzle, blanks: [threeCell] })).toBe("small 12*2=24 ..+.* ..46.?3 ..=.= ..48.72");
@@ -79,3 +89,10 @@ describe("The size of a day's Number Cross", () => {
     expect(() => sizeOn("tomorrow")).toThrow("Not a date");
   });
 });
+
+/** A copy of a grid with one square changed. */
+function withSquare(grid: readonly (readonly unknown[])[], [row, column]: readonly [number, number], value: unknown) {
+  return grid.map((squares, index) =>
+    index === row ? squares.map((square, at) => (at === column ? value : square)) : squares,
+  );
+}

@@ -20,6 +20,7 @@
     "words:build": "node generator/node/build-word-lists.ts",
     "puzzles:build-pool": "node --import ./generator/node/resolve-extensionless-imports.ts generator/node/build-anagram-pool.ts",
     "puzzles:build-sum-strike-pool": "node --import ./generator/node/resolve-extensionless-imports.ts generator/node/build-sum-strike-pool.ts",
+    "puzzles:build-number-cross-pool": "node --import ./generator/node/resolve-extensionless-imports.ts generator/node/build-number-cross-pool.ts",
     "puzzles:build-sudoku-pool": "node --import ./generator/node/resolve-extensionless-imports.ts generator/node/build-sudoku-pool.ts",
     "puzzles:build-target-pool": "node --import ./generator/node/resolve-extensionless-imports.ts generator/node/build-target-pool.ts",
     "puzzles:generate": "node --import ./generator/node/resolve-extensionless-imports.ts generator/node/cli.ts generate",

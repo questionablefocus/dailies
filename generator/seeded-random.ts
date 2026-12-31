@@ -40,6 +40,37 @@ export function pickUnused<T>(seed: string, items: readonly T[], used: ReadonlyS
   return unused[Math.floor(createSeededRandom(seed)() * unused.length)];
 }
 
+/** A range of whole numbers, both ends included. */
+export interface Range {
+  min: number;
+  max: number;
+}
+
+/** A whole number in the range, at random. */
+export function between({ min, max }: Range, random: Random): number {
+  return min + Math.floor(random() * (max - min + 1));
+}
+
+/** One of the items, at random. There must be at least one. */
+export function pick<T>(items: readonly T[], random: Random): T {
+  return items[Math.floor(random() * items.length)]!;
+}
+
+/** Shuffles the items in place, every order equally likely (Fisher–Yates), and returns them. */
+export function shuffled<T>(items: T[], random: Random): T[] {
+  for (let index = items.length - 1; index > 0; index--) {
+    const other = Math.floor(random() * (index + 1));
+    [items[index], items[other]] = [items[other]!, items[index]!];
+  }
+  return items;
+}
+
+/** `count` of the deck's items drawn at random without putting any back, in the order drawn. */
+export function drawFrom<T>(deck: readonly T[], count: number, random: Random): T[] {
+  const remaining = [...deck];
+  return Array.from({ length: count }, () => remaining.splice(Math.floor(random() * remaining.length), 1)[0]!);
+}
+
 function mulberry32(seed: number): Random {
   let state = seed;
   return () => {

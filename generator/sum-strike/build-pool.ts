@@ -1,5 +1,5 @@
 import { GRID_SIZE, parsePuzzle, repeatKeyOf, type SumStrikePuzzle } from "../../games/sum-strike/puzzle";
-import { createSeededRandom, type Random } from "../seeded-random";
+import { between, createSeededRandom, drawFrom, type Random } from "../seeded-random";
 import { lineDeductionSweeps } from "./deduce";
 import { countSolutions } from "./solver";
 import {
@@ -35,19 +35,16 @@ export function buildSumStrikePool(size = POOL_SIZE, seed = POOL_SEED): SumStrik
   return puzzles;
 }
 
+const CELL_INDEXES = Array.from({ length: GRID_SIZE * GRID_SIZE }, (_, cell) => cell);
+
 function randomPuzzle(random: Random): SumStrikePuzzle {
   const grid = Array.from({ length: GRID_SIZE }, () =>
-    Array.from({ length: GRID_SIZE }, () => 1 + Math.floor(random() * 9)),
+    Array.from({ length: GRID_SIZE }, () => between({ min: 1, max: 9 }, random)),
   );
-  const struckCount = MIN_STRUCK_CELLS + Math.floor(random() * (MAX_STRUCK_CELLS - MIN_STRUCK_CELLS + 1));
-  const struck = new Set(drawCells(struckCount, random));
+  const struckCount = between({ min: MIN_STRUCK_CELLS, max: MAX_STRUCK_CELLS }, random);
+  const struck = new Set(drawFrom(CELL_INDEXES, struckCount, random));
   const solution = grid.map((row, rowIndex) => row.map((_, column) => !struck.has(rowIndex * GRID_SIZE + column)));
   return { grid, solution };
-}
-
-function drawCells(count: number, random: Random): number[] {
-  const cells = Array.from({ length: GRID_SIZE * GRID_SIZE }, (_, cell) => cell);
-  return Array.from({ length: count }, () => cells.splice(Math.floor(random() * cells.length), 1)[0]!);
 }
 
 /**
