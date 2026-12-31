@@ -5,8 +5,8 @@ import { freshAnonymousPlayerCookie } from "../../server/players/player-cookie";
 import { createServices } from "../../server/services";
 
 /**
- * Finishes signing in (the callback's `response` starts `session`): the account that signed in claims the device's
- * anonymous player and takes over its plays, and the device gets a fresh anonymous player.
+ * Finishes signing in: the account that signed in claims the device's anonymous player and takes over its plays, and
+ * the device gets a fresh anonymous player.
  */
 export async function claimPlayerOnSignIn(request: Request, { session, response }: SignedIn): Promise<Response> {
   await createServices(env).players.claimOnSignIn(request, session.accountId, new Date());

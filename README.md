@@ -96,7 +96,7 @@ NODE_AUTH_TOKEN=$(gh auth token) pnpm install     # each time, inline, so the to
 NODE_AUTH_TOKEN=$(gh auth token) pnpm add <package>
 ```
 
-CI uses the workflow's own token (`packages: read`), which the package must grant Read to this repo under "Manage Actions access".
+Without the token, `.npmrc` falls back to a placeholder (`${NODE_AUTH_TOKEN:-no-token}`), so pnpm runs without warnings and only installing the client fails, with a 401. CI uses the workflow's own token (`packages: read`), which the package must grant Read to this repo under "Manage Actions access".
 
 ```sh
 NODE_AUTH_TOKEN=$(gh auth token) pnpm install
@@ -170,6 +170,6 @@ The account ID is set in `wrangler.jsonc`, so no account ID secret is needed.
 openssl rand -base64 32 | pnpm exec wrangler secret put PUZZLE_SEED_SECRET
 ```
 
-`DAILIES_CLIENT_SECRET` (with `AUTH_ISSUER` in `vars`) turns signing in on. It's a required secret, the same on the auth Worker: the auth repo's `docs/integrating-an-app.md` ("Go-live") has how to set or rotate it on both.
+`DAILIES_CLIENT_SECRET` (with `AUTH_ISSUER` in `vars`) turns signing in on. It's a required secret, the same on the auth Worker: the auth repo's [`docs/integrating-an-app.md`, "Set the secret"](https://github.com/questionablefocus/auth/blob/main/docs/integrating-an-app.md#set-the-secret) has how to set or rotate it on both.
 
 Without `PUZZLE_SEED_SECRET`, the hourly publishing run fails without publishing anything. Locally it comes from `.dev.vars` (copy `.dev.vars.example`). `pnpm puzzles:generate` reads it from the environment.
