@@ -2,7 +2,11 @@ import { index, layout, type RouteConfig, route } from "@react-router/dev/routes
 
 export default [
   // Pages showing the player's progress, which have a game page's last moves sent before they read it.
-  layout("routes/pages-showing-progress.tsx", [index("routes/home.tsx"), route("stats", "routes/stats.tsx")]),
+  layout("routes/pages-showing-progress.tsx", [
+    index("routes/home.tsx"),
+    route("stats", "routes/stats.tsx"),
+    route("archive/:game/:month?", "routes/archive.game.tsx"),
+  ]),
   route("auth/sign-in", "routes/auth.sign-in.ts"),
   route("auth/callback", "routes/auth.callback.tsx"),
   route("auth/sign-out", "routes/auth.sign-out.ts"),

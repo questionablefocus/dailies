@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { gameBySlug } from "../games/catalog";
 import type { WordGuessPuzzle } from "../games/word-guess/puzzle";
@@ -12,9 +12,14 @@ import { test } from "./support/test";
  */
 const oldestPuzzleDate = gameBySlug["word-guess"].firstPuzzleDate;
 
+/** A valid guess that isn't the answer of the date's Guesswork puzzle. */
+async function aWrongGuessFor(page: Page, date: string): Promise<string> {
+  const { definition } = await puzzleFor<WordGuessPuzzle>(page, "word-guess", date);
+  return definition.answer === "sound" ? "fight" : "sound";
+}
+
 test("a player opens an older puzzle by its link, makes a move and finds it kept after a reload", async ({ page }) => {
-  const { definition } = await puzzleFor<WordGuessPuzzle>(page, "word-guess", oldestPuzzleDate);
-  const wrongGuess = definition.answer === "sound" ? "fight" : "sound";
+  const wrongGuess = await aWrongGuessFor(page, oldestPuzzleDate);
   await openGuesswork(page, `/word-guess/${oldestPuzzleDate}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Guesswork · ${shortDate(oldestPuzzleDate)}`);
 
@@ -24,4 +29,22 @@ test("a player opens an older puzzle by its link, makes a move and finds it kept
 
   await page.reload();
   await expectGuessInRow(page, 1, wrongGuess);
+});
+
+test("a player opens a game's archive, plays an older puzzle and sees it in progress back in the archive", async ({
+  page,
+}) => {
+  const wrongGuess = await aWrongGuessFor(page, oldestPuzzleDate);
+  await page.goto(`/archive/word-guess/${oldestPuzzleDate.slice(0, 7)}`);
+  const oldestPuzzle = page.locator(`a[href="/word-guess/${oldestPuzzleDate}"]`);
+  await expect(oldestPuzzle).toHaveAccessibleName(/ Play$/);
+
+  await oldestPuzzle.click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Guesswork · ${shortDate(oldestPuzzleDate)}`);
+  await expect(page.getByRole("button", { name: "Enter" })).toBeEnabled();
+  await guess(page, wrongGuess);
+  await expectGuessInRow(page, 1, wrongGuess);
+  await page.goBack();
+
+  await expect(oldestPuzzle).toHaveAccessibleName(/ In progress$/);
 });

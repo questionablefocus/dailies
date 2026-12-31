@@ -11,7 +11,7 @@ describe("the app's routes", () => {
       return firstSegment && !firstSegment.startsWith(":") ? [firstSegment.toLowerCase()] : [];
     });
 
-    expect(staticTopLevelSegments).toContain("stats");
+    expect(staticTopLevelSegments).toEqual(expect.arrayContaining(["stats", "archive"]));
     expect(games.map((game) => game.slug).filter((slug) => staticTopLevelSegments.includes(slug))).toEqual([]);
   });
 });

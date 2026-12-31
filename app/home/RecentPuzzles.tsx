@@ -1,13 +1,8 @@
-import { Link } from "react-router";
-
 import type { GameSlug } from "../../games/catalog";
-import type { CalendarDate } from "../../server/shared/calendar-date";
 import type { TodaysGame, TodaysGameOf } from "../../server/today/todays-games";
-import { PlayStateBadge } from "../components/PlayStateBadge";
-import { relativeDay } from "../components/puzzle-date";
+import { PuzzleList } from "../components/PuzzleList";
 import { gameUis } from "../games";
 import { GameIcon } from "../games/icons";
-import { playStateOf } from "../games/play-status";
 
 /** The last week of puzzles for each game, with how far the player got with each, and a teaser for the archive. */
 export function RecentPuzzles({ games }: { games: readonly TodaysGame[] }) {
@@ -37,34 +32,13 @@ function GameRecentPuzzles<G extends GameSlug>({ game }: { game: TodaysGameOf<G>
       {game.recent.length === 0 ? (
         <p className="text-sm text-stone-500">No puzzles yet.</p>
       ) : (
-        <ul
-          aria-label={`Recent ${game.name} puzzles`}
-          className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white"
-        >
-          {game.recent.map((puzzle) => (
-            <li key={puzzle.date}>
-              <Link
-                to={`/${game.slug}/${puzzle.date}`}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm hover:bg-stone-50"
-              >
-                <RecentDay date={puzzle.date} today={game.today.date} />
-                <PlayStateBadge state={playStateOf(puzzle.play)} theme={theme} />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <PuzzleList
+          game={game.slug}
+          puzzles={game.recent}
+          today={game.today.date}
+          label={`Recent ${game.name} puzzles`}
+        />
       )}
     </div>
-  );
-}
-
-/** A recent puzzle's day, shown short ("Mon") and read out with its full date ("Mon 28 Dec"). */
-function RecentDay({ date, today }: { date: CalendarDate; today: CalendarDate }) {
-  const day = relativeDay(date, today);
-  return (
-    <time dateTime={date} className="flex-1">
-      <span aria-hidden="true">{day.shown}</span>
-      <span className="sr-only">{day.spoken}</span>
-    </time>
   );
 }
