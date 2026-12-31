@@ -12,6 +12,7 @@ import { isFinished, outcomeOf } from "../../../games/target/outcome";
 import type { PublicTargetPuzzle } from "../../../games/target/puzzle";
 import { shareText } from "../../../games/target/share";
 import { OPERATORS, workThrough } from "../../../games/target/steps";
+import { summarizeOutcome } from "../../../games/target/summary";
 import type { GameBundle, GameProps } from "../game-ui";
 import { NumberTiles } from "./NumberTiles";
 import { OperatorKeys } from "./OperatorKeys";
@@ -102,4 +103,5 @@ export const targetBundle: GameBundle<"target"> = {
   rules: targetRules,
   Rules: TargetRules,
   PuzzleStatsDetail: TargetPuzzleStats,
+  summarizeOutcome,
 };

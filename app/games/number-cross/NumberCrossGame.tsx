@@ -7,6 +7,7 @@ import { useIsHydrated } from "~/hooks/useIsHydrated";
 
 import { numberCrossRules } from "../../../games/number-cross";
 import { shareText, sizeName } from "../../../games/number-cross/share";
+import { summarizeOutcome } from "../../../games/number-cross/summary";
 import type { GameBundle, GameProps } from "../game-ui";
 import { Bank } from "./Bank";
 import { Grid } from "./Grid";
@@ -77,4 +78,5 @@ export const numberCrossBundle: GameBundle<"number-cross"> = {
   rules: numberCrossRules,
   Rules: NumberCrossRules,
   PuzzleStatsDetail: NumberCrossPuzzleStats,
+  summarizeOutcome,
 };

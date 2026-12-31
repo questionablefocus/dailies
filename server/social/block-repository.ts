@@ -1,5 +1,5 @@
-/** Someone the account has blocked, as its Blocked list shows them: by name, or null if they've since left Friends. */
-export interface BlockedPerson {
+/** Someone the account has blocked, as stored: their name now, or null if they've since left Friends. */
+export interface StoredBlock {
   publicId: string;
   displayName: string | null;
 }
@@ -59,7 +59,7 @@ export function createBlockRepository(db: D1Database) {
     },
 
     /** The people the account has blocked, newest first, under their names now (null once they've left Friends). */
-    async blocked(accountId: string): Promise<BlockedPerson[]> {
+    async blocked(accountId: string): Promise<StoredBlock[]> {
       const { results } = await db
         .prepare(
           `SELECT blocks.blocked_public_id, them.display_name FROM blocks
@@ -72,7 +72,7 @@ export function createBlockRepository(db: D1Database) {
     },
 
     /** Ends a block, by the public ID stored with it, bringing back no follow. Returns whom it was for, if anyone. */
-    async unblock(accountId: string, publicId: string): Promise<BlockedPerson | undefined> {
+    async unblock(accountId: string, publicId: string): Promise<StoredBlock | undefined> {
       const [found] = await db.batch<{ display_name: string | null }>([
         db
           .prepare(

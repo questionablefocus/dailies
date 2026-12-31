@@ -1,4 +1,4 @@
-import { type BlockedPerson, createBlockRepository } from "./block-repository";
+import { createBlockRepository, type StoredBlock } from "./block-repository";
 import { checkDisplayName } from "./display-name";
 import {
   createFollowRepository,
@@ -10,7 +10,13 @@ import {
 import { newFriendCode, newPublicId, readTypedCode } from "./friend-codes";
 import { createProfileRepository, type FriendProfile } from "./profile-repository";
 
-export type { BlockedPerson, FollowedPerson, Follower, FriendProfile };
+export type { FollowedPerson, Follower, FriendProfile };
+
+/** Someone the account has blocked, as its Blocked list shows them: by their name now, or that they've left. */
+export interface BlockedPerson {
+  publicId: string;
+  displayName: string;
+}
 
 /** What starting Friends did: started (or found the account's profile), or refused the name, or a start too soon. */
 export type StartResult =
@@ -59,9 +65,9 @@ export type SettingsChange =
 /** How the Blocked list, and an unblock's answer, name someone who has left Friends since being blocked. */
 const SOMEONE_WHO_LEFT = "Someone who left Friends";
 
-/** The name to show for someone blocked: theirs now, or that they've left Friends. */
-export function blockedName(person: BlockedPerson): string {
-  return person.displayName ?? SOMEONE_WHO_LEFT;
+/** Someone blocked as the Blocked list names them: by their name now, or that they've left Friends. */
+function shownBlock({ publicId, displayName }: StoredBlock): BlockedPerson {
+  return { publicId, displayName: displayName ?? SOMEONE_WHO_LEFT };
 }
 
 /** One page of the account's followers, and which page it is, once a page past the last there can be is pulled back. */
@@ -215,8 +221,8 @@ export function createSocial(db: D1Database) {
     /**
      * Stops someone following the account; nobody is told. The answer says how they can follow again, if they can, and
      * how to stop that: from their Followers page if the account follows them (Block, from Following, stops it), or
-     * else with its code (New code stops it, and Block can follow if they do), unless it has 500 followers or more now,
-     * when a code brings it no more.
+     * else with its code (New code stops it; if they follow again, Block is there), unless it has 500 followers or
+     * more now, when a code brings it no more.
      */
     async removeFollower(accountId: string, publicId: string): Promise<FriendsListChange> {
       const [profile, removed] = await Promise.all([
@@ -265,8 +271,8 @@ export function createSocial(db: D1Database) {
       }
     },
 
-    blocked(accountId: string): Promise<BlockedPerson[]> {
-      return blocks.blocked(accountId);
+    async blocked(accountId: string): Promise<BlockedPerson[]> {
+      return (await blocks.blocked(accountId)).map(shownBlock);
     },
 
     /** Ends a block by its stored public ID; no follow comes back. */
@@ -274,7 +280,7 @@ export function createSocial(db: D1Database) {
       const [profile, unblocked] = await Promise.all([profiles.find(accountId), blocks.unblock(accountId, publicId)]);
       if (!profile) return { kind: "not-started" };
       if (!unblocked) return { kind: "not-in-your-list", profile };
-      return { kind: "answered", profile, answer: note(`${blockedName(unblocked)} is unblocked.`) };
+      return { kind: "answered", profile, answer: note(`${shownBlock(unblocked).displayName} is unblocked.`) };
     },
 
     /** Stops following someone by their public ID. */
@@ -396,3 +402,6 @@ function note(message: string): ChangeAnswer {
 function problem(message: string): ChangeAnswer {
   return { message, isProblem: true };
 }
+
+/** The Social application service. */
+export type Social = ReturnType<typeof createSocial>;

@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { data, Link } from "react-router";
 
-import { createServices, type Services } from "../../server/services";
+import { createServices } from "../../server/services";
 import { nameToShowBack } from "../../server/social/display-name";
 import {
   type BlockedPerson,
@@ -9,6 +9,7 @@ import {
   type FriendProfile,
   NOT_IN_YOUR_LIST,
   type SettingsChange,
+  type Social,
 } from "../../server/social/social";
 import { changeAsked } from "../friends/friends-changes.server";
 import { accountMakingTheChange } from "../friends/friends-guard.server";
@@ -45,20 +46,20 @@ export async function action({ request, context }: Route.ActionArgs) {
   const form = await request.formData();
   const typedName = String(form.get("name") ?? "");
   const person = String(form.get("person") ?? "");
+  const { social } = createServices(env);
+  const changed = (change: Promise<SettingsChange>, shownFor?: (answer: ChangeAnswer) => Shown) =>
+    settingsChanged(request, social, accountId, change, shownFor);
   const change = changeAsked(
     {
-      rename: () =>
-        settingsChanged(request, accountId, (social) => social.rename(accountId, typedName), refusedName(typedName)),
-      "new-code": () => settingsChanged(request, accountId, (social) => social.newCode(accountId, new Date())),
-      unblock: () => settingsChanged(request, accountId, (social) => social.unblock(accountId, person)),
-      leave: () => leave(accountId),
+      rename: () => changed(social.rename(accountId, typedName), refusedName(typedName)),
+      "new-code": () => changed(social.newCode(accountId, new Date())),
+      unblock: () => changed(social.unblock(accountId, person)),
+      leave: () => leave(social, accountId),
     },
     form.get("intent"),
   );
   return change();
 }
-
-type Social = Services["social"];
 
 type Shown = Partial<Pick<SettingsShown, "nameInTheBox" | "nameProblem" | "answer">>;
 
@@ -68,12 +69,12 @@ type Shown = Partial<Pick<SettingsShown, "nameInTheBox" | "nameProblem" | "answe
  */
 async function settingsChanged(
   request: Request,
+  social: Social,
   accountId: string,
-  makeChange: (social: Social) => Promise<SettingsChange>,
+  changing: Promise<SettingsChange>,
   shownFor: (answer: ChangeAnswer) => Shown = (answer) => ({ answer }),
 ) {
-  const { social } = createServices(env);
-  const change = await makeChange(social);
+  const change = await changing;
   if (change.kind === "not-started") return notStarted();
   const blocked = await social.blocked(accountId);
   if (change.kind === "not-in-your-list") {
@@ -89,8 +90,8 @@ function refusedName(typedName: string) {
     answer.isProblem ? { nameInTheBox: nameToShowBack(typedName), nameProblem: answer.message } : { answer };
 }
 
-async function leave(accountId: string) {
-  const left = await createServices(env).social.leave(accountId, new Date());
+async function leave(social: Social, accountId: string) {
+  const left = await social.leave(accountId, new Date());
   if (left.kind === "not-started") return notStarted();
   return data<SettingsPageData>({ view: "left", answer: left.answer });
 }

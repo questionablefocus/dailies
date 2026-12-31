@@ -12,6 +12,7 @@ import { shuffleLetters } from "../../../games/anagram/letters";
 import { isDone, outcomeOf } from "../../../games/anagram/outcome";
 import { submitWord } from "../../../games/anagram/progress";
 import { shareText } from "../../../games/anagram/share";
+import { summarizeOutcome } from "../../../games/anagram/summary";
 import type { GameBundle, GameProps } from "../game-ui";
 import { feedbackFor, type SubmissionFeedback } from "./feedback";
 import { BonusWordsList, FoundWordsList } from "./FoundWordsList";
@@ -128,4 +129,5 @@ export const wordsmithBundle: GameBundle<"anagram"> = {
   rules: wordsmithRules,
   Rules: WordsmithRules,
   PuzzleStatsDetail: WordsmithPuzzleStats,
+  summarizeOutcome,
 };

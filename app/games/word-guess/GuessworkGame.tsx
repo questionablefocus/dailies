@@ -9,6 +9,7 @@ import { guessworkRules } from "../../../games/word-guess";
 import { evaluateGuess } from "../../../games/word-guess/evaluation";
 import { outcomeOf } from "../../../games/word-guess/game";
 import { shareText } from "../../../games/word-guess/share";
+import { summarizeOutcome } from "../../../games/word-guess/summary";
 import type { GameBundle, GameProps } from "../game-ui";
 import { Board } from "./Board";
 import { Keyboard } from "./Keyboard";
@@ -83,4 +84,5 @@ export const guessworkBundle: GameBundle<"word-guess"> = {
   rules: guessworkRules,
   Rules: GuessworkRules,
   PuzzleStatsDetail: GuessworkPuzzleStats,
+  summarizeOutcome,
 };
