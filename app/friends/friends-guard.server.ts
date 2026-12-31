@@ -78,6 +78,11 @@ export function accountMakingTheChange(context: Readonly<RouterContextProvider>)
   return session;
 }
 
+/** For a Friends action asked for a change it doesn't make (no form on the site sends one). */
+export function refuseUnknownFriendsChange(): never {
+  throw friendsRefusal("That isn't a change Friends knows.", 422);
+}
+
 function friendsRefusal(message: string, status: number) {
   return pageRefusal({ heading: "Friends", message, back: { to: "/friends", label: "Back to Friends" } }, status);
 }

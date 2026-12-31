@@ -22,7 +22,7 @@ async function signedIn({ address = newClientAddress() } = {}): Promise<Browser>
 
 /**
  * A change on the Friends page (its forms post to its index route) that the page doesn't know, so a change the guard
- * lets through is answered "Unknown change" (422) by the page's action.
+ * lets through is refused by the page's action as a change it doesn't know (422).
  */
 function makeAChange(browser: Browser, options?: FormSubmission): Promise<Response> {
   return browser.submitForm("/friends?index", { intent: "any-change" }, options);
@@ -57,6 +57,7 @@ describe("the guard on every Friends page", () => {
     const response = await makeAChange(await signedIn());
 
     expect(response.status).toBe(LET_THROUGH);
+    expect(await mainText(response)).toBe("Friends That isn't a change Friends knows. Back to Friends");
   });
 
   it("refuses a change without an Origin, in the Friends page with a way back", async () => {

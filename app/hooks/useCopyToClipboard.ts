@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-export type CopyStatus = "idle" | "copied" | "failed";
+type CopyStatus = "idle" | "copied" | "failed";
 
 /** How long "Copied" shows after a copy. */
 const COPIED_MESSAGE_MS = 2500;
