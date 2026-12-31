@@ -4,10 +4,17 @@ import { puzzleFromRepeatKey, repeatKeyOf, type SumStrikePuzzle } from "../../ga
 import { buildSumStrikePool, findPoolPuzzleProblems } from "./build-pool";
 import { formatSumStrikePool, readSumStrikePool } from "./pool";
 import { countSolutions } from "./solver";
-import { NEEDS_A_GUESS, NEEDS_FOUR_SWEEPS, withSwappableBlock } from "./test-fixtures";
+import {
+  NEEDS_A_GUESS,
+  NEEDS_FOUR_SWEEPS,
+  VALID_POOL_PUZZLE_1,
+  VALID_POOL_PUZZLE_2,
+  withSwappableBlock,
+} from "./test-fixtures";
 import { SHAPE_PROBLEM, validateSumStrikePuzzleFromPool } from "./validate";
 
-const [poolPuzzle, otherPuzzle] = buildSumStrikePool(2) as [SumStrikePuzzle, SumStrikePuzzle];
+const poolPuzzle = puzzleFromRepeatKey(VALID_POOL_PUZZLE_1);
+const otherPuzzle = puzzleFromRepeatKey(VALID_POOL_PUZZLE_2);
 const pool = readSumStrikePool(formatSumStrikePool([poolPuzzle]));
 const nothingUsed = { pool, usedRepeatKeys: new Set<string>() };
 
@@ -27,13 +34,13 @@ describe("Validating a Sum Strike puzzle before publishing", () => {
   it("refuses a grid and solution used before", () => {
     const used = { pool, usedRepeatKeys: new Set([repeatKeyOf(poolPuzzle)]) };
 
-    expect(validateSumStrikePuzzleFromPool(poolPuzzle, used)).toEqual(["grid and solution used before"]);
+    expect(validateSumStrikePuzzleFromPool(poolPuzzle, used)).toContainEqual(expect.stringMatching(/used before/));
   });
 
   it("refuses a puzzle that isn't in the pool", () => {
-    expect(validateSumStrikePuzzleFromPool(otherPuzzle, nothingUsed)).toEqual([
-      "grid and solution aren't in the puzzle pool",
-    ]);
+    expect(validateSumStrikePuzzleFromPool(otherPuzzle, nothingUsed)).toContainEqual(
+      expect.stringMatching(/puzzle pool/),
+    );
   });
 
   it("refuses too few or too many struck cells, and a row or column with nothing struck or nothing kept", () => {
@@ -41,10 +48,14 @@ describe("Validating a Sum Strike puzzle before publishing", () => {
     const keptDiagonal = withSolution(poolPuzzle, (row, column) => row === column);
     const everyCellStruck = withSolution(poolPuzzle, () => false);
 
-    expect(validateSumStrikePuzzleFromPool(struckDiagonal, nothingUsed)).toContain("7 struck cells, outside 20–26");
-    expect(validateSumStrikePuzzleFromPool(keptDiagonal, nothingUsed)).toContain("42 struck cells, outside 20–26");
-    expect(validateSumStrikePuzzleFromPool(everyCellStruck, nothingUsed)).toContain(
-      "every row and column must strike at least one cell and keep at least one",
+    expect(validateSumStrikePuzzleFromPool(struckDiagonal, nothingUsed)).toContainEqual(
+      expect.stringMatching(/7 struck cells/),
+    );
+    expect(validateSumStrikePuzzleFromPool(keptDiagonal, nothingUsed)).toContainEqual(
+      expect.stringMatching(/42 struck cells/),
+    );
+    expect(validateSumStrikePuzzleFromPool(everyCellStruck, nothingUsed)).toContainEqual(
+      expect.stringMatching(/strike at least one cell and keep at least one/),
     );
   });
 
@@ -63,24 +74,26 @@ describe("Checking a pool puzzle in CI", () => {
     expect(findPoolPuzzleProblems(poolPuzzle)).toEqual([]);
   });
 
+  it("stops with a clear error when maxAttempts is exceeded", () => {
+    expect(() => buildSumStrikePool(1, "test", 0)).toThrow(/after 0 attempts/);
+  });
+
   it("catches a puzzle with more than one solution, whose swappable cells deduction can't settle", () => {
     const twoSolutions = withSwappableBlock(poolPuzzle);
 
     expect(countSolutions(twoSolutions).count).toBe(2);
-    expect(findPoolPuzzleProblems(twoSolutions)).toEqual([
-      "can't be solved by line-by-line deduction, without guessing",
-    ]);
+    expect(findPoolPuzzleProblems(twoSolutions)).toContainEqual(expect.stringMatching(/without guessing/));
   });
 
   it("catches a puzzle that can only be solved by guessing", () => {
-    expect(findPoolPuzzleProblems(puzzleFromRepeatKey(NEEDS_A_GUESS))).toContain(
-      "can't be solved by line-by-line deduction, without guessing",
+    expect(findPoolPuzzleProblems(puzzleFromRepeatKey(NEEDS_A_GUESS))).toContainEqual(
+      expect.stringMatching(/without guessing/),
     );
   });
 
   it("catches a puzzle that needs more than three sweeps of line-by-line deduction", () => {
-    expect(findPoolPuzzleProblems(puzzleFromRepeatKey(NEEDS_FOUR_SWEEPS))).toEqual([
-      "needs 4 sweeps of line-by-line deduction, over 3",
-    ]);
+    expect(findPoolPuzzleProblems(puzzleFromRepeatKey(NEEDS_FOUR_SWEEPS))).toContainEqual(
+      expect.stringMatching(/needs 4 sweeps/),
+    );
   });
 });

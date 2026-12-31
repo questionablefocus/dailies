@@ -54,7 +54,10 @@ function nakedSubset(size: number): FindStep {
   return (grid) => {
     for (const unit of UNITS) {
       const open = unit.filter((cell) => grid.digits[cell] === 0);
-      const small = open.filter((cell) => sizeOf(grid.candidates[cell]!) <= size);
+      const small = open.filter((cell) => {
+        const count = sizeOf(grid.candidates[cell]!);
+        return count >= 1 && count <= size;
+      });
       for (const subset of combinations(small, size)) {
         const digits = subset.reduce((union, cell) => union | grid.candidates[cell]!, 0);
         if (sizeOf(digits) !== size) continue;
@@ -183,13 +186,13 @@ export const xyWing: FindStep = (grid) => {
   for (const pivot of pairCells) {
     const pivotDigits = grid.candidates[pivot]!;
     const wings = pairCells.filter((cell) => sees(pivot, cell) && sizeOf(grid.candidates[cell]! & pivotDigits) === 1);
-    for (const [first, second] of pairsOf(wings)) {
-      const shared = grid.candidates[first]! & grid.candidates[second]!;
+    for (const [first, second] of combinations(wings, 2)) {
+      const shared = grid.candidates[first!]! & grid.candidates[second!]!;
       // Each wing shares one digit with the pivot; they share z, which the pivot hasn't, so they share different ones.
       if (sizeOf(shared) !== 1 || shared & pivotDigits) continue;
       const step = eliminating(
         grid,
-        PEERS[first]!.filter((cell) => cell !== second && sees(cell, second)),
+        PEERS[first!]!.filter((cell) => cell !== second && sees(cell, second!)),
         shared,
       );
       if (step) return step;
@@ -200,20 +203,29 @@ export const xyWing: FindStep = (grid) => {
 
 /**
  * Simple colouring: for one digit, link the two places of every unit where it has exactly two, and colour each chain of
- * links in two alternating colours; one colour is the digit's places and the other isn't.
+ * links in two alternating colours; one colour is the digit's places and the other isn't. Computes each digit's chains
+ * once, checking colour wrap across all digits before colour trap.
  */
-export const simpleColouring: FindStep = (grid) => colourWrap(grid) ?? colourTrap(grid);
+export const simpleColouring: FindStep = (grid) => {
+  const chainsByDigit: ColouredChain[][] = [];
+  for (let digit = 1; digit <= GRID_SIZE; digit++) {
+    const chains = colouredChains(grid, digit);
+    const wrap = colourWrapInChains(grid, digit, chains);
+    if (wrap) return wrap;
+    chainsByDigit.push(chains);
+  }
+  for (let digit = 1; digit <= GRID_SIZE; digit++) {
+    const trap = colourTrapInChains(grid, digit, chainsByDigit[digit - 1]!);
+    if (trap) return trap;
+  }
+  return undefined;
+};
 
 /** Colour wrap: a colour that appears twice in one unit is wrong, so the digit comes out of all its cells. */
 export const colourWrap: FindStep = (grid) => {
   for (let digit = 1; digit <= GRID_SIZE; digit++) {
-    for (const chain of colouredChains(grid, digit)) {
-      for (const cells of [chain.colourOf(0), chain.colourOf(1)]) {
-        if (!cells.some((cell) => cells.some((other) => sees(cell, other)))) continue;
-        const step = eliminating(grid, cells, digitBit(digit));
-        if (step) return step;
-      }
-    }
+    const step = colourWrapInChains(grid, digit, colouredChains(grid, digit));
+    if (step) return step;
   }
   return undefined;
 };
@@ -221,58 +233,91 @@ export const colourWrap: FindStep = (grid) => {
 /** Colour trap: a cell outside the chain that sees both colours can't take the digit, whichever colour is right. */
 export const colourTrap: FindStep = (grid) => {
   for (let digit = 1; digit <= GRID_SIZE; digit++) {
-    const candidatesOfDigit = grid.candidates.flatMap((candidates, cell) =>
-      candidates & digitBit(digit) ? [cell] : [],
-    );
-    for (const chain of colouredChains(grid, digit)) {
-      const [colourA, colourB] = [chain.colourOf(0), chain.colourOf(1)];
-      const trapped = candidatesOfDigit.filter(
-        (cell) =>
-          !chain.colours.has(cell) &&
-          colourA.some((member) => sees(cell, member)) &&
-          colourB.some((member) => sees(cell, member)),
-      );
-      const step = eliminating(grid, trapped, digitBit(digit));
-      if (step) return step;
-    }
+    const step = colourTrapInChains(grid, digit, colouredChains(grid, digit));
+    if (step) return step;
   }
   return undefined;
 };
 
-interface ColouredChain {
-  colours: ReadonlyMap<Cell, 0 | 1>;
-  colourOf(colour: 0 | 1): Cell[];
+function colourWrapInChains(
+  grid: ReadonlyCandidateGrid,
+  digit: number,
+  chains: readonly ColouredChain[],
+): Step | undefined {
+  for (const chain of chains) {
+    for (const cells of chain.groups) {
+      if (!cells.some((cell) => cells.some((other) => sees(cell, other)))) continue;
+      const step = eliminating(grid, cells, digitBit(digit));
+      if (step) return step;
+    }
+  }
+  return undefined;
 }
 
-/** Each chain of a digit's conjugate pairs (units where it has exactly two places), with its cells' colours. */
+function colourTrapInChains(
+  grid: ReadonlyCandidateGrid,
+  digit: number,
+  chains: readonly ColouredChain[],
+): Step | undefined {
+  if (chains.length === 0) return undefined;
+  const bit = digitBit(digit);
+  const candidatesOfDigit = grid.candidates.flatMap((candidates, cell) => (candidates & bit ? [cell] : []));
+  for (const chain of chains) {
+    const [colourA, colourB] = chain.groups;
+    const trapped = candidatesOfDigit.filter(
+      (cell) =>
+        !chain.members.has(cell) &&
+        colourA.some((member) => sees(cell, member)) &&
+        colourB.some((member) => sees(cell, member)),
+    );
+    const step = eliminating(grid, trapped, bit);
+    if (step) return step;
+  }
+  return undefined;
+}
+
+interface ColouredChain {
+  members: ReadonlySet<Cell>;
+  groups: readonly [readonly Cell[], readonly Cell[]];
+}
+
+/** Each chain of a digit's conjugate pairs (units where it has exactly two places), with its cells split by colour. */
 function colouredChains(grid: ReadonlyCandidateGrid, digit: number): ColouredChain[] {
   const links = new Map<Cell, Cell[]>();
+  const addLink = (from: Cell, to: Cell) => {
+    let neighbors = links.get(from);
+    if (!neighbors) {
+      neighbors = [];
+      links.set(from, neighbors);
+    }
+    neighbors.push(to);
+  };
   for (const unit of UNITS) {
     const places = placesOf(grid, unit, digit);
     if (places.length !== 2) continue;
     const [first, second] = places as [Cell, Cell];
-    links.set(first, [...(links.get(first) ?? []), second]);
-    links.set(second, [...(links.get(second) ?? []), first]);
+    addLink(first, second);
+    addLink(second, first);
   }
   const chains: ColouredChain[] = [];
   const coloured = new Set<Cell>();
   for (const start of links.keys()) {
     if (coloured.has(start)) continue;
-    const colours = new Map<Cell, 0 | 1>([[start, 0]]);
-    const queue = [start];
-    while (queue.length > 0) {
-      const cell = queue.shift()!;
+    const members = new Set<Cell>([start]);
+    const groups: [Cell[], Cell[]] = [[start], []];
+    const queue: [Cell, 0 | 1][] = [[start, 0]];
+    for (let head = 0; head < queue.length; head++) {
+      const [cell, colour] = queue[head]!;
       coloured.add(cell);
+      const nextColour: 0 | 1 = colour === 0 ? 1 : 0;
       for (const next of links.get(cell)!) {
-        if (colours.has(next)) continue;
-        colours.set(next, colours.get(cell) === 0 ? 1 : 0);
-        queue.push(next);
+        if (members.has(next)) continue;
+        members.add(next);
+        groups[nextColour].push(next);
+        queue.push([next, nextColour]);
       }
     }
-    chains.push({
-      colours,
-      colourOf: (colour) => [...colours].filter(([, c]) => c === colour).map(([cell]) => cell),
-    });
+    chains.push({ members, groups });
   }
   return chains;
 }
@@ -298,9 +343,4 @@ function* combinations<T>(items: readonly T[], size: number, start = 0): Generat
   for (let index = start; index <= items.length - size; index++) {
     for (const rest of combinations(items, size - 1, index + 1)) yield [items[index]!, ...rest];
   }
-}
-
-/** Every pair of the items, in order. */
-function pairsOf<T>(items: readonly T[]): [T, T][] {
-  return items.flatMap((first, index) => items.slice(index + 1).map((second): [T, T] => [first, second]));
 }

@@ -22,8 +22,16 @@ export interface TargetValidationContext {
 export function validateTargetPuzzle(definition: unknown, { usedRepeatKeys }: TargetValidationContext): string[] {
   const puzzle = parsePuzzle(definition);
   if (!puzzle) return [SHAPE_PROBLEM];
+  return validateParsedTargetPuzzle(puzzle, repeatKeyOf(puzzle), usedRepeatKeys);
+}
+
+function validateParsedTargetPuzzle(
+  puzzle: TargetPuzzle,
+  repeatKey: string,
+  usedRepeatKeys: ReadonlySet<string>,
+): string[] {
   const problems = findPublishingProblems(puzzle);
-  if (usedRepeatKeys.has(repeatKeyOf(puzzle))) problems.push(`numbers and target "${repeatKeyOf(puzzle)}" used before`);
+  if (usedRepeatKeys.has(repeatKey)) problems.push(`numbers and target "${repeatKey}" used before`);
   return problems;
 }
 
@@ -54,12 +62,14 @@ export function validateTargetPuzzleFromPool(
   definition: unknown,
   { pool, usedRepeatKeys }: TargetValidationContext & { pool: TargetPool },
 ): string[] {
-  const problems = validateTargetPuzzle(definition, { usedRepeatKeys });
   const puzzle = parsePuzzle(definition);
-  if (problems.length > 0 || !puzzle) return problems;
-  const poolPuzzle = pool.puzzleFor(repeatKeyOf(puzzle));
-  if (!poolPuzzle) return [`numbers and target "${repeatKeyOf(puzzle)}" aren't in the puzzle pool`];
-  return isSamePuzzle(puzzle, poolPuzzle) ? [] : [`must be the pool's puzzle for "${repeatKeyOf(puzzle)}"`];
+  if (!puzzle) return [SHAPE_PROBLEM];
+  const repeatKey = repeatKeyOf(puzzle);
+  const problems = validateParsedTargetPuzzle(puzzle, repeatKey, usedRepeatKeys);
+  if (problems.length > 0) return problems;
+  const poolPuzzle = pool.puzzleFor(repeatKey);
+  if (!poolPuzzle) return [`numbers and target "${repeatKey}" aren't in the puzzle pool`];
+  return isSamePuzzle(puzzle, poolPuzzle) ? [] : [`must be the pool's puzzle for "${repeatKey}"`];
 }
 
 function isSamePuzzle(puzzle: TargetPuzzle, other: TargetPuzzle): boolean {

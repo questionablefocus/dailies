@@ -18,12 +18,21 @@ const POOL_SEED = "target-pool:v1";
  * and small numbers from two of each 1–10), then picks a target at random among the ones the deal makes with par 3–5.
  * A deal already used for that target, or already in the pool `MAX_PUZZLES_PER_DEAL` times, is dealt again.
  */
-export function buildTargetPool(size = POOL_SIZE, seed = POOL_SEED): TargetPuzzle[] {
+export function buildTargetPool(
+  size = POOL_SIZE,
+  seed = POOL_SEED,
+  maxAttempts = Math.max(size * 100, 10_000),
+): TargetPuzzle[] {
   const random = createSeededRandom(seed);
   const puzzles: TargetPuzzle[] = [];
   const repeatKeys = new Set<string>();
   const puzzlesPerDeal = new Map<string, number>();
+  let attempts = 0;
   while (puzzles.length < size) {
+    if (attempts >= maxAttempts) {
+      throw new Error(`Could only build ${puzzles.length} of ${size} Target puzzles after ${attempts} attempts`);
+    }
+    attempts += 1;
     const numbers = dealNumbers(random);
     const deal = numbers.join(" ");
     const timesDealt = puzzlesPerDeal.get(deal) ?? 0;

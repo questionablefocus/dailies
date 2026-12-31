@@ -108,6 +108,55 @@ describe("Solving a Sudoku like a player", () => {
       expert: 0,
     });
   });
+
+  it("collapses multiple consecutive elimination steps before a placement into one stuck point at the hardest grade", () => {
+    // Start from an easy puzzle whose solution is known, and force a medium elimination followed by a hard elimination
+    // before any placement happens, verifying both collapse into one stuck point credited to the hardest grade.
+    const givens = PUZZLE_NEEDING["naked single"]!;
+    const solution = countSolutions(givens).first!;
+    let phase = 0;
+    const eliminateWrongCandidate = (grid: Parameters<FindStep>[0]): Step | undefined => {
+      for (let cell = 0; cell < 81; cell++) {
+        if (grid.digits[cell] !== 0) continue;
+        const wrongCandidates = grid.candidates[cell]! & ~digitBit(Number(solution[cell]));
+        if (wrongCandidates !== 0) {
+          const lowestBit = wrongCandidates & -wrongCandidates;
+          return { kind: "eliminate", eliminations: [{ cell, digits: lowestBit }] };
+        }
+      }
+      return undefined;
+    };
+    const syntheticTechniques: Technique[] = [
+      {
+        name: "synthetic single",
+        grade: "easy",
+        find: (grid) => (phase < 2 ? undefined : techniqueNamed("naked single").find(grid)),
+      },
+      {
+        name: "synthetic medium elimination",
+        grade: "medium",
+        find: (grid) => {
+          if (phase !== 0) return undefined;
+          phase = 1;
+          return eliminateWrongCandidate(grid);
+        },
+      },
+      {
+        name: "synthetic hard elimination",
+        grade: "hard",
+        find: (grid) => {
+          if (phase !== 1) return undefined;
+          phase = 2;
+          return eliminateWrongCandidate(grid);
+        },
+      },
+    ];
+
+    const solve = solveLikeAPlayer(givens, syntheticTechniques);
+    expect(solve.solution).toBe(solution);
+    expect(solve.grade).toBe("hard");
+    expect(solve.stuckPointsByGrade).toEqual({ easy: 0, medium: 0, hard: 1, expert: 0 });
+  });
 });
 
 describe("Grading a Sudoku", () => {

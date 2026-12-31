@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 
 import { derivedGoalWordsOf } from "../../games/anagram/derived-goal-words";
 import { readAnagramPool } from "../anagram/pool";
-import { diskDataFiles } from "./load-word-lists";
+import { diskDataFiles } from "./disk-data-files";
 
 /**
  * SHA-256 of every pool puzzle's goal words as the frozen first rule works them out (`derived-goal-words.ts`), one line

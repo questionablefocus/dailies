@@ -21,11 +21,20 @@ const POOL_SEED = "sum-strike-pool:v2";
  * with `MIN_STRUCK_CELLS` to `MAX_STRUCK_CELLS` struck cells, kept only if it is a valid pool puzzle (see
  * `findPoolPuzzleProblems`) and not drawn before.
  */
-export function buildSumStrikePool(size = POOL_SIZE, seed = POOL_SEED): SumStrikePuzzle[] {
+export function buildSumStrikePool(
+  size = POOL_SIZE,
+  seed = POOL_SEED,
+  maxAttempts = Math.max(size * 10_000, 100_000),
+): SumStrikePuzzle[] {
   const random = createSeededRandom(seed);
   const puzzles: SumStrikePuzzle[] = [];
   const repeatKeys = new Set<string>();
+  let attempts = 0;
   while (puzzles.length < size) {
+    if (attempts >= maxAttempts) {
+      throw new Error(`Could only build ${puzzles.length} of ${size} Sum Strike puzzles after ${attempts} attempts`);
+    }
+    attempts += 1;
     const puzzle = randomPuzzle(random);
     const repeatKey = repeatKeyOf(puzzle);
     if (repeatKeys.has(repeatKey) || findPoolPuzzleProblems(puzzle).length > 0) continue;

@@ -1,5 +1,6 @@
+import { gameBySlug } from "../../games/catalog";
 import type { WordGuessPuzzle } from "../../games/word-guess/puzzle";
-import { pickUnused } from "../seeded-random";
+import { pickUnusedOrWarn, PoolExhaustedError } from "../seeded-random";
 
 export const WORD_GUESS_GENERATOR_VERSION = "word-guess@1";
 
@@ -9,7 +10,8 @@ export function generateWordGuessPuzzle(
   answers: readonly string[],
   usedAnswers: ReadonlySet<string>,
 ): WordGuessPuzzle {
-  const answer = pickUnused(seed, answers, usedAnswers);
-  if (answer === undefined) throw new Error("Every Guesswork answer has been used");
+  const gameName = gameBySlug["word-guess"].name;
+  const answer = pickUnusedOrWarn(seed, answers, usedAnswers, gameName);
+  if (answer === undefined) throw new PoolExhaustedError(`Every ${gameName} answer has been used`);
   return { answer };
 }

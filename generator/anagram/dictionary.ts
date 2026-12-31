@@ -1,4 +1,5 @@
 import { LETTER_COUNT, MIN_WORD_LENGTH } from "../../games/anagram/puzzle";
+import { popcount } from "../bits";
 
 /** The Wordsmith dictionary, indexed so the words a letter set can make are quick to find. */
 export interface AnagramDictionary {
@@ -13,7 +14,7 @@ export function createAnagramDictionary(words: readonly string[]): AnagramDictio
   const wordSet = new Set(words.filter((word) => word.length >= MIN_WORD_LENGTH));
   const wordsByLetterMask = groupWordsByLetterMask(wordSet);
   const pangramLetterSets = [...wordsByLetterMask.keys()]
-    .filter((mask) => countLetters(mask) === LETTER_COUNT)
+    .filter((mask) => popcount(mask) === LETTER_COUNT)
     .map(lettersOfMask);
   pangramLetterSets.sort();
 
@@ -59,12 +60,6 @@ function subsetsOf(mask: number | undefined): number[] {
   const subsets: number[] = [];
   for (let subset = mask; subset > 0; subset = (subset - 1) & mask) subsets.push(subset);
   return subsets;
-}
-
-function countLetters(mask: number): number {
-  let count = 0;
-  for (let remaining = mask; remaining > 0; remaining &= remaining - 1) count++;
-  return count;
 }
 
 function lettersOfMask(mask: number): string {

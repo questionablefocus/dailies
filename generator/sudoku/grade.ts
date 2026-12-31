@@ -55,15 +55,19 @@ export const TECHNIQUES: readonly Technique[] = [
 export interface HumanSolve {
   /** The 81 digits, if the techniques solve the grid. */
   solution: string | undefined;
-  /** The hardest technique used (by its place in `TECHNIQUES`), or undefined if nothing needed solving. */
+  /**
+   * The hardest technique used (by its place in `TECHNIQUES`), even if the solver later got stuck without finishing,
+   * or undefined if no step was made (for example bad givens or an already-solved grid).
+   */
   hardest: Technique | undefined;
   /** The puzzle's grade: the hardest technique's, or undefined if the techniques can't solve it or nothing needed solving. */
   grade: Grade | undefined;
   /**
-   * How many times the solver got stuck on singles, by the grade of the hardest technique it needed before it could
-   * place another digit. Each is a point where every simpler technique was stuck, so it doesn't count a step whose
-   * eliminations unlocked nothing, followed by another step of the same grade that did. The pool asks for several stuck
-   * points at a puzzle's grade, so a tier's puzzles need its techniques more than once.
+   * How many times the solver got stuck on placements and needed elimination techniques before it could place another
+   * digit, keyed by the grade of the hardest technique used during each stuck point. Consecutive elimination steps
+   * before the next placement collapse into a single stuck point so a step whose eliminations unlocked nothing isn't
+   * double-counted. The pool asks for several stuck points at a puzzle's grade, so a tier's puzzles need its techniques
+   * more than once.
    */
   stuckPointsByGrade: Readonly<Record<Grade, number>>;
 }
@@ -77,7 +81,7 @@ export function solveLikeAPlayer(givens: string, techniques: readonly Technique[
   const stuckPointsByGrade: Record<Grade, number> = { easy: 0, medium: 0, hard: 0, expert: 0 };
   if (!grid) return { solution: undefined, hardest: undefined, grade: undefined, stuckPointsByGrade };
   let hardestIndex = -1;
-  /** The place in `techniques` of the hardest technique since the last digit placed, while stuck on singles; -1 if none. */
+  /** The place in `techniques` of the hardest elimination technique since the last digit placed; -1 if none. */
   let hardestSincePlacing = -1;
   let stuck = false;
   while (!stuck && !isFull(grid) && !isBroken(grid)) {
@@ -85,7 +89,7 @@ export function solveLikeAPlayer(givens: string, techniques: readonly Technique[
     if (found) {
       applyStep(grid, found.step);
       hardestIndex = Math.max(hardestIndex, found.index);
-      if (techniques[found.index]!.grade !== "easy") {
+      if (found.step.kind !== "place") {
         hardestSincePlacing = Math.max(hardestSincePlacing, found.index);
       } else if (hardestSincePlacing >= 0) {
         stuckPointsByGrade[techniques[hardestSincePlacing]!.grade] += 1;

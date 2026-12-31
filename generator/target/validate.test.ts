@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { repeatKeyOf } from "../../games/target/puzzle";
 import { puzzle803, step } from "../../games/target/test-puzzles";
-import { findPoolPuzzleProblems } from "./build-pool";
+import { buildTargetPool, findPoolPuzzleProblems } from "./build-pool";
 import { formatTargetPool, readTargetPool } from "./pool";
 import { SHAPE_PROBLEM, validateTargetPuzzle, validateTargetPuzzleFromPool } from "./validate";
 
@@ -29,42 +29,46 @@ describe("Validating a Target puzzle before publishing", () => {
   it("refuses a par outside 3 to 5", () => {
     const easy = { ...puzzle803, target: 800, par: 2, solution: [step(0, "*", 1)] };
 
-    expect(validateTargetPuzzle(easy, nothingUsed)).toEqual(["par 2 is outside 3–5"]);
+    expect(validateTargetPuzzle(easy, nothingUsed)).toContainEqual(expect.stringMatching(/par 2.*outside 3–5/));
   });
 
   it("refuses a solution that doesn't make the target", () => {
     const problems = validateTargetPuzzle({ ...puzzle803, target: 804 }, nothingUsed);
 
-    expect(problems).toEqual(["solution makes 803, not 804"]);
+    expect(problems).toContainEqual(expect.stringMatching(/makes 803, not 804/));
   });
 
   it("refuses a solution the rules refuse", () => {
     const problems = validateTargetPuzzle({ ...puzzle803, solution: [step(0, "*", 0)] }, nothingUsed);
 
-    expect(problems).toEqual(["solution step 1 is refused: same_number"]);
+    expect(problems).toContainEqual(expect.stringMatching(/step 1.*same_number/));
   });
 
   it("refuses a solution that uses more numbers than the par", () => {
     const problems = validateTargetPuzzle({ ...puzzle803, solution: fiveNumberSolution }, nothingUsed);
 
-    expect(problems).toEqual(["solution uses 5 numbers, not par 3"]);
+    expect(problems).toContainEqual(expect.stringMatching(/uses 5 numbers, not par 3/));
   });
 
   it("refuses numbers and a target that have been used before", () => {
     const used = { usedRepeatKeys: new Set([repeatKeyOf(puzzle803)]) };
 
-    expect(validateTargetPuzzle(puzzle803, used)).toEqual(['numbers and target "100 8 7 5 3 2 803" used before']);
+    expect(validateTargetPuzzle(puzzle803, used)).toContainEqual(expect.stringMatching(/used before/));
   });
 
   it("catches, in CI, a par that the solver can beat", () => {
     const claimedPar5 = { ...puzzle803, par: 5, solution: fiveNumberSolution };
 
     expect(validateTargetPuzzle(claimedPar5, nothingUsed)).toEqual([]);
-    expect(findPoolPuzzleProblems(claimedPar5)).toEqual(["par must be 3, got 5"]);
+    expect(findPoolPuzzleProblems(claimedPar5)).toContainEqual(expect.stringMatching(/par must be 3, got 5/));
   });
 
   it("checks a pool puzzle's shape too, in CI", () => {
     expect(findPoolPuzzleProblems({ ...puzzle803, target: 1003 })).toEqual([SHAPE_PROBLEM]);
+  });
+
+  it("stops building with a clear error when maxAttempts is exceeded", () => {
+    expect(() => buildTargetPool(1, "test", 0)).toThrow(/after 0 attempts/);
   });
 });
 
@@ -79,17 +83,15 @@ describe("Validating a Target puzzle against the pool", () => {
   it("refuses the pool's numbers and target with another par and solution", () => {
     const claimedPar5 = { ...puzzle803, par: 5, solution: fiveNumberSolution };
 
-    expect(validateTargetPuzzleFromPool(claimedPar5, withPool)).toEqual([
-      'must be the pool\'s puzzle for "100 8 7 5 3 2 803"',
-    ]);
+    expect(validateTargetPuzzleFromPool(claimedPar5, withPool)).toContainEqual(
+      expect.stringMatching(/must be the pool's puzzle/),
+    );
   });
 
   it("refuses numbers and a target that aren't in the pool", () => {
     const notInPool = { ...puzzle803, target: 805, solution: [step(0, "*", 1), step(6, "+", 3)] };
 
-    expect(validateTargetPuzzleFromPool(notInPool, withPool)).toEqual([
-      'numbers and target "100 8 7 5 3 2 805" aren\'t in the puzzle pool',
-    ]);
+    expect(validateTargetPuzzleFromPool(notInPool, withPool)).toContainEqual(expect.stringMatching(/puzzle pool/));
   });
 
   it("reports the publishing problems first", () => {

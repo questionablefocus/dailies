@@ -1,6 +1,7 @@
 import { chooseGoalWords } from "../../games/anagram/goal-words";
 import type { AnagramPuzzle } from "../../games/anagram/puzzle";
-import { pickUnused } from "../seeded-random";
+import { gameBySlug } from "../../games/catalog";
+import { pickUnusedOrWarn, PoolExhaustedError } from "../seeded-random";
 import type { AnagramPool } from "./pool";
 
 /**
@@ -15,8 +16,9 @@ export async function generateAnagramPuzzle(
   pool: AnagramPool,
   usedLetterSets: ReadonlySet<string>,
 ): Promise<AnagramPuzzle> {
-  const letterSet = pickUnused(seed, pool.letterSets, usedLetterSets);
+  const gameName = gameBySlug.anagram.name;
+  const letterSet = pickUnusedOrWarn(seed, pool.letterSets, usedLetterSets, gameName);
   const puzzle = letterSet === undefined ? undefined : await pool.puzzleFor(letterSet);
-  if (!puzzle) throw new Error("Every Wordsmith letter set in the pool has been used");
+  if (!puzzle) throw new PoolExhaustedError(`Every ${gameName} letter set in the pool has been used`);
   return { ...puzzle, goalWords: chooseGoalWords(puzzle) };
 }

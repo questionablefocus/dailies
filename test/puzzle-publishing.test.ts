@@ -12,7 +12,7 @@ import type { DataFiles } from "../generator/data-files";
 import { NUMBER_CROSS_POOL_PATH, readNumberCrossPool } from "../generator/number-cross/pool";
 import { createPuzzleMakers, findScheduleProblems, type PuzzleMakers } from "../generator/puzzles";
 import { createPuzzleSeeder } from "../generator/seeded-random";
-import { readSudokuPool, SUDOKU_POOL_PATH } from "../generator/sudoku/pool";
+import { readSudokuPool, sudokuPoolPath } from "../generator/sudoku/pool";
 import { readSumStrikePool, SUM_STRIKE_POOL_PATH } from "../generator/sum-strike/pool";
 import { readTargetPool, TARGET_POOL_PATH } from "../generator/target/pool";
 import { WORD_GUESS_ANSWERS_FILE } from "../generator/word-guess/maker";
@@ -115,12 +115,18 @@ const unreadableDataFiles: DataFiles = {
 
 /** Every repeat key each game's maker can pick from: the bundled Guesswork answers and each pool's keys. */
 async function bundledRepeatKeys(): Promise<{ [G in GameSlug]: readonly string[] }> {
+  const sudokuKeys = await Promise.all(
+    DIFFICULTIES.map(
+      async (difficulty) =>
+        readSudokuPool(await bundledDataFiles.read(sudokuPoolPath(difficulty)), difficulty).repeatKeys,
+    ),
+  );
   return {
     "word-guess": parseWordList(await bundledDataFiles.read(WORD_GUESS_ANSWERS_FILE)),
     anagram: (await readAnagramPool(bundledDataFiles)).letterSets,
     target: readTargetPool(await bundledDataFiles.read(TARGET_POOL_PATH)).repeatKeys,
     "sum-strike": readSumStrikePool(await bundledDataFiles.read(SUM_STRIKE_POOL_PATH)).repeatKeys,
-    sudoku: readSudokuPool(await bundledDataFiles.read(SUDOKU_POOL_PATH)).repeatKeys,
+    sudoku: sudokuKeys.flat(),
     "number-cross": readNumberCrossPool(await bundledDataFiles.read(NUMBER_CROSS_POOL_PATH)).repeatKeys,
   };
 }
@@ -131,14 +137,18 @@ async function bundledRepeatKeys(): Promise<{ [G in GameSlug]: readonly string[]
  */
 async function twoUnusedRepeatKeysOfEach(): Promise<{ [G in GameSlug]: readonly string[] }> {
   const repeatKeys = await bundledRepeatKeys();
-  const sudokuPool = readSudokuPool(await bundledDataFiles.read(SUDOKU_POOL_PATH));
+  const sudokuUnused = await Promise.all(
+    DIFFICULTIES.map(async (difficulty) =>
+      readSudokuPool(await bundledDataFiles.read(sudokuPoolPath(difficulty)), difficulty).repeatKeys.slice(0, 2),
+    ),
+  );
   const numberCrossPool = readNumberCrossPool(await bundledDataFiles.read(NUMBER_CROSS_POOL_PATH));
   return {
     "word-guess": repeatKeys["word-guess"].slice(0, 2),
     anagram: repeatKeys.anagram.slice(0, 2),
     target: repeatKeys.target.slice(0, 2),
     "sum-strike": repeatKeys["sum-strike"].slice(0, 2),
-    sudoku: DIFFICULTIES.flatMap((difficulty) => sudokuPool.repeatKeysOf(difficulty).slice(0, 2)),
+    sudoku: sudokuUnused.flat(),
     "number-cross": SIZES.flatMap((size) => numberCrossPool.repeatKeysOf(size).slice(0, 2)),
   };
 }

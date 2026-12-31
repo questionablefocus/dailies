@@ -1,5 +1,6 @@
 import { MAX_TARGET, MIN_TARGET } from "../../games/target/puzzle";
 import type { Operator, Step } from "../../games/target/steps";
+import { popcount } from "../bits";
 
 /** The fewest starting numbers that make a target, and one way to make it with that many. */
 export interface ParSolution {
@@ -58,9 +59,14 @@ export function solveTarget(numbers: readonly number[], target: number): ParSolu
 /** Every non-empty set of the starting numbers, as bit masks, sets of one number first, then two, and so on. */
 function setsSmallestFirst(count: number): number[] {
   const sets = Array.from({ length: (1 << count) - 1 }, (_, index) => index + 1);
-  return sets.toSorted((first, second) => bitCount(first) - bitCount(second) || first - second);
+  return sets.toSorted((first, second) => popcount(first) - popcount(second) || first - second);
 }
 
+/**
+ * Every value `set` can make by combining its two-way splits using `+`, `*`, `-`, `/` (larger first for `-` and `/`,
+ * skipping `* 1` and `/ 1` which never improve a par). Inlines the four operations to avoid generator and object
+ * allocations for values that are already recorded or filtered out by `onlyTargets`.
+ */
 function valuesMadeBy(
   set: number,
   numbers: readonly number[],
@@ -68,20 +74,34 @@ function valuesMadeBy(
   onlyTargets: boolean,
 ): Map<number, Derivation> {
   const values = new Map<number, Derivation>();
-  if (bitCount(set) === 1) {
+  if (popcount(set) === 1) {
     const index = Math.log2(set);
     values.set(numbers[index]!, { kind: "starting", index });
     return values;
   }
   for (const [leftSet, rightSet] of splitsOf(set)) {
-    for (const leftValue of valuesBySet[leftSet]!.keys()) {
-      for (const rightValue of valuesBySet[rightSet]!.keys()) {
-        const left = { numbers: leftSet, value: leftValue };
-        const right = { numbers: rightSet, value: rightValue };
-        for (const combination of combinationsOf(left, right)) {
-          if (onlyTargets && !isPossibleTarget(combination.value)) continue;
-          if (!values.has(combination.value)) values.set(combination.value, combination.derivation);
-        }
+    const leftValues = valuesBySet[leftSet]!;
+    const rightValues = valuesBySet[rightSet]!;
+    for (const leftValue of leftValues.keys()) {
+      for (const rightValue of rightValues.keys()) {
+        const leftIsLarger = leftValue >= rightValue;
+        const largerValue = leftIsLarger ? leftValue : rightValue;
+        const smallerValue = leftIsLarger ? rightValue : leftValue;
+        const largerSet = leftIsLarger ? leftSet : rightSet;
+        const smallerSet = leftIsLarger ? rightSet : leftSet;
+        let larger: Made | undefined;
+        let smaller: Made | undefined;
+        const record = (value: number, operator: Operator) => {
+          if (onlyTargets && !isPossibleTarget(value)) return;
+          if (values.has(value)) return;
+          larger ??= { numbers: largerSet, value: largerValue };
+          smaller ??= { numbers: smallerSet, value: smallerValue };
+          values.set(value, { kind: "combined", left: larger, operator, right: smaller });
+        };
+        record(largerValue + smallerValue, "+");
+        if (smallerValue > 1) record(largerValue * smallerValue, "*");
+        if (largerValue > smallerValue) record(largerValue - smallerValue, "-");
+        if (smallerValue > 1 && largerValue % smallerValue === 0) record(largerValue / smallerValue, "/");
       }
     }
   }
@@ -96,22 +116,6 @@ function* splitsOf(set: number): Generator<[number, number]> {
   }
 }
 
-/**
- * Every positive whole number two values make, larger value first for subtraction and division. Multiplying or
- * dividing by 1 is skipped: it makes a value a smaller set already makes, so it never changes a par.
- */
-function* combinationsOf(first: Made, second: Made): Generator<{ value: number; derivation: Derivation }> {
-  const [larger, smaller] = first.value >= second.value ? [first, second] : [second, first];
-  const made = (value: number, operator: Operator) => ({
-    value,
-    derivation: { kind: "combined" as const, left: larger, operator, right: smaller },
-  });
-  yield made(larger.value + smaller.value, "+");
-  if (smaller.value > 1) yield made(larger.value * smaller.value, "*");
-  if (larger.value > smaller.value) yield made(larger.value - smaller.value, "-");
-  if (smaller.value > 1 && larger.value % smaller.value === 0) yield made(larger.value / smaller.value, "/");
-}
-
 function isPossibleTarget(value: number): boolean {
   return value >= MIN_TARGET && value <= MAX_TARGET;
 }
@@ -119,7 +123,7 @@ function isPossibleTarget(value: number): boolean {
 function parSolution(made: Made, valuesBySet: ValuesBySet, startingNumberCount: number): ParSolution {
   return {
     target: made.value,
-    par: bitCount(made.numbers),
+    par: popcount(made.numbers),
     solution: stepsToMake(made, valuesBySet, startingNumberCount),
   };
 }
@@ -142,10 +146,4 @@ function stepsToMake(made: Made, valuesBySet: ValuesBySet, startingNumberCount: 
 
   idOf(made);
   return steps;
-}
-
-function bitCount(set: number): number {
-  let count = 0;
-  for (let rest = set; rest > 0; rest &= rest - 1) count++;
-  return count;
 }
