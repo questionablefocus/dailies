@@ -216,7 +216,7 @@ games/               Pure game rules per game. No IO. Shared by UI, server and g
 server/              Bounded contexts (application services + D1 repositories)
   puzzles/           Puzzle Catalog: publish and look up puzzles
   access/            Access policy: which puzzles a player may open (free window, entitlements: everyone has the archive for now)
-  players/           Player identity (anonymous today, accounts later)
+  players/           Player identity: anonymous players and the accounts that claim them
   plays/             A player's attempt at a puzzle: progress and outcome
   publishing/        Tops up published puzzles (Cron Trigger), via the generator and the Puzzle Catalog
   stats/             Read models: player streaks and stats, global puzzle stats
@@ -519,7 +519,7 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
   - [x] Signing in with the Questionable Focus account: the auth client, sign-in, sign-out and the header's account menu, off in production until go-live
   - [x] Accounts claim players, so progress and streaks follow a signed-in player across devices
   - [x] Go-live: signing in is on in production (`AUTH_ISSUER` and the required `DAILIES_CLIENT_SECRET`); previews stay without it
-  - [x] Verified on production (the user, 2026-12-31): signing in and signing out work on dailies.questionablefocus.com
+  - [x] Verified on production (the user, 2026-12-31): signing in and signing out work on `dailies.questionablefocus.com`. Progress following to a second device wasn't part of that check; the Worker and end-to-end tests cover it
 - [x] **Fourth number game: Number Cross** (rules in §1.2, user request)
   - [x] Rules (`games/number-cross`): puzzle parsing, size by weekday, move log, places, mistakes and three lives, ruled-out numbers, restart, solved, outcome, share text
   - [x] Generator and solver (`generator/number-cross`): layouts, filling, uniqueness and deduction checks, grading by size, the pool, maker and validator (with the puzzle's date), CI check of the pool
