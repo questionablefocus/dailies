@@ -161,7 +161,7 @@ describe("removing a follower", () => {
 
     expect(response.status).toBe(200);
     expect(await answerTo(response)).toContain(
-      "Sam can follow you again with your code. To stop that, block them or get a new code. Nobody follows you yet.",
+      "Sam can follow you again with your code, unless you get a new one. If they do, you can block them. Nobody follows you yet.",
     );
     expect(await sam.following()).toContain("You don't follow anyone yet.");
   });

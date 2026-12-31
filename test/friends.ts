@@ -46,7 +46,7 @@ export function followerRow(name: string, { followedBack = false } = {}): string
 }
 
 function moreMenu(name: string, before = ""): string {
-  return `More ${before}${name} won't be able to follow you, and you'll stop following each other. Block ${name}`;
+  return `More ${before}${name} won't be able to follow you, and you'll stop following each other. Block`;
 }
 
 export function mainText(html: string): string {

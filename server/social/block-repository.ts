@@ -7,30 +7,38 @@ export interface BlockedPerson {
 /** What blocking did: blocked them, found the account at its cap, or found nobody in its lists with that ID. */
 export type Block = { outcome: "blocked" | "at-the-cap"; displayName: string } | { outcome: "not-in-your-lists" };
 
+/**
+ * Whether `them` (a profile, by the public ID `?2`) is someone the account `?1` follows or who follows it, and not the
+ * account itself: the only people it can block.
+ */
+const IS_THEM_IN_EITHER_LIST = `them.public_id = ?2 AND them.account_id <> ?1 AND (
+  EXISTS (SELECT 1 FROM follows WHERE follower_account_id = ?1 AND followed_account_id = them.account_id)
+  OR EXISTS (SELECT 1 FROM follows WHERE follower_account_id = them.account_id AND followed_account_id = ?1)
+)`;
+
 export function createBlockRepository(db: D1Database) {
   return {
     /**
      * Blocks someone who follows the account or whom it follows, in one batch: the block's insert, refused at
-     * `mostBlocks`, then the deletes of both follows, which run only if the block is there.
+     * `mostBlocks`, then the deletes of both follows, which run only if the block is there. A block already there
+     * (a follow an old Worker let through during a deploy) answers "blocked", never the cap.
      */
     async block(accountId: string, publicId: string, now: string, mostBlocks: number): Promise<Block> {
-      const them = "(SELECT account_id FROM friend_profiles WHERE public_id = ?2)";
-      const [found, inserted] = await db.batch<{ display_name: string }>([
+      const theirId = "(SELECT account_id FROM friend_profiles WHERE public_id = ?2)";
+      const [found, inserted] = await db.batch<{ display_name: string; blocked_already: number }>([
         db
           .prepare(
-            `SELECT display_name FROM friend_profiles AS them WHERE public_id = ?2 AND account_id <> ?1 AND (
-               EXISTS (SELECT 1 FROM follows WHERE follower_account_id = ?1 AND followed_account_id = them.account_id)
-               OR EXISTS (SELECT 1 FROM follows WHERE follower_account_id = them.account_id AND followed_account_id = ?1)
-             )`,
+            `SELECT display_name, EXISTS (
+               SELECT 1 FROM blocks WHERE blocker_account_id = ?1 AND blocked_account_id = them.account_id
+             ) AS blocked_already
+             FROM friend_profiles AS them WHERE ${IS_THEM_IN_EITHER_LIST}`,
           )
           .bind(accountId, publicId),
         db
           .prepare(
             `INSERT INTO blocks (blocker_account_id, blocked_account_id, blocked_public_id, created_at)
              SELECT ?1, them.account_id, them.public_id, ?3 FROM friend_profiles AS them
-             WHERE them.public_id = ?2 AND them.account_id <> ?1
-               AND (EXISTS (SELECT 1 FROM follows WHERE follower_account_id = ?1 AND followed_account_id = them.account_id)
-                 OR EXISTS (SELECT 1 FROM follows WHERE follower_account_id = them.account_id AND followed_account_id = ?1))
+             WHERE ${IS_THEM_IN_EITHER_LIST}
                AND (SELECT COUNT(*) FROM blocks WHERE blocker_account_id = ?1) < ?4
              ON CONFLICT DO NOTHING`,
           )
@@ -38,15 +46,15 @@ export function createBlockRepository(db: D1Database) {
         db
           .prepare(
             `DELETE FROM follows
-             WHERE ((follower_account_id = ?1 AND followed_account_id = ${them})
-                 OR (follower_account_id = ${them} AND followed_account_id = ?1))
-               AND EXISTS (SELECT 1 FROM blocks WHERE blocker_account_id = ?1 AND blocked_account_id = ${them})`,
+             WHERE ((follower_account_id = ?1 AND followed_account_id = ${theirId})
+                 OR (follower_account_id = ${theirId} AND followed_account_id = ?1))
+               AND EXISTS (SELECT 1 FROM blocks WHERE blocker_account_id = ?1 AND blocked_account_id = ${theirId})`,
           )
           .bind(accountId, publicId),
       ]);
       const person = found?.results[0];
       if (!person) return { outcome: "not-in-your-lists" };
-      const blocked = (inserted?.meta.changes ?? 0) > 0;
+      const blocked = person.blocked_already === 1 || (inserted?.meta.changes ?? 0) > 0;
       return { outcome: blocked ? "blocked" : "at-the-cap", displayName: person.display_name };
     },
 
@@ -63,11 +71,8 @@ export function createBlockRepository(db: D1Database) {
       return results.map((row) => ({ publicId: row.blocked_public_id, displayName: row.display_name }));
     },
 
-    /**
-     * Ends a block, by the public ID stored with it, bringing back no follow. Returns whom it was for (null for
-     * someone who has left), or undefined if the account had no such block.
-     */
-    async unblock(accountId: string, publicId: string): Promise<{ displayName: string | null } | undefined> {
+    /** Ends a block, by the public ID stored with it, bringing back no follow. Returns whom it was for, if anyone. */
+    async unblock(accountId: string, publicId: string): Promise<BlockedPerson | undefined> {
       const [found] = await db.batch<{ display_name: string | null }>([
         db
           .prepare(
@@ -81,7 +86,7 @@ export function createBlockRepository(db: D1Database) {
           .bind(accountId, publicId),
       ]);
       const row = found?.results[0];
-      return row && { displayName: row.display_name };
+      return row && { publicId, displayName: row.display_name };
     },
   };
 }

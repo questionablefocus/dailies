@@ -22,18 +22,13 @@ export type FriendsVisitor<T> =
 /**
  * Works out who is visiting a Friends page, for its loader. For an account, it reads the profile and, at the same
  * time, whatever else the page shows (`readPageData`), so a page is one round of reads. That read runs for an account
- * that hasn't started Friends too (it finds nothing, as such an account has no follows), the price of one round. A page
- * that shows nothing but the profile reads nothing else.
+ * that hasn't started Friends too (it finds nothing, as such an account has no follows or blocks), the price of one
+ * round.
  */
-export function friendsVisitor(context: Readonly<RouterContextProvider>): Promise<FriendsVisitor<undefined>>;
-export function friendsVisitor<T>(
-  context: Readonly<RouterContextProvider>,
-  readPageData: (social: Social, accountId: string) => Promise<T>,
-): Promise<FriendsVisitor<T>>;
 export async function friendsVisitor<T>(
   context: Readonly<RouterContextProvider>,
-  readPageData?: (social: Social, accountId: string) => Promise<T>,
-): Promise<FriendsVisitor<T | undefined>> {
+  readPageData: (social: Social, accountId: string) => Promise<T>,
+): Promise<FriendsVisitor<T>> {
   const session = context.get(sessionContext);
   const { signIn } = accountState(session, (await authClient()) !== null);
   if (signIn !== "signed-in" || !session) {
@@ -42,7 +37,7 @@ export async function friendsVisitor<T>(
   const { social } = createServices(env);
   const [profile, pageData] = await Promise.all([
     social.profileOf(session.accountId),
-    readPageData?.(social, session.accountId),
+    readPageData(social, session.accountId),
   ]);
   return profile ? { kind: "in-friends", session, profile, pageData } : { kind: "not-started", session };
 }

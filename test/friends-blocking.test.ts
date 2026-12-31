@@ -89,6 +89,27 @@ describe("blocking", () => {
   });
 });
 
+describe("blocking someone already blocked", () => {
+  it("answers that they're blocked, not the cap, when a follow got past the block (an old Worker in a deploy)", async () => {
+    const alex = await inFriendsAs("Alex");
+    const sam = await inFriendsAs("Sam");
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO blocks (blocker_account_id, blocked_account_id, blocked_public_id, created_at) VALUES (?, ?, ?, ?)",
+      ).bind(alex.accountId, sam.accountId, sam.publicId, new Date().toISOString()),
+      env.DB.prepare(
+        "INSERT INTO follows (follower_account_id, followed_account_id, created_at) VALUES (?, ?, ?)",
+      ).bind(sam.accountId, alex.accountId, new Date().toISOString()),
+    ]);
+
+    const response = await block(alex, sam, "followers");
+
+    expect(response.status).toBe(200);
+    expect(await answerTo(response)).toContain("You blocked Sam. Neither of you can follow the other now.");
+    expect(await alex.followers()).toContain("Nobody follows you yet.");
+  });
+});
+
 describe("the Blocked list", () => {
   it("lists the people you've blocked, and Unblock ends a block without bringing back any follow", async () => {
     const alex = await inFriendsAs("Alex");
@@ -101,7 +122,7 @@ describe("the Blocked list", () => {
 
     expect(listed).toContain("Blocked Sam Unblock");
     expect(response.status).toBe(200);
-    expect(await answerTo(response)).toContain("You unblocked Sam.");
+    expect(await answerTo(response)).toContain("Sam is unblocked.");
     expect(await alex.followers()).toContain("Nobody follows you yet.");
     expect(await answerTo(await sam.follow(alex.code))).toContain("You're following Alex.");
   });
@@ -127,7 +148,7 @@ describe("the Blocked list", () => {
     const response = await unblock(alex, sam.publicId);
 
     expect(listed).toContain("Blocked Someone who left Friends Unblock");
-    expect(await answerTo(response)).toContain("You unblocked someone who left Friends.");
+    expect(await answerTo(response)).toContain("Someone who left Friends is unblocked.");
   });
 });
 

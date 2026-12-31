@@ -39,18 +39,30 @@ export type FollowResult =
   | { kind: "answered"; profile: FriendProfile; following: number; answer: ChangeAnswer };
 
 /**
- * What a change on one of the Friends lists did (follow back, remove, unfollow): answered, or found nobody in the list
- * with that ID, or an account that hasn't started Friends.
+ * What a change on one of the Friends lists did (follow back, remove, unfollow, block): answered, or found nobody in
+ * the list with that ID, or an account that hasn't started Friends.
  */
 export type FriendsListChange =
   | { kind: "answered"; answer: ChangeAnswer }
   | { kind: "not-in-your-list" }
   | { kind: "not-started" };
 
-/** What a change in settings did (rename, New code): the profile as it is now and the answer, or no profile. */
+/**
+ * What a change in settings did (rename, New code, unblock): the profile as it is now and the answer, or the profile
+ * and nobody blocked with that ID, or no profile.
+ */
 export type SettingsChange =
   | { kind: "answered"; profile: FriendProfile; answer: ChangeAnswer }
+  | { kind: "not-in-your-list"; profile: FriendProfile }
   | { kind: "not-started" };
+
+/** How the Blocked list, and an unblock's answer, name someone who has left Friends since being blocked. */
+const SOMEONE_WHO_LEFT = "Someone who left Friends";
+
+/** The name to show for someone blocked: theirs now, or that they've left Friends. */
+export function blockedName(person: BlockedPerson): string {
+  return person.displayName ?? SOMEONE_WHO_LEFT;
+}
 
 /** One page of the account's followers, and which page it is, once a page past the last there can be is pulled back. */
 export type FollowersPageShown = FollowersPage & { page: number };
@@ -202,8 +214,9 @@ export function createSocial(db: D1Database) {
 
     /**
      * Stops someone following the account; nobody is told. The answer says how they can follow again, if they can, and
-     * how to stop that: from their Followers page if the account follows them (Block stops it), or else with its code
-     * (Block or New code), unless it has 500 followers or more now, when a code brings it no more.
+     * how to stop that: from their Followers page if the account follows them (Block, from Following, stops it), or
+     * else with its code (New code stops it, and Block can follow if they do), unless it has 500 followers or more now,
+     * when a code brings it no more.
      */
     async removeFollower(accountId: string, publicId: string): Promise<FriendsListChange> {
       const [profile, removed] = await Promise.all([
@@ -222,13 +235,15 @@ export function createSocial(db: D1Database) {
         return answeredListChange(note(`${displayName} no longer follows you.`));
       }
       return answeredListChange(
-        note(`${displayName} can follow you again with your code. To stop that, block them or get a new code.`),
+        note(
+          `${displayName} can follow you again with your code, unless you get a new one. If they do, you can block them.`,
+        ),
       );
     },
 
     /**
-     * Blocks someone who follows the account or whom it follows (no one else), at most 100: neither can follow the
-     * other while the block stands, and the follows either way go. Nobody is told.
+     * Blocks someone who follows the account or whom it follows (no one else), at most `MOST_BLOCKS` people: neither can
+     * follow the other while the block stands, and the follows either way go. Nobody is told.
      */
     async block(accountId: string, publicId: string, now: Date): Promise<FriendsListChange> {
       const [profile, blocked] = await Promise.all([
@@ -255,11 +270,11 @@ export function createSocial(db: D1Database) {
     },
 
     /** Ends a block by its stored public ID; no follow comes back. */
-    async unblock(accountId: string, publicId: string): Promise<FriendsListChange> {
+    async unblock(accountId: string, publicId: string): Promise<SettingsChange> {
       const [profile, unblocked] = await Promise.all([profiles.find(accountId), blocks.unblock(accountId, publicId)]);
       if (!profile) return { kind: "not-started" };
-      if (!unblocked) return { kind: "not-in-your-list" };
-      return answeredListChange(note(`You unblocked ${unblocked.displayName ?? "someone who left Friends"}.`));
+      if (!unblocked) return { kind: "not-in-your-list", profile };
+      return { kind: "answered", profile, answer: note(`${blockedName(unblocked)} is unblocked.`) };
     },
 
     /** Stops following someone by their public ID. */
@@ -314,8 +329,9 @@ export function createSocial(db: D1Database) {
     },
 
     /**
-     * Leaves Friends: the account's code is retired, its follows either way and its profile deleted, at once and
-     * without notice. It can start again a day later, with a new code and public ID.
+     * Leaves Friends: the account's code is retired, and its follows either way, the blocks it made and its profile
+     * deleted, at once and without notice; blocks others made of it stay. It can start again a day later, with a new
+     * code and public ID.
      */
     async leave(accountId: string, now: Date): Promise<LeaveResult> {
       if (!(await profiles.leave(accountId, now.toISOString()))) return { kind: "not-started" };

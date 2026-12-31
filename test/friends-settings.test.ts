@@ -250,7 +250,11 @@ describe("the settings page", () => {
   });
 });
 
-/** The database, except that its first read of an account's last given-up code answers "never", as a stale read would. */
+/**
+ * The database, except that its first read of an account's last given-up code answers "never", as a stale read would.
+ * It stands in for `profiles.lastRetiredAt` (in server/social/profile-repository.ts), found by its SQL's
+ * `MAX(retired_at)` and read with `.first()`: change that read and this must change with it.
+ */
 function withAStaleRetiredRead(db: D1Database): D1Database {
   let stale = true;
   return new Proxy(db, {

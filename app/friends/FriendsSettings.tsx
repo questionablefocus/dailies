@@ -1,9 +1,10 @@
 import { Form, Link, useNavigation } from "react-router";
 
-import type { BlockedPerson, ChangeAnswer } from "../../server/social/social";
-import { BUTTON_CLASS, CARD_CLASS, ROW_BUTTON_CLASS } from "./classes";
+import { type BlockedPerson, blockedName, type ChangeAnswer } from "../../server/social/social";
+import { BUTTON_CLASS, CARD_CLASS } from "./classes";
 import { DisplayNameField } from "./DisplayNameField";
 import { FriendsAnswer } from "./FriendsAnswer";
+import { PersonChangeForm } from "./PersonChangeForm";
 
 /** Settings as the page shows them: the name friends see, what's in the name box, the code and Leave's confirmation. */
 export interface SettingsShown {
@@ -105,26 +106,18 @@ function BlockedList({ blocked, submitting }: { blocked: BlockedPerson[]; submit
         <p className="mt-1 text-sm text-stone-600">You haven't blocked anyone.</p>
       ) : (
         <ul aria-labelledby="blocked" className="mt-2 divide-y divide-stone-200">
-          {blocked.map((person) => {
-            const name = person.displayName ?? "Someone who left Friends";
-            return (
-              <li key={person.publicId} className="flex min-h-11 items-center gap-2 py-1">
-                <span className="min-w-0 flex-1 truncate">{name}</span>
-                <Form method="post">
-                  <input type="hidden" name="intent" value="unblock" />
-                  <input type="hidden" name="person" value={person.publicId} />
-                  <button
-                    type="submit"
-                    aria-label={`Unblock ${name}`}
-                    disabled={submitting}
-                    className={ROW_BUTTON_CLASS}
-                  >
-                    Unblock
-                  </button>
-                </Form>
-              </li>
-            );
-          })}
+          {blocked.map((person) => (
+            <li key={person.publicId} className="flex min-h-11 items-center gap-2 py-1">
+              <span className="min-w-0 flex-1 truncate">{blockedName(person)}</span>
+              <PersonChangeForm
+                intent="unblock"
+                personId={person.publicId}
+                personName={blockedName(person)}
+                action="Unblock"
+                submitting={submitting}
+              />
+            </li>
+          ))}
         </ul>
       )}
     </section>

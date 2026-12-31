@@ -1,8 +1,9 @@
-import { Form, Link, useNavigation } from "react-router";
+import { Link, useNavigation } from "react-router";
 
 import type { ChangeAnswer, Follower } from "../../server/social/social";
-import { CARD_CLASS, ROW_BUTTON_CLASS } from "./classes";
+import { CARD_CLASS } from "./classes";
 import { FriendsAnswer } from "./FriendsAnswer";
+import { PersonChangeForm } from "./PersonChangeForm";
 import { BlockForm, RowMenu } from "./RowMenu";
 
 interface FollowersListProps {
@@ -49,32 +50,22 @@ function FollowerRow({ person, submitting }: { person: Follower; submitting: boo
       {person.followedBack ? (
         <span className="inline-flex min-h-11 items-center px-2 text-sm text-stone-600">Following</span>
       ) : (
-        <Form method="post">
-          <input type="hidden" name="intent" value="follow-back" />
-          <input type="hidden" name="person" value={person.publicId} />
-          <button
-            type="submit"
-            aria-label={`Follow back ${person.displayName}`}
-            disabled={submitting}
-            className={ROW_BUTTON_CLASS}
-          >
-            Follow back
-          </button>
-        </Form>
+        <PersonChangeForm
+          intent="follow-back"
+          personId={person.publicId}
+          personName={person.displayName}
+          action="Follow back"
+          submitting={submitting}
+        />
       )}
       <RowMenu person={person}>
-        <Form method="post">
-          <input type="hidden" name="intent" value="remove" />
-          <input type="hidden" name="person" value={person.publicId} />
-          <button
-            type="submit"
-            aria-label={`Remove ${person.displayName}`}
-            disabled={submitting}
-            className={ROW_BUTTON_CLASS}
-          >
-            Remove
-          </button>
-        </Form>
+        <PersonChangeForm
+          intent="remove"
+          personId={person.publicId}
+          personName={person.displayName}
+          action="Remove"
+          submitting={submitting}
+        />
         <BlockForm person={person} submitting={submitting} />
       </RowMenu>
     </li>
