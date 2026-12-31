@@ -297,3 +297,31 @@ test("a save another save of the play beat is sent again at once, and only once"
   await page.clock.runFor(1_000);
   expect(await saves.sent()).toBe(2);
 });
+
+test("going to the home page doesn't wait out a server's wait after a 429 that runs past the give-up", async ({
+  page,
+  today,
+}) => {
+  await stopTheClock(page);
+  const [move] = solvingMoves(today);
+  await page.route(
+    SAVES,
+    (route) =>
+      route.fulfill({
+        status: 429,
+        headers: { "Retry-After": "30" },
+        contentType: "application/json",
+        body: '{"error":"rate_limited"}',
+      }),
+    { times: 1 },
+  );
+  const refused = page.waitForResponse((response) => response.url().endsWith("/play") && response.status() === 429);
+  await makeMove(page, move!);
+  await hideThePage(page);
+  await refused;
+
+  // The page's clock is stopped, so only a flush that gives up at once lets the home page load.
+  await page.getByRole("link", { name: "Dailies", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/$/);
+});

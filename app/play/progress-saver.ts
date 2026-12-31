@@ -34,11 +34,12 @@ export interface ProgressSaver {
    */
   pause(): void;
   /**
-   * Resolves once the progress kept in this browser has been sent: at once when there's none, otherwise when the
-   * queue is empty or a save didn't go through. It sends now, or after a save already on its way, keeping the
-   * server's wait after a 429.
+   * Resolves once the progress kept in this browser has been sent: at once when there's none, or when the server's
+   * wait after a 429 runs past `giveUpAfterMs`; otherwise when the queue is empty or a save didn't go through. It
+   * sends now (bringing forward a retry waiting after a failed save), or after a save already on its way, or once the
+   * server's wait after a 429 is over.
    */
-  flush(): Promise<void>;
+  flush(giveUpAfterMs: number): Promise<void>;
 }
 
 interface ProgressSaverOptions {
@@ -206,8 +207,10 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
       clearTimeout(sendTimer);
       sendTimer = undefined;
     },
-    flush() {
+    flush(giveUpAfterMs) {
       if (!sending && readUnsentProgress(puzzle).length === 0) return Promise.resolve();
+      // Nothing can be sent before the server's wait is over, so there's no point holding the next page for it.
+      if (waitingUntil > Date.now() + giveUpAfterMs) return Promise.resolve();
       const flushed = new Promise<void>((resolve) => flushesWaiting.push(resolve));
       sendIn(0);
       return flushed;
@@ -300,5 +303,5 @@ export function whileOpen(saver: ProgressSaver): () => void {
  */
 export async function sendOpenPuzzlesProgress({ giveUpAfterMs }: { giveUpAfterMs: number }): Promise<void> {
   const givenUp = new Promise<void>((resolve) => setTimeout(resolve, giveUpAfterMs));
-  await Promise.race([Promise.all([...openPuzzleSavers].map((saver) => saver.flush())), givenUp]);
+  await Promise.race([Promise.all([...openPuzzleSavers].map((saver) => saver.flush(giveUpAfterMs))), givenUp]);
 }
