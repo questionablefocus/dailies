@@ -3,7 +3,8 @@ import { type BrowserContext, expect } from "@playwright/test";
 import { scoreWord } from "../games/anagram/scoring";
 import { earliestFirstPuzzleDate } from "../games/catalog";
 import { addDays } from "../server/shared/calendar-date";
-import { PLAYER_COOKIE, progressSaved, todaysDate } from "./support/daily-puzzle";
+import { flushProgressSave, PLAYER_COOKIE, progressSaved, todaysDate } from "./support/daily-puzzle";
+import { howToPlaySeen } from "./support/how-to-play";
 import { test as base } from "./support/test";
 import {
   enterWord,
@@ -19,9 +20,12 @@ import {
 const playerCookie = async (context: BrowserContext) =>
   (await context.cookies()).find((cookie) => cookie.name === PLAYER_COOKIE);
 
-test("a first-time visitor keeps the identity from their first visit, and finds their progress after a reload", async ({
+test("a first-time visitor keeps their identity and sees their saved progress in a fresh browser with only that cookie", async ({
   page,
   context,
+  browser,
+  baseURL,
+  extraHTTPHeaders,
   today,
   isMobile,
 }) => {
@@ -29,22 +33,27 @@ test("a first-time visitor keeps the identity from their first visit, and finds 
   expect(firstVisitCookie).toMatchObject({ httpOnly: true, secure: true, path: "/" });
 
   const word = shortestWord(today.definition);
-  const saved = progressSaved(page, today.date);
   await enterWord(page, word);
-  await saved;
+  await flushProgressSave(page, today.date);
   expect((await playerCookie(context))?.value).toBe(firstVisitCookie?.value);
 
-  // No unsent progress left in the browser: the progress shown after the reload comes from the server, for this player.
-  await page.evaluate(() => {
-    for (const key of Object.keys(localStorage).filter((each) => each.startsWith("dailies:unsent-progress"))) {
-      localStorage.removeItem(key);
-    }
+  // Open a brand-new context with no localStorage from the first tab and ONLY the first-visit player cookie:
+  // the progress shown must come from the server for that identity.
+  const freshContext = await browser.newContext({
+    baseURL,
+    extraHTTPHeaders,
+    storageState: howToPlaySeen(baseURL!),
   });
-  await page.reload();
-  await page.waitForLoadState("networkidle");
+  try {
+    await freshContext.addCookies([firstVisitCookie!]);
+    const freshPage = await freshContext.newPage();
+    await openWordsmith(freshPage);
 
-  await expect(progress(page)).toContainText(`Score ${scoreWord(word)}`);
-  await expectFoundWords(page, isMobile, [word]);
+    await expect(progress(freshPage)).toContainText(`Score ${scoreWord(word)}`);
+    await expectFoundWords(freshPage, isMobile, [word]);
+  } finally {
+    await freshContext.close();
+  }
 });
 
 base(

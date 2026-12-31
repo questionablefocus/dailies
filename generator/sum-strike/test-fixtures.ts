@@ -26,7 +26,7 @@ export function swappableBlockIn(solution: readonly (readonly boolean[])[]): Cel
 
 /** The puzzle with a swappable block of 5s, so its solution is no longer the only one. */
 export function withSwappableBlock(puzzle: SumStrikePuzzle): SumStrikePuzzle {
-  const grid = structuredClone(puzzle.grid);
+  const grid = puzzle.grid.map((row) => [...row]);
   for (const [row, column] of swappableBlockIn(puzzle.solution)) grid[row]![column] = 5;
   return { grid, solution: puzzle.solution };
 }

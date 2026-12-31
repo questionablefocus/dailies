@@ -1,7 +1,8 @@
 import { expect } from "@playwright/test";
 
 import { MAX_MOVES } from "../games/sum-strike/progress";
-import { boxOf, progressSaved, UNTIL_SAVED } from "./support/daily-puzzle";
+import { boxOf, flushProgressSave, hidePage, progressSaved, saveProgressViaApi } from "./support/daily-puzzle";
+import { howToPlaySeen } from "./support/how-to-play";
 import {
   cell,
   cellsOf,
@@ -9,12 +10,14 @@ import {
   feedback,
   lives,
   modeSwitch,
+  openSumStrike,
   result,
   rowTarget,
   savedMoves,
   tapCells,
   test,
 } from "./support/sum-strike";
+import { test as base } from "./support/test";
 
 test("striking out every cell the solution strikes solves the puzzle, and it stays solved after a reload", async ({
   page,
@@ -22,12 +25,14 @@ test("striking out every cell the solution strikes solves the puzzle, and it sta
 }) => {
   const { struck } = cellsOf(today.definition);
 
+  const saved = progressSaved(page, today.date);
   await tapCells(page, struck);
+  await saved;
 
   await expect(result(page)).toContainText("Solved without a mistake!");
   await expect(result(page).getByRole("heading", { name: "Solved without a mistake!" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Share" })).toBeVisible();
-  await expect.poll(async () => (await savedMoves(page, today.date))?.length).toBe(struck.length);
+  expect(await savedMoves(page, today.date)).toHaveLength(struck.length);
   await page.reload();
   await expect(result(page)).toContainText("Solved without a mistake!");
 });
@@ -41,8 +46,8 @@ test("a row shows complete once its digits add up to its target", async ({ page,
   await expect(rowTarget(page, 0)).toHaveAccessibleName(/^Row 1 target \d+, complete$/);
 });
 
-test("each row's target is on its left and each column's above it", async ({ page }) => {
-  await page.goto("/sum-strike");
+base("each row's target is on its left and each column's above it", async ({ page }) => {
+  await openSumStrike(page);
   const rowStart = await boxOf(cell(page, [2, 0]));
   const rowTargetBox = await boxOf(rowTarget(page, 2));
   const columnStart = await boxOf(cell(page, [0, 4]));
@@ -143,9 +148,8 @@ test("after three mistakes the board locks until the player restarts with three 
   await expect(
     page.getByRole("table", { name: "Grid" }).getByRole("button", { name: /row 1, column 1/ }),
   ).toBeFocused();
-  await expect
-    .poll(async () => (await savedMoves(page, today.date))?.at(-1), UNTIL_SAVED)
-    .toEqual({ action: "restart" });
+  await flushProgressSave(page, today.date);
+  expect((await savedMoves(page, today.date))?.at(-1)).toEqual({ action: "restart" });
   await page.reload();
   await expect(lives(page, 3)).toBeAttached();
 });
@@ -211,6 +215,43 @@ test("the third mistake says the player is out of lives and can restart", async 
   await expect(feedback(page)).toHaveText("That number stays in. Out of lives. Restart to try again.");
 });
 
+test("when two devices make different strikes, the second snaps to what was saved first", async ({
+  page,
+  context,
+  browser,
+  baseURL,
+  extraHTTPHeaders,
+  today,
+}) => {
+  const [firstStrike, secondStrike] = cellsOf(today.definition).struck;
+  const otherDevice = await browser.newContext({
+    baseURL,
+    extraHTTPHeaders,
+    storageState: howToPlaySeen(baseURL!),
+  });
+  try {
+    await otherDevice.addCookies(await context.cookies());
+    const otherTab = await otherDevice.newPage();
+    await openSumStrike(otherTab);
+
+    await cell(page, firstStrike!).click();
+    await flushProgressSave(page, today.date);
+
+    const refused = otherTab.waitForResponse(
+      (response) => response.url().endsWith("/play") && response.status() === 409,
+    );
+    await cell(otherTab, secondStrike!).click();
+    await hidePage(otherTab);
+    await refused;
+
+    await expect(cell(otherTab, firstStrike!)).toHaveAccessibleName(/, struck out$/);
+    await expect(cell(otherTab, secondStrike!)).not.toHaveAccessibleName(/, struck out$/);
+    expect(await savedMoves(page, today.date)).toEqual([{ action: "strike", cell: firstStrike }]);
+  } finally {
+    await otherDevice.close();
+  }
+});
+
 test("moves made offline are saved once the browser is back online", async ({ page, context, today }) => {
   const [struckCell] = cellsOf(today.definition).struck;
   await context.setOffline(true);
@@ -252,10 +293,7 @@ test("a play that has made every move a log can hold says it can't be finished",
     action: index % 2 === 0 ? "circle" : "uncircle",
     cell: keptCell,
   }));
-  const saved = await page.request.put(`/api/v1/games/sum-strike/puzzles/${today.date}/play`, {
-    data: { progress: { moves: toggling }, localDate: today.date },
-  });
-  expect(saved.ok()).toBe(true);
+  await saveProgressViaApi(page, "sum-strike", today.date, { moves: toggling });
 
   await page.reload();
 

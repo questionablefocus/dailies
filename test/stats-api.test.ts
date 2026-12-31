@@ -1,80 +1,39 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { GameSlug } from "../games/catalog";
-import { restart, strike, STRUCK_CELLS, threeMistakes } from "../games/sum-strike/test-puzzles";
-import { storePlaySavedWithBankedTries } from "./stored-target-plays";
+import {
+  guessworkPlays,
+  numberCrossPlays,
+  sudokuPlays,
+  sumStrikePlays,
+  targetPlays,
+  wordsmithPlays,
+} from "./fixture-plays";
+import { storePlaySavedWithBankedTries } from "./legacy-plays";
 import {
   daysFromToday,
-  fixtureAnagramPuzzleOn,
-  fixtureAnswerOn,
-  fixtureGoalWordsOn,
-  fixtureTargetPuzzleOn,
   newPlayer,
+  type Player,
+  type ProgressOn,
   publishFixturePuzzle,
   requestAsPlayer,
-  solvingNumberCrossMovesOn,
-  solvingSudokuMovesOn,
-  wrongNumberCrossMoveOn,
 } from "./support";
 
 const today = () => daysFromToday(0);
 
-/** A play of a puzzle, given the puzzle's date: each day has its own fixture answer and letters. */
-type ProgressOn = (date: string) => unknown;
-
-const solvedInOne: ProgressOn = (date) => ({ guesses: [fixtureAnswerOn(date)] });
-const solvedInTwo: ProgressOn = (date) => ({ guesses: ["slate", fixtureAnswerOn(date)] });
-const solvedInFour: ProgressOn = (date) => ({ guesses: ["slate", "pious", "house", fixtureAnswerOn(date)] });
-const lost: ProgressOn = () => ({ guesses: ["slate", "pious", "house", "plant", "mouse", "light"] });
-const stillGuessing: ProgressOn = () => ({ guesses: ["slate"] });
-
-/** Fixture Wordsmith puzzles: max score 39, so "Getting going" is 2 points and "Wordy" 12. */
-const pangramOnly: ProgressOn = (date) => ({ foundWords: fixtureAnagramPuzzleOn(date).pangrams }); // 14 points: Wordy
-const twoShortWords: ProgressOn = () => ({ foundWords: ["acre", "care"] }); // 2 points: Getting going
-const oneShortWord: ProgressOn = () => ({ foundWords: ["acre"] }); // 1 point: Warming up
-const goalWordsOnly: ProgressOn = (date) => ({ foundWords: fixtureGoalWordsOn(date) }); // 37 points: Lexicon, done
-
-/** Fixture Target puzzles share the numbers 100 8 7 5 3 2 (par 3); today's target is 803. */
-const startedNotSolved: ProgressOn = () => ({ started: true, steps: [] });
-const solvedOnPar: ProgressOn = (date) => ({ started: true, steps: fixtureTargetPuzzleOn(date).solution });
-/** Today only: makes 803 as 100 × 8 + (5 − 2), with 4 numbers. */
-const solvedOverParToday: ProgressOn = () => ({
-  started: true,
-  steps: [
-    { left: 0, operator: "*", right: 1 },
-    { left: 3, operator: "-", right: 5 },
-    { left: 6, operator: "+", right: 7 },
-  ],
-});
-
-/** Fixture Sum Strike puzzles strike out `strikePuzzle`'s cells every day, whatever their digits. */
-const struckEveryCell: ProgressOn = () => ({ moves: STRUCK_CELLS.map(strike) });
-const mistakeThenSolved: ProgressOn = () => ({ moves: [threeMistakes[0]!, ...STRUCK_CELLS.map(strike)] });
-const restartedThenSolved: ProgressOn = () => ({ moves: [...threeMistakes, restart, ...STRUCK_CELLS.map(strike)] });
-const oneStrike: ProgressOn = () => ({ moves: [strike(STRUCK_CELLS[0]!)] });
-
-/** Sudoku fixtures fill the same empty cells every day, with the day's digits; the first move alone doesn't solve it. */
-const solvedSudoku: ProgressOn = (date) => ({ moves: solvingSudokuMovesOn(date) });
-const oneSudokuMove: ProgressOn = (date) => ({ moves: solvingSudokuMovesOn(date).slice(0, 1) });
-
-const solvedNumberCross: ProgressOn = (date) => ({ moves: solvingNumberCrossMovesOn(date) });
-const mistakeThenSolvedNumberCross: ProgressOn = (date) => ({
-  moves: [wrongNumberCrossMoveOn(date), ...solvingNumberCrossMovesOn(date)],
-});
-const oneNumberCrossMistake: ProgressOn = (date) => ({ moves: [wrongNumberCrossMoveOn(date)] });
-
-type Player = Awaited<ReturnType<typeof newPlayer>>;
+const { solvedInOne, solvedInTwo, solvedInFour, lost, oneGuess: stillGuessing } = guessworkPlays;
+const { pangramOnly, twoShortWords, oneShortWord, goalWordsOnly } = wordsmithPlays;
+const { startedNotSolved, solvedOnPar, solvedOverParToday } = targetPlays;
+const { solvedMistakeFree: struckEveryCell, mistakeThenSolved, restartedThenSolved, oneStrike } = sumStrikePlays;
+const { solved: solvedSudoku, oneMove: oneSudokuMove } = sudokuPlays;
+const {
+  solved: solvedNumberCross,
+  mistakeThenSolved: mistakeThenSolvedNumberCross,
+  oneMistake: oneNumberCrossMistake,
+} = numberCrossPlays;
 
 async function expectSaved(response: Promise<Response>) {
   expect((await response).status).toBe(200);
-}
-
-/** Plays the puzzle from each of `daysAgo` on its own day, one after another. */
-async function playOnTheDay(player: Player, game: GameSlug, daysAgo: number[], progress: ProgressOn) {
-  await player.playEachOnTheDay(
-    game,
-    daysAgo.map((days) => ({ date: daysFromToday(-days), progress: progress(daysFromToday(-days)) })),
-  );
 }
 
 async function playByNewPlayers(game: GameSlug, date: string, progresses: ProgressOn[]) {
@@ -192,14 +151,14 @@ describe("GET /api/v1/me/stats", () => {
 
   it("counts consecutive days played on the day, up to today", async () => {
     const player = await newPlayer();
-    await playOnTheDay(player, "word-guess", [3, 2, 1, 0], solvedInOne);
+    await player.playOnTheDay("word-guess", [3, 2, 1, 0], solvedInOne);
 
     expect(await statsOf(player, "word-guess")).toMatchObject({ puzzlesPlayed: 4, currentStreak: 4, bestStreak: 4 });
   });
 
   it("keeps the streak alive while today's puzzle isn't done yet", async () => {
     const player = await newPlayer();
-    await playOnTheDay(player, "word-guess", [2, 1], solvedInOne);
+    await player.playOnTheDay("word-guess", [2, 1], solvedInOne);
     await expectSaved(player.saveProgress("word-guess", today(), stillGuessing(today())));
 
     expect(await statsOf(player, "word-guess")).toMatchObject({ currentStreak: 2, bestStreak: 2 });
@@ -207,21 +166,21 @@ describe("GET /api/v1/me/stats", () => {
 
   it("breaks the streak on a missed day but remembers the best one", async () => {
     const player = await newPlayer();
-    await playOnTheDay(player, "word-guess", [5, 4, 3, 1], solvedInOne);
+    await player.playOnTheDay("word-guess", [5, 4, 3, 1], solvedInOne);
 
     expect(await statsOf(player, "word-guess")).toMatchObject({ currentStreak: 1, bestStreak: 3 });
   });
 
   it("ends the streak once yesterday was missed", async () => {
     const player = await newPlayer();
-    await playOnTheDay(player, "word-guess", [3, 2], solvedInOne);
+    await player.playOnTheDay("word-guess", [3, 2], solvedInOne);
 
     expect(await statsOf(player, "word-guess")).toMatchObject({ currentStreak: 0, bestStreak: 2 });
   });
 
   it("doesn't count an earlier puzzle played later toward the streak", async () => {
     const player = await newPlayer();
-    await playOnTheDay(player, "word-guess", [2], solvedInOne);
+    await player.playOnTheDay("word-guess", [2], solvedInOne);
     await expectSaved(player.saveProgress("word-guess", daysFromToday(-1), solvedInOne(daysFromToday(-1))));
 
     expect(await statsOf(player, "word-guess")).toMatchObject({ puzzlesPlayed: 2, currentStreak: 0, bestStreak: 1 });
@@ -229,11 +188,11 @@ describe("GET /api/v1/me/stats", () => {
 
   it("reports Guesswork wins, win percentage, guess distribution and win streaks", async () => {
     const player = await newPlayer();
-    await playOnTheDay(player, "word-guess", [4], solvedInTwo);
-    await playOnTheDay(player, "word-guess", [3], lost);
-    await playOnTheDay(player, "word-guess", [2], solvedInOne);
-    await playOnTheDay(player, "word-guess", [1], solvedInFour);
-    await playOnTheDay(player, "word-guess", [0], solvedInTwo);
+    await player.playOnTheDay("word-guess", [4], solvedInTwo);
+    await player.playOnTheDay("word-guess", [3], lost);
+    await player.playOnTheDay("word-guess", [2], solvedInOne);
+    await player.playOnTheDay("word-guess", [1], solvedInFour);
+    await player.playOnTheDay("word-guess", [0], solvedInTwo);
 
     expect(await statsOf(player, "word-guess")).toEqual({
       game: "word-guess",
@@ -251,8 +210,8 @@ describe("GET /api/v1/me/stats", () => {
 
   it("ends the win streak when today's puzzle is lost, but not the daily streak", async () => {
     const player = await newPlayer();
-    await playOnTheDay(player, "word-guess", [2, 1], solvedInOne);
-    await playOnTheDay(player, "word-guess", [0], lost);
+    await player.playOnTheDay("word-guess", [2, 1], solvedInOne);
+    await player.playOnTheDay("word-guess", [0], lost);
 
     expect(await statsOf(player, "word-guess")).toMatchObject({
       currentStreak: 3,
@@ -263,10 +222,10 @@ describe("GET /api/v1/me/stats", () => {
 
   it("reports Wordsmith puzzles done, words, pangrams, best score and the milestones each puzzle reached", async () => {
     const player = await newPlayer();
-    await playOnTheDay(player, "anagram", [3], goalWordsOnly);
-    await playOnTheDay(player, "anagram", [2], goalWordsOnly);
-    await playOnTheDay(player, "anagram", [1], pangramOnly);
-    await playOnTheDay(player, "anagram", [0], twoShortWords);
+    await player.playOnTheDay("anagram", [3], goalWordsOnly);
+    await player.playOnTheDay("anagram", [2], goalWordsOnly);
+    await player.playOnTheDay("anagram", [1], pangramOnly);
+    await player.playOnTheDay("anagram", [0], twoShortWords);
 
     expect(await statsOf(player, "anagram")).toEqual({
       game: "anagram",
@@ -291,9 +250,9 @@ describe("GET /api/v1/me/stats", () => {
 
   it("reports Target solves, solve % of started puzzles and puzzles on par", async () => {
     const player = await newPlayer();
-    await playOnTheDay(player, "target", [2], startedNotSolved);
-    await playOnTheDay(player, "target", [1], solvedOnPar);
-    await playOnTheDay(player, "target", [0], solvedOverParToday);
+    await player.playOnTheDay("target", [2], startedNotSolved);
+    await player.playOnTheDay("target", [1], solvedOnPar);
+    await player.playOnTheDay("target", [0], solvedOverParToday);
 
     expect(await statsOf(player, "target")).toEqual({
       game: "target",
@@ -308,7 +267,7 @@ describe("GET /api/v1/me/stats", () => {
 
   it("counts a Target play saved with banked tries and solved as a solve with its numbers used", async () => {
     const player = await newPlayer();
-    await playOnTheDay(player, "target", [1], solvedOnPar);
+    await player.playOnTheDay("target", [1], solvedOnPar);
     await storePlaySavedWithBankedTries(player.playerId, "solvedInTwoTries");
 
     expect(await statsOf(player, "target")).toMatchObject({ puzzlesPlayed: 2, solved: 2, solveRate: 100, onPar: 1 });
@@ -316,9 +275,9 @@ describe("GET /api/v1/me/stats", () => {
 
   it("reports Sum Strike solves out of started puzzles, solves with no mistake or restart, and average restarts", async () => {
     const player = await newPlayer();
-    await playOnTheDay(player, "sum-strike", [2], struckEveryCell);
-    await playOnTheDay(player, "sum-strike", [1], restartedThenSolved);
-    await playOnTheDay(player, "sum-strike", [0], oneStrike);
+    await player.playOnTheDay("sum-strike", [2], struckEveryCell);
+    await player.playOnTheDay("sum-strike", [1], restartedThenSolved);
+    await player.playOnTheDay("sum-strike", [0], oneStrike);
 
     expect(await statsOf(player, "sum-strike")).toEqual({
       game: "sum-strike",
@@ -335,8 +294,8 @@ describe("GET /api/v1/me/stats", () => {
   it("reports Sudoku solves out of started puzzles, overall and for each difficulty played", async () => {
     const player = await newPlayer();
     // Today is a Wednesday (hard), and the two days before it are medium.
-    await playOnTheDay(player, "sudoku", [1, 0], solvedSudoku);
-    await playOnTheDay(player, "sudoku", [2], oneSudokuMove);
+    await player.playOnTheDay("sudoku", [1, 0], solvedSudoku);
+    await player.playOnTheDay("sudoku", [2], oneSudokuMove);
 
     expect(await statsOf(player, "sudoku")).toEqual({
       game: "sudoku",
@@ -352,9 +311,9 @@ describe("GET /api/v1/me/stats", () => {
   it("reports Number Cross solves out of started puzzles, overall and for each size played, and mistake-free solves", async () => {
     const player = await newPlayer();
     // Today is a Wednesday (medium), and the two days before it are small.
-    await playOnTheDay(player, "number-cross", [0], solvedNumberCross);
-    await playOnTheDay(player, "number-cross", [1], mistakeThenSolvedNumberCross);
-    await playOnTheDay(player, "number-cross", [2], oneNumberCrossMistake);
+    await player.playOnTheDay("number-cross", [0], solvedNumberCross);
+    await player.playOnTheDay("number-cross", [1], mistakeThenSolvedNumberCross);
+    await player.playOnTheDay("number-cross", [2], oneNumberCrossMistake);
 
     expect(await statsOf(player, "number-cross")).toEqual({
       game: "number-cross",
@@ -370,7 +329,7 @@ describe("GET /api/v1/me/stats", () => {
 
   it("measures streaks up to the player's local today", async () => {
     const player = await newPlayer({ timeZone: "Pacific/Kiritimati" });
-    await playOnTheDay(player, "word-guess", [1], solvedInOne);
+    await player.playOnTheDay("word-guess", [1], solvedInOne);
 
     // At noon UTC it is already tomorrow in Kiritimati (UTC+14), so yesterday's puzzle is two days back there.
     const response = await player.stats();

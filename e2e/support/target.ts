@@ -1,4 +1,4 @@
-import { type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import type { TargetProgress } from "../../games/target/progress";
 import type { PublicTargetPuzzle, TargetPuzzle } from "../../games/target/puzzle";
@@ -21,18 +21,23 @@ export const test = base.extend<{ today: DailyTarget }>({
   },
 });
 
-function withParSolution(puzzle: PublicTargetPuzzle): TargetPuzzle {
+export function withParSolution(puzzle: PublicTargetPuzzle): TargetPuzzle {
   const solved = solveTarget(puzzle.numbers, puzzle.target);
   if (solved === undefined) throw new Error(`Today's Target puzzle can't make ${puzzle.target}`);
   return { ...puzzle, solution: solved.solution };
 }
 
 export const result = (page: Page) => page.getByRole("region", { name: "Result" });
+export const feedback = (page: Page) => page.getByRole("status", { name: "Feedback" });
 export const numberTiles = (page: Page) => page.getByRole("list", { name: "Numbers" }).getByRole("button");
 
-export async function openTarget(page: Page) {
-  await page.goto("/target");
-  await page.waitForLoadState("networkidle");
+export async function openTarget(page: Page, path = "/target") {
+  await page.goto(path);
+  const firstTile = numberTiles(page).first();
+  await expect(firstTile.or(result(page))).toBeVisible();
+  if (await firstTile.isVisible()) {
+    await expect(firstTile).toBeEnabled();
+  }
 }
 
 /**

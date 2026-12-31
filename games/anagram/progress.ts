@@ -5,7 +5,7 @@ import { checkWord, normaliseWord, type WordCheck, type WordRejection } from "./
 /** A player's progress on one puzzle. Stored as JSON in `plays.progress`. */
 export interface AnagramProgress {
   /** Accepted words, normalised, in the order the player found them. */
-  readonly foundWords: string[];
+  readonly foundWords: readonly string[];
 }
 
 /** Raw input length cap before normalising, to keep untrusted snapshots inside the Workers CPU budget. */

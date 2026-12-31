@@ -3,7 +3,7 @@ import { expect } from "@playwright/test";
 import { MAX_MOVES } from "../games/number-cross/progress";
 import { equationsThrough, numberAt, type NumberCrossPuzzle } from "../games/number-cross/puzzle";
 import { toCalendarDate } from "../server/shared/calendar-date";
-import { boxOf, progressSaved, puzzleFor, UNTIL_SAVED } from "./support/daily-puzzle";
+import { boxOf, flushProgressSave, progressSaved, puzzleFor, saveProgressViaApi } from "./support/daily-puzzle";
 import {
   bank,
   bankNumber,
@@ -12,6 +12,7 @@ import {
   grid,
   lives,
   mistakes,
+  openNumberCross,
   place,
   result,
   savedMoves,
@@ -20,19 +21,22 @@ import {
   test,
 } from "./support/number-cross";
 import { layoutFixtureDates } from "./support/number-cross-fixture";
+import { test as base } from "./support/test";
 
 test("placing every missing number solves the puzzle, and it stays solved after a reload", async ({ page, today }) => {
   const moves = solvingMoves(today.definition);
 
+  const saved = progressSaved(page, today.date);
   for (const { cell, number } of moves) {
     // oxlint-disable-next-line no-await-in-loop -- numbers are placed one after another
     await place(page, today.definition, cell, number);
   }
+  await saved;
 
   await expect(result(page)).toContainText("Solved without a mistake!");
   await expect(result(page).getByRole("heading", { name: "Solved without a mistake!" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Share" })).toBeVisible();
-  await expect.poll(async () => (await savedMoves(page, today.date))?.length, UNTIL_SAVED).toBe(moves.length);
+  expect(await savedMoves(page, today.date)).toHaveLength(moves.length);
   await page.reload();
   await expect(result(page)).toContainText("Solved without a mistake!");
 });
@@ -100,9 +104,8 @@ test("after three mistakes the board locks until the player restarts with three 
   await expect(lives(page, 3)).toBeAttached();
   await expect(feedback(page)).toHaveText("Grid cleared. You have 3 lives again.");
   await expect(bank(page).getByRole("button", { name: /ruled out/ })).toHaveCount(0);
-  await expect
-    .poll(async () => (await savedMoves(page, today.date))?.at(-1), UNTIL_SAVED)
-    .toEqual({ action: "restart" });
+  await flushProgressSave(page, today.date);
+  expect((await savedMoves(page, today.date))?.at(-1)).toEqual({ action: "restart" });
 });
 
 test("a solve after a mistake shows the lives it was solved with", async ({ page, today }) => {
@@ -121,29 +124,29 @@ test("a solve after a mistake shows the lives it was solved with", async ({ page
 
 for (const size of ["small", "large"] as const) {
   for (const width of [320, 360]) {
-    test(`a ${size} grid and its bank fit a ${width} px wide phone, centred, and a message doesn't move them`, async ({
-      page,
-    }) => {
-      const date = layoutFixtureDates(toCalendarDate(new Date()))[size];
-      await page.setViewportSize({ width, height: 740 });
-      await page.goto(`/number-cross/${date}`);
-      await page.waitForLoadState("networkidle");
-      const { definition } = await puzzleFor<NumberCrossPuzzle>(page, "number-cross", date);
-      expect(definition.size).toBe(size);
-      const gridBefore = await boxOf(grid(page));
-      const bankBox = await boxOf(bank(page));
+    base(
+      `a ${size} grid and its bank fit a ${width} px wide phone, centred, and a message doesn't move them`,
+      async ({ page }) => {
+        const date = layoutFixtureDates(toCalendarDate(new Date()))[size];
+        await page.setViewportSize({ width, height: 740 });
+        await openNumberCross(page, `/number-cross/${date}`);
+        const { definition } = await puzzleFor<NumberCrossPuzzle>(page, "number-cross", date);
+        expect(definition.size).toBe(size);
+        const gridBefore = await boxOf(grid(page));
+        const bankBox = await boxOf(bank(page));
 
-      expect(Math.abs(gridBefore.x - (width - gridBefore.x - gridBefore.width))).toBeLessThanOrEqual(2);
-      expect(gridBefore.x).toBeGreaterThanOrEqual(0);
-      expect(bankBox.x).toBeGreaterThanOrEqual(0);
-      expect(bankBox.x + bankBox.width).toBeLessThanOrEqual(width);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        expect(Math.abs(gridBefore.x - (width - gridBefore.x - gridBefore.width))).toBeLessThanOrEqual(2);
+        expect(gridBefore.x).toBeGreaterThanOrEqual(0);
+        expect(bankBox.x).toBeGreaterThanOrEqual(0);
+        expect(bankBox.x + bankBox.width).toBeLessThanOrEqual(width);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
-      const [mistake] = mistakes(definition, 1);
-      await place(page, definition, mistake!.cell, mistake!.number);
-      await expect(feedback(page)).toContainText("doesn't go there");
-      expect((await boxOf(grid(page))).y).toBe(gridBefore.y);
-    });
+        const [mistake] = mistakes(definition, 1);
+        await place(page, definition, mistake!.cell, mistake!.number);
+        await expect(feedback(page)).toContainText("doesn't go there");
+        expect((await boxOf(grid(page))).y).toBe(gridBefore.y);
+      },
+    );
   }
 }
 
@@ -223,10 +226,7 @@ test("moves made offline are saved once the browser is back online", async ({ pa
 test("a play that has made every move a log can hold says it can't be finished", async ({ page, today }) => {
   const attempt = [...mistakes(today.definition, 3), { action: "restart" as const }];
   const moves = Array.from({ length: MAX_MOVES / attempt.length }, () => attempt).flat();
-  const saved = await page.request.put(`/api/v1/games/number-cross/puzzles/${today.date}/play`, {
-    data: { progress: { moves }, localDate: today.date },
-  });
-  expect(saved.ok()).toBe(true);
+  await saveProgressViaApi(page, "number-cross", today.date, { moves });
 
   await page.reload();
 
@@ -238,11 +238,8 @@ test("a play that has made every move a log can hold says it can't be finished",
 test("How to play explains the sums, placing numbers and lives", async ({ page, today: _today }) => {
   const dialog = page.getByRole("dialog", { name: "How to play Number Cross" });
 
-  // Press again if the page wasn't hydrated yet.
-  await expect(async () => {
-    await page.getByRole("button", { name: "How to play" }).click();
-    await expect(dialog).toBeVisible({ timeout: 1_000 });
-  }).toPass();
+  await page.getByRole("button", { name: "How to play" }).click();
+  await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("any of them can be missing, results too");
   await expect(dialog).toContainText("type the number and press Enter");
   await expect(dialog).toContainText("It's crossed out for that square");

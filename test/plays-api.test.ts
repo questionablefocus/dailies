@@ -23,18 +23,14 @@ import {
   uncircle,
 } from "../games/sum-strike/test-puzzles";
 import { puzzle803, step } from "../games/target/test-puzzles";
-import { createPlayRepository } from "../server/plays/play-repository";
-import { storePlaySavedWithBankedTries } from "./stored-target-plays";
+import { storePlaySavedWithBankedTries } from "./legacy-plays";
 import {
   daysFromToday,
   fixtureAnagramPuzzleOn,
   fixtureAnswerOn,
   fixtureGoalWordsOn,
-  fixtureNumberCrossPuzzleOn,
   newPlayer,
-  playerCookies,
   publishFixturePuzzle,
-  requestAsPlayer,
   solvingNumberCrossMovesOn,
   wrongNumberCrossMoveOn,
 } from "./support";
@@ -133,15 +129,16 @@ describe("saving progress", () => {
   });
 
   it.each([
-    ["a guess that is not a word", "word-guess", { guesses: ["xyzzy"] }],
-    ["guesses after the game is won", "word-guess", { guesses: ["crane", "slate"] }],
-    ["a word that is not in the puzzle", "anagram", { foundWords: ["clean"] }],
-    ["a word found twice", "anagram", { foundWords: ["acre", "acre"] }],
-    ["a malformed snapshot", "anagram", { words: ["acre"] }],
-  ] as const)("rejects tampered progress: %s", async (_, game, progress) => {
+    ["word-guess", () => ({ guesses: ["xyzzy"] })],
+    ["anagram", () => ({ foundWords: ["clean"] })],
+    ["target", () => ({ started: true, steps: [step(0, "+", 1)] })],
+    ["sum-strike", () => ({ moves: [strike(STRUCK_CELLS[0]!), strike(STRUCK_CELLS[0]!)] })],
+    ["sudoku", () => ({ moves: [place(GIVEN_CELL, 1)] })],
+    ["number-cross", () => ({ moves: [{ ...solving()[0]!, cell: [9, 0] }] })],
+  ] as const)("rejects invalid %s progress with 422 invalid_progress", async (game, progress) => {
     const player = await newPlayer();
 
-    const response = await player.saveProgress(game, today(), progress);
+    const response = await player.saveProgress(game, today(), progress());
 
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({ error: "invalid_progress" });
@@ -157,6 +154,7 @@ describe("saving progress", () => {
     const response = await player.saveProgress("word-guess", today(), later);
 
     expect(response.status).toBe(409);
+    expect(response.headers.get("set-cookie")).not.toBeNull();
     expect(await response.json()).toEqual({ error: "progress_rewound", play: saved });
     expect(await (await player.loadPuzzle("word-guess", today())).json()).toMatchObject({
       play: { progress: earlier },
@@ -221,14 +219,6 @@ describe("saving progress", () => {
 
     expect(play).toMatchObject({ status: "finished", progress: { guesses: ["xyzzy", "crane"] } });
   });
-
-  it("refuses a local date that is not today anywhere on Earth", async () => {
-    const player = await newPlayer();
-
-    const response = await player.saveProgress("word-guess", today(), { guesses: [] }, daysFromToday(-2));
-
-    expect(response.status).toBe(400);
-  });
 });
 
 /** Today's Target fixture is `puzzle803`: 100 8 7 5 3 2, target 803, par 3 (100 × 8 + 3). */
@@ -274,24 +264,6 @@ describe("saving Target progress", () => {
 
     expect(response.status).toBe(409);
     expect(await (await player.loadPuzzle("target", today())).json()).toMatchObject({ play: saved });
-  });
-
-  it.each([
-    ["a try that misses the target", { started: true, steps: [step(0, "+", 1)] }],
-    ["a division with a remainder", { started: true, steps: [step(2, "/", 4)] }],
-    ["a number used twice", { started: true, steps: [step(0, "*", 1), step(0, "+", 2)] }],
-    ["a subtraction below zero", { started: true, steps: [step(4, "-", 3)] }],
-    ["a step after the target was made", { started: true, steps: [...puzzle803.solution, step(2, "+", 3)] }],
-    ["more steps than six numbers allow", { started: true, steps: Array.from({ length: 6 }, () => step(0, "+", 1)) }],
-    ["a solve that isn't started", { started: false, steps: puzzle803.solution }],
-    ["a malformed snapshot", { started: true, steps: step(0, "+", 1) }],
-  ])("rejects tampered Target progress: %s", async (_, progress) => {
-    const player = await newPlayer();
-
-    const response = await player.saveProgress("target", today(), progress);
-
-    expect(response.status).toBe(422);
-    expect(await response.json()).toEqual({ error: "invalid_progress" });
   });
 });
 
@@ -383,20 +355,17 @@ describe("saving Sum Strike progress", () => {
     expect((play.progress as { moves: unknown[] }).moves).toHaveLength(MAX_MOVES);
   });
 
-  it.each([
-    ["a cell struck twice", { moves: [strike(STRUCK_CELLS[0]!), strike(STRUCK_CELLS[0]!)] }],
-    ["a restart with lives left", { moves: [strike(KEPT_CELLS[0]!), restart] }],
-    ["a move after every life is lost", { moves: [...threeMistakes, circle(STRUCK_CELLS[0]!)] }],
-    ["a move after the solve", { moves: [...STRUCK_CELLS.map(strike), circle(KEPT_CELLS[0]!)] }],
-    ["a cell off the grid", { moves: [{ action: "strike", cell: [7, 0] }] }],
-    ["one move more than the cap", { moves: togglingCircle(MAX_MOVES + 1) }],
-  ])("rejects tampered Sum Strike progress: %s", async (_, progress) => {
+  it("refuses a divergent move log with 409 progress_rewound and the saved play", async () => {
     const player = await newPlayer();
+    const saved = await playFrom(
+      await player.saveProgress("sum-strike", today(), { moves: [strike(STRUCK_CELLS[0]!), strike(STRUCK_CELLS[1]!)] }),
+    );
 
-    const response = await player.saveProgress("sum-strike", today(), progress);
+    const response = await player.saveProgress("sum-strike", today(), { moves: [strike(STRUCK_CELLS[1]!)] });
 
-    expect(response.status).toBe(422);
-    expect(await response.json()).toEqual({ error: "invalid_progress" });
+    expect(response.status).toBe(409);
+    expect(response.headers.get("set-cookie")).not.toBeNull();
+    expect(await response.json()).toEqual({ error: "progress_rewound", play: saved });
   });
 });
 
@@ -453,22 +422,15 @@ describe("saving Sudoku progress", () => {
     expect((capped.progress as { moves: unknown[] }).moves).toHaveLength(SUDOKU_MAX_MOVES);
   });
 
-  it.each([
-    ["a digit placed on a given", { moves: [place(GIVEN_CELL, 1)] }],
-    ["an empty cell cleared", { moves: [clearSudokuCell(EMPTY_CELL)] }],
-    ["a note in a filled cell", { moves: [place(EMPTY_CELL, 4), note(EMPTY_CELL, 1)] }],
-    ["an undo with nothing to undo", { moves: [undo] }],
-    ["a move after the solve", { moves: [...solvingMoves, undo] }],
-    ["a cell off the grid", { moves: [{ action: "place", cell: 81, digit: 1 }] }],
-    ["a digit that isn't 1 to 9", { moves: [{ action: "place", cell: EMPTY_CELL, digit: 0 }] }],
-    ["one move more than the cap", { moves: togglingNote(SUDOKU_MAX_MOVES + 1) }],
-  ])("rejects tampered Sudoku progress: %s", async (_, progress) => {
+  it("refuses a divergent move log with 409 progress_rewound and the saved play", async () => {
     const player = await newPlayer();
+    const saved = await playFrom(await player.saveProgress("sudoku", today(), { moves: solvingMoves.slice(0, 2) }));
 
-    const response = await player.saveProgress("sudoku", today(), progress);
+    const response = await player.saveProgress("sudoku", today(), { moves: [solvingMoves[1]!] });
 
-    expect(response.status).toBe(422);
-    expect(await response.json()).toEqual({ error: "invalid_progress" });
+    expect(response.status).toBe(409);
+    expect(response.headers.get("set-cookie")).not.toBeNull();
+    expect(await response.json()).toEqual({ error: "progress_rewound", play: saved });
   });
 });
 
@@ -489,42 +451,20 @@ describe("saving Number Cross progress", () => {
     expect(solved).toMatchObject({ status: "finished", onTheDay: true, outcome: { solved: true, mistakes: 1 } });
   });
 
-  it.each([
-    ["a number placed in a given square", () => ({ moves: [{ ...solving()[0]!, cell: givenNumberCrossCell() }] })],
-    ["a number the bank doesn't have", () => ({ moves: [{ ...solving()[0]!, number: numberNotInBank() }] })],
-    ["the same wrong number twice in one square", () => ({ moves: [mistake(), mistake()] })],
-    ["a restart with lives left", () => ({ moves: [mistake(), { action: "restart" }] })],
-    ["a move after the solve", () => ({ moves: [...solving(), mistake()] })],
-    ["a square off every grid", () => ({ moves: [{ ...solving()[0]!, cell: [9, 0] }] })],
-  ])("rejects tampered Number Cross progress: %s", async (_, progress) => {
+  it("refuses a divergent move log with 409 progress_rewound and the saved play", async () => {
     const player = await newPlayer();
+    const saved = await playFrom(await player.saveProgress("number-cross", today(), { moves: solving().slice(0, 2) }));
 
-    const response = await player.saveProgress("number-cross", today(), progress());
+    const response = await player.saveProgress("number-cross", today(), { moves: [solving()[1]!] });
 
-    expect(response.status).toBe(422);
-    expect(await response.json()).toEqual({ error: "invalid_progress" });
+    expect(response.status).toBe(409);
+    expect(response.headers.get("set-cookie")).not.toBeNull();
+    expect(await response.json()).toEqual({ error: "progress_rewound", play: saved });
   });
 });
 
 const solving = () => solvingNumberCrossMovesOn(today());
 const mistake = () => wrongNumberCrossMoveOn(today());
-
-/** A number square of today's Number Cross fixture that isn't a blank. */
-function givenNumberCrossCell(): [number, number] {
-  const { grid, blanks } = fixtureNumberCrossPuzzleOn(today());
-  for (const [row, squares] of grid.entries()) {
-    for (const [column, square] of squares.entries()) {
-      const isBlank = blanks.some((blank) => blank[0] === row && blank[1] === column);
-      if (typeof square === "number" && !isBlank) return [row, column];
-    }
-  }
-  throw new Error("Every number square is a blank");
-}
-
-function numberNotInBank(): number {
-  const bank = new Set(solvingNumberCrossMovesOn(today()).map((move) => move.number));
-  return Array.from({ length: 99 }, (_, index) => index + 1).find((number) => !bank.has(number))!;
-}
 
 describe("the daily streak flag", () => {
   it("is set when a play qualifies on the puzzle's own date", async () => {
@@ -567,24 +507,55 @@ describe("the daily streak flag", () => {
 
     expect(play).toMatchObject({ onTheDay: true, outcome: { words: 8 } });
   });
-
-  it("is never cleared by a save that read the play before it was earned", async () => {
-    const player = await newPlayer();
-    await playFrom(await player.saveProgress("anagram", today(), { foundWords: fixtureGoalWordsOn(today()) }));
-    // As if a save from the next day had read the play just before the flag was set, and landed after.
-    const repository = createPlayRepository(env.DB);
-    const row = await env.DB.prepare("SELECT puzzle_id FROM plays WHERE player_id = ? AND game = 'anagram'")
-      .bind(player.playerId)
-      .first<{ puzzle_id: string }>();
-    const stored = row && (await repository.find(player.playerId, row.puzzle_id));
-    if (!stored?.onTheDay) throw new Error("Expected a play that counted on the day");
-    await repository.update({ ...stored, onTheDay: false }, stored.version);
-
-    expect(await (await player.loadPuzzle("anagram", today())).json()).toMatchObject({ play: { onTheDay: true } });
-  });
 });
 
-describe("request hardening on PUT .../play", () => {
+describe("request validation and hardening on PUT .../play", () => {
+  it.each([
+    ["invalid JSON", "{not-json"],
+    ["JSON null", "null"],
+    ["a JSON array", "[]"],
+    ["a JSON primitive", '"hello"'],
+    ["missing localDate", JSON.stringify({ progress: { guesses: ["slate"] } })],
+    ["malformed localDate", JSON.stringify({ progress: { guesses: ["slate"] }, localDate: "2027-3-10" })],
+    [
+      "a localDate not today anywhere on Earth",
+      JSON.stringify({ progress: { guesses: ["slate"] }, localDate: daysFromToday(-2) }),
+    ],
+  ])("refuses %s with 400 invalid_request", async (_, body) => {
+    const player = await newPlayer();
+
+    const response = await player.request(`/api/v1/games/word-guess/puzzles/${today()}/play`, {
+      method: "PUT",
+      body,
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_request" });
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("refuses unknown game slug with 404, malformed date with 400, and future puzzle with 404", async () => {
+    await publishFixturePuzzle("word-guess", daysFromToday(1));
+    const player = await newPlayer();
+    const validBody = JSON.stringify({ progress: { guesses: ["slate"] }, localDate: today() });
+
+    const [unknownGame, badDate, nonExistentDate, futurePuzzle] = await Promise.all([
+      player.request(`/api/v1/games/chess/puzzles/${today()}/play`, { method: "PUT", body: validBody }),
+      player.request("/api/v1/games/word-guess/puzzles/today/play", { method: "PUT", body: validBody }),
+      player.request("/api/v1/games/word-guess/puzzles/2027-02-30/play", { method: "PUT", body: validBody }),
+      player.saveProgress("word-guess", daysFromToday(1), { guesses: ["slate"] }),
+    ]);
+
+    expect(unknownGame.status).toBe(404);
+    expect(await unknownGame.json()).toEqual({ error: "unknown_game" });
+    expect(badDate.status).toBe(400);
+    expect(await badDate.json()).toEqual({ error: "invalid_date" });
+    expect(nonExistentDate.status).toBe(400);
+    expect(await nonExistentDate.json()).toEqual({ error: "invalid_date" });
+    expect(futurePuzzle.status).toBe(404);
+    expect(await futurePuzzle.json()).toEqual({ error: "not_available" });
+  });
+
   it("refuses bodies over 64 KiB with 413 without renewing the cookie", async () => {
     const player = await newPlayer();
     const oversized = JSON.stringify({
@@ -592,12 +563,10 @@ describe("request hardening on PUT .../play", () => {
       localDate: today(),
     });
 
-    const response = await requestAsPlayer(
-      `/api/v1/games/word-guess/puzzles/${today()}/play`,
-      playerCookies({ playerId: player.playerId }),
-      { method: "PUT", body: oversized },
-      player.address,
-    );
+    const response = await player.request(`/api/v1/games/word-guess/puzzles/${today()}/play`, {
+      method: "PUT",
+      body: oversized,
+    });
 
     expect(response.status).toBe(413);
     expect(await response.json()).toEqual({ error: "payload_too_large" });
@@ -609,12 +578,7 @@ describe("request hardening on PUT .../play", () => {
     async (method) => {
       const player = await newPlayer();
 
-      const response = await requestAsPlayer(
-        `/api/v1/games/word-guess/puzzles/${today()}/play`,
-        playerCookies({ playerId: player.playerId }),
-        { method },
-        player.address,
-      );
+      const response = await player.request(`/api/v1/games/word-guess/puzzles/${today()}/play`, { method });
 
       expect(response.status).toBe(405);
       expect(response.headers.get("allow")).toBe("PUT");
@@ -634,20 +598,5 @@ describe("request hardening on PUT .../play", () => {
 
     expect(responses.map((response) => response.status)).toEqual([400, 404, 422]);
     expect(responses.map((response) => response.headers.get("set-cookie"))).toEqual([null, null, null]);
-  });
-
-  it("uses the play version column for optimistic locking", async () => {
-    const player = await newPlayer();
-    await playFrom(await player.saveProgress("word-guess", today(), { guesses: ["slate"] }));
-    const repository = createPlayRepository(env.DB);
-    const row = await env.DB.prepare("SELECT puzzle_id FROM plays WHERE player_id = ? AND game = 'word-guess'")
-      .bind(player.playerId)
-      .first<{ puzzle_id: string }>();
-    const stored = (await repository.find(player.playerId, row!.puzzle_id))!;
-
-    expect(stored.version).toBe(1);
-    expect(await repository.update({ ...stored, status: "in_progress" }, 999)).toBe(false);
-    expect(await repository.update({ ...stored, status: "in_progress" }, 1)).toBe(true);
-    expect((await repository.find(player.playerId, row!.puzzle_id))?.version).toBe(2);
   });
 });

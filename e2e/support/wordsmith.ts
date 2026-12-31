@@ -27,7 +27,7 @@ const letterTile = (page: Page, letter: string) =>
 
 export async function openWordsmith(page: Page, path = "/anagram") {
   await page.goto(path);
-  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("button", { name: "Enter" })).toBeEnabled();
 }
 
 /** The Wordsmith puzzle for a date, from the API. Fails the test if the player can't open it. */
@@ -35,7 +35,7 @@ export function wordsmithPuzzle(page: Page, date: string): Promise<DailyWordsmit
   return puzzleFor(page, "anagram", date);
 }
 
-export async function savedFoundWords(page: Page, date: string): Promise<string[] | undefined> {
+export async function savedFoundWords(page: Page, date: string): Promise<readonly string[] | undefined> {
   return (await savedProgress<AnagramProgress>(page, "anagram", date))?.foundWords;
 }
 

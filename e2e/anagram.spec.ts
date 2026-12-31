@@ -3,7 +3,9 @@ import { expect } from "@playwright/test";
 import { goalWordsOf } from "../games/anagram/goal-words";
 import { milestoneThresholds } from "../games/anagram/milestones";
 import { scoreWord } from "../games/anagram/scoring";
-import { progressSaved, shortDate, UNTIL_SAVED } from "./support/daily-puzzle";
+import { hidePage, progressSaved, shortDate, todaysDate } from "./support/daily-puzzle";
+import { copiedText, copyInsteadOfSharing } from "./support/share";
+import { test as base } from "./support/test";
 import {
   currentWord,
   enterWord,
@@ -15,15 +17,14 @@ import {
   shortestWord,
   tapLetters,
   test,
+  wordsmithPuzzle,
 } from "./support/wordsmith";
 
-test("today's puzzle is shown with its date, not its number", async ({ page, today }) => {
+test("today's puzzle shows its date and typing a pangram scores it with the bonus", async ({ page, today }) => {
   const title = `Wordsmith · ${shortDate(today.date)}`;
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
   await expect(page).toHaveTitle(`${title} | Dailies`);
-});
 
-test("typing a pangram scores it with the bonus and moves towards the next milestone", async ({ page, today }) => {
   const pangram = today.definition.pangrams[0]!;
   const gettingGoing = milestoneThresholds(today.definition.maxScore)[1]!;
   await expect(progress(page)).toContainText("Score 0");
@@ -39,16 +40,11 @@ test("typing a pangram scores it with the bonus and moves towards the next miles
   await expect(progress(page)).toContainText(`Score ${scoreWord(pangram)}`);
 });
 
-test("finding every goal word fills in its boxes and finishes the day, and play carries on", async ({
-  page,
-  today,
-}) => {
-  // A small phone, where the found words start collapsed.
+test("finding every goal word fills in its boxes and finishes the day on a small phone", async ({ page, today }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   const goalWords = goalWordsOf(today.definition);
   const [firstGoalWord = "", ...otherGoalWords] = goalWords;
   const lastGoalWord = otherGoalWords.pop()!;
-  const otherWord = today.definition.words.find((word) => !goalWords.includes(word))!;
   const goal = page.getByRole("region", { name: "Goal words" });
   const result = page.getByRole("region", { name: "Result" });
   await expect(goal.getByRole("listitem")).toHaveCount(7);
@@ -72,10 +68,30 @@ test("finding every goal word fills in its boxes and finishes the day, and play 
   await expect(page.getByRole("button", { name: "Enter" })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await saved;
+});
+
+test("play carries on after finding every goal word, and the home page shows the puzzle as done", async ({
+  page,
+  today,
+  isMobile,
+}) => {
+  const goalWords = goalWordsOf(today.definition);
+  const otherWord = today.definition.words.find((word) => !goalWords.includes(word))!;
+  const saved = progressSaved(page, today.date);
+  for (const word of goalWords) {
+    // oxlint-disable-next-line no-await-in-loop -- words are found one after another
+    await enterWord(page, word);
+  }
+  await saved;
+
+  const extraWordSaved = progressSaved(page, today.date);
   await enterWord(page, otherWord);
   await expect(feedback(page)).toContainText(`+${scoreWord(otherWord)}`);
-  await expectFoundWords(page, true, [...goalWords, otherWord]);
-  await expect.poll(() => savedFoundWords(page, today.date), UNTIL_SAVED).toContain(otherWord);
+  await hidePage(page);
+  await extraWordSaved;
+  await expectFoundWords(page, isMobile, [...goalWords, otherWord]);
+  expect(await savedFoundWords(page, today.date)).toContain(otherWord);
+
   await page.goto("/");
   await expect(page.getByRole("link", { name: /Wordsmith/ }).first()).toContainText("Done");
 });
@@ -118,15 +134,22 @@ test("finding the same word twice is rejected", async ({ page, today }) => {
   await expect(progress(page)).toContainText(`Score ${scoreWord(word)}`);
 });
 
-test("delete removes the last letter and shuffle keeps the same letters", async ({ page, today }) => {
+test("delete removes the last letter", async ({ page, today }) => {
   await tapLetters(page, today.definition.letters.slice(0, 3).join(""));
   await page.getByRole("button", { name: "Delete" }).click();
+
   await expect(currentWord(page)).toHaveText(today.definition.letters.slice(0, 2).join(""));
+});
+
+test("shuffle changes the order of the letter tiles while keeping the same letters", async ({ page, today }) => {
+  const letterButtons = page.getByRole("group", { name: "Letters" }).getByRole("button");
+  const before = await letterButtons.allTextContents();
 
   await page.getByRole("button", { name: "Shuffle" }).click();
 
-  const tiles = await page.getByRole("group", { name: "Letters" }).getByRole("button").allTextContents();
-  expect(tiles.toSorted()).toEqual(today.definition.letters.toSorted());
+  const after = await letterButtons.allTextContents();
+  expect(after).not.toEqual(before);
+  expect(after.toSorted()).toEqual(today.definition.letters.toSorted());
 });
 
 test("a physical Delete or Backspace removes the last letter", async ({ page, today }) => {
@@ -147,24 +170,21 @@ test("a letter typed with Ctrl or Cmd is left to the browser", async ({ page, to
   await expect(currentWord(page)).toHaveText(letter);
 });
 
-test("without the Web Share API, sharing copies the result with the puzzle's number and link", async ({
-  page,
-  baseURL,
-  context,
-  today,
-  isMobile,
-}) => {
-  test.skip(isMobile, "The clipboard fallback is checked on desktop");
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.addInitScript(() => Reflect.deleteProperty(Navigator.prototype, "share"));
-  await openWordsmith(page);
+base(
+  "without the Web Share API, sharing copies the result with the puzzle's number and link",
+  async ({ page, baseURL, isMobile }) => {
+    base.skip(isMobile, "The clipboard fallback is checked on desktop");
+    await copyInsteadOfSharing(page);
+    await openWordsmith(page);
+    const today = await wordsmithPuzzle(page, await todaysDate(page, "anagram"));
 
-  await enterWord(page, shortestWord(today.definition));
-  await page.getByRole("button", { name: "Share" }).click();
+    await enterWord(page, shortestWord(today.definition));
+    await page.getByRole("button", { name: "Share" }).click();
 
-  await expect(page.getByText("Copied")).toBeVisible();
-  const copied = await page.evaluate(() => navigator.clipboard.readText());
-  expect(copied).toContain(`Wordsmith #${today.number} · `);
-  expect(copied).toContain(" · 1 word\n");
-  expect(copied.endsWith(`\n${baseURL}/anagram/${today.date}`)).toBe(true);
-});
+    await expect(page.getByText("Copied")).toBeVisible();
+    const copied = (await copiedText(page)) ?? "";
+    expect(copied).toContain(`Wordsmith #${today.number} · `);
+    expect(copied).toContain(" · 1 word\n");
+    expect(copied.endsWith(`\n${baseURL}/anagram/${today.date}`)).toBe(true);
+  },
+);

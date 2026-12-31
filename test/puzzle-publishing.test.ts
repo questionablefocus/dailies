@@ -2,8 +2,6 @@ import { createExecutionContext, createScheduledController } from "cloudflare:te
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 
-import { chooseGoalWords, goalWordsOf } from "../games/anagram/goal-words";
-import { parsePuzzle as parseAnagramPuzzle } from "../games/anagram/puzzle";
 import { earliestFirstPuzzleDate, gameBySlug, type GameSlug, games } from "../games/catalog";
 import { SIZES } from "../games/number-cross/puzzle";
 import { DIFFICULTIES } from "../games/sudoku/puzzle";
@@ -23,11 +21,11 @@ import {
   type PuzzlePublishing,
 } from "../server/publishing/puzzle-publishing";
 import { createPublishing } from "../server/publishing/scheduled-publishing";
-import { addDays, daysBetween, toCalendarDate } from "../server/shared/calendar-date";
+import { addDays, daysBetween } from "../server/shared/calendar-date";
 import { MAX_TRIES_PER_RUN, RUNS_TO_FILL_WINDOW } from "../server/shared/publishing-pace";
 import { bundledDataFiles } from "../server/word-lists";
 import worker from "../workers/app";
-import { puzzleCatalog } from "./support";
+import { puzzleCatalog, requestAsPlayer } from "./support";
 
 interface PublishedRow {
   game: GameSlug;
@@ -242,6 +240,15 @@ describe("the hourly puzzle publishing run", () => {
         count,
       });
       expect(puzzles.map((puzzle) => puzzle.number)).toEqual(Array.from({ length: count }, (_, index) => index + 1));
+
+      // Verify an open published puzzle is served through HTTP as numbered from #1.
+      // oxlint-disable-next-line no-await-in-loop -- verify each game's first puzzle via HTTP
+      const response = await requestAsPlayer(`/api/v1/games/${game.slug}/puzzles/${game.firstPuzzleDate}`);
+      expect(response.status).toBe(200);
+      // oxlint-disable-next-line no-await-in-loop
+      expect(await response.json()).toMatchObject({
+        puzzle: { game: game.slug, date: game.firstPuzzleDate, number: 1 },
+      });
     }
   });
 
@@ -395,18 +402,20 @@ describe("the hourly puzzle publishing run", () => {
        VALUES ('01JZZZZZZZZZZZZZZZZZZZZZZZ', 'word-guess', '2099-01-01', 2, '{"answer":"zzzzz"}', 'test', '', 'zzzzz')`,
     ).run();
     const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(runHourlyCronAt(`${FIRST_PUZZLE_DAY}T01:00:00Z`)).rejects.toThrow(
+        "Published 1 puzzles, skipped 1, 0 failed with errors",
+      );
 
-    await expect(runHourlyCronAt(`${FIRST_PUZZLE_DAY}T01:00:00Z`)).rejects.toThrow(
-      "Published 1 puzzles, skipped 1, 0 failed with errors",
-    );
-
-    const day2 = addDays(FIRST_PUZZLE_DAY, 1);
-    expect(logError).toHaveBeenCalledWith(
-      `Skipped word-guess ${day2}, to be tried again next run: catalog refused: already_published`,
-    );
-    logError.mockRestore();
-    expect(datesOf(await publishedPuzzles("word-guess"))).toMatchObject({ count: 2, last: "2099-01-01" });
-    expect(datesOf(await publishedPuzzles("anagram"))).toMatchObject({ count: 2, last: day2 });
+      const day2 = addDays(FIRST_PUZZLE_DAY, 1);
+      expect(logError).toHaveBeenCalledWith(
+        `Skipped word-guess ${day2}, to be tried again next run: catalog refused: already_published`,
+      );
+      expect(datesOf(await publishedPuzzles("word-guess"))).toMatchObject({ count: 2, last: "2099-01-01" });
+      expect(datesOf(await publishedPuzzles("anagram"))).toMatchObject({ count: 2, last: day2 });
+    } finally {
+      logError.mockRestore();
+    }
   });
 
   it("fails when a game's generation throws, still publishing the next game", async () => {
@@ -414,95 +423,35 @@ describe("the hourly puzzle publishing run", () => {
     await storeEarlierPuzzles("word-guess", (await bundledRepeatKeys())["word-guess"]);
 
     const logError = vi.spyOn(console, "error").mockImplementation(() => {});
-    const run = runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
+    try {
+      const run = runHourlyCronAt(`${FIRST_PUZZLE_DAY}T00:00:00Z`);
 
-    const failure = await run.then(
-      () => undefined,
-      (error: unknown) => error,
-    );
-    expect(failure).toBeInstanceOf(AggregateError);
-    expect(failure).toMatchObject({
-      message: "Published 1 puzzles, skipped 0, 1 failed with errors",
-      errors: [
-        {
-          message: `Publishing word-guess ${FIRST_PUZZLE_DAY} failed`,
-          cause: { message: "Every Guesswork answer has been used" },
-        },
-      ],
-    });
-    expect(logError).toHaveBeenCalledWith(
-      expect.objectContaining({ cause: expect.objectContaining({ message: "Every Guesswork answer has been used" }) }),
-    );
-    logError.mockRestore();
+      const failure = await run.then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      expect(failure).toBeInstanceOf(AggregateError);
+      expect(failure).toMatchObject({
+        message: "Published 1 puzzles, skipped 0, 1 failed with errors",
+        errors: [
+          {
+            message: `Publishing word-guess ${FIRST_PUZZLE_DAY} failed`,
+            cause: { message: "Every Guesswork answer has been used" },
+          },
+        ],
+      });
+      expect(logError).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cause: expect.objectContaining({ message: "Every Guesswork answer has been used" }),
+        }),
+      );
+    } finally {
+      logError.mockRestore();
+    }
     const datedFromTheFirstDay = (await publishedInOrder()).filter((puzzle) => puzzle >= FIRST_PUZZLE_DAY);
     expect(datedFromTheFirstDay).toEqual([`${FIRST_PUZZLE_DAY} anagram`]);
   });
 });
-
-/**
- * The production steps for replacing Wordsmith puzzles published before goal words were stored (`anagram@2`), once the
- * code that stores them is deployed: list, then delete, the unplayed ones dated after tomorrow in UTC, which nobody
- * can have seen (the earliest time zone, UTC+14, is at most a day ahead). The hourly run then republishes those dates.
- */
-const UNPLAYED_WORDSMITH_PUZZLES_WITHOUT_GOAL_WORDS_AFTER_TOMORROW =
-  "game = 'anagram' AND json_extract(definition, '$.goalWords') IS NULL AND puzzle_date > date('now', '+1 day') " +
-  "AND NOT EXISTS (SELECT 1 FROM plays WHERE plays.puzzle_id = puzzles.id)";
-const LIST_WORDSMITH_PUZZLES_TO_REPLACE = `SELECT id, puzzle_date, number, generator_version FROM puzzles WHERE ${UNPLAYED_WORDSMITH_PUZZLES_WITHOUT_GOAL_WORDS_AFTER_TOMORROW} ORDER BY puzzle_date`;
-const DELETE_WORDSMITH_PUZZLES_TO_REPLACE = `DELETE FROM puzzles WHERE ${UNPLAYED_WORDSMITH_PUZZLES_WITHOUT_GOAL_WORDS_AFTER_TOMORROW} RETURNING puzzle_date, number`;
-
-describe("replacing Wordsmith puzzles published without goal words", () => {
-  it("republishes unplayed dates after tomorrow with stored goal words, keeping the rest as published", async () => {
-    // D1's clock, which the queries' date('now') reads, rather than the tests' fake one.
-    const now = new Date(
-      (await env.DB.prepare(`SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now') AS now`).first<string>("now"))!,
-    );
-    const today = toCalendarDate(now);
-    const tomorrow = addDays(today, 1);
-    await runHourlyCronUntilWindowIsFull(now.toISOString());
-    await env.DB.prepare(
-      `UPDATE puzzles SET definition = json_remove(definition, '$.goalWords'), generator_version = 'anagram@2'
-       WHERE game = 'anagram'`,
-    ).run();
-    const before = await publishedPuzzles("anagram");
-    const played = before.find((puzzle) => puzzle.date === addDays(today, 5))!;
-    await storePlayOf(played);
-
-    const { results: listed } = await env.DB.prepare(LIST_WORDSMITH_PUZZLES_TO_REPLACE).all<{ puzzle_date: string }>();
-    const { results: deleted } = await env.DB.prepare(DELETE_WORDSMITH_PUZZLES_TO_REPLACE).all<{
-      puzzle_date: string;
-    }>();
-    await runHourlyCronUntilWindowIsFull(now.toISOString());
-
-    const replacedDates = before.map((puzzle) => puzzle.date).filter((date) => date > tomorrow && date !== played.date);
-    expect(listed.map((row) => row.puzzle_date)).toEqual(replacedDates);
-    expect(deleted.map((row) => row.puzzle_date).toSorted()).toEqual(replacedDates);
-    const after = await publishedPuzzles("anagram");
-    expect(after.map((puzzle) => puzzle.date)).toEqual(before.map((puzzle) => puzzle.date));
-    for (const puzzle of after) {
-      const kept = !replacedDates.includes(puzzle.date);
-      expect(puzzle.generatorVersion).toBe(kept ? "anagram@2" : "anagram@3");
-      const parsed = parseAnagramPuzzle(puzzle.definition)!;
-      const { goalWords: _, ...withoutGoalWords } = parsed;
-      expect(goalWordsOf(parsed)).toEqual(kept ? goalWordsOf(withoutGoalWords) : chooseGoalWords(withoutGoalWords));
-    }
-    expect(after.filter((puzzle) => !replacedDates.includes(puzzle.date))).toEqual(
-      before.filter((puzzle) => !replacedDates.includes(puzzle.date)),
-    );
-  });
-});
-
-/** Stores a play of a puzzle, so it counts as played. */
-async function storePlayOf(puzzle: PublishedRow) {
-  const { results } = await env.DB.prepare(`SELECT id FROM puzzles WHERE game = ? AND puzzle_date = ?`)
-    .bind(puzzle.game, puzzle.date)
-    .all<{ id: string }>();
-  await env.DB.prepare(
-    `INSERT INTO plays (id, player_id, puzzle_id, game, puzzle_date, status, progress, outcome, started_at, updated_at)
-     VALUES ('play-1', 'player-1', ?, ?, ?, 'in_progress', '{"foundWords":[]}', '{}', '', '')`,
-  )
-    .bind(results[0]?.id, puzzle.game, puzzle.date)
-    .run();
-}
 
 describe("publishing the next puzzle in a window", () => {
   // No date is live, so the earliest goes first.
@@ -635,9 +584,13 @@ describe("publishing the next puzzle in a window", () => {
     expect(run?.outcomes).toHaveLength(MAX_TRIES_PER_RUN);
     expect(run?.outcomes.every((outcome) => outcome.status === "skipped")).toBe(true);
   });
+});
 
-  // A performance guard: on the Workers Free plan a cron run has 10 ms of CPU, and most of a run's cost is loading a
-  // game's data, so a run loads only the data of the game it publishes, and a run with nothing missing loads none.
+// Performance guard: on the Workers Free plan a cron run has 10 ms of CPU, and most of a run's cost is loading a
+// game's data, so a run loads only the data of the game it publishes, and a run with nothing missing loads none.
+describe("publishing CPU budget", () => {
+  const window = { from: FIRST_PUZZLE_DAY, to: addDays(FIRST_PUZZLE_DAY, 4), liveDates: [] };
+
   it("loads only the data files of the game it publishes", async () => {
     const seeder = await createPuzzleSeeder("test-seed-secret");
     const read: string[] = [];

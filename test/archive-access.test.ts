@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { daysFromToday, fixtureAnswerOn, newPlayer, publishFixturePuzzle } from "./support";
+import { guessworkPlays } from "./fixture-plays";
+import { daysFromToday, newPlayer, publishFixturePuzzle } from "./support";
 
-const solvedInOne = (date: string) => ({ guesses: [fixtureAnswerOn(date)] });
+const { solvedInOne } = guessworkPlays;
 
 /** Just outside the 7-day free window, in the archive. */
 const archiveDate = () => daysFromToday(-7);
+const olderArchiveDate = () => daysFromToday(-8);
 
 async function wordGuessOnHomePage(player: Awaited<ReturnType<typeof newPlayer>>) {
   const { games } = await (await player.request("/api/v1/games")).json<{ games: { slug: string }[] }>();
@@ -13,27 +15,49 @@ async function wordGuessOnHomePage(player: Awaited<ReturnType<typeof newPlayer>>
 }
 
 describe("the archive, open to everyone until the paywall", () => {
-  it("shows a puzzle older than the free week on its page and through the API", async () => {
-    await publishFixturePuzzle("word-guess", archiveDate());
+  it("shows puzzles older than the free week (-7 and -8 days) on their pages and through the API, while refusing future puzzles", async () => {
+    const futureDate = daysFromToday(1);
+    await Promise.all([
+      publishFixturePuzzle("word-guess", archiveDate()),
+      publishFixturePuzzle("word-guess", olderArchiveDate()),
+      publishFixturePuzzle("word-guess", futureDate),
+    ]);
     const player = await newPlayer();
 
-    const page = await player.request(`/word-guess/${archiveDate()}`);
-    const api = await player.loadPuzzle("word-guess", archiveDate());
+    for (const date of [archiveDate(), olderArchiveDate()]) {
+      // oxlint-disable-next-line no-await-in-loop -- check each archive boundary date cleanly
+      const page = await player.request(`/word-guess/${date}`);
+      // oxlint-disable-next-line no-await-in-loop
+      const api = await player.loadPuzzle("word-guess", date);
 
-    expect(page.status).toBe(200);
-    expect(await page.text()).not.toContain("Archive coming soon");
-    expect(api.status).toBe(200);
-    expect(await api.json()).toMatchObject({ puzzle: { date: archiveDate() }, play: null });
+      expect(page.status).toBe(200);
+      // oxlint-disable-next-line no-await-in-loop
+      expect(await page.text()).not.toContain("Archive coming soon");
+      expect(api.status).toBe(200);
+      // oxlint-disable-next-line no-await-in-loop
+      expect(await api.json()).toMatchObject({ puzzle: { date }, play: null });
+    }
+
+    expect((await player.request(`/word-guess/${futureDate}`)).status).toBe(404);
+    expect((await player.loadPuzzle("word-guess", futureDate)).status).toBe(404);
+    expect((await player.saveProgress("word-guess", futureDate, solvedInOne(futureDate))).status).toBe(404);
+    expect((await player.puzzleStats("word-guess", futureDate)).status).toBe(404);
   });
 
-  it("saves progress on it, never counted as played on the day", async () => {
-    await publishFixturePuzzle("word-guess", archiveDate());
+  it("saves progress on archive puzzles (-7 and -8 days), never counted as played on the day", async () => {
+    await Promise.all([
+      publishFixturePuzzle("word-guess", archiveDate()),
+      publishFixturePuzzle("word-guess", olderArchiveDate()),
+    ]);
     const player = await newPlayer();
 
-    const response = await player.saveProgress("word-guess", archiveDate(), solvedInOne(archiveDate()));
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ play: { status: "finished", onTheDay: false } });
+    for (const date of [archiveDate(), olderArchiveDate()]) {
+      // oxlint-disable-next-line no-await-in-loop -- verify each archive date saves cleanly
+      const response = await player.saveProgress("word-guess", date, solvedInOne(date));
+      expect(response.status).toBe(200);
+      // oxlint-disable-next-line no-await-in-loop
+      expect(await response.json()).toMatchObject({ play: { status: "finished", onTheDay: false } });
+    }
   });
 
   it("counts an archive play in how everyone did", async () => {
