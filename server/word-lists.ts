@@ -33,6 +33,7 @@ const dataFiles = import.meta.glob<string>(
     "!./words/anagram-dictionary.txt",
     "!./words/allowed.txt",
     "!./words/excluded.txt",
+    "!./words/excluded-answers.txt",
     "!./words/word-guess-guesses.txt",
   ],
   { base: "../data", query: "?raw", import: "default" },

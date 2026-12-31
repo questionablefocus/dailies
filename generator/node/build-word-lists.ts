@@ -78,11 +78,17 @@ async function main(): Promise<void> {
   writeWordList("anagram-dictionary.txt", dictionary);
 }
 
-/** Familiar 5-letter base forms (no plurals or past tenses), most frequent first. */
+/**
+ * Familiar 5-letter base forms (no plurals or past tenses), most frequent first, leaving out `excluded-answers.txt`:
+ * words fine to guess but not to show every player as the day's word.
+ */
 function buildAnswers(twelveDictsDir: string, scowlDir: string, isAllowed: (word: string) => boolean): string[] {
   const commonSpellings = readScowlWords(scowlDir, ["english"], ANSWER_MAX_SCOWL_LEVEL);
   const lemmas = readFrequentLemmas(join(twelveDictsDir, "Lemmatized", "2+2+3frq.txt"), ANSWER_MAX_FREQUENCY_TIER);
-  return lemmas.filter((word) => word.length === 5 && commonSpellings.has(word) && isAllowed(word));
+  const excludedAnswers = new Set(readWords(join(outputDir, "excluded-answers.txt")));
+  return lemmas.filter(
+    (word) => word.length === 5 && commonSpellings.has(word) && isAllowed(word) && !excludedAnswers.has(word),
+  );
 }
 
 /** Every reasonable 5-letter word, including inflections and less common words. */

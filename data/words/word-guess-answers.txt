@@ -369,7 +369,6 @@ chill
 chime
 chimp
 china
-chink
 chino
 chirp
 chive
@@ -687,7 +686,6 @@ faith
 faker
 false
 fancy
-fanny
 farce
 fatal
 fatty
@@ -846,7 +844,6 @@ gnash
 gnome
 godly
 golly
-gonad
 goner
 goody
 gooey
@@ -1084,7 +1081,6 @@ leggy
 legit
 lemon
 lemur
-leper
 letup
 levee
 level
@@ -1444,7 +1440,6 @@ prude
 prune
 psalm
 psych
-pubic
 pudgy
 puffy
 pulpy
@@ -1823,7 +1818,6 @@ spurn
 spurt
 squad
 squat
-squaw
 squid
 stack
 staff
