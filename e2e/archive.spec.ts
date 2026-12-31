@@ -59,7 +59,8 @@ test("from the home page, a player browses the archive, plays an older puzzle an
   await expect(page.getByRole("heading", { level: 1, name: "Archive" })).toBeVisible();
   await page.getByRole("link", { name: /^Guesswork / }).click();
   await expect(page).toHaveURL("/archive/word-guess");
-  await page.getByRole("link", { name: monthLinkName(oldestPuzzleDate), exact: true }).click();
+  // Guesswork's first puzzle was on 28 Dec 2026.
+  await page.getByRole("link", { name: "Dec 2026", exact: true }).click();
   await page.locator(`a[href="/word-guess/${oldestPuzzleDate}"]`).click();
 
   await expect(page.getByRole("button", { name: "Enter" })).toBeEnabled();
@@ -70,10 +71,3 @@ test("from the home page, a player browses the archive, plays an older puzzle an
   await expect(page).toHaveURL(`/archive/word-guess/${oldestPuzzleDate.slice(0, 7)}`);
   await expect(page.locator(`a[href="/word-guess/${oldestPuzzleDate}"]`)).toHaveAccessibleName(/ In progress$/);
 });
-
-/** A date's month as the archive's month links are named, for example "Dec 2026". */
-function monthLinkName(date: string): string {
-  return new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }).format(
-    new Date(`${date}T00:00:00Z`),
-  );
-}

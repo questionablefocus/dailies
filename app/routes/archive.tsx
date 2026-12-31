@@ -3,7 +3,9 @@ import { data, Link } from "react-router";
 
 import { type Game, games } from "../../games/catalog";
 import { recognisePlayer } from "../../server/api/player-request";
+import { hasLaunched } from "../../server/archive/launched";
 import { createServices } from "../../server/services";
+import { gameArchivePath } from "../archive/archive-paths";
 import { playerRequest } from "../auth/session-context";
 import { formatDateWithYear } from "../components/puzzle-date";
 import { GameIcon } from "../games/icons";
@@ -19,8 +21,8 @@ export function headers(): HeadersInit {
 }
 
 /**
- * The archive's front page: every game, linking to its archive. No query: the games and their first puzzles are the
- * catalog's, and a game whose first puzzle is after the player's today is listed as coming soon.
+ * The archive's front page: every game, linking to its archive. No query of its own: the games and their first puzzles
+ * are the catalog's, and a game that hasn't launched by the player's today is listed as coming soon.
  */
 export async function loader({ request, context }: Route.LoaderArgs) {
   const services = createServices(env);
@@ -29,26 +31,21 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     services,
     new Date(),
   );
-  const archiveGames = games.map(({ slug, name, tagline, firstPuzzleDate }) => ({
-    slug,
-    name,
-    tagline,
-    firstPuzzleDate,
-    started: firstPuzzleDate <= player.today,
-  }));
-  return data({ games: archiveGames }, { headers: identityCookie });
+  const launched = games.filter((game) => hasLaunched(game.slug, player.today)).map((game) => game.slug);
+  return data({ launched }, { headers: identityCookie });
 }
 
 export default function ArchivePage({ loaderData }: Route.ComponentProps) {
+  const launched = new Set(loaderData.launched);
   return (
     <>
       <h1 className="text-2xl font-semibold">Archive</h1>
       <p className="mt-1 mb-4 text-stone-600">Every puzzle so far. Free to play for now.</p>
       <ul aria-label="Games" className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
-        {loaderData.games.map((game) => (
+        {games.map((game) => (
           <li key={game.slug}>
-            {game.started ? (
-              <Link to={`/archive/${game.slug}`} className="block px-4 py-3 hover:bg-stone-50">
+            {launched.has(game.slug) ? (
+              <Link to={gameArchivePath(game.slug)} className="block px-4 py-3 hover:bg-stone-50">
                 <GameSummary game={game} note={`Since ${formatDateWithYear(game.firstPuzzleDate)}`} />
               </Link>
             ) : (

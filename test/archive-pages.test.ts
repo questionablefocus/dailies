@@ -70,7 +70,7 @@ describe("a game's archive", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(html).toContain("<title>Guesswork archive · March 2027 | Dailies</title>");
-    expect(linksIn(html)).toContain("/archive");
+    expect(linkNamed(html, "Archive")).toBe("/archive");
     expect(puzzleListText(html, "Guesswork puzzles, March 2027")).toBe(
       "Today Play Thu In progress Tue 2 Mar Done Mon 1 Mar Play",
     );
@@ -124,7 +124,6 @@ describe("a game's archive", () => {
 
   it.each([
     ["a month before the game's first puzzle", "/archive/word-guess/2026-11"],
-    ["a month after the player's today", "/archive/word-guess/2027-04"],
     ["a month that isn't a month", "/archive/word-guess/2027-13"],
     ["a path that isn't a month", "/archive/word-guess/2027-03-01"],
     ["a game that doesn't exist", "/archive/chess"],
@@ -133,6 +132,14 @@ describe("a game's archive", () => {
 
     expect(response.status).toBe(404);
     expect(await response.text()).not.toContain("puzzles, ");
+  });
+
+  it("shows the player's latest month for a month after their today, as a link made in another time zone can ask for", async () => {
+    await publishFixturePuzzle("word-guess", "2027-03-10");
+
+    const html = await (await newPlayer()).page("/archive/word-guess/2027-04");
+
+    expect(puzzleListText(html, "Guesswork puzzles, March 2027")).toBe("Today Play");
   });
 
   it("says there are no puzzles yet for a game whose first puzzle is after the player's today", async () => {
@@ -152,16 +159,16 @@ describe("a game's archive, for a time zone spoofed ahead of every zone on Earth
   // west of UTC−5); a raw +23:59 would make it 1 Apr.
   const spoofedAhead = playerCookies({ timeZone: "+23:59" });
 
-  it("doesn't list or link a puzzle before its day, or open the next month", async () => {
+  it("doesn't list or link a puzzle before its day, even asked for the next month", async () => {
     vi.setSystemTime(new Date("2027-03-31T05:00:00Z"));
     await Promise.all(["2027-03-31", "2027-04-01"].map((date) => publishFixturePuzzle("word-guess", date)));
 
     const thisMonth = await requestAsPlayer("/archive/word-guess", spoofedAhead);
     const nextMonth = await requestAsPlayer("/archive/word-guess/2027-04", spoofedAhead);
 
-    const html = await thisMonth.text();
-    expect(puzzleListText(html, "Guesswork puzzles, March 2027")).toBe("Today Play");
-    expect(linksIn(html)).not.toContain("/word-guess/2027-04-01");
-    expect(nextMonth.status).toBe(404);
+    for (const html of [await thisMonth.text(), await nextMonth.text()]) {
+      expect(puzzleListText(html, "Guesswork puzzles, March 2027")).toBe("Today Play");
+      expect(linksIn(html)).not.toContain("/word-guess/2027-04-01");
+    }
   });
 });

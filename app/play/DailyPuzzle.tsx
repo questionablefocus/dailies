@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { gameBySlug, type GameSlug } from "../../games/catalog";
 import { gameRules } from "../../games/rules";
 import { monthOf } from "../../server/shared/calendar-month";
+import { archiveMonthPath } from "../archive/archive-paths";
 import { formatShortPuzzleDate } from "../components/puzzle-date";
 import { gameComponent } from "../games/game-components";
 import { GameIcon } from "../games/icons";
@@ -49,7 +50,7 @@ export function DailyPuzzle<G extends GameSlug>({ page }: { page: DailyPuzzlePag
         )}
       </SavedProgress>
       <p className="mt-8 text-center text-sm">
-        <Link to={`/archive/${page.game}/${monthOf(page.date)}`} className="font-medium text-stone-600 underline">
+        <Link to={archiveMonthPath(page.game, monthOf(page.date))} className="font-medium text-stone-600 underline">
           {`More ${name} puzzles`}
         </Link>
       </p>

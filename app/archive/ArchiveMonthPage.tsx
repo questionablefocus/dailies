@@ -7,6 +7,7 @@ import { formatMonth, formatShortMonth } from "../components/puzzle-date";
 import { PuzzleList } from "../components/PuzzleList";
 import { gameUis } from "../games";
 import { GameIcon } from "../games/icons";
+import { archiveMonthPath } from "./archive-paths";
 
 type LaunchedArchiveMonth = Extract<ArchiveMonth, { launched: true }>;
 
@@ -113,8 +114,4 @@ function AllMonths({ game, months, shown }: { game: GameSlug; months: CalendarMo
       </ul>
     </section>
   );
-}
-
-function archiveMonthPath(game: GameSlug, month: CalendarMonth): string {
-  return `/archive/${game}/${month}`;
 }
