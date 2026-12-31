@@ -49,9 +49,8 @@ export const numberCrossUi: GameUi<"number-cross"> = {
   },
 };
 
-/** Number Cross's look on its game page: lime hearts and a lime result panel. */
+/** Number Cross's look on its game page: lime hearts and theme. */
 export const numberCrossLook: LivesGameLook = {
   theme: numberCrossUi.theme,
   heartClassName: "fill-lime-700 text-lime-700",
-  resultClassName: "bg-lime-50 text-lime-950",
 };

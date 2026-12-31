@@ -9,6 +9,7 @@ const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 export function NumberPad({
   notesMode,
   canUndo,
+  disabled,
   onDigit,
   onToggleNotes,
   onClear,
@@ -16,6 +17,7 @@ export function NumberPad({
 }: {
   notesMode: boolean;
   canUndo: boolean;
+  disabled?: boolean;
   onDigit: (digit: number) => void;
   onToggleNotes: () => void;
   onClear: () => void;
@@ -27,8 +29,9 @@ export function NumberPad({
         {DIGITS.map((digit) => (
           <GameButton
             key={digit}
+            disabled={disabled}
             onClick={() => onDigit(digit)}
-            className={`h-12 rounded-md border-2 text-xl font-semibold tabular-nums ${
+            className={`h-12 rounded-md border-2 text-xl font-semibold tabular-nums disabled:opacity-60 ${
               notesMode ? "border-sky-300 bg-sky-50 text-sky-800" : "border-stone-300 bg-white text-stone-900"
             }`}
           >
@@ -37,13 +40,13 @@ export function NumberPad({
         ))}
       </fieldset>
       <div className="flex flex-wrap justify-center gap-2">
-        <ControlButton theme={sudokuUi.theme} onClick={onToggleNotes} pressed={notesMode}>
+        <ControlButton theme={sudokuUi.theme} onClick={onToggleNotes} disabled={disabled} pressed={notesMode}>
           Notes
         </ControlButton>
-        <ControlButton theme={sudokuUi.theme} onClick={onClear}>
+        <ControlButton theme={sudokuUi.theme} onClick={onClear} disabled={disabled}>
           Clear
         </ControlButton>
-        <ControlButton theme={sudokuUi.theme} onClick={onUndo} disabled={!canUndo}>
+        <ControlButton theme={sudokuUi.theme} onClick={onUndo} disabled={disabled || !canUndo}>
           Undo
         </ControlButton>
       </div>

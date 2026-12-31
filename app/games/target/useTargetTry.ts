@@ -3,9 +3,9 @@ import { useState } from "react";
 import { useFeedback } from "~/components/feedback";
 
 import { outcomeOf } from "../../../games/target/outcome";
-import { progressAfterStep, type TargetProgress } from "../../../games/target/progress";
-import type { PublicTargetPuzzle } from "../../../games/target/puzzle";
-import { applyStep, type Operator, type Step, workThrough } from "../../../games/target/steps";
+import { progressAfterStep } from "../../../games/target/progress";
+import { applyStep, type Operator, type Step, type StepRecord, workThrough } from "../../../games/target/steps";
+import type { GamePlayProps } from "../game-ui";
 import { refusalMessage } from "./feedback";
 import { lineOf } from "./working";
 
@@ -17,20 +17,12 @@ export type Picking =
 
 const PICK_FIRST: Picking = { stage: "first" };
 
-export interface TargetTryOptions {
-  puzzle: PublicTargetPuzzle;
-  /** The player's progress, owned by the page (which saves it). */
-  progress: TargetProgress;
-  /** Called with the new progress when the player makes their first step, and when a step makes the target. */
-  onProgress: (progress: TargetProgress) => void;
-}
-
 /**
  * The try in progress on a Target puzzle: its steps, the step being picked and feedback. Undo and Reset change only
  * this try, which isn't saved. The first step starts the play, and a step that makes the target solves it. Every rule
  * decision is delegated to `games/target`.
  */
-export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions) {
+export function useTargetTry({ puzzle, progress, onProgress }: GamePlayProps<"target">) {
   const [steps, setSteps] = useState<Step[]>([]);
   const [picking, setPicking] = useState<Picking>(PICK_FIRST);
   /**
@@ -38,19 +30,19 @@ export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions)
    * it, so nothing old is announced as new.
    */
   const announcer = useFeedback();
-  const { feedback, show } = useFeedback();
+  const { feedback, show, clear } = useFeedback();
   const record = workThrough(puzzle, steps);
 
   function changeTry(next: Step[]) {
     setSteps(next);
     setPicking(PICK_FIRST);
     announcer.clear();
+    clear();
   }
 
-  function addStep(next: Step[]) {
+  function addStep(next: Step[], added: StepRecord) {
     changeTry(next);
-    const added = workThrough(puzzle, next).steps.at(-1);
-    if (added) announcer.show(lineOf(added));
+    announcer.show(lineOf(added));
   }
 
   function undo() {
@@ -76,7 +68,7 @@ export function useTargetTry({ puzzle, progress, onProgress }: TargetTryOptions)
     const next = [...steps, step];
     const nextProgress = progressAfterStep(puzzle, progress, next);
     if (outcomeOf(puzzle, nextProgress).solved) changeTry([]);
-    else addStep(next);
+    else addStep(next, played.record);
     if (nextProgress !== progress) onProgress(nextProgress);
   }
 

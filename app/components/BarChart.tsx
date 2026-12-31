@@ -32,7 +32,7 @@ export function BarChart({ bars, max, label, yoursColour }: BarChartProps) {
               className={`inline-block min-w-7 rounded-sm px-2 py-0.5 text-right font-semibold tabular-nums ${
                 bar.yours && yoursColour ? yoursColour : bar.colour
               }`}
-              style={{ width: `${(bar.value / scale) * 100}%` }}
+              style={{ width: `${Math.min(100, (bar.value / scale) * 100)}%` }}
             >
               {bar.value}
             </span>

@@ -8,6 +8,7 @@ import {
   discardUnsentProgress,
   latestUnsentProgress,
   type PuzzleRef,
+  unsentProgressStorageKey,
 } from "./unsent-progress";
 
 export interface SavedPlay<Progress> {
@@ -50,12 +51,15 @@ function SavedProgressOnPuzzle<Puzzle, Progress>({
 }: SavedProgressProps<Puzzle, Progress>) {
   const [progress, setProgress] = useState(serverProgress);
   const [confirmedProgress, setConfirmedProgress] = useState(serverProgress);
+  const [syncedServerProgress, setSyncedServerProgress] = useState(serverProgress);
+  const [initialPuzzle] = useState(puzzle);
+  const [initialServerProgress] = useState(serverProgress);
   const [saver] = useState(() =>
     createProgressSaver(
       { game: rules.game, date },
       {
         onServerProgress(saved) {
-          const parsed = rules.parseStoredProgress(puzzle, saved);
+          const parsed = rules.parseStoredProgress(initialPuzzle, saved);
           if (parsed === undefined) return;
           setProgress(parsed);
           setConfirmedProgress(parsed);
@@ -64,9 +68,29 @@ function SavedProgressOnPuzzle<Puzzle, Progress>({
     ),
   );
 
+  // Reconcile if React Router revalidates with newer server progress, without restarting savers.
+  if (serverProgress !== syncedServerProgress) {
+    setSyncedServerProgress(serverProgress);
+    if (rules.extendsProgress(confirmedProgress, serverProgress)) setConfirmedProgress(serverProgress);
+    if (rules.extendsProgress(progress, serverProgress)) setProgress(serverProgress);
+  }
+
   useEffect(
-    () => startSaving({ rules, date, puzzle, serverProgress, saver, resumeFrom: setProgress }),
-    [rules, date, puzzle, serverProgress, saver],
+    () =>
+      startSaving({
+        rules,
+        date,
+        puzzle: initialPuzzle,
+        serverProgress: initialServerProgress,
+        saver,
+        resumeFrom: setProgress,
+        syncFromOtherTab: (fromOtherTab) =>
+          setProgress((current) => {
+            if (rules.mergeProgress) return rules.mergeProgress(initialPuzzle, current, fromOtherTab);
+            return rules.extendsProgress(current, fromOtherTab) ? fromOtherTab : current;
+          }),
+      }),
+    [rules, date, initialPuzzle, initialServerProgress, saver],
   );
 
   // Worked out when the server confirms progress rather than on every render.
@@ -78,11 +102,17 @@ function SavedProgressOnPuzzle<Puzzle, Progress>({
   const onProgress = useCallback(
     (next: Progress) => {
       const where = { game: rules.game, date };
-      const withOtherTabs = withUnsentProgressFromOtherTabs(rules, puzzle, where, progress, next);
-      setProgress(withOtherTabs);
-      saver.save(withOtherTabs);
+      const { progress: merged, yieldedToOtherTab } = withUnsentProgressFromOtherTabs(
+        rules,
+        puzzle,
+        where,
+        progress,
+        next,
+      );
+      setProgress(merged);
+      if (!yieldedToOtherTab) saver.save(merged);
       // How everyone did waits for the server to have the play that counts.
-      if (!confirmedPlayCounts && playCounts(rules, puzzle, withOtherTabs)) saver.sendNow();
+      if (!confirmedPlayCounts && playCounts(rules, puzzle, merged)) saver.sendNow();
     },
     [rules, puzzle, date, saver, progress, confirmedPlayCounts],
   );
@@ -97,12 +127,14 @@ interface SavingStart<Puzzle, Progress> {
   serverProgress: Progress;
   saver: ProgressSaver;
   resumeFrom: (progress: Progress) => void;
+  syncFromOtherTab: (progress: Progress) => void;
 }
 
 /**
  * Resumes from this browser's unsent progress if it carries on from the server's, sends it (and other days' unsent
- * progress), sends again whenever the browser comes back online, and sends progress waiting for the player to stop
- * at once when the page is hidden or closed (a keepalive request, so it outlives the page).
+ * progress), reflects updates made in sibling tabs straight away, sends again whenever the browser comes back online,
+ * and sends progress waiting for the player to stop at once when the page is hidden or closed (a keepalive request, so
+ * it outlives the page).
  */
 function startSaving<Puzzle, Progress>({
   rules,
@@ -111,6 +143,7 @@ function startSaving<Puzzle, Progress>({
   serverProgress,
   saver,
   resumeFrom,
+  syncFromOtherTab,
 }: SavingStart<Puzzle, Progress>): () => void {
   const thisPuzzle = { game: rules.game, date };
   // This browser's storage can only be read once hydrated, so the server's progress renders first.
@@ -128,12 +161,20 @@ function startSaving<Puzzle, Progress>({
   const sendNowIfHidden = () => {
     if (document.visibilityState === "hidden") sendNow();
   };
+  const thisPuzzleKey = unsentProgressStorageKey(thisPuzzle);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== thisPuzzleKey) return;
+    const fromOtherTab = unsentProgressOn(rules, puzzle, thisPuzzle);
+    if (fromOtherTab !== undefined) syncFromOtherTab(fromOtherTab);
+  };
   resumeSaving();
   const closePuzzle = whileOpen(saver);
+  window.addEventListener("storage", onStorage);
   window.addEventListener("online", resumeSaving);
   document.addEventListener("visibilitychange", sendNowIfHidden);
   window.addEventListener("pagehide", sendNow);
   return () => {
+    window.removeEventListener("storage", onStorage);
     window.removeEventListener("online", resumeSaving);
     document.removeEventListener("visibilitychange", sendNowIfHidden);
     window.removeEventListener("pagehide", sendNow);
@@ -167,12 +208,14 @@ function withUnsentProgressFromOtherTabs<Puzzle, Progress>(
   where: PuzzleRef,
   previous: Progress,
   next: Progress,
-): Progress {
+): { progress: Progress; yieldedToOtherTab: boolean } {
   const unsent = unsentProgressOn(rules, puzzle, where);
-  if (unsent === undefined) return next;
-  if (rules.mergeProgress) return rules.mergeProgress(puzzle, next, unsent);
+  if (unsent === undefined) return { progress: next, yieldedToOtherTab: false };
+  if (rules.mergeProgress) return { progress: rules.mergeProgress(puzzle, next, unsent), yieldedToOtherTab: false };
   const otherTabMovedFirst = rules.extendsProgress(previous, unsent) && !rules.extendsProgress(unsent, next);
-  return otherTabMovedFirst ? unsent : next;
+  return otherTabMovedFirst
+    ? { progress: unsent, yieldedToOtherTab: true }
+    : { progress: next, yieldedToOtherTab: false };
 }
 
 /** True once a play has done enough to count toward the daily streak, from which point how everyone did shows. */

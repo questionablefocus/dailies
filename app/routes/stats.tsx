@@ -7,6 +7,7 @@ import { createServices } from "../../server/services";
 import { KeepYourStreakPrompt } from "../auth/KeepYourStreakPrompt";
 import { playerRequest } from "../auth/session-context";
 import { gameUis } from "../games";
+import { useTodayInThisBrowser } from "../hooks/useTodayInThisBrowser";
 import { GameStatsSection } from "../stats/GameStatsSection";
 import type { Route } from "./+types/stats";
 
@@ -26,10 +27,14 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     services,
     new Date(),
   );
-  return data({ games: await services.stats.forPlayer(player.playerId, player.today) }, { headers: identityCookie });
+  return data(
+    { today: player.today, games: await services.stats.forPlayer(player.playerId, player.today) },
+    { headers: identityCookie },
+  );
 }
 
 export default function StatsPage({ loaderData }: Route.ComponentProps) {
+  useTodayInThisBrowser({ followsToday: true, date: loaderData.today });
   const hasPlayed = loaderData.games.some((stats) => stats.puzzlesPlayed > 0);
   return (
     <>

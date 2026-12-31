@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { GameButton } from "~/components/GameButton";
 
 import type { GameSlug } from "../../games/rules";
 import type { PuzzleStatsAnswerOf } from "../../server/api/stats";
@@ -19,8 +21,16 @@ interface HowEveryoneDidProps<G extends GameSlug> {
  * with the player's result, as the server counted it, picked out by each game's UI.
  */
 export function HowEveryoneDid<G extends GameSlug>({ game, date, confirmedPlayCounts }: HowEveryoneDidProps<G>) {
+  const puzzleKey = `${game}:${date}`;
+  const [trackedKey, setTrackedKey] = useState(puzzleKey);
+  const [wasAlreadyConfirmed, setWasAlreadyConfirmed] = useState(confirmedPlayCounts);
+  if (trackedKey !== puzzleKey) {
+    setTrackedKey(puzzleKey);
+    setWasAlreadyConfirmed(confirmedPlayCounts);
+  }
   if (!confirmedPlayCounts) return null;
-  return <PuzzleStatsPanel game={game} date={date} />;
+  const delayReveal = game === "word-guess" && !wasAlreadyConfirmed;
+  return <PuzzleStatsPanel key={puzzleKey} game={game} date={date} delayReveal={delayReveal} />;
 }
 
 type LoadedStats<G extends GameSlug> =
@@ -39,11 +49,19 @@ const MOST_SLOW_DOWNS = 3;
 function usePuzzleStats<G extends GameSlug>(game: G, date: CalendarDate) {
   const [loaded, setLoaded] = useState<LoadedStats<G>>({ status: "loading" });
   const [askAgain, setAskAgain] = useState<{ slowDowns: number; afterMs: number }>();
+  const inFlight = useRef<AbortController>(undefined);
 
   const load = useCallback(
     (slowDowns = 0) => {
-      const fail = () => setLoaded({ status: "failed" });
-      fetchPuzzleStats(game, date).then((reply) => {
+      inFlight.current?.abort();
+      const controller = new AbortController();
+      inFlight.current = controller;
+      const fail = () => {
+        if (controller.signal.aborted) return;
+        setLoaded({ status: "failed" });
+      };
+      fetchPuzzleStats(game, date, controller.signal).then((reply) => {
+        if (controller.signal.aborted) return;
         if ("answer" in reply) setLoaded({ status: "loaded", answer: reply.answer });
         else if (slowDowns < MOST_SLOW_DOWNS) setAskAgain({ slowDowns: slowDowns + 1, afterMs: reply.askAgainAfterMs });
         else fail();
@@ -52,7 +70,13 @@ function usePuzzleStats<G extends GameSlug>(game: G, date: CalendarDate) {
     [game, date],
   );
 
-  useEffect(() => load(), [load]);
+  useEffect(() => {
+    load();
+    return () => {
+      inFlight.current?.abort();
+      inFlight.current = undefined;
+    };
+  }, [load]);
 
   useEffect(() => {
     if (askAgain === undefined) return undefined;
@@ -61,6 +85,7 @@ function usePuzzleStats<G extends GameSlug>(game: G, date: CalendarDate) {
   }, [askAgain, load]);
 
   const tryAgain = useCallback(() => {
+    setAskAgain(undefined);
     setLoaded({ status: "loading" });
     load();
   }, [load]);
@@ -68,13 +93,21 @@ function usePuzzleStats<G extends GameSlug>(game: G, date: CalendarDate) {
   return { loaded, tryAgain };
 }
 
-function PuzzleStatsPanel<G extends GameSlug>({ game, date }: { game: G; date: CalendarDate }) {
+function PuzzleStatsPanel<G extends GameSlug>({
+  game,
+  date,
+  delayReveal,
+}: {
+  game: G;
+  date: CalendarDate;
+  delayReveal: boolean;
+}) {
   const { loaded, tryAgain } = usePuzzleStats(game, date);
 
   return (
     <section
       aria-labelledby="how-everyone-did"
-      className="mt-6 rounded-lg border border-stone-200 bg-white p-4 motion-safe:animate-results-in"
+      className={`mt-6 rounded-lg border border-stone-200 bg-white p-4${delayReveal ? " motion-safe:animate-results-in" : ""}`}
     >
       <h2 id="how-everyone-did" className="text-lg font-semibold">
         How everyone did
@@ -83,13 +116,9 @@ function PuzzleStatsPanel<G extends GameSlug>({ game, date }: { game: G; date: C
       {loaded.status === "failed" && (
         <div role="alert" className="mt-2 flex items-center gap-3 text-stone-700">
           <p>Couldn't load how everyone did.</p>
-          <button
-            type="button"
-            onClick={tryAgain}
-            className="rounded-full border-2 border-stone-300 px-4 py-1 font-medium"
-          >
+          <GameButton onClick={tryAgain} className="rounded-full border-2 border-stone-300 px-4 py-1 font-medium">
             Try again
-          </button>
+          </GameButton>
         </div>
       )}
       {loaded.status === "loaded" && <PuzzleStatsDetailFor answer={loaded.answer} />}

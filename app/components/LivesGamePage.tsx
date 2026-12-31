@@ -2,6 +2,7 @@ import { type ReactNode, type Ref, type RefObject, useRef } from "react";
 
 import { isMistakeFree, livesLeft, type LivesOutcome, type LivesPhase } from "../../games/lives";
 import type { GameTheme } from "../games/game-ui";
+import { useIsHydrated } from "../hooks/useIsHydrated";
 import { ControlButton } from "./ControlButton";
 import { type Feedback, FeedbackMessage } from "./feedback";
 import { useFocusOnPhaseChange } from "./focus-on-phase-change";
@@ -9,15 +10,14 @@ import { Lives } from "./Lives";
 import { LIVES_FEEDBACK_STYLES, type LivesFeedbackKind } from "./lives-feedback";
 import { MoveLimitNotice } from "./move-log";
 import { pluralise } from "./numbers";
+import { ResultCard } from "./ResultCard";
 import { ShareButton } from "./ShareButton";
 
-/** How a game with lives looks: its theme, the colour of its hearts, and its result panel's colours. */
+/** How a game with lives looks: its theme and the colour of its hearts. */
 export interface LivesGameLook {
   theme: GameTheme;
   /** Fill and text classes for a heart that's still a life. */
   heartClassName: string;
-  /** Background and text classes for the result panel. */
-  resultClassName: string;
 }
 
 /**
@@ -57,6 +57,7 @@ export function LivesGamePage({
   /** The game's controls, shown only while playing. */
   controls: ReactNode;
 }) {
+  const isHydrated = useIsHydrated();
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const restart = useRef<HTMLButtonElement>(null);
   const moveLimit = useRef<HTMLParagraphElement>(null);
@@ -86,7 +87,7 @@ export function LivesGamePage({
       {board}
       {phase === "playing" && controls}
       {phase === "out-of-lives" && (
-        <ControlButton ref={restart} theme={look.theme} onClick={onRestart} primary>
+        <ControlButton ref={restart} theme={look.theme} onClick={onRestart} disabled={!isHydrated} primary>
           Restart
         </ControlButton>
       )}
@@ -108,12 +109,13 @@ function LivesResultPanel({
   headingRef: Ref<HTMLHeadingElement>;
 }) {
   return (
-    <section aria-label="Result" className={`space-y-2 rounded-lg p-4 text-center ${look.resultClassName}`}>
-      <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">
-        {isMistakeFree(outcome) ? "Solved without a mistake!" : "Solved!"}
-      </h2>
+    <ResultCard
+      theme={look.theme}
+      heading={isMistakeFree(outcome) ? "Solved without a mistake!" : "Solved!"}
+      headingRef={headingRef}
+    >
       <Lives left={livesLeft(outcome.mistakes)} heartClassName={look.heartClassName} />
       {outcome.restarts > 0 && <p>{`After ${pluralise(outcome.restarts, "restart")}.`}</p>}
-    </section>
+    </ResultCard>
   );
 }

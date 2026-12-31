@@ -1,13 +1,17 @@
+import { useRef } from "react";
+
 import { ControlButton } from "~/components/ControlButton";
 import { FeedbackMessage } from "~/components/feedback";
+import { useFocusOnPhaseChange } from "~/components/focus-on-phase-change";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import { ShareButton } from "~/components/ShareButton";
+import { useIsHydrated } from "~/hooks/useIsHydrated";
 
 import { isFinished, outcomeOf } from "../../../games/target/outcome";
-import type { TargetProgress } from "../../../games/target/progress";
 import type { PublicTargetPuzzle } from "../../../games/target/puzzle";
 import { shareText } from "../../../games/target/share";
 import { OPERATORS, workThrough } from "../../../games/target/steps";
+import type { GameProps } from "../game-ui";
 import { NumberTiles } from "./NumberTiles";
 import { OperatorKeys } from "./OperatorKeys";
 import { ResultPanel } from "./ResultPanel";
@@ -15,22 +19,19 @@ import { targetUi } from "./ui";
 import { useTargetTry } from "./useTargetTry";
 import { WorkingLines } from "./WorkingLines";
 
-export interface TargetGameProps {
-  puzzle: PublicTargetPuzzle;
-  puzzleNumber: number;
-  /** The puzzle's permalink, shared with the result. */
-  puzzleUrl: string;
-  /** The player's progress, owned by the page (which saves it). */
-  progress: TargetProgress;
-  /** Called with the new progress when the player makes their first step, and when a step makes the target. */
-  onProgress: (progress: TargetProgress) => void;
-}
-
-export function TargetGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: TargetGameProps) {
+export function TargetGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: GameProps<"target">) {
   const game = useTargetTry({ puzzle, progress, onProgress });
+  const isHydrated = useIsHydrated();
   const outcome = outcomeOf(puzzle, progress);
   const share = shareText(puzzleNumber, outcome);
   const { picking } = game;
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  const noFocusTarget = useRef<null>(null);
+
+  useFocusOnPhaseChange(outcome.solved ? "solved" : "playing", {
+    solved: resultHeading,
+    playing: noFocusTarget,
+  });
 
   // On a physical keyboard: Backspace cancels the pick or undoes, and + - * / pick the operator.
   usePhysicalKeyboard(
@@ -45,7 +46,7 @@ export function TargetGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgre
     <div className="space-y-6">
       <TargetHeader puzzle={puzzle} />
       {outcome.solved ? (
-        <ResultPanel outcome={outcome} solution={workThrough(puzzle, progress.steps)} />
+        <ResultPanel outcome={outcome} solution={workThrough(puzzle, progress.steps)} headingRef={resultHeading} />
       ) : (
         <div className="flex flex-col items-center gap-4">
           <FeedbackMessage
@@ -59,18 +60,19 @@ export function TargetGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgre
           <NumberTiles
             record={game.record}
             picked={picking.stage === "first" ? undefined : picking.left}
+            disabled={!isHydrated}
             onPick={game.pickNumber}
           />
           <OperatorKeys
             picked={picking.stage === "second" ? picking.operator : undefined}
-            disabled={picking.stage === "first"}
+            disabled={!isHydrated || picking.stage === "first"}
             onPick={game.pickOperator}
           />
           <div className="flex flex-wrap justify-center gap-3">
-            <ControlButton theme={targetUi.theme} onClick={game.undo} disabled={!game.hasSteps}>
+            <ControlButton theme={targetUi.theme} onClick={game.undo} disabled={!isHydrated || !game.hasSteps}>
               Undo
             </ControlButton>
-            <ControlButton theme={targetUi.theme} onClick={game.reset} disabled={!game.hasSteps}>
+            <ControlButton theme={targetUi.theme} onClick={game.reset} disabled={!isHydrated || !game.hasSteps}>
               Reset
             </ControlButton>
           </div>

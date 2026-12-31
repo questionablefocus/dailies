@@ -68,9 +68,11 @@ const FIRST_RETRY_DELAY_MS = 2_000;
 const LONGEST_RETRY_DELAY_MS = 60_000;
 /**
  * Browsers allow keepalive requests (which outlive the page, so the last save survives closing the tab) only while
- * their bodies in flight add up to 64 KiB. A Sudoku or Sum Strike play at its 1,000-move cap is under 40 KB.
+ * their bodies in flight add up to 64 KiB across the whole page. A Sudoku or Sum Strike play at its 1,000-move cap is
+ * under 40 KB, so concurrent flushes track their shared in-flight total and fall back to non-keepalive past the cap.
  */
 const KEEPALIVE_BODY_LIMIT_BYTES = 64 * 1024;
+let inFlightKeepaliveBytes = 0;
 
 /**
  * Saves a player's progress on one puzzle with the v1 API, from the queue of unsent progress in this browser: one
@@ -81,6 +83,8 @@ const KEEPALIVE_BODY_LIMIT_BYTES = 64 * 1024;
 export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: ProgressSaverOptions = {}): ProgressSaver {
   let sending = false;
   let paused = true;
+  /** True if `save()` queued newer progress while a request was in flight. */
+  let queuedWhileSending = false;
   /** The next send: once the player stops, a retry, or the end of the server's wait. */
   let sendTimer: ReturnType<typeof setTimeout> | undefined;
   /** The earliest send asked for while a save was on its way, as a `Date.now()` time, made once that save is back. */
@@ -132,10 +136,13 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
     firstWaitingMoveAt = undefined;
 
     sending = true;
+    queuedWhileSending = false;
     const attempt = await putProgress(puzzle, next);
     sending = false;
     const askedForAt = sendAskedForAt;
     sendAskedForAt = undefined;
+    const newerProgressQueued = queuedWhileSending;
+    queuedWhileSending = false;
     const retryIn = retryDelay;
     // The first conflict in a row is sent again at once: the server reads the play afresh, so it usually goes through.
     const retryAtOnce = attempt.result === "conflict" && !justConflicted;
@@ -148,13 +155,17 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
     if (readUnsentProgress(puzzle).length === 0 || !settlesTheProgress(attempt)) finishFlushes();
 
     if (paused) {
-      // The page stopped saving while this save was on its way: a send it asked for then still goes, once.
-      if (askedForAt !== undefined && waitingUntil <= Date.now()) void sendNext({ evenIfPaused: true });
+      // The page stopped saving while this save was on its way: only send a follow-up when the save settled
+      // (saved/refused) or newer progress was queued meanwhile, never an immediate retry of a failed save.
+      const shouldFollowUp = attempt.result === "saved" || attempt.result === "refused" || newerProgressQueued;
+      if (askedForAt !== undefined && shouldFollowUp && waitingUntil <= Date.now()) {
+        void sendNext({ evenIfPaused: true });
+      }
       return;
     }
     const askedForIn = askedForAt === undefined ? undefined : askedForAt - Date.now();
     if (attempt.result === "try_again_later" || attempt.result === "conflict") {
-      sendIn(Math.min(retryIn, askedForIn ?? retryIn));
+      sendIn(newerProgressQueued ? Math.min(retryIn, askedForIn ?? retryIn) : retryIn);
     }
     // Kept progress stays queued for the next visit, and anything queued behind it, unless a send is asked for.
     else if (attempt.result === "kept") {
@@ -189,6 +200,7 @@ export function createProgressSaver(puzzle: PuzzleRef, { onServerProgress }: Pro
   return {
     save(progress) {
       queueUnsentProgress(puzzle, { progress, localDate: todayInThisBrowser() });
+      if (sending) queuedWhileSending = true;
       const now = Date.now();
       firstWaitingMoveAt ??= now;
       // A newer move starts the wait again, in place of a retry, up to the longest wait.
@@ -255,17 +267,22 @@ function playUrl({ game, date }: PuzzleRef): string {
 async function putProgress(puzzle: PuzzleRef, { progress, localDate }: UnsentProgress): Promise<SaveAttempt> {
   const sentLocalDate = isTodaySomewhere(localDate, new Date()) ? localDate : todayInThisBrowser();
   const requestBody = JSON.stringify({ progress, localDate: sentLocalDate });
+  const bodyBytes = new TextEncoder().encode(requestBody).byteLength;
+  const keepalive = bodyBytes > 0 && inFlightKeepaliveBytes + bodyBytes <= KEEPALIVE_BODY_LIMIT_BYTES;
+  if (keepalive) inFlightKeepaliveBytes += bodyBytes;
   try {
     const response = await fetch(playUrl(puzzle), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: requestBody,
-      keepalive: new TextEncoder().encode(requestBody).byteLength <= KEEPALIVE_BODY_LIMIT_BYTES,
+      keepalive,
     });
     const body = (await response.json().catch(() => ({}))) as SaveResponseBody;
     return attemptFrom(response, body);
   } catch {
     return { result: "try_again_later" };
+  } finally {
+    if (keepalive) inFlightKeepaliveBytes = Math.max(0, inFlightKeepaliveBytes - bodyBytes);
   }
 }
 
@@ -284,7 +301,7 @@ function attemptFrom({ status, headers }: Pick<Response, "status" | "headers">, 
   if (play && (status < 300 || error === "progress_rewound")) return { result: "saved", serverProgress: play.progress };
   if (status === 409 && error === "conflict") return { result: "conflict" };
   if (status >= 500) return { result: "try_again_later" };
-  if (status === 422 || status === 403) return { result: "refused" };
+  if (status === 422 || status === 403 || (status === 400 && error === "invalid_date")) return { result: "refused" };
   return { result: "kept" };
 }
 

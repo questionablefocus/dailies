@@ -9,14 +9,23 @@ import type { TapMode } from "./useSumStrikeGame";
  * flips it, so the player never has to find the half that isn't chosen. Its name, "Strike out Circle mode", starts with
  * the visible text and holds both labels, so voice control's "tap Strike out" and "tap Circle" both reach it.
  */
-export function ModeToggle({ mode, onChange }: { mode: TapMode; onChange: (mode: TapMode) => void }) {
+export function ModeToggle({
+  mode,
+  disabled,
+  onChange,
+}: {
+  mode: TapMode;
+  disabled?: boolean;
+  onChange: (mode: TapMode) => void;
+}) {
   const circling = mode === "circle";
   return (
     <GameButton
       role="switch"
       aria-checked={circling}
+      disabled={disabled}
       onClick={() => onChange(circling ? "strike" : "circle")}
-      className="flex rounded-full border-2 border-stone-300 bg-white p-1"
+      className="flex rounded-full border-2 border-stone-300 bg-white p-1 disabled:opacity-60"
     >
       <ModeHalf chosen={!circling} icon={<StrikeIcon />} label="Strike out" />
       <ModeHalf chosen={circling} icon={<CircleIcon />} label="Circle" />

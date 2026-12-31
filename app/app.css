@@ -9,10 +9,27 @@
   --animate-row-shake: row-shake 300ms ease-in-out;
   --animate-row-shake-again: row-shake-again 300ms ease-in-out;
   /*
-   * How everyone did: fades in once a game's own result has had time to show (Guesswork reveals its last row over
-   * about a second), so the stats never give it away first. `backwards` keeps it hidden until then.
+   * How everyone did (Guesswork fresh finish only): fades in once Guesswork's last row has finished flipping (about a
+   * second), so the stats never give the reveal away first. `backwards` keeps it hidden until then.
    */
   --animate-results-in: results-in 300ms ease-out 1100ms backwards;
+  /* Wordsmith: a single celebratory hop for a pangram, rather than bouncing forever. */
+  --animate-pangram-pop: pangram-pop 500ms ease-out;
+
+  @keyframes pangram-pop {
+    0% {
+      transform: scale(0.92);
+    }
+    40% {
+      transform: translateY(-6px) scale(1.06);
+    }
+    70% {
+      transform: translateY(0) scale(0.98);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
 
   @keyframes results-in {
     from {

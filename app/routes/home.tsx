@@ -17,7 +17,7 @@ import type { Route } from "./+types/home";
 
 export function meta(): Route.MetaDescriptors {
   return [
-    { title: "Dailies: free daily word puzzles" },
+    { title: "Dailies: free daily word and number puzzles" },
     { name: "description", content: "A new puzzle for every game, every day. Free, no ads." },
   ];
 }

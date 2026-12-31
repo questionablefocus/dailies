@@ -43,9 +43,8 @@ export const sumStrikeUi: GameUi<"sum-strike"> = {
   },
 };
 
-/** Sum Strike's look on its game page: violet hearts and a violet result panel. */
+/** Sum Strike's look on its game page: violet hearts and theme. */
 export const sumStrikeLook: LivesGameLook = {
   theme: sumStrikeUi.theme,
   heartClassName: "fill-violet-700 text-violet-700",
-  resultClassName: "bg-violet-50 text-violet-950",
 };

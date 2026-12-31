@@ -3,6 +3,7 @@ import { type FocusEvent, type Ref, useImperativeHandle } from "react";
 import { GameButton } from "~/components/GameButton";
 import {
   type Direction,
+  type GridHandle,
   type GridPosition,
   type RovingCellProps,
   stepFrom,
@@ -22,11 +23,6 @@ import {
   type Size,
   symbolSquaresOf,
 } from "../../../games/number-cross/puzzle";
-
-/** What the game can ask of the grid: to take focus, on the square that takes Tab focus. */
-export interface GridHandle {
-  focus(): void;
-}
 
 /**
  * The grid of equations. Number squares are buttons and the grid is one tab stop: arrow keys move between number

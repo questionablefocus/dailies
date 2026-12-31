@@ -14,8 +14,12 @@ const DEFAULT_ASK_AGAIN_AFTER_MS = 10_000;
  * Skips the browser's copy of an earlier answer, which may predate the player's last save. Throws when the stats
  * can't be loaded.
  */
-export async function fetchPuzzleStats<G extends GameSlug>(game: G, date: CalendarDate): Promise<PuzzleStatsReply<G>> {
-  const response = await fetch(`/api/v1/games/${game}/puzzles/${date}/stats`, { cache: "no-cache" });
+export async function fetchPuzzleStats<G extends GameSlug>(
+  game: G,
+  date: CalendarDate,
+  signal?: AbortSignal,
+): Promise<PuzzleStatsReply<G>> {
+  const response = await fetch(`/api/v1/games/${game}/puzzles/${date}/stats`, { cache: "no-cache", signal });
   if (response.status === 429) {
     return { askAgainAfterMs: retryAfterMs(response.headers) ?? DEFAULT_ASK_AGAIN_AFTER_MS };
   }

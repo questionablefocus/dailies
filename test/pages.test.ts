@@ -24,7 +24,7 @@ describe("home page", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/html");
-    expect(html).toContain("<title>Dailies: free daily word puzzles</title>");
+    expect(html).toContain("<title>Dailies: free daily word and number puzzles</title>");
     expect(html).toMatch(/<a[^>]*href="\/word-guess"[^>]*>.*Guesswork.*Find the hidden five-letter word/s);
     expect(html).toMatch(/<a[^>]*href="\/anagram"[^>]*>.*Wordsmith.*Find seven goal words/s);
   });

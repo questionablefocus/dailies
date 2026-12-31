@@ -1,5 +1,10 @@
 import { type KeyboardEvent, useEffect, useRef } from "react";
 
+/** What a game can ask of its grid: to take focus, on the cell that takes Tab focus. */
+export interface GridHandle {
+  focus(): void;
+}
+
 /** A cell's place in a square grid. */
 export type GridPosition = readonly [row: number, column: number];
 
@@ -52,17 +57,20 @@ export function useRovingGrid<Container extends HTMLElement>({
   step?: (position: GridPosition, direction: Direction) => GridPosition;
 }) {
   const container = useRef<Container>(null);
+  const [selectedRow, selectedColumn] = selected;
   const focusSelected = () =>
-    container.current?.querySelector<HTMLElement>(`[data-cell="${selected.join(",")}"]`)?.focus();
+    container.current?.querySelector<HTMLElement>(`[data-cell="${selectedRow},${selectedColumn}"]`)?.focus();
 
   useEffect(() => {
-    if (container.current?.contains(document.activeElement)) focusSelected();
-  });
+    if (container.current?.contains(document.activeElement)) {
+      container.current.querySelector<HTMLElement>(`[data-cell="${selectedRow},${selectedColumn}"]`)?.focus();
+    }
+  }, [selectedRow, selectedColumn]);
 
   function cellProps(position: GridPosition): RovingCellProps {
     return {
       "data-cell": position.join(","),
-      tabIndex: position[0] === selected[0] && position[1] === selected[1] ? 0 : -1,
+      tabIndex: position[0] === selectedRow && position[1] === selectedColumn ? 0 : -1,
       onFocus: () => onSelect(position),
       onKeyDown: (event: KeyboardEvent) => {
         const direction = DIRECTION_OF_KEY[event.key];

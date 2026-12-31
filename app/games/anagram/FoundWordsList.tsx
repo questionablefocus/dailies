@@ -1,13 +1,14 @@
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { GameButton } from "~/components/GameButton";
+import { pluralise } from "~/components/numbers";
 
 /** The words found so far, alphabetically. Collapsed by default on small screens, always open on larger ones. */
 export function FoundWordsList({ words }: { words: readonly string[] }) {
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
-  const alphabetical = words.toSorted((a, b) => a.localeCompare(b));
-  const heading = `You have found ${words.length} ${words.length === 1 ? "word" : "words"}`;
+  const alphabetical = useMemo(() => words.toSorted((a, b) => a.localeCompare(b)), [words]);
+  const heading = `You have found ${pluralise(words.length, "word")}`;
 
   return (
     <section aria-label="Found words" className="rounded-lg border border-stone-200 bg-white">

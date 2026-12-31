@@ -4,31 +4,22 @@ import { FeedbackMessage } from "~/components/feedback";
 import { useFocusOnPhaseChange } from "~/components/focus-on-phase-change";
 import { MoveLimitNotice } from "~/components/move-log";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
+import type { GridHandle } from "~/components/roving-grid";
 import { ShareButton } from "~/components/ShareButton";
+import { useIsHydrated } from "~/hooks/useIsHydrated";
 
 import { canUndo } from "../../../games/sudoku/board";
-import type { SudokuProgress } from "../../../games/sudoku/progress";
-import type { PublicSudokuPuzzle } from "../../../games/sudoku/puzzle";
 import { difficultyName, shareText } from "../../../games/sudoku/share";
-import { Grid, type GridHandle } from "./Grid";
+import type { GameProps } from "../game-ui";
+import { Grid } from "./Grid";
 import { NumberPad } from "./NumberPad";
 import { ResultPanel } from "./ResultPanel";
 import { sudokuUi } from "./ui";
 import { useSudokuGame } from "./useSudokuGame";
 
-export interface SudokuGameProps {
-  puzzle: PublicSudokuPuzzle;
-  puzzleNumber: number;
-  /** The puzzle's permalink, shared with the result. */
-  puzzleUrl: string;
-  /** The player's move log, owned by the page (which saves it). */
-  progress: SudokuProgress;
-  /** Called with the new progress after every move. */
-  onProgress: (progress: SudokuProgress) => void;
-}
-
-export function SudokuGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: SudokuGameProps) {
+export function SudokuGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: GameProps<"sudoku">) {
   const game = useSudokuGame({ puzzle, progress, onProgress });
+  const isHydrated = useIsHydrated();
   const { phase, outcome } = game;
   const share = shareText(puzzleNumber, outcome);
   const focusTargets = useFocusTargets();
@@ -62,13 +53,14 @@ export function SudokuGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgre
         board={game.board}
         clashes={game.clashes}
         selected={game.selected}
-        locked={phase !== "playing"}
+        locked={!isHydrated || phase !== "playing"}
         onSelect={game.select}
       />
       {phase === "playing" && (
         <NumberPad
           notesMode={game.notesMode}
           canUndo={canUndo(game.board)}
+          disabled={!isHydrated}
           onDigit={game.enterDigit}
           onToggleNotes={game.toggleNotesMode}
           onClear={game.clear}

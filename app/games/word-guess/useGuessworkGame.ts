@@ -3,13 +3,9 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { useFeedback } from "~/components/feedback";
 
 import { keyboardState } from "../../../games/word-guess/evaluation";
-import {
-  gameStatus,
-  type GuessRejection,
-  submitGuess as submitGuessToRules,
-  type WordGuessProgress,
-} from "../../../games/word-guess/game";
-import { WORD_LENGTH, type WordGuessPuzzle } from "../../../games/word-guess/puzzle";
+import { gameStatus, type GuessRejection, submitGuess as submitGuessToRules } from "../../../games/word-guess/game";
+import { WORD_LENGTH } from "../../../games/word-guess/puzzle";
+import type { GamePlayProps } from "../game-ui";
 import { TILE_REVEAL_DURATION_MS, TILE_REVEAL_STAGGER_MS } from "./tileStyles";
 import { type GuessList, useGuessList } from "./useGuessList";
 
@@ -26,19 +22,11 @@ const GUESS_LIST_MESSAGES: Record<Exclude<GuessList["status"], "ready">, string>
 const REJECTION_MESSAGE_VISIBLE_MS = 1500;
 const FULL_ROW_REVEAL_MS = (WORD_LENGTH - 1) * TILE_REVEAL_STAGGER_MS + TILE_REVEAL_DURATION_MS;
 
-export interface GuessworkGameOptions {
-  puzzle: WordGuessPuzzle;
-  /** The player's guesses, owned by the page (which saves them). */
-  progress: WordGuessProgress;
-  /** Called with the new progress after every accepted guess. */
-  onProgress: (progress: WordGuessProgress) => void;
-}
-
 /**
  * Game state for one Guesswork puzzle: the guess being typed, rejections and the reveal. Every rule decision is
  * delegated to `games/word-guess`.
  */
-export function useGuessworkGame({ puzzle, progress, onProgress }: GuessworkGameOptions) {
+export function useGuessworkGame({ puzzle, progress, onProgress }: GamePlayProps<"word-guess">) {
   const [currentGuess, setCurrentGuess] = useState("");
   const rejection = useFeedback({ clearAfterMs: REJECTION_MESSAGE_VISIBLE_MS });
   const [revealingRowIndex, setRevealingRowIndex] = useState<number | null>(null);
