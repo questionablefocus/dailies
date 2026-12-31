@@ -4,8 +4,8 @@ import { env } from "cloudflare:workers";
 let auth: Promise<AuthClient | null> | undefined;
 
 /**
- * The client for signing in with the Questionable Focus account, or null where sign-in is off: previews and local runs
- * without `AUTH_ISSUER` or `DAILIES_CLIENT_SECRET`, or settings that aren't right. The client itself only loads where
+ * The client for signing in with the Questionable Focus account, or null where sign-in is off: previews (no
+ * `AUTH_ISSUER`), local runs without `DAILIES_CLIENT_SECRET`, or settings that aren't right. The client itself only loads where
  * sign-in is on.
  */
 export async function authClient(): Promise<AuthClient | null> {

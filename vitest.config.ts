@@ -34,11 +34,12 @@ function workerTests({ name, include, exclude = [], signIn }: WorkerTests) {
 }
 
 /**
- * Sign-in through the fake auth service, or (without it) explicitly unset, so the tests don't depend on a build that
- * `pnpm e2e` left pointing at its own fake.
+ * Sign-in through the fake auth service, or (without it) as on previews: no issuer, though they may have a client
+ * secret. Set either way, so the tests don't depend on a build that `pnpm e2e` left pointing at its own fake.
  */
 function signInBindings(fakeIssuer: { url: string; clientSecret: string } | undefined) {
-  return { AUTH_ISSUER: fakeIssuer?.url ?? "", DAILIES_CLIENT_SECRET: fakeIssuer?.clientSecret ?? "" };
+  if (!fakeIssuer) return { AUTH_ISSUER: "", DAILIES_CLIENT_SECRET: "a-client-secret-without-an-issuer-0123456789" };
+  return { AUTH_ISSUER: fakeIssuer.url, DAILIES_CLIENT_SECRET: fakeIssuer.clientSecret };
 }
 
 interface WorkerTests {
