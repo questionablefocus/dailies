@@ -47,13 +47,12 @@ export async function action({ request, context }: Route.ActionArgs) {
   const typedName = String(form.get("name") ?? "");
   const person = String(form.get("person") ?? "");
   const { social } = createServices(env);
-  const changed = (change: Promise<SettingsChange>, shownFor?: (answer: ChangeAnswer) => Shown) =>
-    settingsChanged(request, social, accountId, change, shownFor);
+  const page = { request, social, accountId };
   const change = changeAsked(
     {
-      rename: () => changed(social.rename(accountId, typedName), refusedName(typedName)),
-      "new-code": () => changed(social.newCode(accountId, new Date())),
-      unblock: () => changed(social.unblock(accountId, person)),
+      rename: () => settingsChanged(page, social.rename(accountId, typedName), refusedName(typedName)),
+      "new-code": () => settingsChanged(page, social.newCode(accountId, new Date())),
+      unblock: () => settingsChanged(page, social.unblock(accountId, person)),
       leave: () => leave(social, accountId),
     },
     form.get("intent"),
@@ -68,9 +67,7 @@ type Shown = Partial<Pick<SettingsShown, "nameInTheBox" | "nameProblem" | "answe
  * `shownFor` says), a 404 for someone not blocked, or the page asking for a name first.
  */
 async function settingsChanged(
-  request: Request,
-  social: Social,
-  accountId: string,
+  { request, social, accountId }: { request: Request; social: Social; accountId: string },
   changing: Promise<SettingsChange>,
   shownFor: (answer: ChangeAnswer) => Shown = (answer) => ({ answer }),
 ) {

@@ -1,5 +1,6 @@
 import { type ReactNode, type Ref, type RefObject, useRef } from "react";
 
+import { pluralise } from "../../games/counts";
 import { isMistakeFree, livesLeft, type LivesOutcome, type LivesPhase } from "../../games/lives";
 import type { GameTheme } from "../games/game-ui";
 import { useIsHydrated } from "../hooks/useIsHydrated";
@@ -9,7 +10,6 @@ import { useFocusOnPhaseChange } from "./focus-on-phase-change";
 import { Lives } from "./Lives";
 import { LIVES_FEEDBACK_STYLES, type LivesFeedbackKind } from "./lives-feedback";
 import { MoveLimitNotice } from "./move-log";
-import { pluralise } from "./numbers";
 import { ResultCard } from "./ResultCard";
 import { ShareButton } from "./ShareButton";
 

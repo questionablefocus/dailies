@@ -1,39 +1,67 @@
 import { describe, expect, it } from "vitest";
 
 import { summarizeOutcome as wordsmith } from "./anagram/summary";
+import type { GameSlug } from "./catalog";
 import { summarizeOutcome as numberCross } from "./number-cross/summary";
+import { gameRules, type OutcomeOf } from "./rules";
 import { summarizeOutcome as sudoku } from "./sudoku/summary";
 import { summarizeOutcome as sumStrike } from "./sum-strike/summary";
 import { summarizeOutcome as target } from "./target/summary";
 import { summarizeOutcome as guesswork } from "./word-guess/summary";
 
-describe("a finished play summed up for friends", () => {
-  it("is the guesses a Guesswork win took, or a miss", () => {
-    expect(guesswork({ solved: true, guesses: 4 })).toBe("Solved in 4");
-    expect(guesswork({ solved: true, guesses: 1 })).toBe("Solved in 1");
-    expect(guesswork({ solved: false, guesses: 6 })).toBe("Missed");
-  });
+/** Every game's summary: a game missing from here doesn't type-check. */
+const summaries: { [G in GameSlug]: (outcome: OutcomeOf<G>) => string } = {
+  "word-guess": guesswork,
+  anagram: wordsmith,
+  target,
+  "sum-strike": sumStrike,
+  sudoku,
+  "number-cross": numberCross,
+};
 
-  it("is a done Wordsmith's milestone and words, never the words themselves", () => {
-    const done = { score: 61, pangramsFound: 1, goalWordsFound: 7, bonusWordsFound: 2 };
+/**
+ * Finished plays as each game stores them, and how friends see them. A summary is only asked for a finished play, so
+ * every case is parsed with the game's own `parseOutcome` and must be finished by its rules first.
+ */
+const cases: Record<GameSlug, [stored: unknown, summary: string][]> = {
+  "word-guess": [
+    [{ solved: true, guesses: 4 }, "Solved in 4"],
+    [{ solved: true, guesses: 1 }, "Solved in 1"],
+    [{ solved: false, guesses: 6 }, "Missed"],
+  ],
+  anagram: [
+    [
+      { words: 23, score: 61, milestone: "wordy", pangramsFound: 1, goalWordsFound: 7, bonusWordsFound: 2 },
+      "Done · Wordy · 23 words",
+    ],
+    [
+      { words: 7, score: 20, milestone: "getting-going", pangramsFound: 0, goalWordsFound: 7, bonusWordsFound: 0 },
+      "Done · Getting going · 7 words",
+    ],
+  ],
+  target: [
+    [{ solved: true, numbersUsed: 4, par: 4 }, "Solved · 4 numbers, on par"],
+    [{ solved: true, numbersUsed: 5, par: 3 }, "Solved · 5 numbers, 2 over par"],
+  ],
+  "sum-strike": [
+    [{ solved: true, mistakes: 1, restarts: 0 }, "Solved · 2 lives left"],
+    [{ solved: true, mistakes: 2, restarts: 1 }, "Solved · 1 life left · 1 restart"],
+    [{ solved: true, mistakes: 0, restarts: 4 }, "Solved · 3 lives left · 4 restarts"],
+  ],
+  sudoku: [[{ solved: true, difficulty: "expert" }, "Solved"]],
+  "number-cross": [
+    [{ solved: true, mistakes: 0, restarts: 0, size: "small" }, "Solved · 3 lives left"],
+    [{ solved: true, mistakes: 0, restarts: 2, size: "large" }, "Solved · 3 lives left · 2 restarts"],
+  ],
+};
 
-    expect(wordsmith({ ...done, words: 23, milestone: "wordy" })).toBe("Done · Wordy · 23 words");
-    expect(wordsmith({ ...done, words: 1, milestone: "every-word" })).toBe("Done · Every word · 1 word");
-  });
+describe.each(Object.keys(gameRules) as GameSlug[])("%s's summary of a finished play", (game) => {
+  it.each(cases[game])("of %j is %j", (stored, summary) => {
+    const rules = gameRules[game];
+    const outcome = rules.parseOutcome(stored);
 
-  it("is a solved Target's numbers against par", () => {
-    expect(target({ solved: true, numbersUsed: 4, par: 4 })).toBe("Solved · 4 numbers, on par");
-    expect(target({ solved: true, numbersUsed: 5, par: 3 })).toBe("Solved · 5 numbers, 2 over par");
-    expect(target({ solved: true, numbersUsed: 1, par: 1 })).toBe("Solved · 1 number, on par");
-  });
-
-  it("is the lives a solved Sum Strike or Number Cross had left", () => {
-    expect(sumStrike({ solved: true, mistakes: 1, restarts: 0 })).toBe("Solved · 2 lives left");
-    expect(sumStrike({ solved: true, mistakes: 2, restarts: 3 })).toBe("Solved · 1 life left");
-    expect(numberCross({ solved: true, mistakes: 0, restarts: 0, size: "small" })).toBe("Solved · 3 lives left");
-  });
-
-  it("is just solved for Sudoku, whatever its difficulty", () => {
-    expect(sudoku({ solved: true, difficulty: "expert" })).toBe("Solved");
+    expect(outcome).toBeDefined();
+    expect(rules.isFinished(outcome as never)).toBe(true);
+    expect(summaries[game](outcome as never)).toBe(summary);
   });
 });

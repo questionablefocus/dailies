@@ -2,9 +2,10 @@
  * Three lives and a restart, for games where a wrong move costs a life and losing every life locks the board until the
  * player restarts (Sum Strike and Number Cross). A game supplies its move log's `boardOf` and `isFull` and how to tell
  * its board is solved; this owns the lives, counting restarts, where a play stands, the outcome those games share and
- * the parts of the share text about lives.
+ * the parts of the share text and the friends' summary about lives.
  */
 
+import { pluralise } from "./counts";
 import type { MoveLogProgress } from "./move-log";
 import { isIntBetween, isRecord } from "./parse";
 
@@ -67,10 +68,18 @@ export function livesAsHearts(mistakes: number, heart: string): string {
   return heart.repeat(LIVES - mistakes) + "🤍".repeat(mistakes);
 }
 
-/** What a share text adds for restarts: nothing, " · 1 restart" or " · 3 restarts". */
+/** What a share text or summary adds for restarts: nothing, " · 1 restart" or " · 3 restarts". */
 export function restartsSuffix(restarts: number): string {
   if (restarts === 0) return "";
-  return ` · ${restarts} ${restarts === 1 ? "restart" : "restarts"}`;
+  return ` · ${pluralise(restarts, "restart")}`;
+}
+
+/**
+ * A solved lives game's play (Sum Strike, Number Cross) as friends see it: "Solved · 2 lives left", with its restarts
+ * as the share text has them ("Solved · 3 lives left · 4 restarts"), so a restarted solve never reads as a perfect one.
+ */
+export function summarizeLivesOutcome(outcome: LivesOutcome): string {
+  return `Solved · ${pluralise(livesLeft(outcome.mistakes), "life", "lives")} left${restartsSuffix(outcome.restarts)}`;
 }
 
 export function createLives<Puzzle, Move extends MoveWithAction, Board extends BoardWithMistakes>(

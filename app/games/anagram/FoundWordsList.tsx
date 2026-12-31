@@ -1,7 +1,8 @@
 import { useId, useMemo, useState } from "react";
 
 import { GameButton } from "~/components/GameButton";
-import { pluralise } from "~/components/numbers";
+
+import { pluralise } from "../../../games/counts";
 
 /** The words found so far, alphabetically. Collapsed by default on small screens, always open on larger ones. */
 export function FoundWordsList({ words }: { words: readonly string[] }) {

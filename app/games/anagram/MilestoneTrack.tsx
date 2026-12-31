@@ -1,6 +1,5 @@
-import { pluralise } from "~/components/numbers";
-
 import { milestoneProgress, milestoneThresholds } from "../../../games/anagram/milestones";
+import { pluralise } from "../../../games/counts";
 
 interface MilestoneTrackProps {
   maxScore: number;
