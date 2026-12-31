@@ -1,22 +1,15 @@
-import { moveLogRefusalMessage } from "~/components/move-log";
-import { pluralise } from "~/components/numbers";
+import {
+  afterMistakeMessage,
+  type LivesFeedback,
+  livesRefusalMessage,
+  RESTARTED_FEEDBACK,
+} from "~/components/lives-feedback";
 
-import { LIVES, type MoveEffect } from "../../../games/sum-strike/board";
+import type { MoveEffect } from "../../../games/sum-strike/board";
 import type { SubmitMoveRefusal } from "../../../games/sum-strike/progress";
 
-/** A mistake is shown in its own calm colour; every other message is plain. */
-export type FeedbackKind = "mistake" | "plain";
-
-/** A message for the player, and how it's shown. */
-export interface SumStrikeFeedback {
-  message: string;
-  kind: FeedbackKind;
-}
-
-const OUT_OF_LIVES = "Out of lives. Restart to try again.";
-
 /** Why a move wasn't made, for the player. */
-export function refusalFeedback(reason: SubmitMoveRefusal): SumStrikeFeedback {
+export function refusalFeedback(reason: SubmitMoveRefusal): LivesFeedback {
   return { message: refusalMessage(reason), kind: "plain" };
 }
 
@@ -31,24 +24,19 @@ function refusalMessage(reason: SubmitMoveRefusal): string {
     case "fixed_circle":
       return "That number stays in. It can't be changed.";
     case "out_of_lives":
-      return OUT_OF_LIVES;
     case "lives_left":
-      return "You can restart once you're out of lives.";
     case "solved":
     case "too_many_moves":
-      return moveLogRefusalMessage(reason);
+      return livesRefusalMessage(reason);
   }
 }
 
 /** What a move did, for the player, when it's worth saying. */
-export function effectFeedback(effect: MoveEffect, livesLeft: number): SumStrikeFeedback | undefined {
+export function effectFeedback(effect: MoveEffect, livesLeft: number): LivesFeedback | undefined {
   if (effect === "mistake") {
-    const message =
-      livesLeft === 0
-        ? `That number stays in. ${OUT_OF_LIVES}`
-        : `That number stays in. It's circled for you. ${pluralise(livesLeft, "life", "lives")} left.`;
-    return { message, kind: "mistake" };
+    const happened = livesLeft === 0 ? "That number stays in." : "That number stays in. It's circled for you.";
+    return { message: `${happened} ${afterMistakeMessage(livesLeft)}`, kind: "mistake" };
   }
-  if (effect === "restarted") return { message: `Grid cleared. You have ${LIVES} lives again.`, kind: "plain" };
+  if (effect === "restarted") return RESTARTED_FEEDBACK;
   return undefined;
 }

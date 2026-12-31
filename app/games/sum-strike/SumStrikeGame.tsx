@@ -1,21 +1,14 @@
 import { useRef } from "react";
 
-import { ControlButton } from "~/components/ControlButton";
-import { FeedbackMessage } from "~/components/feedback";
-import { useFocusOnPhaseChange } from "~/components/focus-on-phase-change";
-import { Lives } from "~/components/Lives";
-import { MoveLimitNotice } from "~/components/move-log";
+import { LivesGamePage } from "~/components/LivesGamePage";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
-import { ShareButton } from "~/components/ShareButton";
 
 import type { SumStrikeProgress } from "../../../games/sum-strike/progress";
 import type { SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
 import { shareText } from "../../../games/sum-strike/share";
-import type { FeedbackKind } from "./feedback";
 import { Grid, type GridHandle } from "./Grid";
 import { ModeToggle } from "./ModeToggle";
-import { ResultPanel } from "./ResultPanel";
-import { sumStrikeHearts, sumStrikeUi } from "./ui";
+import { sumStrikeLook } from "./ui";
 import { useSumStrikeGame } from "./useSumStrikeGame";
 
 export interface SumStrikeGameProps {
@@ -31,17 +24,8 @@ export interface SumStrikeGameProps {
 
 export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgress }: SumStrikeGameProps) {
   const game = useSumStrikeGame({ puzzle, progress, onProgress });
-  const { phase, outcome } = game;
-  const share = shareText(puzzleNumber, outcome);
-  const focusTargets = useFocusTargets();
-  // Focus goes to the result heading on a solve, to Restart when lives run out, back to the grid after a restart, and
-  // to the move-limit notice at the cap.
-  useFocusOnPhaseChange(phase, {
-    solved: focusTargets.resultHeading,
-    "out-of-lives": focusTargets.restart,
-    playing: focusTargets.grid,
-    "out-of-moves": focusTargets.moveLimit,
-  });
+  const { phase } = game;
+  const grid = useRef<GridHandle>(null);
 
   // On a physical keyboard: X switches to striking out and O to circling; arrow keys move between cells, and Enter or
   // Space taps the focused one.
@@ -53,52 +37,26 @@ export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
   );
 
   return (
-    <div className="flex flex-col items-center gap-4">
-      {phase === "solved" ? (
-        <ResultPanel outcome={outcome} headingRef={focusTargets.resultHeading} />
-      ) : (
-        <>
-          <Lives left={game.livesLeft} heartClassName={sumStrikeHearts} />
-          <FeedbackMessage
-            feedback={game.feedback}
-            label="Feedback"
-            className="flex min-h-14 items-center text-center"
-            messageClassName={(kind) => `rounded-2xl px-4 py-1 font-medium ${kind ? FEEDBACK_STYLES[kind] : ""}`}
-          />
-        </>
-      )}
-      <Grid
-        ref={focusTargets.grid}
-        puzzle={puzzle}
-        board={game.board}
-        lineSums={game.lineSums}
-        locked={phase !== "playing"}
-        onTap={game.tapCell}
-      />
-      {phase === "playing" && <ModeToggle mode={game.mode} onChange={game.setMode} />}
-      {phase === "out-of-lives" && (
-        <ControlButton ref={focusTargets.restart} theme={sumStrikeUi.theme} onClick={game.restart} primary>
-          Restart
-        </ControlButton>
-      )}
-      {phase === "out-of-moves" && <MoveLimitNotice ref={focusTargets.moveLimit} />}
-      {share && <ShareButton result={share} url={puzzleUrl} />}
-    </div>
+    <LivesGamePage
+      look={sumStrikeLook}
+      phase={phase}
+      outcome={game.outcome}
+      feedback={game.feedback}
+      share={shareText(puzzleNumber, game.outcome)}
+      puzzleUrl={puzzleUrl}
+      onRestart={game.restart}
+      boardFocus={grid}
+      board={
+        <Grid
+          ref={grid}
+          puzzle={puzzle}
+          board={game.board}
+          lineSums={game.lineSums}
+          locked={phase !== "playing"}
+          onTap={game.tapCell}
+        />
+      }
+      controls={<ModeToggle mode={game.mode} onChange={game.setMode} />}
+    />
   );
-}
-
-/** A mistake gets a calm amber, not an alarming red; every other message is plain. */
-const FEEDBACK_STYLES: Record<FeedbackKind, string> = {
-  mistake: "bg-amber-100 text-amber-950",
-  plain: "bg-stone-200 text-stone-800",
-};
-
-/** What focus moves to as the play changes phase. */
-function useFocusTargets() {
-  return {
-    resultHeading: useRef<HTMLHeadingElement>(null),
-    restart: useRef<HTMLButtonElement>(null),
-    grid: useRef<GridHandle>(null),
-    moveLimit: useRef<HTMLParagraphElement>(null),
-  };
 }

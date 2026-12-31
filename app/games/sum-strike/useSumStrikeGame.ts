@@ -1,12 +1,13 @@
 import { useState } from "react";
 
 import { useFeedback } from "~/components/feedback";
+import type { LivesFeedback, LivesFeedbackKind } from "~/components/lives-feedback";
 
 import { cellState, lineSums, livesLeft, type Move } from "../../../games/sum-strike/board";
 import { outcomeOf } from "../../../games/sum-strike/outcome";
 import { boardOf, phaseOf, submitMove, type SumStrikeProgress } from "../../../games/sum-strike/progress";
 import type { Cell, SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
-import { effectFeedback, type FeedbackKind, refusalFeedback, type SumStrikeFeedback } from "./feedback";
+import { effectFeedback, refusalFeedback } from "./feedback";
 
 /** What tapping a cell does: strike it out, or circle and uncircle it as a note. */
 export type TapMode = "strike" | "circle";
@@ -25,12 +26,12 @@ export interface SumStrikeGameOptions {
  */
 export function useSumStrikeGame({ puzzle, progress, onProgress }: SumStrikeGameOptions) {
   const [mode, setMode] = useState<TapMode>("strike");
-  const { feedback, show } = useFeedback<FeedbackKind>();
+  const { feedback, show } = useFeedback<LivesFeedbackKind>();
   // Worked out once per progress: the rules remember the board each replay or move leads to.
   const board = boardOf(puzzle, progress);
   const outcome = outcomeOf(puzzle, progress);
 
-  function showFeedback({ message, kind }: SumStrikeFeedback) {
+  function showFeedback({ message, kind }: LivesFeedback) {
     show(message, kind);
   }
 
@@ -57,7 +58,6 @@ export function useSumStrikeGame({ puzzle, progress, onProgress }: SumStrikeGame
     outcome,
     phase: phaseOf(puzzle, progress),
     lineSums: lineSums(puzzle, board),
-    livesLeft: livesLeft(board.mistakes),
     mode,
     setMode,
     feedback,

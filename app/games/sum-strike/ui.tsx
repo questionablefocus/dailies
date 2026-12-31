@@ -1,10 +1,8 @@
+import type { LivesGameLook } from "../../components/LivesGamePage";
 import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
 import { SumStrikeIcon } from "./Icon";
 import { SumStrikeRules } from "./Rules";
-
-/** The hearts for lives left, in Sum Strike's violet. */
-export const sumStrikeHearts = "fill-violet-700 text-violet-700";
 
 /** Sum Strike's UI for pages outside the game: violet, like its circles. */
 export const sumStrikeUi: GameUi<"sum-strike"> = {
@@ -43,4 +41,11 @@ export const sumStrikeUi: GameUi<"sum-strike"> = {
       />
     );
   },
+};
+
+/** Sum Strike's look on its game page: violet hearts and a violet result panel. */
+export const sumStrikeLook: LivesGameLook = {
+  theme: sumStrikeUi.theme,
+  heartClassName: "fill-violet-700 text-violet-700",
+  resultClassName: "bg-violet-50 text-violet-950",
 };

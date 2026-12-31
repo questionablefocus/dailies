@@ -76,7 +76,7 @@ The code is organised by domain (see [PLAN.md](PLAN.md) §1.4–1.5):
 | `data/target/` | The Target puzzle pool, built by the solver |
 | `data/sum-strike/` | The Sum Strike puzzle pool, built by the solver |
 | `data/sudoku/` | The Sudoku puzzle pool, built with the uniqueness check and the human-technique grader |
-| `app/` | React Router routes and components; each game's UI lives in `app/games/<game>/`, with a `ui.tsx` (theme, icon, rules for How to play, the game's stats) that pages outside the game use through `app/games/index.ts`. `app/auth/` holds signing in: the auth client, the session for each request and the header's account menu |
+| `app/` | React Router routes and components; each game's UI lives in `app/games/<game>/`, with a `ui.tsx` (theme, icon, rules for How to play, the game's stats) that pages outside the game use through `app/games/index.ts`. `app/auth/` holds signing in: the auth client, the session for each request and the header's account menu. The games with lives (Sum Strike, Number Cross) share their page around the board, result panel and messages through `app/components/LivesGamePage.tsx` and `app/components/lives-feedback.ts` |
 | `workers/app.ts` | Worker entry point |
 | `migrations/` | D1 migrations (database `dailies`, binding `DB`) |
 | `test/` | Worker tests: the built Worker, exercised through HTTP in `workerd`, signing in through the auth client's fake auth service (started in Node by `test/fake-issuer-setup.ts`); `test/without-sign-in/` runs without sign-in set up, as production is until it goes live |

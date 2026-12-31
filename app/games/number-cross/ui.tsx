@@ -1,12 +1,10 @@
 import { SIZES } from "../../../games/number-cross/puzzle";
 import { sizeName } from "../../../games/number-cross/share";
+import type { LivesGameLook } from "../../components/LivesGamePage";
 import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
 import { NumberCrossIcon } from "./Icon";
 import { NumberCrossRules } from "./Rules";
-
-/** The hearts for lives left, in Number Cross's orange. */
-export const numberCrossHearts = "fill-orange-600 text-orange-700";
 
 /** Number Cross's UI for pages outside the game: orange, like the numbers the player places. */
 export const numberCrossUi: GameUi<"number-cross"> = {
@@ -49,4 +47,11 @@ export const numberCrossUi: GameUi<"number-cross"> = {
       />
     );
   },
+};
+
+/** Number Cross's look on its game page: orange hearts and an orange result panel. */
+export const numberCrossLook: LivesGameLook = {
+  theme: numberCrossUi.theme,
+  heartClassName: "fill-orange-600 text-orange-700",
+  resultClassName: "bg-orange-50 text-orange-950",
 };
