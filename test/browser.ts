@@ -2,6 +2,7 @@ import { vi } from "vitest";
 
 import type { GameSlug } from "../games/catalog";
 import { TIME_ZONE_COOKIE } from "../server/players/local-date";
+import { WORKER_TESTS_ORIGIN } from "./fake-dailies-app";
 import { daysFromToday, newClientAddress, requestAsPlayer, type RequestOptions } from "./support";
 
 /** The session cookie the auth client sets, spelled out so a rename fails the tests. */
@@ -18,10 +19,12 @@ const PAST_THE_SESSION_CHECK_MS = 16 * 60 * 1000;
 export class Browser {
   readonly #appCookies = new Map<string, string>();
   readonly #issuerCookies = new Map<string, string>();
-  readonly #address = newClientAddress();
+  readonly #address: string;
 
-  constructor({ timeZone = "UTC" } = {}) {
+  /** A browser on its own network, unless `address` puts it on another browser's. */
+  constructor({ timeZone = "UTC", address = newClientAddress() } = {}) {
     this.#appCookies.set(TIME_ZONE_COOKIE, timeZone);
+    this.#address = address;
   }
 
   /** Requests a path on Dailies with this browser's cookies, keeping any cookies the response sets. */
@@ -48,6 +51,22 @@ export class Browser {
       play: { progress: unknown } | null;
     }>();
     return play?.progress ?? null;
+  }
+
+  /**
+   * Submits a form on a page, as a browser does: a POST of its fields with the page's site as its `Origin`, or `origin`,
+   * or with no `Origin` at all when `withoutOrigin`, and any other `headers`.
+   */
+  submitForm(
+    path: string,
+    fields: Record<string, string>,
+    { origin = WORKER_TESTS_ORIGIN, withoutOrigin = false, headers = {} }: FormSubmission = {},
+  ): Promise<Response> {
+    return this.request(path, {
+      method: "POST",
+      body: new URLSearchParams(fields),
+      headers: { ...headers, ...(withoutOrigin ? {} : { Origin: origin }) },
+    });
   }
 
   /** Fetches a page as this browser and returns its HTML. */
@@ -85,6 +104,13 @@ export class Browser {
   setCookie(name: string, value: string): void {
     this.#appCookies.set(name, value);
   }
+}
+
+/** How a form is sent: from the page's site unless `origin` or `withoutOrigin` says otherwise, with any other `headers`. */
+export interface FormSubmission {
+  origin?: string;
+  withoutOrigin?: boolean;
+  headers?: Record<string, string>;
 }
 
 /** The header's "Sign in" link on a page. */
