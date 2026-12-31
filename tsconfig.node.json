@@ -11,6 +11,9 @@
     "app/play/save-timing.ts",
     // The random client addresses the Worker tests and end-to-end tests play from.
     "test/random-client-network.ts",
+    // The Friends limits and the shape of a friend code, which the end-to-end tests check against.
+    "server/api/rate-limit-settings.ts",
+    "server/social/friend-codes.ts",
     // The fake auth service the Worker tests sign in with, started in Node.
     "test/fake-dailies-app.ts",
     "test/fake-issuer-setup.ts",

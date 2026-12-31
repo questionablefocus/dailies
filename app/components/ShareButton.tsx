@@ -1,10 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-
+import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { GameButton } from "./GameButton";
-
-type ShareStatus = "idle" | "copied" | "failed";
-
-const COPIED_MESSAGE_MS = 2500;
 
 /**
  * Shares the result and the puzzle's link with the Web Share API where available, giving each its own field so the
@@ -12,14 +7,9 @@ const COPIED_MESSAGE_MS = 2500;
  * Centred wherever a game puts it, with room kept under it for the copied message so nothing moves when it shows.
  */
 export function ShareButton({ result, url }: { result: string; url: string }) {
-  const [status, setStatus] = useState<ShareStatus>("idle");
-  const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  useEffect(() => () => clearTimeout(resetTimer.current), []);
+  const { status, copy } = useCopyToClipboard();
 
   async function share() {
-    clearTimeout(resetTimer.current);
-    resetTimer.current = undefined;
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ text: result, url });
@@ -28,16 +18,7 @@ export function ShareButton({ result, url }: { result: string; url: string }) {
         if (error instanceof DOMException && error.name === "AbortError") return;
       }
     }
-    try {
-      await navigator.clipboard.writeText(`${result}\n${url}`);
-      setStatus("copied");
-      resetTimer.current = setTimeout(() => {
-        resetTimer.current = undefined;
-        setStatus("idle");
-      }, COPIED_MESSAGE_MS);
-    } catch {
-      setStatus("failed");
-    }
+    await copy(`${result}\n${url}`);
   }
 
   return (

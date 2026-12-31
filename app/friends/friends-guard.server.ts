@@ -1,5 +1,6 @@
+import type { Session } from "@questionablefocus/auth-client";
 import { env } from "cloudflare:workers";
-import { createContext, type MiddlewareFunction } from "react-router";
+import { createContext, type MiddlewareFunction, type RouterContextProvider } from "react-router";
 
 import {
   type AccountLimits,
@@ -17,6 +18,8 @@ interface ResponseNotes {
 }
 
 const responseNotesContext = createContext<ResponseNotes | null>(null);
+
+const SIGN_IN_TO_CHANGE = "Sign in to make changes in Friends.";
 
 type RequestKind = "change" | "read";
 
@@ -52,7 +55,7 @@ const guardFriendsRequests: MiddlewareFunction<Response> = async ({ request, con
   const kind: RequestKind = request.method === "GET" || request.method === "HEAD" ? "read" : "change";
   if (kind === "change") {
     if (!isFromThisSite(request)) throw friendsRefusal("Changes in Friends can only be made on Dailies.", 403);
-    if (!session) throw friendsRefusal("Sign in to make changes in Friends.", 401);
+    if (!session) throw friendsRefusal(SIGN_IN_TO_CHANGE, 401);
   }
   // Only reads another site asks for are spared the address limit: a change's Sec-Fetch-Site could be forged by a script.
   const wait = await waitBeforeAllowed(request, KINDS[kind].limits(env), session?.accountId, {
@@ -64,6 +67,16 @@ const guardFriendsRequests: MiddlewareFunction<Response> = async ({ request, con
   }
   return next();
 };
+
+/**
+ * The account a Friends change is made for: the guard has refused any change from someone signed out, so this only
+ * throws if a change somehow got past it.
+ */
+export function accountMakingTheChange(context: Readonly<RouterContextProvider>): Session {
+  const session = context.get(sessionContext);
+  if (!session) throw friendsRefusal(SIGN_IN_TO_CHANGE, 401);
+  return session;
+}
 
 function friendsRefusal(message: string, status: number) {
   return pageRefusal({ heading: "Friends", message, back: { to: "/friends", label: "Back to Friends" } }, status);
