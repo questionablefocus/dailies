@@ -52,6 +52,7 @@ function emptyCellWithFewestCandidates(grid: CandidateGrid): number | undefined 
   for (let cell = 0; cell < CELL_COUNT; cell++) {
     if (grid.digits[cell] !== 0) continue;
     const size = sizeOf(grid.candidates[cell]!);
+    if (size <= 1) return cell;
     if (size < fewest) {
       best = cell;
       fewest = size;

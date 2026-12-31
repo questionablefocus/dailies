@@ -6,7 +6,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 interface Source {
@@ -128,6 +128,7 @@ function readFrequentLemmas(file: string, maxTier: number): string[] {
       tier = Number(tierHeading[1]);
       continue;
     }
+    if (tier === 0) continue;
     if (tier > maxTier) break;
     if (LOWERCASE_WORD.test(line)) lemmas.push(line);
   }
@@ -167,18 +168,27 @@ async function downloadAndExtract(source: Source, extract: (archive: string) => 
   return extract(await download(source));
 }
 
+function sha256Of(data: Buffer): string {
+  return createHash("sha256").update(data).digest("hex");
+}
+
 async function download(source: Source): Promise<string> {
   const target = join(cacheDir, source.fileName);
-  if (!existsSync(target)) {
-    console.log(`Downloading ${source.url}`);
-    const response = await fetch(source.url);
-    if (!response.ok) throw new Error(`Download failed (${response.status}): ${source.url}`);
-    writeFileSync(target, Buffer.from(await response.arrayBuffer()));
+  if (existsSync(target)) {
+    const cachedHash = sha256Of(readFileSync(target));
+    if (cachedHash === source.sha256) return target;
+    console.warn(`${source.fileName} cached copy has sha256 ${cachedHash}, expected ${source.sha256}; re-downloading`);
+    unlinkSync(target);
   }
-  const actualHash = createHash("sha256").update(readFileSync(target)).digest("hex");
+  console.log(`Downloading ${source.url}`);
+  const response = await fetch(source.url);
+  if (!response.ok) throw new Error(`Download failed (${response.status}): ${source.url}`);
+  const content = Buffer.from(await response.arrayBuffer());
+  const actualHash = sha256Of(content);
   if (actualHash !== source.sha256) {
     throw new Error(`${source.fileName} has sha256 ${actualHash}, expected ${source.sha256}`);
   }
+  writeFileSync(target, content);
   return target;
 }
 

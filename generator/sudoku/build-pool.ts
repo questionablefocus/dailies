@@ -21,25 +21,42 @@ export const POOL_SEED = "sudoku-pool:v1";
 /** Givens are only taken away until this many are gone before the builder starts grading: easier puzzles never fit. */
 const REMOVALS_BEFORE_GRADING = 40;
 
+/** A newly built Sudoku pool puzzle together with its stuck-point count at its difficulty grade. */
+export interface BuiltSudokuPuzzle {
+  puzzle: SudokuPuzzle;
+  stuckPoints: number;
+}
+
 /**
  * Builds puzzles for the pool, offline only (it runs both solvers). Each comes from its own random solution, never from
  * another puzzle: givens are taken away one at a time in random order, keeping the solution unique, until the puzzle
- * fits the difficulty it is being made for (see `findPoolPuzzleProblems`), or gets too hard for it. Difficulties take
- * turns, skipping those already full.
+ * fits the difficulty it is being made for, or gets too hard for it. Difficulties take turns, skipping those already
+ * full. Returns each puzzle with its stuck-point count so callers don't have to re-solve it to print build stats.
  */
-export function buildSudokuPool(sizes: Readonly<Record<Difficulty, number>>, seed: string): SudokuPuzzle[] {
+export function buildSudokuPool(
+  sizes: Readonly<Record<Difficulty, number>>,
+  seed: string,
+  maxAttempts?: number,
+): BuiltSudokuPuzzle[] {
   const random = createSeededRandom(seed);
-  const puzzles: SudokuPuzzle[] = [];
+  const puzzles: BuiltSudokuPuzzle[] = [];
   const counts: Record<Difficulty, number> = { medium: 0, hard: 0, expert: 0 };
+  const totalNeeded = DIFFICULTIES.reduce((sum, difficulty) => sum + sizes[difficulty], 0);
+  const attemptLimit = maxAttempts ?? Math.max(totalNeeded * 20_000, 100_000);
   const givensSeen = new Set<string>();
+  let attempts = 0;
   for (let turn = 0; DIFFICULTIES.some((difficulty) => counts[difficulty] < sizes[difficulty]); turn++) {
     const difficulty = DIFFICULTIES[turn % DIFFICULTIES.length]!;
     if (counts[difficulty] >= sizes[difficulty]) continue;
-    const puzzle = digFor(difficulty, randomSolution(random), random);
-    if (!puzzle || givensSeen.has(puzzle.givens) || findPoolPuzzleProblems(puzzle).length > 0) continue;
-    givensSeen.add(puzzle.givens);
+    if (attempts >= attemptLimit) {
+      throw new Error(`Could only build ${puzzles.length} of ${totalNeeded} Sudoku puzzles after ${attempts} attempts`);
+    }
+    attempts += 1;
+    const built = digFor(difficulty, randomSolution(random), random);
+    if (!built || givensSeen.has(built.puzzle.givens)) continue;
+    givensSeen.add(built.puzzle.givens);
     counts[difficulty] += 1;
-    puzzles.push(puzzle);
+    puzzles.push(built);
   }
   return puzzles;
 }
@@ -56,7 +73,7 @@ function randomSolution(random: Random): string {
 }
 
 /** Takes givens away from the solution until the puzzle fits the difficulty, or undefined once it gets too hard. */
-function digFor(difficulty: Difficulty, solution: string, random: Random): SudokuPuzzle | undefined {
+function digFor(difficulty: Difficulty, solution: string, random: Random): BuiltSudokuPuzzle | undefined {
   const cells = [...solution];
   let removed = 0;
   for (const cell of shuffled([...cells.keys()], random)) {
@@ -71,8 +88,9 @@ function digFor(difficulty: Difficulty, solution: string, random: Random): Sudok
     const solve = solveLikeAPlayer(cells.join(""));
     const { grade } = solve;
     if (grade === undefined || GRADES.indexOf(grade) > GRADES.indexOf(difficulty)) return undefined;
-    if (grade === difficulty && solve.stuckPointsByGrade[difficulty] >= MIN_STUCK_POINTS[difficulty]) {
-      return { givens: cells.join(""), solution, difficulty };
+    const stuckPoints = solve.stuckPointsByGrade[difficulty];
+    if (grade === difficulty && stuckPoints >= MIN_STUCK_POINTS[difficulty]) {
+      return { puzzle: { givens: cells.join(""), solution, difficulty }, stuckPoints };
     }
   }
   return undefined;
@@ -81,8 +99,7 @@ function digFor(difficulty: Difficulty, solution: string, random: Random): Sudok
 /**
  * What makes a puzzle unfit for the pool: its shape, nothing to fill in, a solution that isn't the only one (proven by
  * the exhaustive search), or a grade from the human-technique solver that isn't its difficulty, or that needs its
- * grade's techniques fewer than `MIN_STUCK_POINTS` times. The builder keeps only puzzles with no problems, and CI runs
- * this over every pool puzzle.
+ * grade's techniques fewer than `MIN_STUCK_POINTS` times. CI runs this over every committed pool puzzle.
  */
 export function findPoolPuzzleProblems(definition: unknown): string[] {
   const puzzle = parsePuzzle(definition);
@@ -90,6 +107,8 @@ export function findPoolPuzzleProblems(definition: unknown): string[] {
   if (!puzzle.givens.includes("0")) return ["every cell is a given"];
   const { count, first } = countSolutions(puzzle.givens);
   if (count !== 1) return [`has ${count === 0 ? "no" : "more than one"} solution`];
+  // Defensive sanity check: parsePuzzle already verified `puzzle.solution` is a valid completion of `puzzle.givens`,
+  // so when `count === 1` the solver's unique solution must match it unless the two implementations diverge.
   if (first !== puzzle.solution) return ["solution isn't the puzzle's one solution"];
   const solve = solveLikeAPlayer(puzzle.givens);
   const { grade } = solve;

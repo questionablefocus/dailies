@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { type NumberCrossPuzzle, repeatKeyOf, SIZES } from "../../games/number-cross/puzzle";
 import { buildNumberCrossPool, findPoolPuzzleProblems, POOL_SEED, POOL_SIZES } from "../number-cross/build-pool";
 import { formatNumberCrossPool, NUMBER_CROSS_POOL_PATH, readNumberCrossPool } from "../number-cross/pool";
-import { diskDataFiles } from "./load-word-lists";
+import { diskDataFiles } from "./disk-data-files";
 
 /** Days a year each size is the daily: small and large two days a week, medium three. */
 const DAYS_A_YEAR = { small: 2 * 52, medium: 3 * 52, large: 2 * 52 };

@@ -1,4 +1,14 @@
-import { type Cell, CELL_COUNT, GRID_SIZE, UNIT_COUNT, UNITS_OF_CELL } from "../../games/sudoku/puzzle";
+import {
+  boxOf,
+  type Cell,
+  CELL_COUNT,
+  columnOf,
+  GRID_SIZE,
+  rowOf,
+  UNIT_COUNT,
+  UNITS_OF_CELL,
+} from "../../games/sudoku/puzzle";
+export { popcount as sizeOf } from "../bits";
 
 /** A set of digits 1–9 as a bitmask: bit 0 for 1, up to bit 8 for 9. */
 export type DigitSet = number;
@@ -13,12 +23,6 @@ export function digitsIn(set: DigitSet): number[] {
   const digits: number[] = [];
   for (let digit = 1; digit <= GRID_SIZE; digit++) if (set & digitBit(digit)) digits.push(digit);
   return digits;
-}
-
-export function sizeOf(set: number): number {
-  let size = 0;
-  for (let rest = set; rest !== 0; rest &= rest - 1) size++;
-  return size;
 }
 
 const ALL_CELLS: readonly Cell[] = Array.from({ length: CELL_COUNT }, (_, cell) => cell);
@@ -38,7 +42,10 @@ export const PEERS: readonly (readonly Cell[])[] = Array.from({ length: CELL_COU
 ]);
 
 export function sees(first: Cell, second: Cell): boolean {
-  return first !== second && UNITS_OF_CELL[first]!.some((unit) => UNITS_OF_CELL[second]!.includes(unit));
+  return (
+    first !== second &&
+    (rowOf(first) === rowOf(second) || columnOf(first) === columnOf(second) || boxOf(first) === boxOf(second))
+  );
 }
 
 /**

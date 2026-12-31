@@ -34,9 +34,9 @@ export async function validateAnagramPuzzleFromPool(
 
 function isSamePuzzle(puzzle: AnagramPuzzle, other: AnagramPuzzle): boolean {
   return (
+    puzzle.maxScore === other.maxScore &&
     isSameList(puzzle.words, other.words) &&
-    isSameList(puzzle.pangrams, other.pangrams) &&
-    puzzle.maxScore === other.maxScore
+    isSameList(puzzle.pangrams, other.pangrams)
   );
 }
 
@@ -47,11 +47,14 @@ function isSameList(list: readonly string[], other: readonly string[]): boolean 
 function findLetterProblems(letters: string[]): string[] {
   const problems: string[] = [];
   if (letters.length !== LETTER_COUNT) problems.push(`must have ${LETTER_COUNT} letters`);
-  if (!letters.every((letter) => /^[a-z]$/.test(letter))) {
+  if (!letters.every((letter) => letter.length === 1 && letter >= "a" && letter <= "z")) {
     problems.push("letters must be single lowercase letters a–z");
   }
-  if (new Set(letters).size !== letters.length) problems.push("letters must be distinct");
-  else if (!isSortedAndUnique(letters)) problems.push("letters must be sorted alphabetically");
+  if (!isSortedAndUnique(letters)) {
+    problems.push(
+      new Set(letters).size !== letters.length ? "letters must be distinct" : "letters must be sorted alphabetically",
+    );
+  }
   return problems;
 }
 

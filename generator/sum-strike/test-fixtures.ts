@@ -31,6 +31,13 @@ export function withSwappableBlock(puzzle: SumStrikePuzzle): SumStrikePuzzle {
   return { grid, solution: puzzle.solution };
 }
 
+/** Two valid Sum Strike pool puzzles (from `data/sum-strike/pool.txt`) for fast, deterministic unit tests. */
+export const VALID_POOL_PUZZLE_1 =
+  "5893135195896488549851129439571122519224784245151 1111100101100100001101011011101011010010111010010";
+
+export const VALID_POOL_PUZZLE_2 =
+  "8328423824948295488246175521628468521166466583639 1010000001000010100001100111001110111111010111001";
+
 /** A puzzle with exactly one solution that line-by-line deduction can't find: a player would have to guess. */
 export const NEEDS_A_GUESS =
   "5265389947286864579691175598976759738662569214134 1101010110001100011101110001001100110100100100010";

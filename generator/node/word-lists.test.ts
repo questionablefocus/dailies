@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { isSortedAndUnique } from "../sorted";
 import { parseWordList } from "../words/word-lists";
 import { ANAGRAM_POOL_DIR, loadWordLists } from "./load-word-lists";
 
@@ -13,10 +14,11 @@ const excluded = parseWordList(readFileSync(join(wordsDir, "excluded.txt"), "utf
 );
 
 describe("word lists", () => {
-  it("has a couple of thousand five-letter Guesswork answers", () => {
+  it("has a couple of thousand sorted, unique five-letter Guesswork answers", () => {
     expect(wordGuessAnswers.length).toBeGreaterThanOrEqual(2000);
     expect(wordGuessAnswers.length).toBeLessThanOrEqual(2500);
     expect(wordGuessAnswers.every((word) => /^[a-z]{5}$/.test(word))).toBe(true);
+    expect(isSortedAndUnique(wordGuessAnswers)).toBe(true);
   });
 
   it("accepts every Guesswork answer as a guess, among many more words", () => {

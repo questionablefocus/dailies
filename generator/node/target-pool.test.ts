@@ -4,14 +4,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { repeatKeyOf, type TargetPuzzle } from "../../games/target/puzzle";
 import { findPoolPuzzleProblems, MAX_PUZZLES_PER_DEAL } from "../target/build-pool";
-import { formatTargetPool, readTargetPool } from "../target/pool";
-import { loadTargetPool, TARGET_POOL_FILE } from "./load-target-pool";
+import { formatTargetPool, readTargetPool, TARGET_POOL_PATH } from "../target/pool";
+import { dataFilePath, diskDataFiles } from "./disk-data-files";
 
 let puzzles: TargetPuzzle[];
 let problems: string[];
 
 beforeAll(async () => {
-  const pool = await loadTargetPool();
+  const pool = readTargetPool(await diskDataFiles.read(TARGET_POOL_PATH));
   puzzles = pool.repeatKeys.map((repeatKey) => pool.puzzleFor(repeatKey)!);
   // Re-solving all 2,200 puzzles takes a few seconds, so it is done once.
   problems = puzzles.flatMap((puzzle) =>
@@ -39,7 +39,7 @@ describe("the Target puzzle pool", () => {
 
   it("is written in the pool file's own format", () => {
     // Compared as a boolean: a diff of the whole 74 kB pool would drown the test output.
-    expect(formatTargetPool(puzzles) === readFileSync(TARGET_POOL_FILE, "utf8")).toBe(true);
+    expect(formatTargetPool(puzzles) === readFileSync(dataFilePath(TARGET_POOL_PATH), "utf8")).toBe(true);
   });
 });
 

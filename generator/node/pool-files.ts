@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
-import { dataFilePath } from "./load-word-lists";
+import { dataFilePath } from "./disk-data-files";
 
 /**
  * Writes a built pool to its path under `data/` and reports what was written: how many puzzles, how long the build

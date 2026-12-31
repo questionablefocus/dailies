@@ -1,7 +1,9 @@
 import { WORD_LENGTH } from "../../games/word-guess/puzzle";
+import { binarySearch } from "../sorted";
 
 export interface WordGuessValidationContext {
-  answers: ReadonlySet<string>;
+  /** Sorted answer list (`data/words/word-guess-answers.txt`), searched directly without allocating a Set. */
+  answers: readonly string[];
   usedAnswers: ReadonlySet<string>;
 }
 
@@ -20,7 +22,7 @@ export function validateWordGuessPuzzle(
     return [`answer must be ${WORD_LENGTH} lowercase letters a–z, got ${JSON.stringify(answer)}`];
   }
   const problems: string[] = [];
-  if (!answers.has(answer)) problems.push(`answer "${answer}" is not in the answer list`);
+  if (binarySearch(answers, answer) === -1) problems.push(`answer "${answer}" is not in the answer list`);
   if (usedAnswers.has(answer)) problems.push(`answer "${answer}" has been used before`);
   return problems;
 }

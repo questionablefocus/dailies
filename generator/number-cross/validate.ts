@@ -27,6 +27,6 @@ export function validateNumberCrossPuzzleFromPool(
   if (puzzle.size !== daySize) problems.push(`${date} is for ${daySize} puzzles, not ${puzzle.size}`);
   const repeatKey = repeatKeyOf(puzzle);
   if (usedRepeatKeys.has(repeatKey)) problems.push("puzzle used before");
-  if (!pool.repeatKeys.includes(repeatKey)) problems.push("puzzle isn't in the puzzle pool");
+  if (!pool.has(repeatKey)) problems.push("puzzle isn't in the puzzle pool");
   return problems;
 }

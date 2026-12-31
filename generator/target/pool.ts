@@ -38,12 +38,7 @@ export function readTargetPool(poolFile: string): TargetPool {
 }
 
 function repeatKeyOfLine(line: string): string {
-  let end = -1;
-  for (let field = 0; field < REPEAT_KEY_FIELDS; field++) {
-    end = line.indexOf(" ", end + 1);
-    if (end === -1) return line;
-  }
-  return line.slice(0, end);
+  return line.split(" ", REPEAT_KEY_FIELDS).join(" ");
 }
 
 function parsePoolLine(line: string, repeatKey: string): TargetPuzzle {

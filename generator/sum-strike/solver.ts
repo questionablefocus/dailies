@@ -47,6 +47,7 @@ export function countSolutionsFor(
         chosen.pop();
       }
       addRow(grid[rowIndex]!, pattern, -1);
+      if (count >= limit) break;
     }
   }
 

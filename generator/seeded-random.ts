@@ -12,6 +12,14 @@ export function createSeededRandom(seed: string): Random {
 /** Works out the seed for a game's puzzle on a date. */
 export type PuzzleSeeder = (game: GameSlug, date: CalendarDate) => Promise<string>;
 
+/** Warn when a pool (or Sudoku difficulty bucket) has fewer than this many unused entries left after picking. */
+export const LOW_POOL_WARNING_THRESHOLD = 90;
+
+/** Thrown when every entry in a game's pool (or Sudoku difficulty bucket) has already been used. */
+export class PoolExhaustedError extends Error {
+  override name = "PoolExhaustedError";
+}
+
 /**
  * Holds the seed secret. Each seed is HMAC-SHA256 of "<game>:<date>" keyed with the secret, as hex, so nobody
  * can work out future puzzles from the source and word lists. Throws if the secret is missing.
@@ -38,6 +46,26 @@ export async function createPuzzleSeeder(secret: string): Promise<PuzzleSeeder> 
 export function pickUnused<T>(seed: string, items: readonly T[], used: ReadonlySet<T>): T | undefined {
   const unused = items.filter((item) => !used.has(item));
   return unused[Math.floor(createSeededRandom(seed)() * unused.length)];
+}
+
+/**
+ * Picks an unused item at random from the seed, warns if fewer than `LOW_POOL_WARNING_THRESHOLD` unused entries remain,
+ * and returns undefined if every item has been used.
+ */
+export function pickUnusedOrWarn<T>(
+  seed: string,
+  items: readonly T[],
+  used: ReadonlySet<T>,
+  poolName: string,
+): T | undefined {
+  const unused = items.filter((item) => !used.has(item));
+  if (unused.length === 0) return undefined;
+  const picked = unused[Math.floor(createSeededRandom(seed)() * unused.length)];
+  const remaining = unused.length - 1;
+  if (remaining < LOW_POOL_WARNING_THRESHOLD) {
+    console.warn(`Low puzzle pool: ${poolName} has ${remaining} unused entries remaining`);
+  }
+  return picked;
 }
 
 /** A range of whole numbers, both ends included. */

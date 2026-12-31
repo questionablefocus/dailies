@@ -32,7 +32,7 @@ export function validateSumStrikePuzzleFromPool(
   const problems = findPublishingProblems(puzzle);
   const repeatKey = repeatKeyOf(puzzle);
   if (usedRepeatKeys.has(repeatKey)) problems.push("grid and solution used before");
-  if (!pool.puzzleFor(repeatKey)) problems.push("grid and solution aren't in the puzzle pool");
+  if (!pool.has(repeatKey)) problems.push("grid and solution aren't in the puzzle pool");
   return problems;
 }
 

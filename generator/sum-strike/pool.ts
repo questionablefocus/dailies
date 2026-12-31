@@ -15,6 +15,7 @@ export function formatSumStrikePool(puzzles: readonly SumStrikePuzzle[]): string
   return formatRepeatKeyPool(puzzles, repeatKeyOf);
 }
 
+/** Each line is its own repeat key, so reading the pool is just a split; a line is parsed when its puzzle is asked for. */
 export function readSumStrikePool(poolFile: string): SumStrikePool {
   return readRepeatKeyPool(poolFile, puzzleFromRepeatKey);
 }

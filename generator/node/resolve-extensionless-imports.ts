@@ -10,7 +10,8 @@ registerHooks({
     try {
       return nextResolve(specifier, context);
     } catch (error) {
-      const isRelative = specifier.startsWith("./") || specifier.startsWith("../");
+      const isRelative =
+        specifier === "." || specifier === ".." || specifier.startsWith("./") || specifier.startsWith("../");
       const code = (error as { code?: string }).code;
       if (isRelative && code === "ERR_MODULE_NOT_FOUND") return nextResolve(`${specifier}.ts`, context);
       if (isRelative && code === "ERR_UNSUPPORTED_DIR_IMPORT") return nextResolve(`${specifier}/index.ts`, context);

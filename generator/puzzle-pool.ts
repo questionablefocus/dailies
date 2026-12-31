@@ -1,7 +1,7 @@
 import type { CalendarDate } from "../server/shared/calendar-date";
 import { type DataFiles, loadOnce } from "./data-files";
 import type { PuzzleMaker } from "./puzzles";
-import { pickUnused } from "./seeded-random";
+import { pickUnusedOrWarn, PoolExhaustedError } from "./seeded-random";
 
 /**
  * A game's puzzles, worked out ahead of time and committed under `data/`, so publishing is a pick rather than a search.
@@ -10,13 +10,21 @@ import { pickUnused } from "./seeded-random";
 export interface PuzzlePool<Puzzle> {
   /** Every puzzle's repeat key, in pool order. */
   repeatKeys: readonly string[];
+  /** Whether a puzzle with this repeat key is in the pool, without parsing its entry. */
+  has(repeatKey: string): boolean;
   /** The pool's puzzle with this repeat key, or undefined if it isn't in the pool. Throws if its entry is malformed. */
   puzzleFor(repeatKey: string): Puzzle | undefined;
 }
 
+/** A line-oriented pool that also exposes raw lines for cheap validation without re-parsing. */
+export interface LinePool<Puzzle> extends PuzzlePool<Puzzle> {
+  /** The raw line for this repeat key, or undefined if it isn't in the pool. */
+  lineFor(repeatKey: string): string | undefined;
+}
+
 export interface LinePoolFormat<Puzzle> {
-  /** A line's repeat key, found without parsing the rest of the line. */
-  keyOfLine(line: string): string;
+  /** A line's repeat key, found without parsing the rest of the line. Omit when the whole line is the repeat key. */
+  keyOfLine?(line: string): string;
   /** The puzzle on a line, parsed strictly; throws if the line is malformed. */
   parseLine(line: string, repeatKey: string): Puzzle;
 }
@@ -28,13 +36,16 @@ export interface LinePoolFormat<Puzzle> {
 export function readLinePool<Puzzle>(
   poolFile: string,
   { keyOfLine, parseLine }: LinePoolFormat<Puzzle>,
-): PuzzlePool<Puzzle> {
+): LinePool<Puzzle> {
   const lines = poolFile.split("\n").filter((line) => line.length > 0);
-  const repeatKeys = lines.map(keyOfLine);
+  const repeatKeys = keyOfLine ? lines.map(keyOfLine) : lines;
+  const lineFor = (repeatKey: string) => lines[repeatKeys.indexOf(repeatKey)];
   return {
     repeatKeys,
+    has: (repeatKey) => repeatKeys.includes(repeatKey),
+    lineFor,
     puzzleFor(repeatKey) {
-      const line = lines[repeatKeys.indexOf(repeatKey)];
+      const line = lineFor(repeatKey);
       return line === undefined ? undefined : parseLine(line, repeatKey);
     },
   };
@@ -57,14 +68,13 @@ export function readRepeatKeyPool<Puzzle>(
   puzzleFromRepeatKey: (repeatKey: string) => Puzzle,
 ): PuzzlePool<Puzzle> {
   return readLinePool(poolFile, {
-    keyOfLine: (line) => line,
     parseLine: (_line, repeatKey) => puzzleFromRepeatKey(repeatKey),
   });
 }
 
 /**
  * Picks a puzzle the game hasn't used yet, at random from the puzzle's seed, among `repeatKeys` (by default the whole
- * pool). Throws once those are used up, naming them (`name`, such as "Target" or "hard Sudoku").
+ * pool). Throws `PoolExhaustedError` once those are used up, naming them (`name`, such as "Target" or "hard Sudoku").
  */
 export function pickFromPool<Puzzle>(
   seed: string,
@@ -73,9 +83,9 @@ export function pickFromPool<Puzzle>(
   name: string,
   repeatKeys: readonly string[] = pool.repeatKeys,
 ): Puzzle {
-  const repeatKey = pickUnused(seed, repeatKeys, usedRepeatKeys);
+  const repeatKey = pickUnusedOrWarn(seed, repeatKeys, usedRepeatKeys, name);
   const puzzle = repeatKey === undefined ? undefined : pool.puzzleFor(repeatKey);
-  if (!puzzle) throw new Error(`Every ${name} puzzle in the pool has been used`);
+  if (!puzzle) throw new PoolExhaustedError(`Every ${name} puzzle in the pool has been used`);
   return puzzle;
 }
 
