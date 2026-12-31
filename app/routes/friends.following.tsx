@@ -1,17 +1,11 @@
 import { env } from "cloudflare:workers";
-import { Link } from "react-router";
+import { data, Link } from "react-router";
 
 import { createServices } from "../../server/services";
 import type { FollowedPerson } from "../../server/social/social";
-import { accountState } from "../auth/account";
-import { authClient } from "../auth/auth.server";
-import { sessionContext } from "../auth/session-context";
 import { FollowingList } from "../friends/FollowingList";
-import {
-  accountMakingTheChange,
-  refuseSomeoneNotInYourList,
-  refuseUnknownFriendsChange,
-} from "../friends/friends-guard.server";
+import { accountMakingTheChange, refuseUnknownFriendsChange } from "../friends/friends-guard.server";
+import { friendsVisitor, type SignedOutPage } from "../friends/friends-visitor.server";
 import { FriendsSignedOut } from "../friends/FriendsSignedOut";
 import { noReloadAfterAChange } from "../friends/no-reload-after-a-change";
 import type { Route } from "./+types/friends.following";
@@ -24,27 +18,36 @@ export const shouldRevalidate = noReloadAfterAChange;
 
 /** What `/friends/following` shows; its loader and its action answer with one of these. */
 type FollowingPageData =
-  | { view: "signed-out" | "unavailable" | "not-started" }
+  | SignedOutPage
+  | { view: "not-started" }
   | { view: "following"; people: FollowedPerson[]; message?: string };
 
 export async function loader({ context }: Route.LoaderArgs): Promise<FollowingPageData> {
-  const session = context.get(sessionContext);
-  const { signIn } = accountState(session, (await authClient()) !== null);
-  if (signIn !== "signed-in" || !session) return { view: signIn === "unavailable" ? "unavailable" : "signed-out" };
-  const { social } = createServices(env);
-  if (!(await social.profileOf(session.accountId))) return { view: "not-started" };
-  return { view: "following", people: await social.following(session.accountId) };
+  const visitor = await friendsVisitor(context, (social, accountId) => social.following(accountId));
+  if (visitor.kind === "signed-out") return visitor.page;
+  if (visitor.kind === "not-started") return { view: "not-started" };
+  return { view: "following", people: visitor.alongside };
 }
 
-/** Unfollowing someone the account follows (no one else: any other ID is answered as one nobody has). */
-export async function action({ request, context }: Route.ActionArgs): Promise<FollowingPageData> {
+/**
+ * Unfollowing someone the account follows, answering with the list. Anyone else (an ID nobody has, or someone already
+ * unfollowed in another tab or by a second tap) is answered alike, with the list and a 404, so an ID's answer says
+ * nothing about who exists.
+ */
+export async function action({ request, context }: Route.ActionArgs) {
   const { accountId } = accountMakingTheChange(context);
   const form = await request.formData();
   if (form.get("intent") !== "unfollow") refuseUnknownFriendsChange();
   const { social } = createServices(env);
   const name = await social.unfollow(accountId, String(form.get("person") ?? ""));
-  if (name === undefined) refuseSomeoneNotInYourList();
-  return { view: "following", people: await social.following(accountId), message: `You no longer follow ${name}.` };
+  const people = await social.following(accountId);
+  if (name === undefined) {
+    return data<FollowingPageData>(
+      { view: "following", people, message: "That person isn't in your list." },
+      { status: 404 },
+    );
+  }
+  return data<FollowingPageData>({ view: "following", people, message: `You no longer follow ${name}.` });
 }
 
 export default function FollowingPage({ loaderData, actionData }: Route.ComponentProps) {

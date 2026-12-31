@@ -1,9 +1,13 @@
 import { Form, Link, useNavigation } from "react-router";
 
+import { MOST_TYPED_CODE_LENGTH } from "../../server/social/friend-codes";
 import type { FollowAnswer } from "../../server/social/social";
 
+/** What following by code answered, with the code kept in the box when there's something to fix. */
+export type FollowAnswerShown = FollowAnswer & { code: string };
+
 /** Following someone by their code, what that answered, and the way to the people you follow. */
-export function AddAFriend({ following, result }: { following: number; result?: FollowAnswer & { code: string } }) {
+export function AddAFriend({ following, result }: { following: number; result?: FollowAnswerShown }) {
   const submitting = useNavigation().state === "submitting";
   return (
     <section aria-labelledby="add-a-friend" className="rounded-lg border border-stone-200 bg-white p-4 shadow-sm">
@@ -16,14 +20,15 @@ export function AddAFriend({ following, result }: { following: number; result?: 
           Your friend's code
         </label>
         <input
-          key={result?.message}
+          // A new answer (a follow changes the count, a problem its message) starts the box afresh.
+          key={`${following}:${result?.message}`}
           id="friend-code"
           name="code"
           defaultValue={result?.code}
           placeholder="Their code"
           autoCapitalize="characters"
           spellCheck={false}
-          maxLength={20}
+          maxLength={MOST_TYPED_CODE_LENGTH}
           aria-describedby={result ? "follow-answer" : undefined}
           className="min-h-11 w-40 rounded-md border border-stone-300 px-3 font-mono text-base uppercase focus-visible:outline-2 focus-visible:outline-stone-700"
         />

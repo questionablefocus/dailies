@@ -83,14 +83,6 @@ export function refuseUnknownFriendsChange(): never {
   throw friendsRefusal("That isn't a change Friends knows.", 422);
 }
 
-/**
- * For a Friends action naming someone by an ID the account has no relationship with that allows it: answered as an ID
- * nobody has, so it says nothing about who exists (PLAN.md §1.9 "Privacy rules").
- */
-export function refuseSomeoneNotInYourList(): never {
-  throw friendsRefusal("That person isn't in your list.", 404);
-}
-
 function friendsRefusal(message: string, status: number) {
   return pageRefusal({ heading: "Friends", message, back: { to: "/friends", label: "Back to Friends" } }, status);
 }

@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { FRIEND_CODE_PATTERN } from "../server/social/friend-codes";
 import { Browser, onTheRealClock } from "./browser";
 import { visibleText } from "./support";
 
@@ -14,7 +15,7 @@ async function inFriendsAs(name: string) {
   const browser = new Browser();
   await browser.signIn({ email: `player-${crypto.randomUUID()}@example.com` });
   const started = mainText(await (await browser.submitForm("/friends?index", { intent: "start", name })).text());
-  const code = started.match(/They see you as .+? \. ([A-Z0-9]{5}) Copy/u)?.[1];
+  const code = started.split(" ").find((word) => FRIEND_CODE_PATTERN.test(word));
   if (!code) throw new Error(`${name} has no code: ${started}`);
   const row = await env.DB.prepare("SELECT account_id, public_id FROM friend_profiles WHERE friend_code = ?")
     .bind(code)
@@ -78,6 +79,19 @@ describe("following by code", () => {
     expect(again).toContain("You already follow Sam. Following · 1");
   });
 
+  it("shows the real count when Friends is started again from a stale tab", async () => {
+    const sam = await inFriendsAs("Sam");
+    const alex = await inFriendsAs("Alex");
+    await alex.follow(sam.code);
+
+    const startedAgain = await answerTo(
+      await alex.browser.submitForm("/friends?index", { intent: "start", name: "Alexander" }),
+    );
+
+    expect(startedAgain).toContain("They see you as Alex . ");
+    expect(startedAgain).toContain("Following · 1");
+  });
+
   it("answers your own code without following yourself", async () => {
     const sam = await inFriendsAs("Sam");
 
@@ -86,7 +100,19 @@ describe("following by code", () => {
     expect(answer).toContain("That's your code. Share it so friends can follow you. Following · 0");
   });
 
-  it.each([["ZZ!2Z"], ["ABC"]])("refuses %j as no code anyone has", async (typed) => {
+  it.each([
+    ["", "Type your friend's code."],
+    ["- -", "Type your friend's code."],
+  ])("asks for a code when the box has %j", async (typed, answer) => {
+    const alex = await inFriendsAs("Alex");
+
+    const response = await alex.follow(typed);
+
+    expect(response.status).toBe(400);
+    expect(await answerTo(response)).toContain(answer);
+  });
+
+  it.each([["ZZ!2Z"], ["ABC"], ["A".repeat(21)]])("refuses %j as no code anyone has", async (typed) => {
     const alex = await inFriendsAs("Alex");
 
     const response = await alex.follow(typed);
@@ -141,16 +167,49 @@ describe("the people you follow", () => {
     expect(await alex.following()).not.toContain("Sam");
   });
 
-  it("answers an ID you don't follow as one nobody has", async () => {
+  it("answers an ID you don't follow as one nobody has, with the list", async () => {
     const sam = await inFriendsAs("Sam");
+    const bea = await inFriendsAs("Bea");
     const alex = await inFriendsAs("Alex");
+    await alex.follow(bea.code);
 
     const notFollowed = await alex.unfollow(sam.publicId);
     const nobodys = await alex.unfollow("NOBODYHASTHISID0");
 
     expect(notFollowed.status).toBe(404);
-    expect(await answerTo(notFollowed)).toBe("Friends That person isn't in your list. Back to Friends");
+    expect(await answerTo(notFollowed)).toBe("Following That person isn't in your list. Bea Unfollow Back to Friends");
     expect(nobodys.status).toBe(404);
+    expect(await answerTo(nobodys)).toBe("Following That person isn't in your list. Bea Unfollow Back to Friends");
+  });
+
+  it("answers a second Unfollow of the same person (a double tap, a stale tab) with the list", async () => {
+    const sam = await inFriendsAs("Sam");
+    const alex = await inFriendsAs("Alex");
+    await alex.follow(sam.code);
+
+    await alex.unfollow(sam.publicId);
+    const again = await alex.unfollow(sam.publicId);
+
+    expect(again.status).toBe(404);
+    expect(await answerTo(again)).toContain("That person isn't in your list. You don't follow anyone yet.");
+  });
+
+  it("refuses a change the page doesn't make", async () => {
+    const alex = await inFriendsAs("Alex");
+
+    const response = await alex.browser.submitForm("/friends/following", { intent: "follow-everyone" });
+
+    expect(response.status).toBe(422);
+    expect(await answerTo(response)).toBe("Friends That isn't a change Friends knows. Back to Friends");
+  });
+
+  it("explains Friends to someone signed out, and sends an account without a name to choose one", async () => {
+    const signedOut = mainText(await new Browser().page("/friends/following"));
+    const withoutAName = new Browser();
+    await withoutAName.signIn({ email: `player-${crypto.randomUUID()}@example.com` });
+
+    expect(signedOut).toContain("Follow your friends and see how you compare on each day's puzzles.");
+    expect(mainText(await withoutAName.page("/friends/following"))).toContain("Choose your name on Friends first");
   });
 
   it("are only ever your own: no page lists another account's follows", async () => {

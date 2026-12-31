@@ -1,9 +1,11 @@
-import { Form } from "react-router";
+import { Form, useNavigation } from "react-router";
 
 import type { FollowedPerson } from "../../server/social/social";
 
 /** The people you follow, by name, each with Unfollow (no confirmation: following again takes their code). */
 export function FollowingList({ people, message }: { people: FollowedPerson[]; message?: string }) {
+  // A second tap while an unfollow is on its way would only find them gone.
+  const submitting = useNavigation().state === "submitting";
   return (
     <section className="rounded-lg border border-stone-200 bg-white p-4 shadow-sm">
       {message && <output className="mb-3 block text-sm text-stone-700">{message}</output>}
@@ -20,7 +22,8 @@ export function FollowingList({ people, message }: { people: FollowedPerson[]; m
                 <button
                   type="submit"
                   aria-label={`Unfollow ${person.displayName}`}
-                  className="min-h-11 rounded-full border border-stone-300 px-4 text-sm font-medium hover:bg-stone-100"
+                  disabled={submitting}
+                  className="min-h-11 rounded-full border border-stone-300 px-4 text-sm font-medium hover:bg-stone-100 disabled:opacity-60"
                 >
                   Unfollow
                 </button>
