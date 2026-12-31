@@ -3,11 +3,11 @@ import { data } from "react-router";
 
 import { createServices } from "../../server/services";
 import { MOST_TYPED_NAME_LENGTH, suggestedDisplayName } from "../../server/social/display-name";
-import type { FriendProfile as FriendsProfile } from "../../server/social/social";
-import { accountState } from "../auth/account";
-import { authClient } from "../auth/auth.server";
-import { sessionContext } from "../auth/session-context";
+import { MOST_TYPED_CODE_LENGTH } from "../../server/social/friend-codes";
+import type { FriendProfile } from "../../server/social/social";
+import { AddAFriend, type FollowAnswerShown } from "../friends/AddAFriend";
 import { accountMakingTheChange, refuseUnknownFriendsChange } from "../friends/friends-guard.server";
+import { friendsVisitor, type SignedOutPage } from "../friends/friends-visitor.server";
 import { FriendsSignedOut } from "../friends/FriendsSignedOut";
 import { NameStep } from "../friends/NameStep";
 import { noReloadAfterAChange } from "../friends/no-reload-after-a-change";
@@ -22,37 +22,57 @@ export const shouldRevalidate = noReloadAfterAChange;
 
 /** What `/friends` shows. Its loader and its actions all answer with one of these, so the page is always whole. */
 type FriendsPageData =
-  | { view: "signed-out" | "unavailable" }
+  | SignedOutPage
   | { view: "name-step"; name: string; problem?: string }
-  | { view: "profile"; displayName: string; friendCode: string };
+  | { view: "profile"; displayName: string; friendCode: string; following: number; follow?: FollowAnswerShown };
 
 export async function loader({ context }: Route.LoaderArgs): Promise<FriendsPageData> {
-  const session = context.get(sessionContext);
-  const { signIn } = accountState(session, (await authClient()) !== null);
-  if (signIn !== "signed-in" || !session) return { view: signIn === "unavailable" ? "unavailable" : "signed-out" };
-  const profile = await createServices(env).social.profileOf(session.accountId);
-  if (!profile) return { view: "name-step", name: suggestedDisplayName(session.name) };
-  return profilePage(profile);
+  const visitor = await friendsVisitor(context, (social, accountId) => social.countFollowing(accountId));
+  if (visitor.kind === "signed-out") return visitor.page;
+  if (visitor.kind === "not-started") return { view: "name-step", name: suggestedDisplayName(visitor.session.name) };
+  return profilePage(visitor.profile, visitor.alongside);
 }
 
 /**
- * Starting Friends with the name chosen, answering with the whole page: the code, or the name step saying why the
- * name was refused. The Friends guard has checked where the form came from, and the limits.
+ * Starting Friends with the name chosen, or following someone by code, answering with the whole page. The Friends
+ * guard has checked where the form came from, and the limits.
  */
 export async function action({ request, context }: Route.ActionArgs) {
-  const { accountId } = accountMakingTheChange(context);
+  const session = accountMakingTheChange(context);
   const form = await request.formData();
-  if (form.get("intent") !== "start") refuseUnknownFriendsChange();
-  const typedName = String(form.get("name") ?? "");
+  const intent = form.get("intent");
+  if (intent === "start") return start(session.accountId, String(form.get("name") ?? ""));
+  if (intent === "follow") return follow(session.accountId, session.name, String(form.get("code") ?? ""));
+  return refuseUnknownFriendsChange();
+}
+
+async function start(accountId: string, typedName: string) {
   const started = await createServices(env).social.startFriends(accountId, typedName, new Date());
-  if ("profile" in started) return profilePage(started.profile);
+  if ("profile" in started) return profilePage(started.profile, started.following);
   // A name too long to be anyone's isn't sent back to the page.
   const name = typedName.length > MOST_TYPED_NAME_LENGTH ? "" : typedName;
   return data<FriendsPageData>({ view: "name-step", name, problem: started.problem }, { status: 400 });
 }
 
-function profilePage({ displayName, friendCode }: FriendsProfile): FriendsPageData {
-  return { view: "profile", displayName, friendCode };
+async function follow(accountId: string, accountName: string | null, typedCode: string) {
+  const result = await createServices(env).social.followByCode(accountId, typedCode, new Date());
+  if (result.kind === "not-started") {
+    const page: FriendsPageData = {
+      view: "name-step",
+      name: suggestedDisplayName(accountName),
+      problem: "Choose your name first.",
+    };
+    return data<FriendsPageData>(page, { status: 400 });
+  }
+  const { answer } = result;
+  // The code stays in the box when there's something to fix, unless it's too long to be anyone's.
+  const code = answer.isProblem && typedCode.length <= MOST_TYPED_CODE_LENGTH ? typedCode : "";
+  const page = { ...profilePage(result.profile, result.following), follow: { ...answer, code } };
+  return data<FriendsPageData>(page, { status: answer.isProblem ? 400 : 200 });
+}
+
+function profilePage({ displayName, friendCode }: FriendProfile, following: number): FriendsPageData {
+  return { view: "profile", displayName, friendCode, following };
 }
 
 export default function FriendsPage({ loaderData, actionData }: Route.ComponentProps) {
@@ -62,7 +82,12 @@ export default function FriendsPage({ loaderData, actionData }: Route.ComponentP
       <h1 className="mb-4 text-2xl font-semibold">Friends</h1>
       {(page.view === "signed-out" || page.view === "unavailable") && <FriendsSignedOut signIn={page.view} />}
       {page.view === "name-step" && <NameStep name={page.name} problem={page.problem} />}
-      {page.view === "profile" && <YourFriendCode displayName={page.displayName} friendCode={page.friendCode} />}
+      {page.view === "profile" && (
+        <div className="grid gap-4">
+          <YourFriendCode displayName={page.displayName} friendCode={page.friendCode} />
+          <AddAFriend following={page.following} result={page.follow} />
+        </div>
+      )}
     </>
   );
 }

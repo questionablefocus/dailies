@@ -1,8 +1,26 @@
 import { checkDisplayName } from "./display-name";
-import { newFriendCode, newPublicId } from "./friend-codes";
+import { createFollowRepository, type FollowCaps, type FollowedPerson } from "./follow-repository";
+import { newFriendCode, newPublicId, readTypedCode } from "./friend-codes";
 import { createProfileRepository, type FriendProfile } from "./profile-repository";
 
-export type { FriendProfile };
+export type { FollowedPerson, FriendProfile };
+
+/** What following by code answers: a note for the page, and whether it's a problem to fix. */
+export interface FollowAnswer {
+  message: string;
+  isProblem: boolean;
+}
+
+/** What following by code did, with what the page needs to show it: the follower's profile and how many they follow. */
+export type FollowResult =
+  | { kind: "not-started" }
+  | { kind: "answered"; profile: FriendProfile; following: number; answer: FollowAnswer };
+
+/** The most people an account follows, and the most followers a code can bring it (the user's numbers, 2026-12-31). */
+const CAPS: FollowCaps = { mostFollowing: 100, mostFollowers: 500 };
+
+/** The answer for a code nobody has, and for any other code that doesn't follow, so no answer says a code exists. */
+const NOBODY_WITH_THAT_CODE = "Couldn't follow anyone with that code. Check it with your friend.";
 
 /** How many random codes starting Friends tries before giving up: a clash is about 1 in 33.5 million per profile. */
 const CODE_TRIES = 5;
@@ -18,6 +36,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export function createSocial(db: D1Database) {
   const profiles = createProfileRepository(db);
+  const follows = createFollowRepository(db);
 
   return {
     /** The account's profile, or null if it hasn't started Friends. */
@@ -33,25 +52,88 @@ export function createSocial(db: D1Database) {
       accountId: string,
       typedName: string,
       now: Date,
-    ): Promise<{ problem: string } | { profile: FriendProfile }> {
+    ): Promise<{ problem: string } | { profile: FriendProfile; following: number }> {
       const check = checkDisplayName(typedName);
       if (!check.ok) return { problem: check.problem };
-      const codesRetiredSince = new Date(now.getTime() - RETIRED_CODE_DAYS * DAY_MS).toISOString();
-      for (let attempt = 1; attempt <= CODE_TRIES; attempt++) {
-        // oxlint-disable-next-line no-await-in-loop -- each try is only needed if the one before drew a code in use
-        const profile = await profiles.insertOrFindExisting(
-          {
-            accountId,
-            publicId: newPublicId(),
-            friendCode: newFriendCode(),
-            displayName: check.name,
-            createdAt: now.toISOString(),
-          },
-          { codesRetiredSince },
+      // An account that started already (another tab) may follow people by now.
+      const [profile, following] = await Promise.all([
+        insertProfile(accountId, check.name, now),
+        follows.countFollowing(accountId),
+      ]);
+      return { profile, following };
+    },
+
+    countFollowing(accountId: string): Promise<number> {
+      return follows.countFollowing(accountId);
+    },
+
+    following(accountId: string): Promise<FollowedPerson[]> {
+      return follows.following(accountId);
+    },
+
+    /**
+     * Follows whoever has the code typed (PLAN.md §1.9). The follower's own count is checked before the code is looked
+     * up, so the answer at the cap says nothing about the code; a code nobody has, and one whose owner has the most
+     * followers, answer alike.
+     */
+    async followByCode(accountId: string, typedCode: string, now: Date): Promise<FollowResult> {
+      const [profile, following] = await Promise.all([profiles.find(accountId), follows.countFollowing(accountId)]);
+      if (!profile) return { kind: "not-started" };
+      const answered = (answer: FollowAnswer, followingNow = following) =>
+        ({ kind: "answered", profile, following: followingNow, answer }) as const;
+      const typed = readTypedCode(typedCode);
+      if (typed.kind === "empty") return answered(problem("Type your friend's code."));
+      if (typed.kind === "not-a-code") return answered(problem(NOBODY_WITH_THAT_CODE));
+      if (following >= CAPS.mostFollowing) {
+        return answered(
+          problem(`You follow ${CAPS.mostFollowing} people, the most you can. Unfollow someone to add another.`),
         );
-        if (profile) return { profile };
       }
-      throw new Error(`No free friend code in ${CODE_TRIES} tries`);
+      if (typed.code === profile.friendCode) {
+        return answered(note("That's your code. Share it so friends can follow you."));
+      }
+      const followed = await follows.followByCode(accountId, typed.code, now.toISOString(), CAPS);
+      switch (followed.outcome) {
+        case "followed":
+          return answered(note(`You're following ${followed.displayName}.`), following + 1);
+        case "already-following":
+          return answered(note(`You already follow ${followed.displayName}.`));
+        case "nobody":
+          return answered(problem(NOBODY_WITH_THAT_CODE));
+      }
+    },
+
+    /** Stops following someone by their public ID, and returns their name, or undefined if the account didn't follow them. */
+    unfollow(accountId: string, publicId: string): Promise<string | undefined> {
+      return follows.unfollow(accountId, publicId);
     },
   };
+
+  /** Stores a profile with a new random code and public ID, or finds the one the account has already. */
+  async function insertProfile(accountId: string, displayName: string, now: Date): Promise<FriendProfile> {
+    const codesRetiredSince = new Date(now.getTime() - RETIRED_CODE_DAYS * DAY_MS).toISOString();
+    for (let attempt = 1; attempt <= CODE_TRIES; attempt++) {
+      // oxlint-disable-next-line no-await-in-loop -- each try is only needed if the one before drew a code in use
+      const profile = await profiles.insertOrFindExisting(
+        {
+          accountId,
+          publicId: newPublicId(),
+          friendCode: newFriendCode(),
+          displayName,
+          createdAt: now.toISOString(),
+        },
+        { codesRetiredSince },
+      );
+      if (profile) return profile;
+    }
+    throw new Error(`No free friend code in ${CODE_TRIES} tries`);
+  }
+}
+
+function note(message: string): FollowAnswer {
+  return { message, isProblem: false };
+}
+
+function problem(message: string): FollowAnswer {
+  return { message, isProblem: true };
 }
