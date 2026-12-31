@@ -26,6 +26,11 @@ function readWordList(fileName: string): string[] {
   return parseWordList(readFileSync(join(wordsDir, fileName), "utf8"));
 }
 
+/** The words never the day's Guesswork word (`excluded-answers.txt`), without its comment lines. */
+export function loadNeverTheDaysWord(): string[] {
+  return readWordList("excluded-answers.txt").filter((line) => !line.startsWith("#"));
+}
+
 /** The Wordsmith pool's word sources, indexed from the committed word lists. */
 export function loadAnagramWordSources(): AnagramWordSources {
   const { anagramDictionary, anagramBonusWords } = loadWordLists();

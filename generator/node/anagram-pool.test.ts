@@ -3,27 +3,36 @@ import { join } from "node:path";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { chooseGoalWords } from "../../games/anagram/goal-words";
 import { MAX_BONUS_WORDS } from "../../games/anagram/progress";
 import type { AnagramPuzzle } from "../../games/anagram/puzzle";
-import { type AnagramWordSources, findPlayablePuzzles, findPoolPuzzleProblems } from "../anagram/build-pool";
+import {
+  type AnagramWordSources,
+  findNeverGoalWords,
+  findPlayablePuzzles,
+  findPoolPuzzleProblems,
+} from "../anagram/build-pool";
 import {
   ANAGRAM_POOL_PATH,
   type AnagramPool,
   formatAnagramPool,
   POOL_LETTER_SETS_FILE,
+  POOL_NEVER_GOAL_WORDS_FILE,
   poolShardFile,
   readAnagramPool,
 } from "../anagram/pool";
 import { diskDataFiles } from "./disk-data-files";
-import { ANAGRAM_POOL_DIR, loadAnagramWordSources } from "./load-word-lists";
+import { ANAGRAM_POOL_DIR, loadAnagramWordSources, loadNeverTheDaysWord } from "./load-word-lists";
 
 let wordSources: AnagramWordSources;
 let pool: AnagramPool;
 let expectedPuzzles: AnagramPuzzle[];
+let expectedNeverGoalWords: string[];
 
 beforeAll(async () => {
   wordSources = loadAnagramWordSources();
   expectedPuzzles = findPlayablePuzzles(wordSources);
+  expectedNeverGoalWords = findNeverGoalWords(loadNeverTheDaysWord(), wordSources.dictionary);
   pool = await readAnagramPool(diskDataFiles);
 });
 
@@ -33,12 +42,17 @@ function committedPoolFile(fileName: string): string {
 
 describe("the Wordsmith puzzle pool", () => {
   it("is every playable puzzle the dictionary makes, so a word-list change needs `pnpm puzzles:build-pool`", () => {
-    const expected = formatAnagramPool(expectedPuzzles);
-    const expectedFiles = [POOL_LETTER_SETS_FILE, ...expected.shards.map((_, shard) => poolShardFile(shard))];
+    const expected = formatAnagramPool(expectedPuzzles, expectedNeverGoalWords);
+    const expectedFiles = [
+      POOL_LETTER_SETS_FILE,
+      POOL_NEVER_GOAL_WORDS_FILE,
+      ...expected.shards.map((_, shard) => poolShardFile(shard)),
+    ];
 
     expect(readdirSync(ANAGRAM_POOL_DIR).toSorted()).toEqual(expectedFiles.toSorted());
     // Compared as booleans and file names: a diff of the whole 650 KB pool would drown the test output.
     expect(committedPoolFile(POOL_LETTER_SETS_FILE) === expected.letterSets).toBe(true);
+    expect(committedPoolFile(POOL_NEVER_GOAL_WORDS_FILE)).toBe(expected.neverGoalWords);
     const staleShards = expected.shards.flatMap((shard, index) =>
       committedPoolFile(poolShardFile(index)) === shard ? [] : [poolShardFile(index)],
     );
@@ -60,11 +74,22 @@ describe("the Wordsmith puzzle pool", () => {
     expect(overTheCap.map((puzzle) => puzzle.letters.join(""))).toEqual([]);
   });
 
+  it("never gives a puzzle a goal word that is never the day's Guesswork word, in any form", () => {
+    expect([...pool.neverGoalWords]).toEqual(expect.arrayContaining(["leper", "nappy", "noose", "spank", "spanking"]));
+    const heldBack = expectedPuzzles.flatMap((puzzle) =>
+      chooseGoalWords(puzzle, pool.neverGoalWords)
+        .filter((word) => pool.neverGoalWords.has(word))
+        .map((word) => `${puzzle.letters.join("")}: ${word}`),
+    );
+    expect(heldBack).toEqual([]);
+  });
+
   it("clears a failed shard load so a later lookup can retry", async () => {
     let shardReads = 0;
     const flakyPool = await readAnagramPool({
       read: async (path) => {
         if (path === `${ANAGRAM_POOL_PATH}/${POOL_LETTER_SETS_FILE}`) return "abcdefg\n";
+        if (path === `${ANAGRAM_POOL_PATH}/${POOL_NEVER_GOAL_WORDS_FILE}`) return "";
         shardReads += 1;
         if (shardReads === 1) throw new Error("transient shard error");
         return "abcdefg abcd abcdefg | abcde\n";
@@ -78,8 +103,11 @@ describe("the Wordsmith puzzle pool", () => {
 
   it("refuses a line without bonus words, rather than publish its puzzle without them", async () => {
     const halfRebuiltPool = await readAnagramPool({
-      read: async (path) =>
-        path === `${ANAGRAM_POOL_PATH}/${POOL_LETTER_SETS_FILE}` ? "abcdefg\n" : "abcdefg abcd abcdefg\n",
+      read: async (path) => {
+        if (path === `${ANAGRAM_POOL_PATH}/${POOL_LETTER_SETS_FILE}`) return "abcdefg\n";
+        if (path === `${ANAGRAM_POOL_PATH}/${POOL_NEVER_GOAL_WORDS_FILE}`) return "";
+        return "abcdefg abcd abcdefg\n";
+      },
     });
 
     await expect(halfRebuiltPool.puzzleFor("abcdefg")).rejects.toThrow("has no bonus words separator");

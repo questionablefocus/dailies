@@ -12,7 +12,7 @@ Used by the puzzle generators and validators; the Guesswork lists and the Wordsm
 | `excluded-answers.txt` | hand-curated | Allowed as a Guesswork guess, never the day's word: everyday words with a well-known offensive or crude sense ("welsh", "fanny") |
 | `excluded-bonus-words.txt` | curated | Words kept out of the bonus words, in all their forms, on top of `excluded.txt` and the profanity lists: a snapshot of Wiktionary categories (slurs, sex, the body, drugs, disease, violence, hate, trademarks) among the bonus candidates, and words added by hand |
 | `allowed.txt` | hand-curated | Innocent words the blocklist's inflection rule would otherwise drop ("spices") |
-| `anagram-pool/` | 1,919 puzzles | Wordsmith puzzle pool, built from the dictionary: every 7-letter set with a pangram that makes 20–80 words and a max score of 50–400, with its words and bonus words. `letter-sets.txt` lists the letter sets; `shard-NN.txt` hold 128 puzzles each, one per line (the letter set, its words, `|`, then its bonus words) |
+| `anagram-pool/` | 1,919 puzzles | Wordsmith puzzle pool, built from the dictionary: every 7-letter set with a pangram that makes 20–80 words and a max score of 50–400, with its words and bonus words. `letter-sets.txt` lists the letter sets; `shard-NN.txt` hold 128 puzzles each, one per line (the letter set, its words, `|`, then its bonus words). `never-goal-words.txt` lists the dictionary words never chosen as goal words: every form of a word in `excluded-answers.txt` |
 
 Don't edit the four generated lists by hand. Change `excluded.txt`, `excluded-answers.txt`, `excluded-bonus-words.txt`, `allowed.txt` or the settings in `generator/node/build-word-lists.ts`, then run:
 
