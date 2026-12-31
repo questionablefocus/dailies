@@ -85,9 +85,10 @@ export function Grid({
         squares.map((square, column) => {
           const cell: Cell = [row, column];
           const key = `${row},${column}`;
+          if (square === null) return <EmptySquare key={key} size={puzzle.size} />;
           if (typeof square !== "number") {
             return (
-              <SymbolSquare key={key} square={square} size={puzzle.size} complete={completeSymbols.has(String(cell))} />
+              <SymbolSquare key={key} symbol={square} size={puzzle.size} complete={completeSymbols.has(String(cell))} />
             );
           }
           const isChosen = chosen !== undefined && chosen[0] === row && chosen[1] === column;
@@ -125,12 +126,16 @@ const SQUARE_SIZES: Record<Size, string> = {
 
 const SYMBOLS: Record<Operator | "=", string> = { "+": "+", "-": "−", "*": "×", "/": "÷", "=": "=" };
 
+/** A square outside every equation: bare background, drawn only. */
+function EmptySquare({ size }: { size: Size }) {
+  return <div aria-hidden="true" className={SQUARE_SIZES[size]} />;
+}
+
 /**
- * An operator, `=` or an empty square: drawn only. Operators and `=` are boxed like the numbers, so each equation reads
- * as one strip of squares, and turn green once their equation is complete; empty squares are bare background.
+ * An operator or `=`: drawn only, boxed like the numbers so each equation reads as one strip of squares, and green once
+ * its equation is complete.
  */
-function SymbolSquare({ square, size, complete }: { square: Operator | "=" | null; size: Size; complete: boolean }) {
-  if (square === null) return <div aria-hidden="true" className={SQUARE_SIZES[size]} />;
+function SymbolSquare({ symbol, size, complete }: { symbol: Operator | "="; size: Size; complete: boolean }) {
   return (
     <div
       aria-hidden="true"
@@ -138,7 +143,7 @@ function SymbolSquare({ square, size, complete }: { square: Operator | "=" | nul
         complete ? "text-emerald-700" : "text-stone-600"
       }`}
     >
-      {SYMBOLS[square]}
+      {SYMBOLS[symbol]}
     </div>
   );
 }
