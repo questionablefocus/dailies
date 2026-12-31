@@ -133,7 +133,8 @@ async function secondsUntilAllowed(checks: LimitCheck[]): Promise<number | undef
   return Math.max(...overLimit.map(({ limiter }) => limiter.periodSeconds));
 }
 
-function tooManyRequests(retryAfterSeconds: number): Response {
+/** A 429 `rate_limited` answer, saying when to try again. */
+export function tooManyRequests(retryAfterSeconds: number): Response {
   const response = json({ error: "rate_limited" }, 429);
   response.headers.set("Retry-After", String(retryAfterSeconds));
   return response;

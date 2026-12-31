@@ -23,6 +23,7 @@ export default [
   route("api/v1/games/:game/puzzles/:date", "routes/api.v1.games.$game.puzzles.$date.ts"),
   route("api/v1/games/:game/puzzles/:date/play", "routes/api.v1.games.$game.puzzles.$date.play.ts"),
   route("api/v1/games/:game/puzzles/:date/stats", "routes/api.v1.games.$game.puzzles.$date.stats.ts"),
+  route("api/v1/games/:game/puzzles/:date/friends", "routes/api.v1.games.$game.puzzles.$date.friends.ts"),
   route("api/v1/me/stats", "routes/api.v1.me.stats.ts"),
   route("archive", "routes/archive.tsx"),
   // Every game's pages, `/<game>` and `/<game>/:date`. Static paths above (such as `stats`) take priority.

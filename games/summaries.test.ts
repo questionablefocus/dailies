@@ -21,9 +21,12 @@ const summaries: { [G in GameSlug]: (outcome: OutcomeOf<G>) => string } = {
 
 /**
  * Finished plays as each game stores them, and how friends see them. A summary is only asked for a finished play, so
- * every case is parsed with the game's own `parseOutcome` and must be finished by its rules first.
+ * every case is parsed with the game's own `parseOutcome` and must be finished by its rules first. Every game has at
+ * least one, or this doesn't type-check.
  */
-const cases: Record<GameSlug, [stored: unknown, summary: string][]> = {
+type SummaryCase = [stored: unknown, summary: string];
+
+const cases: Record<GameSlug, readonly [SummaryCase, ...SummaryCase[]]> = {
   "word-guess": [
     [{ solved: true, guesses: 4 }, "Solved in 4"],
     [{ solved: true, guesses: 1 }, "Solved in 1"],

@@ -4,6 +4,11 @@ export interface FollowedPerson {
   displayName: string;
 }
 
+/** Someone an account follows, with their account ID: for reading their plays on the server, never for a page. */
+export interface FollowedAccount extends FollowedPerson {
+  accountId: string;
+}
+
 /** Someone who follows an account, as its followers list shows them: whether it follows them back too. */
 export interface Follower extends FollowedPerson {
   followedBack: boolean;
@@ -109,17 +114,17 @@ export function createFollowRepository(db: D1Database) {
     },
 
     /** The people an account follows, by name. */
-    async following(accountId: string): Promise<FollowedPerson[]> {
+    async following(accountId: string): Promise<FollowedAccount[]> {
       const { results } = await db
         .prepare(
-          `SELECT followed.public_id, followed.display_name FROM follows
+          `SELECT followed.account_id, followed.public_id, followed.display_name FROM follows
            JOIN friend_profiles AS followed ON followed.account_id = follows.followed_account_id
            WHERE follows.follower_account_id = ?`,
         )
         .bind(accountId)
-        .all<{ public_id: string; display_name: string }>();
+        .all<{ account_id: string; public_id: string; display_name: string }>();
       return results
-        .map((row) => ({ publicId: row.public_id, displayName: row.display_name }))
+        .map((row) => ({ accountId: row.account_id, publicId: row.public_id, displayName: row.display_name }))
         .toSorted((a, b) => a.displayName.localeCompare(b.displayName));
     },
 

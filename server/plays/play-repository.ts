@@ -161,6 +161,21 @@ export function createPlayRepository(db: D1Database) {
       return results.map((row) => ({ game: row.game, puzzleDate: row.puzzle_date }));
     },
 
+    /** Some players' plays of one puzzle, by player, in one query (the IDs bound as one JSON parameter). */
+    async listSummariesForPuzzleByPlayers(
+      puzzleId: string,
+      playerIds: readonly string[],
+    ): Promise<Map<string, StoredPlaySummary>> {
+      const { results } = await db
+        .prepare(
+          `SELECT player_id, ${PLAY_SUMMARY_COLUMNS} FROM plays
+           WHERE puzzle_id = ?1 AND player_id IN (SELECT value FROM json_each(?2))`,
+        )
+        .bind(puzzleId, JSON.stringify(playerIds))
+        .all<PlaySummaryRow & { player_id: string }>();
+      return new Map(results.map((row) => [row.player_id, summaryFromRow(row)]));
+    },
+
     async listSummariesByPuzzle(puzzleId: string): Promise<StoredPlaySummary[]> {
       const { results } = await db
         .prepare(`SELECT ${PLAY_SUMMARY_COLUMNS} FROM plays WHERE puzzle_id = ?`)

@@ -1,3 +1,5 @@
+import { pluralise } from "../counts";
+
 export type MilestoneId =
   | "warming-up"
   | "getting-going"
@@ -79,6 +81,11 @@ const MILESTONE_RANK: Record<MilestoneId, number> = {
 
 export function findMilestone(id: MilestoneId): Milestone {
   return MILESTONE_BY_ID[id];
+}
+
+/** A play's milestone and words, as both the share text and the summary put them: "Wordy · 23 words". */
+export function milestoneAndWords({ milestone, words }: { milestone: MilestoneId; words: number }): string {
+  return `${findMilestone(milestone).name} · ${pluralise(words, "word")}`;
 }
 
 export function hasReachedMilestone(reached: MilestoneId, target: MilestoneId): boolean {

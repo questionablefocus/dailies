@@ -3,6 +3,7 @@ import { checkDisplayName } from "./display-name";
 import {
   createFollowRepository,
   type FollowCaps,
+  type FollowedAccount,
   type FollowedPerson,
   type Follower,
   type FollowersPage,
@@ -10,7 +11,7 @@ import {
 import { newFriendCode, newPublicId, readTypedCode } from "./friend-codes";
 import { createProfileRepository, type FriendProfile } from "./profile-repository";
 
-export type { FollowedPerson, Follower, FriendProfile };
+export type { FollowedAccount, FollowedPerson, Follower, FriendProfile };
 
 /** Someone the account has blocked, as its Blocked list shows them: by their name now, or that they've left. */
 export interface BlockedPerson {
@@ -143,7 +144,16 @@ export function createSocial(db: D1Database) {
       return follows.countFollowing(accountId);
     },
 
-    following(accountId: string): Promise<FollowedPerson[]> {
+    /** The people the account follows, by name, as its pages show them. */
+    async following(accountId: string): Promise<FollowedPerson[]> {
+      return (await follows.following(accountId)).map(({ publicId, displayName }) => ({ publicId, displayName }));
+    },
+
+    /**
+     * The people the account follows, with their account IDs, for the Friends read model to find their plays. The
+     * account IDs never reach a page or an answer.
+     */
+    followedAccounts(accountId: string): Promise<FollowedAccount[]> {
       return follows.following(accountId);
     },
 
