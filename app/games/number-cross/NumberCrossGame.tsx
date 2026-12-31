@@ -8,7 +8,6 @@ import { MoveLimitNotice } from "~/components/move-log";
 import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import { ShareButton } from "~/components/ShareButton";
 
-import { isRuledOut } from "../../../games/number-cross/board";
 import type { NumberCrossProgress } from "../../../games/number-cross/progress";
 import type { NumberCrossPuzzle } from "../../../games/number-cross/puzzle";
 import { shareText, sizeName } from "../../../games/number-cross/share";
@@ -72,15 +71,9 @@ export function NumberCrossGame({ puzzle, puzzleNumber, puzzleUrl, progress, onP
         locked={phase !== "playing"}
         onFocusCell={game.moveTo}
         onTapCell={game.tapCell}
+        onFocusLeave={game.forgetTyped}
       />
-      {phase === "playing" && (
-        <Bank
-          bank={game.bank}
-          picked={game.picked}
-          isRuledOutHere={(number) => chosen !== undefined && isRuledOut(puzzle, game.board, chosen, number)}
-          onPick={game.pick}
-        />
-      )}
+      {phase === "playing" && <Bank bank={game.bank} picked={game.picked} onPick={game.pick} />}
       {phase === "out-of-lives" && (
         <ControlButton ref={focusTargets.restart} theme={numberCrossUi.theme} onClick={game.restart} primary>
           Restart

@@ -2,11 +2,11 @@ import { useState } from "react";
 
 import { useFeedback } from "~/components/feedback";
 
-import { bankWithUse, isFilled, isRuledOut, livesLeft, type Move } from "../../../games/number-cross/board";
+import { bankWithUse, canTry, isFilled, isRuledOut, livesLeft, type Move } from "../../../games/number-cross/board";
 import { outcomeOf } from "../../../games/number-cross/outcome";
 import { boardOf, type NumberCrossProgress, phaseOf, submitMove } from "../../../games/number-cross/progress";
 import { blankIndexOf, type Cell, type NumberCrossPuzzle } from "../../../games/number-cross/puzzle";
-import { effectFeedback, type FeedbackKind, refusalFeedback, ruledOutMessage } from "./feedback";
+import { effectFeedback, type FeedbackKind, type NumberCrossFeedback, refusalFeedback } from "./feedback";
 
 export interface NumberCrossGameOptions {
   puzzle: NumberCrossPuzzle;
@@ -14,6 +14,13 @@ export interface NumberCrossGameOptions {
   progress: NumberCrossProgress;
   /** Called with the new progress after every move. */
   onProgress: (progress: NumberCrossProgress) => void;
+}
+
+/** A copy of a number in the bank: whether it's placed, and whether it's ruled out for the chosen empty square. */
+export interface BankEntry {
+  number: number;
+  used: boolean;
+  ruledOut: boolean;
 }
 
 /**
@@ -30,33 +37,38 @@ export function useNumberCrossGame({ puzzle, progress, onProgress }: NumberCross
   const { feedback, show, clear: clearFeedback } = useFeedback<FeedbackKind>();
   // Worked out once per progress: the rules remember the board each replay or move leads to.
   const board = boardOf(puzzle, progress);
-  const bank = bankWithUse(puzzle, board);
+  const chosenEmptyBlank =
+    chosen !== undefined && blankIndexOf(puzzle, chosen) !== undefined && !isFilled(puzzle, board, chosen)
+      ? chosen
+      : undefined;
+  const bank: BankEntry[] = bankWithUse(puzzle, board).map(({ number, used }) => ({
+    number,
+    used,
+    ruledOut: !used && chosenEmptyBlank !== undefined && isRuledOut(puzzle, board, chosenEmptyBlank, number),
+  }));
 
-  const isEmptyBlank = (cell: Cell | undefined): cell is Cell =>
-    cell !== undefined && blankIndexOf(puzzle, cell) !== undefined && !isFilled(puzzle, board, cell);
-  /** A number with an unused copy in the bank that isn't ruled out for the chosen square. */
-  const isAvailable = (number: number) =>
-    bank.some((entry) => entry.number === number && !entry.used) &&
-    !(isEmptyBlank(chosen) && isRuledOut(puzzle, board, chosen, number));
-
-  function makeMove(move: Move, number = 0) {
-    const submission = submitMove(puzzle, progress, move);
-    if (!submission.accepted) {
-      show(refusalFeedback(submission.reason, number).message, "plain");
-      return;
-    }
-    const effect = effectFeedback(submission.effect, number, livesLeft(submission.board.mistakes));
-    if (effect) show(effect.message, effect.kind);
-    else clearFeedback();
-    onProgress(submission.progress);
+  function showFeedback({ message, kind }: NumberCrossFeedback) {
+    show(message, kind);
   }
 
-  /** Places a number in a square, unless it's already ruled out there, which is refused without costing a life. */
-  function place(cell: Cell, number: number) {
-    setPicked(undefined);
+  /** Submits a move, saying why if it's refused (which costs nothing). True if it was made. */
+  function makeMove(move: Move): boolean {
+    const submission = submitMove(puzzle, progress, move);
+    if (!submission.accepted) {
+      showFeedback(refusalFeedback(submission.reason, move));
+      return false;
+    }
+    const effect = effectFeedback(submission.effect, move, livesLeft(submission.board.mistakes));
+    if (effect) showFeedback(effect);
+    else clearFeedback();
+    onProgress(submission.progress);
+    return true;
+  }
+
+  /** Tries a number in a square; a number ruled out there is refused by the rules, without costing a life. */
+  function place(cell: Cell, number: number): boolean {
     setTyped("");
-    if (isRuledOut(puzzle, board, cell, number)) show(ruledOutMessage(number), "plain");
-    else makeMove({ action: "place", cell, number }, number);
+    return makeMove({ action: "place", cell, number });
   }
 
   /** Chooses a square without placing anything: focus or arrow keys moving onto it. */
@@ -65,16 +77,11 @@ export function useNumberCrossGame({ puzzle, progress, onProgress }: NumberCross
     setTyped("");
   }
 
-  /** Chooses a square by tapping it, placing a picked number if it's empty. */
+  /** Chooses a square by tapping it, trying a picked number there; the number stays picked if that's refused. */
   function choose(cell: Cell) {
     setChosen(cell);
     setTyped("");
-    if (picked === undefined) return;
-    if (isEmptyBlank(cell)) place(cell, picked);
-    else {
-      const reason = blankIndexOf(puzzle, cell) === undefined ? "not_a_blank" : "cell_filled";
-      show(refusalFeedback(reason, picked).message, "plain");
-    }
+    if (picked !== undefined && place(cell, picked)) setPicked(undefined);
   }
 
   /**
@@ -87,21 +94,28 @@ export function useNumberCrossGame({ puzzle, progress, onProgress }: NumberCross
     else choose(cell);
   }
 
-  /** A bank number: placed in the chosen empty square, or picked (or unpicked) to place in the next square tapped. */
+  /** A bank number: tried in the chosen empty square, or picked (or unpicked) to try in the next square tapped. */
   function pick(number: number) {
     setTyped("");
-    if (isEmptyBlank(chosen)) place(chosen, number);
-    else setPicked((already) => (already === number ? undefined : number));
+    if (chosenEmptyBlank === undefined) {
+      setPicked((already) => (already === number ? undefined : number));
+      return;
+    }
+    setPicked(undefined);
+    place(chosenEmptyBlank, number);
   }
 
-  /** A digit typed for the chosen empty square, kept while some available number starts with what's typed. */
+  /** A digit typed for the chosen empty square, kept while some number that can be tried there starts with them. */
   function typeDigit(digit: string) {
-    if (!isEmptyBlank(chosen)) {
+    if (chosenEmptyBlank === undefined) {
       show("Choose an empty square first.", "plain");
       return;
     }
     const next = typed.length < 2 ? typed + digit : digit;
-    if (bank.some(({ number }) => isAvailable(number) && String(number).startsWith(next))) setTyped(next);
+    const canStart = bank.some(
+      ({ number }) => String(number).startsWith(next) && canTry(puzzle, board, chosenEmptyBlank, number),
+    );
+    if (canStart) setTyped(next);
     else {
       setTyped("");
       show(`No number left to place here starts with ${next}.`, "plain");
@@ -110,9 +124,9 @@ export function useNumberCrossGame({ puzzle, progress, onProgress }: NumberCross
 
   /** Places the typed number in the chosen square; typing alone never does, so one wrong key can't cost a life. */
   function enterTyped() {
-    if (typed === "" || !isEmptyBlank(chosen)) return;
+    if (typed === "" || chosenEmptyBlank === undefined) return;
     const number = Number(typed);
-    if (isAvailable(number)) place(chosen, number);
+    if (canTry(puzzle, board, chosenEmptyBlank, number)) place(chosenEmptyBlank, number);
     else show(`Keep typing: no ${number} left to place here.`, "plain");
   }
 
@@ -132,6 +146,8 @@ export function useNumberCrossGame({ puzzle, progress, onProgress }: NumberCross
     typeDigit,
     enterTyped,
     dropTypedDigit: () => setTyped((digits) => digits.slice(0, -1)),
+    /** Typed digits belong to the square they were typed in: they go once focus leaves the grid. */
+    forgetTyped: () => setTyped(""),
     restart: () => makeMove({ action: "restart" }),
   };
 }

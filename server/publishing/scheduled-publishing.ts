@@ -6,7 +6,7 @@ import type { PublishingRun } from "./puzzle-publishing";
 
 /**
  * The Worker's Cron Trigger handler: publishes each game's earliest missing puzzles in the publishing window, at most
- * `MAX_PUZZLES_PER_GAME_PER_RUN` per game, so a run fits the Workers Free plan's CPU limit. Day to day each game needs
+ * `MAX_PUZZLES_PER_GAME_PER_RUN` per game, to keep its CPU down (see there). Day to day each game needs
  * one new puzzle; an empty window fills up over 16 hourly runs. A run with nothing missing only reads the
  * published dates.
  *

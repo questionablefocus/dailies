@@ -14,6 +14,7 @@ import {
   newPlayer,
   publishFixturePuzzle,
   requestAsPlayer,
+  numberCrossMistakesOn,
   solvingNumberCrossMovesOn,
   solvingSudokuMovesOn,
   wrongNumberCrossMoveOn,
@@ -56,6 +57,11 @@ const playPathsOn = (today: string): Record<GameSlug, unknown[][]> => ({
   "number-cross": [
     [solvingNumberCrossMovesOn(today).slice(0, 1), solvingNumberCrossMovesOn(today)],
     [[wrongNumberCrossMoveOn(today)], [wrongNumberCrossMoveOn(today), ...solvingNumberCrossMovesOn(today)]],
+    [
+      numberCrossMistakesOn(today, 3),
+      [...numberCrossMistakesOn(today, 3), { action: "restart" }],
+      [...numberCrossMistakesOn(today, 3), { action: "restart" }, ...solvingNumberCrossMovesOn(today)],
+    ],
   ].map((path) => path.map((moves) => ({ moves }))),
 });
 

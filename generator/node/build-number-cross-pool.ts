@@ -4,7 +4,8 @@
  * few seconds. Run with `pnpm puzzles:build-number-cross-pool` after changing the generator or the pool's rules; a test
  * rebuilds the pool and re-checks every committed puzzle.
  */
-import { equationsOf, GAME_NAME, type NumberCrossPuzzle, SIZES } from "../../games/number-cross/puzzle";
+import { gameBySlug } from "../../games/catalog";
+import { equationsOf, type NumberCrossPuzzle, SIZES } from "../../games/number-cross/puzzle";
 import { buildNumberCrossPool, POOL_SEED, POOL_SIZES } from "../number-cross/build-pool";
 import { formatNumberCrossPool, NUMBER_CROSS_POOL_PATH } from "../number-cross/pool";
 import { countsOf, writePoolFile } from "./pool-files";
@@ -13,7 +14,7 @@ const startedAt = performance.now();
 const puzzles = buildNumberCrossPool(POOL_SIZES, POOL_SEED);
 writePoolFile(NUMBER_CROSS_POOL_PATH, formatNumberCrossPool(puzzles), {
   puzzles: puzzles.length,
-  game: GAME_NAME,
+  game: gameBySlug["number-cross"].name,
   startedAt,
 });
 

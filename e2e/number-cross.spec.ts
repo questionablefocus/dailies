@@ -1,8 +1,9 @@
 import { expect } from "@playwright/test";
 
 import { MAX_MOVES } from "../games/number-cross/progress";
-import { equationsThrough, numberAt } from "../games/number-cross/puzzle";
-import { boxOf, progressSaved, UNTIL_SAVED } from "./support/daily-puzzle";
+import { equationsThrough, numberAt, type NumberCrossPuzzle } from "../games/number-cross/puzzle";
+import { toCalendarDate } from "../server/shared/calendar-date";
+import { boxOf, progressSaved, puzzleFor, UNTIL_SAVED } from "./support/daily-puzzle";
 import {
   bank,
   bankNumber,
@@ -18,6 +19,7 @@ import {
   square,
   test,
 } from "./support/number-cross";
+import { layoutFixtureDates } from "./support/number-cross-fixture";
 
 test("placing every missing number solves the puzzle, and it stays solved after a reload", async ({ page, today }) => {
   const moves = solvingMoves(today.definition);
@@ -117,29 +119,67 @@ test("a solve after a mistake shows the lives it was solved with", async ({ page
   await expect(result(page).getByText("2 of 3 lives left")).toBeAttached();
 });
 
-for (const width of [320, 360]) {
-  test(`the grid and the bank fit a ${width} px wide phone, centred, and a message doesn't move them`, async ({
-    page,
-    today,
-  }) => {
-    await page.setViewportSize({ width, height: 740 });
-    await page.reload();
-    await page.waitForLoadState("networkidle");
-    const gridBefore = await boxOf(grid(page));
-    const bankBox = await boxOf(bank(page));
+for (const size of ["small", "large"] as const) {
+  for (const width of [320, 360]) {
+    test(`a ${size} grid and its bank fit a ${width} px wide phone, centred, and a message doesn't move them`, async ({
+      page,
+    }) => {
+      const date = layoutFixtureDates(toCalendarDate(new Date()))[size];
+      await page.setViewportSize({ width, height: 740 });
+      await page.goto(`/number-cross/${date}`);
+      await page.waitForLoadState("networkidle");
+      const { definition } = await puzzleFor<NumberCrossPuzzle>(page, "number-cross", date);
+      expect(definition.size).toBe(size);
+      const gridBefore = await boxOf(grid(page));
+      const bankBox = await boxOf(bank(page));
 
-    expect(Math.abs(gridBefore.x - (width - gridBefore.x - gridBefore.width))).toBeLessThanOrEqual(2);
-    expect(gridBefore.x).toBeGreaterThanOrEqual(0);
-    expect(bankBox.x).toBeGreaterThanOrEqual(0);
-    expect(bankBox.x + bankBox.width).toBeLessThanOrEqual(width);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      expect(Math.abs(gridBefore.x - (width - gridBefore.x - gridBefore.width))).toBeLessThanOrEqual(2);
+      expect(gridBefore.x).toBeGreaterThanOrEqual(0);
+      expect(bankBox.x).toBeGreaterThanOrEqual(0);
+      expect(bankBox.x + bankBox.width).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
-    const [mistake] = mistakes(today.definition, 1);
-    await place(page, today.definition, mistake!.cell, mistake!.number);
-    await expect(feedback(page)).toContainText("doesn't go there");
-    expect((await boxOf(grid(page))).y).toBe(gridBefore.y);
-  });
+      const [mistake] = mistakes(definition, 1);
+      await place(page, definition, mistake!.cell, mistake!.number);
+      await expect(feedback(page)).toContainText("doesn't go there");
+      expect((await boxOf(grid(page))).y).toBe(gridBefore.y);
+    });
+  }
 }
+
+test("digits typed in a square go once focus leaves the grid, so Enter on a bank number places only that number", async ({
+  page,
+  today,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Phones have no physical keyboard");
+  const [first] = solvingMoves(today.definition);
+  await choose(page, today.definition, first!.cell);
+  await square(page, first!.cell).focus();
+  await page.keyboard.type(String(first!.number).slice(0, 1));
+  await expect(square(page, first!.cell)).toHaveAccessibleName(/, \d+ typed, /);
+
+  await bankNumber(page, first!.number).focus();
+
+  await expect(square(page, first!.cell)).toHaveAccessibleName(/, empty, in /);
+  await page.keyboard.press("Enter");
+  await expect(square(page, first!.cell)).toHaveAccessibleName(new RegExp(`, ${first!.number}, placed, `));
+  await expect(lives(page, 3)).toBeAttached();
+});
+
+test("numbers are only crossed out for an empty square they were wrong in", async ({ page, today }) => {
+  const [mistake] = mistakes(today.definition, 1);
+  await place(page, today.definition, mistake!.cell, mistake!.number);
+  await expect(
+    bank(page)
+      .getByRole("button", { name: /ruled out here/ })
+      .first(),
+  ).toBeVisible();
+
+  await choose(page, today.definition, numberCellNotBlank(today.definition));
+
+  await expect(bank(page).getByRole("button", { name: /ruled out here/ })).toHaveCount(0);
+});
 
 test("on a keyboard, arrow keys move between number squares and a typed number goes in on Enter", async ({
   page,

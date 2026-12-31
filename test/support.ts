@@ -6,7 +6,7 @@ import { goalWordsOf } from "../games/anagram/goal-words";
 import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import { centralPuzzle, puzzleWith } from "../games/anagram/test-puzzles";
 import type { GameSlug } from "../games/catalog";
-import { type NumberCrossPuzzle, sizeOn } from "../games/number-cross/puzzle";
+import { numberAt, type NumberCrossPuzzle, sizeOn } from "../games/number-cross/puzzle";
 import { difficultyOn, type SudokuPuzzle } from "../games/sudoku/puzzle";
 import { sudokuPuzzle } from "../games/sudoku/test-puzzles";
 import type { SumStrikePuzzle } from "../games/sum-strike/puzzle";
@@ -182,8 +182,21 @@ export function fixtureNumberCrossPuzzleOn(date: string): NumberCrossPuzzle {
 
 /** Moves that place the right number in every blank of the date's Number Cross fixture, solving it. */
 export function solvingNumberCrossMovesOn(date: string) {
-  const { grid, blanks } = fixtureNumberCrossPuzzleOn(date);
-  return blanks.map((cell) => ({ action: "place" as const, cell, number: grid[cell[0]]![cell[1]] as number }));
+  const puzzle = fixtureNumberCrossPuzzleOn(date);
+  return puzzle.blanks.map((cell) => ({ action: "place" as const, cell, number: numberAt(puzzle, cell) }));
+}
+
+/** Wrong numbers for the date's Number Cross fixture: blanks with a bank number that isn't theirs, each pair once. */
+export function numberCrossMistakesOn(date: string, count: number) {
+  const puzzle = fixtureNumberCrossPuzzleOn(date);
+  const numbers = [...new Set(puzzle.blanks.map((cell) => numberAt(puzzle, cell)))];
+  return puzzle.blanks
+    .flatMap((cell) =>
+      numbers
+        .filter((number) => number !== numberAt(puzzle, cell))
+        .map((number) => ({ action: "place" as const, cell, number })),
+    )
+    .slice(0, count);
 }
 
 /** A move that puts a bank number that isn't its own in the first blank of the date's Number Cross fixture: a mistake. */

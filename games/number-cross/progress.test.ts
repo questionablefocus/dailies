@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bankWithUse, isEquationComplete, isFilled, isRuledOut, isSolved, livesLeft, type Move } from "./board";
+import { bankWithUse, canTry, isEquationComplete, isFilled, isRuledOut, isSolved, livesLeft, type Move } from "./board";
 import {
   boardOf,
   extendsProgress,
@@ -77,6 +77,16 @@ describe("Placing a number in Number Cross", () => {
   it("counts a number that fits the equation as wrong unless it's the one solution's number", () => {
     // 2 × 12 = 24 holds too, but the solution has 12 × 2.
     expect(submitMove(smallPuzzle, startProgress(), place(twelveCell, 2))).toMatchObject({ effect: "mistake" });
+  });
+
+  it("says which numbers can be tried in which squares", () => {
+    const afterMistake = board(place(threeCell, 2));
+
+    expect(canTry(smallPuzzle, afterMistake, threeCell, 3)).toBe(true);
+    expect(canTry(smallPuzzle, afterMistake, threeCell, 2)).toBe(false);
+    expect(canTry(smallPuzzle, afterMistake, threeCell, 7)).toBe(false);
+    expect(canTry(smallPuzzle, afterMistake, [2, 2], 3)).toBe(false);
+    expect(canTry(smallPuzzle, board(place(threeCell, 3)), threeCell, 3)).toBe(false);
   });
 
   it("refuses a number already ruled out for that blank, without costing another life", () => {

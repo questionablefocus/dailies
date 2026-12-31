@@ -1,4 +1,4 @@
-import { type Ref, useImperativeHandle } from "react";
+import { type FocusEvent, type Ref, useImperativeHandle } from "react";
 
 import { GameButton } from "~/components/GameButton";
 import {
@@ -16,9 +16,11 @@ import {
   type Equation,
   equationsOf,
   equationsThrough,
+  numberAt,
   type NumberCrossPuzzle,
   type Operator,
   type Size,
+  symbolSquaresOf,
 } from "../../../games/number-cross/puzzle";
 
 /** What the game can ask of the grid: to take focus, on the square that takes Tab focus. */
@@ -40,6 +42,7 @@ export function Grid({
   locked,
   onFocusCell,
   onTapCell,
+  onFocusLeave,
 }: {
   ref?: Ref<GridHandle>;
   puzzle: NumberCrossPuzzle;
@@ -52,6 +55,8 @@ export function Grid({
   locked: boolean;
   onFocusCell: (cell: Cell) => void;
   onTapCell: (cell: Cell) => void;
+  /** Focus has moved out of the grid. */
+  onFocusLeave: () => void;
 }) {
   const width = puzzle.grid.length;
   const isNumber = ([row, column]: GridPosition) => typeof puzzle.grid[row]?.[column] === "number";
@@ -97,6 +102,9 @@ export function Grid({
               rovingProps={cellProps(cell)}
               locked={locked}
               onTap={onTapCell}
+              onBlur={(event) => {
+                if (!container.current?.contains(event.relatedTarget)) onFocusLeave();
+              }}
             />
           );
         }),
@@ -140,6 +148,7 @@ function NumberSquare({
   rovingProps,
   locked,
   onTap,
+  onBlur,
 }: {
   puzzle: NumberCrossPuzzle;
   board: Board;
@@ -149,10 +158,11 @@ function NumberSquare({
   rovingProps: RovingCellProps;
   locked: boolean;
   onTap: (cell: Cell) => void;
+  onBlur: (event: FocusEvent<HTMLButtonElement>) => void;
 }) {
   const blank = blankIndexOf(puzzle, cell) !== undefined;
   const filled = isFilled(puzzle, board, cell);
-  const number = puzzle.grid[cell[0]]![cell[1]] as number;
+  const number = numberAt(puzzle, cell);
   const style = !blank
     ? "bg-white font-bold text-stone-900 shadow-sm"
     : filled
@@ -164,6 +174,7 @@ function NumberSquare({
       aria-label={squareLabel(puzzle, board, cell, typed)}
       disabled={locked}
       onClick={() => onTap(cell)}
+      onBlur={onBlur}
       className={`flex ${SQUARE_SIZES[puzzle.size]} items-center justify-center rounded-md tabular-nums outline-offset-2 ${style} ${
         chosen ? "ring-2 ring-orange-600" : ""
       }`}
@@ -194,19 +205,13 @@ function nextNumberSquare(
   }
 }
 
-/** The operator and `=` squares of an equation: the squares just after `a` and `b`. */
-function symbolSquaresOf({ numbers: [a, b], direction }: Equation): Cell[] {
-  const after = ([row, column]: Cell): Cell => (direction === "across" ? [row, column + 1] : [row + 1, column]);
-  return [after(a), after(b)];
-}
-
 /**
  * How a number square is read out: where it is, its number (and whether the player placed it) or that it's empty, then
  * the equations it's in as the player sees them, with "?" for numbers not placed yet, such as "Row 3, column 1, empty,
  * in ? + ? = 76 and ? + 24 = ?".
  */
 function squareLabel(puzzle: NumberCrossPuzzle, board: Board, cell: Cell, typed: string): string {
-  const number = puzzle.grid[cell[0]]![cell[1]] as number;
+  const number = numberAt(puzzle, cell);
   const blank = blankIndexOf(puzzle, cell) !== undefined;
   const content = !isFilled(puzzle, board, cell)
     ? typed
@@ -220,8 +225,6 @@ function squareLabel(puzzle: NumberCrossPuzzle, board: Board, cell: Cell, typed:
 }
 
 function equationText(puzzle: NumberCrossPuzzle, board: Board, { numbers, operator }: Equation): string {
-  const [a, b, c] = numbers.map((cell) =>
-    isFilled(puzzle, board, cell) ? String(puzzle.grid[cell[0]]![cell[1]]) : "?",
-  );
+  const [a, b, c] = numbers.map((cell) => (isFilled(puzzle, board, cell) ? String(numberAt(puzzle, cell)) : "?"));
   return `${a} ${SYMBOLS[operator]} ${b} = ${c}`;
 }

@@ -1,5 +1,7 @@
 import { GameButton } from "~/components/GameButton";
 
+import type { BankEntry } from "./useNumberCrossGame";
+
 /**
  * The numbers to place, smallest first, one button per copy. A placed copy stays, marked used, so the bank never moves
  * under the player's finger; a number ruled out for the chosen square is crossed through (pressing it says so, at no
@@ -8,19 +10,16 @@ import { GameButton } from "~/components/GameButton";
 export function Bank({
   bank,
   picked,
-  isRuledOutHere,
   onPick,
 }: {
-  bank: readonly { number: number; used: boolean }[];
+  bank: readonly BankEntry[];
   picked: number | undefined;
-  isRuledOutHere: (number: number) => boolean;
   onPick: (number: number) => void;
 }) {
   const firstUnusedIndex = (number: number) => bank.findIndex((entry) => entry.number === number && !entry.used);
   return (
     <fieldset aria-label="Numbers to place" className="flex max-w-sm flex-wrap justify-center gap-2">
-      {bank.map(({ number, used }, index) => {
-        const ruledOut = !used && isRuledOutHere(number);
+      {bank.map(({ number, used, ruledOut }, index) => {
         const pressed = picked === number && firstUnusedIndex(number) === index;
         return (
           <GameButton
