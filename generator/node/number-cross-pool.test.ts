@@ -35,9 +35,10 @@ describe("the Number Cross puzzle pool", () => {
     expect(new Set(puzzles.map(repeatKeyOf)).size).toBe(puzzles.length);
   });
 
-  it.each(SIZES)("has at least five years of %s puzzles", (size) => {
+  it.each(SIZES)("has six years of %s puzzles", (size) => {
     const count = puzzles.filter((puzzle) => puzzle.size === size).length;
 
-    expect(count).toBeGreaterThanOrEqual(5 * DAYS_A_YEAR[size]);
+    expect(count).toBe(POOL_SIZES[size]);
+    expect(count).toBeGreaterThanOrEqual(6 * DAYS_A_YEAR[size]);
   });
 });

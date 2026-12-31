@@ -153,7 +153,17 @@ const REPEAT_KEY_SQUARE = /\?[1-9]\d?|[1-9]\d?|[-+*/=.]/g;
 
 /** The puzzle a repeat key spells out (how a pool line is written). Throws if the key isn't exactly a puzzle's. */
 export function puzzleFromRepeatKey(repeatKey: string): NumberCrossPuzzle {
-  const [size, ...rows] = repeatKey.split(" ");
+  const puzzle = parsePuzzle(definitionFromRepeatKey(repeatKey));
+  if (!puzzle || repeatKeyOf(puzzle) !== repeatKey) throw new Error(`Not a Number Cross repeat key: "${repeatKey}"`);
+  return puzzle;
+}
+
+/**
+ * The size, grid and blanks a repeat key spells out, read square by square and not checked: `puzzleFromRepeatKey`
+ * checks them, and tests use it to write grids that break the rules.
+ */
+export function definitionFromRepeatKey(repeatKey: string): { size: string; grid: Square[][]; blanks: Cell[] } {
+  const [size = "", ...rows] = repeatKey.split(" ");
   const blanks: Cell[] = [];
   const grid = rows.map((row, rowIndex) =>
     (row.match(REPEAT_KEY_SQUARE) ?? []).map((token, column): Square => {
@@ -163,9 +173,7 @@ export function puzzleFromRepeatKey(repeatKey: string): NumberCrossPuzzle {
       return Number.isNaN(number) ? (token as Square) : number;
     }),
   );
-  const puzzle = parsePuzzle({ size, grid, blanks });
-  if (!puzzle || repeatKeyOf(puzzle) !== repeatKey) throw new Error(`Not a Number Cross repeat key: "${repeatKey}"`);
-  return puzzle;
+  return { size, grid, blanks };
 }
 
 /**

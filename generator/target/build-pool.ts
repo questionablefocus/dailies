@@ -1,6 +1,6 @@
 import { LARGE_NUMBERS, MAX_COPIES_OF_SMALL_NUMBER, SMALL_NUMBERS } from "../../games/target/deal";
 import { NUMBER_COUNT, parsePuzzle, repeatKeyOf, type TargetPuzzle } from "../../games/target/puzzle";
-import { createSeededRandom, type Random } from "../seeded-random";
+import { between, createSeededRandom, drawFrom, type Random } from "../seeded-random";
 import { solveAllTargets, solveTarget } from "./solver";
 import { findPublishingProblems, MAX_PAR, MIN_PAR, SHAPE_PROBLEM } from "./validate";
 
@@ -39,18 +39,13 @@ export function buildTargetPool(size = POOL_SIZE, seed = POOL_SEED): TargetPuzzl
 
 /** Six numbers, largest first, as the player sees them. */
 export function dealNumbers(random: Random): number[] {
-  const largeCount = Math.floor(random() * (LARGE_NUMBERS.length + 1));
+  const largeCount = between({ min: 0, max: LARGE_NUMBERS.length }, random);
   const smallDeck = SMALL_NUMBERS.flatMap((number) => Array<number>(MAX_COPIES_OF_SMALL_NUMBER).fill(number));
   const numbers = [
     ...drawFrom(LARGE_NUMBERS, largeCount, random),
     ...drawFrom(smallDeck, NUMBER_COUNT - largeCount, random),
   ];
   return numbers.toSorted((first, second) => second - first);
-}
-
-function drawFrom(deck: readonly number[], count: number, random: Random): number[] {
-  const remaining = [...deck];
-  return Array.from({ length: count }, () => remaining.splice(Math.floor(random() * remaining.length), 1)[0]!);
 }
 
 function puzzleFromDeal(numbers: number[], random: Random): TargetPuzzle | undefined {

@@ -14,6 +14,16 @@ export function writePoolFile(path: string, contents: string, { puzzles, game, s
   console.log(`Size: ${kilobytes(Buffer.byteLength(contents))} raw, ${kilobytes(gzipSync(contents).length)} gzipped`);
 }
 
+/** "value: how many" for each value, in sorted order, such as "3: 234, 4: 392". */
+export function countsOf<T extends number | string>(values: readonly T[]): string {
+  const counts = new Map<T, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts.entries()]
+    .toSorted(([first], [second]) => (first < second ? -1 : first > second ? 1 : 0))
+    .map(([value, count]) => `${value}: ${count}`)
+    .join(", ");
+}
+
 function kilobytes(bytes: number): string {
   return `${(bytes / 1024).toFixed(1)} kB`;
 }

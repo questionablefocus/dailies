@@ -7,7 +7,7 @@
 import { equationsOf, GAME_NAME, type NumberCrossPuzzle, SIZES } from "../../games/number-cross/puzzle";
 import { buildNumberCrossPool, POOL_SEED, POOL_SIZES } from "../number-cross/build-pool";
 import { formatNumberCrossPool, NUMBER_CROSS_POOL_PATH } from "../number-cross/pool";
-import { writePoolFile } from "./pool-files";
+import { countsOf, writePoolFile } from "./pool-files";
 
 const startedAt = performance.now();
 const puzzles = buildNumberCrossPool(POOL_SIZES, POOL_SEED);
@@ -28,14 +28,4 @@ for (const size of SIZES) {
 
 function equationCount(puzzle: NumberCrossPuzzle): number {
   return equationsOf(puzzle).length;
-}
-
-/** "value: how many" for each value, in sorted order. */
-function countsOf<T extends number | string>(values: readonly T[]): string {
-  const counts = new Map<T, number>();
-  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
-  return [...counts.entries()]
-    .toSorted(([first], [second]) => (first < second ? -1 : 1))
-    .map(([value, count]) => `${value}: ${count}`)
-    .join(", ");
 }

@@ -15,7 +15,7 @@ import {
   SIZES,
   type Square,
 } from "../../games/number-cross/puzzle";
-import { createSeededRandom, type Random } from "../seeded-random";
+import { between, createSeededRandom, pick, type Random, type Range, shuffled } from "../seeded-random";
 import { countSolutions, solveByDeduction } from "./solver";
 import { SHAPE_PROBLEM } from "./validate";
 
@@ -25,11 +25,6 @@ export const SIZE_BOUNDS: Readonly<Record<Size, { equations: Range; blanks: Rang
   medium: { equations: { min: 5, max: 6 }, blanks: { min: 5, max: 7 } },
   large: { equations: { min: 8, max: 10 }, blanks: { min: 9, max: 12 } },
 };
-
-interface Range {
-  min: number;
-  max: number;
-}
 
 /** Six years of daily puzzles: small on two days a week, medium on three and large on two. */
 export const POOL_SIZES: Readonly<Record<Size, number>> = { small: 626, medium: 939, large: 626 };
@@ -101,13 +96,13 @@ function numberCellsOf(slot: Slot): Cell[] {
 /**
  * A random connected set of equation slots on the lattice (starting on even rows and columns), each crossing one
  * already placed at a number, with at most one across a row and one down a column, so equations never run into each
- * other. Undefined if it doesn't reach every edge or can't grow to the count.
+ * other (and no slot is taken twice). Undefined if it doesn't reach every edge or can't grow to the count.
  */
 function randomLayout(width: number, count: number, random: Random): Slot[] | undefined {
   const slots: Slot[] = [];
-  for (let row = 0; row < width; row += 2) {
-    for (let column = 0; column + 4 < width; column += 2) {
-      slots.push({ row, column, direction: "across" }, { row: column, column: row, direction: "down" });
+  for (let line = 0; line < width; line += 2) {
+    for (let start = 0; start + 4 < width; start += 2) {
+      slots.push({ row: line, column: start, direction: "across" }, { row: start, column: line, direction: "down" });
     }
   }
   const layout = [pick(slots, random)];
@@ -115,7 +110,6 @@ function randomLayout(width: number, count: number, random: Random): Slot[] | un
     const used = new Set(layout.flatMap(numberCellsOf).map(String));
     const choices = slots.filter(
       (slot) =>
-        !layout.includes(slot) &&
         numberCellsOf(slot).some((cell) => used.has(String(cell))) &&
         !layout.some((placed) => placed.direction === slot.direction && lineOf(placed) === lineOf(slot)),
     );
@@ -198,30 +192,14 @@ export function findPoolPuzzleProblems(definition: unknown): string[] {
   const solutions = countSolutions(puzzle);
   if (solutions !== 1) return [`has ${solutions === 0 ? "no" : "more than one"} solution`];
   const deduced = solveByDeduction(puzzle);
-  const width = puzzle.grid.length;
   if (!deduced) return ["can't be solved without guessing"];
-  if (puzzle.blanks.some((cell) => deduced[cell[0] * width + cell[1]] !== numberAt(puzzle, cell))) {
-    return ["deduction found another solution"];
+  // Deduction only places what must go where, and the solution is the only one, so the two always agree.
+  if (deduced.some((number, index) => number !== numberAt(puzzle, puzzle.blanks[index]!))) {
+    throw new Error(`Deduction disagrees with the one solution of ${repeatKeyOf(puzzle)}`);
   }
   return [];
 }
 
 function isWithin(value: number, { min, max }: Range): boolean {
   return value >= min && value <= max;
-}
-
-function between({ min, max }: Range, random: Random): number {
-  return min + Math.floor(random() * (max - min + 1));
-}
-
-function pick<T>(items: readonly T[], random: Random): T {
-  return items[Math.floor(random() * items.length)]!;
-}
-
-function shuffled<T>(items: T[], random: Random): T[] {
-  for (let index = items.length - 1; index > 0; index--) {
-    const other = Math.floor(random() * (index + 1));
-    [items[index], items[other]] = [items[other]!, items[index]!];
-  }
-  return items;
 }

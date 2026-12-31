@@ -1,5 +1,5 @@
 import { puzzleFromRepeatKey, repeatKeyOf, type SumStrikePuzzle } from "../../games/sum-strike/puzzle";
-import { type PuzzlePool, readLinePool } from "../puzzle-pool";
+import { formatRepeatKeyPool, type PuzzlePool, readRepeatKeyPool } from "../puzzle-pool";
 
 /** The pool file's path under `data/`. */
 export const SUM_STRIKE_POOL_PATH = "sum-strike/pool.txt";
@@ -12,13 +12,9 @@ export type SumStrikePool = PuzzlePool<SumStrikePuzzle>;
 
 /** The pool file: one puzzle per line, written as its repeat key, which holds the whole puzzle. */
 export function formatSumStrikePool(puzzles: readonly SumStrikePuzzle[]): string {
-  return puzzles.map((puzzle) => `${repeatKeyOf(puzzle)}\n`).join("");
+  return formatRepeatKeyPool(puzzles, repeatKeyOf);
 }
 
-/** Each line is its own repeat key, so reading the pool is a split; a line is parsed when its puzzle is asked for. */
 export function readSumStrikePool(poolFile: string): SumStrikePool {
-  return readLinePool(poolFile, {
-    keyOfLine: (line) => line,
-    parseLine: (_line, repeatKey) => puzzleFromRepeatKey(repeatKey),
-  });
+  return readRepeatKeyPool(poolFile, puzzleFromRepeatKey);
 }

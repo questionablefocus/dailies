@@ -1,20 +1,12 @@
 import type { Move } from "./board";
-import type { Cell, NumberCrossPuzzle, Size, Square } from "./puzzle";
+import { type Cell, definitionFromRepeatKey, type NumberCrossPuzzle, type Size } from "./puzzle";
 
 /**
  * A puzzle from rows of space-separated squares: `.` for an empty square, a number, an operator or `=`, and `?` before
- * a blank's number.
+ * a blank's number, as a repeat key writes them. The grid isn't checked, so tests can write grids that break the rules.
  */
 export function puzzleFrom(size: Size, rows: readonly string[]): NumberCrossPuzzle {
-  const blanks: Cell[] = [];
-  const grid = rows.map((row, rowIndex) =>
-    row.split(" ").map((token, column): Square => {
-      if (token === ".") return null;
-      if (token.startsWith("?")) blanks.push([rowIndex, column]);
-      const number = Number(token.replace("?", ""));
-      return Number.isNaN(number) ? (token as Square) : number;
-    }),
-  );
+  const { grid, blanks } = definitionFromRepeatKey([size, ...rows.map((row) => row.replaceAll(" ", ""))].join(" "));
   return { size, grid, blanks };
 }
 

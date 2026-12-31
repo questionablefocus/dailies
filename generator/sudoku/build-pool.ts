@@ -1,5 +1,5 @@
 import { CELL_COUNT, type Difficulty, DIFFICULTIES, parsePuzzle, type SudokuPuzzle } from "../../games/sudoku/puzzle";
-import { createSeededRandom, type Random } from "../seeded-random";
+import { createSeededRandom, type Random, shuffled } from "../seeded-random";
 import { BOXES } from "./candidates";
 import { countSolutions } from "./count-solutions";
 import { GRADES, solveLikeAPlayer } from "./grade";
@@ -76,14 +76,6 @@ function digFor(difficulty: Difficulty, solution: string, random: Random): Sudok
     }
   }
   return undefined;
-}
-
-function shuffled<T>(items: T[], random: Random): T[] {
-  for (let index = items.length - 1; index > 0; index--) {
-    const other = Math.floor(random() * (index + 1));
-    [items[index], items[other]] = [items[other]!, items[index]!];
-  }
-  return items;
 }
 
 /**

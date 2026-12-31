@@ -24,7 +24,9 @@ type Bank = Map<number, number>;
 
 interface Solving {
   equations: SolverEquation[];
-  /** The equations through each blank, by the blank's index into `values`. */
+  /** Each blank's index into `values`, in `puzzle.blanks` order. */
+  blanks: number[];
+  /** The equations through each of `blanks`, by its index into `values`. */
   equationsThroughBlank: Map<number, SolverEquation[]>;
   values: Values;
   bank: Bank;
@@ -58,13 +60,13 @@ function countFrom(equations: readonly SolverEquation[], values: Values, bank: B
 }
 
 /**
- * Solves the puzzle the way the plan promises a player can, without guessing, and returns every number cell's number
- * (by `row * width + column`), or undefined if this gets stuck. Repeatedly: work out which bank numbers each blank could
+ * Solves the puzzle the way the plan promises a player can, without guessing, and returns the blanks' numbers in
+ * `puzzle.blanks` order, or undefined if this gets stuck. Repeatedly: work out which bank numbers each blank could
  * take, a number being possible when every equation through the blank can still be made true with the numbers left in
  * the bank (each equation on its own); then place a number in a blank that can take only that number, or, when a
  * number can go in exactly as many blanks as the bank has copies of it, in each of those blanks.
  */
-export function solveByDeduction(puzzle: NumberCrossPuzzle): Values | undefined {
+export function solveByDeduction(puzzle: NumberCrossPuzzle): number[] | undefined {
   const solving = startSolving(puzzle);
   const { values, bank } = solving;
   for (let open = openBlanks(solving); open.length > 0; open = openBlanks(solving)) {
@@ -80,7 +82,7 @@ export function solveByDeduction(puzzle: NumberCrossPuzzle): Values | undefined 
     if (!onlyPlaces) return undefined;
     for (const blank of onlyPlaces.blanks) place(values, bank, blank, onlyPlaces.number);
   }
-  return values;
+  return solving.blanks.map((blank) => values[blank]!);
 }
 
 function startSolving(puzzle: NumberCrossPuzzle): Solving {
@@ -95,19 +97,17 @@ function startSolving(puzzle: NumberCrossPuzzle): Solving {
     numbers: [indexOf(numbers[0]), indexOf(numbers[1]), indexOf(numbers[2])],
     operator,
   }));
+  const blanks = puzzle.blanks.map(indexOf);
   const equationsThroughBlank = new Map(
-    puzzle.blanks.map((blank) => [
-      indexOf(blank),
-      equations.filter((equation) => equation.numbers.includes(indexOf(blank))),
-    ]),
+    blanks.map((blank) => [blank, equations.filter((equation) => equation.numbers.includes(blank))]),
   );
   const bank: Bank = new Map();
   for (const number of bankOf(puzzle)) bank.set(number, (bank.get(number) ?? 0) + 1);
-  return { equations, equationsThroughBlank, values, bank };
+  return { equations, blanks, equationsThroughBlank, values, bank };
 }
 
-function openBlanks({ equationsThroughBlank, values }: Solving): number[] {
-  return [...equationsThroughBlank.keys()].filter((blank) => values[blank] === undefined);
+function openBlanks({ blanks, values }: Solving): number[] {
+  return blanks.filter((blank) => values[blank] === undefined);
 }
 
 /** The bank numbers a blank could take: each equation through it can still be made true with what's left. */
@@ -172,13 +172,42 @@ function numberNeeded(
   values: Values,
   open: number,
 ): number | undefined {
-  const [left, right, result] = [values[a], values[b], values[c]];
-  let needed: number;
-  if (open === c) needed = applyOperator(left!, operator, right!);
-  else if (open === a)
-    needed = { "+": result! - right!, "-": result! + right!, "*": result! / right!, "/": result! * right! }[operator];
-  else needed = { "+": result! - left!, "-": left! - result!, "*": result! / left!, "/": left! / result! }[operator];
+  const [left, right, result] = [values[a]!, values[b]!, values[c]!];
+  const needed =
+    open === c
+      ? applyOperator(left, operator, right)
+      : open === a
+        ? leftOperandFor(operator, right, result)
+        : rightOperandFor(operator, left, result);
   return isGridNumber(needed) ? needed : undefined;
+}
+
+/** The `a` that makes `a op right = result`. */
+function leftOperandFor(operator: Operator, right: number, result: number): number {
+  switch (operator) {
+    case "+":
+      return result - right;
+    case "-":
+      return result + right;
+    case "*":
+      return result / right;
+    case "/":
+      return result * right;
+  }
+}
+
+/** The `b` that makes `left op b = result`. */
+function rightOperandFor(operator: Operator, left: number, result: number): number {
+  switch (operator) {
+    case "+":
+      return result - left;
+    case "-":
+      return left - result;
+    case "*":
+      return result / left;
+    case "/":
+      return left / result;
+  }
 }
 
 function holds({ numbers: [a, b, c], operator }: SolverEquation, values: Values): boolean {

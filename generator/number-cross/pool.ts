@@ -1,5 +1,5 @@
 import { type NumberCrossPuzzle, puzzleFromRepeatKey, repeatKeyOf, type Size } from "../../games/number-cross/puzzle";
-import { type PuzzlePool, readLinePool } from "../puzzle-pool";
+import { formatRepeatKeyPool, type PuzzlePool, readRepeatKeyPool } from "../puzzle-pool";
 
 /** The pool file's path under `data/`. */
 export const NUMBER_CROSS_POOL_PATH = "number-cross/pool.txt";
@@ -16,15 +16,12 @@ export interface NumberCrossPool extends PuzzlePool<NumberCrossPuzzle> {
 
 /** The pool file: one puzzle per line, written as its repeat key, which holds the whole puzzle and starts with its size. */
 export function formatNumberCrossPool(puzzles: readonly NumberCrossPuzzle[]): string {
-  return puzzles.map((puzzle) => `${repeatKeyOf(puzzle)}\n`).join("");
+  return formatRepeatKeyPool(puzzles, repeatKeyOf);
 }
 
-/** Each line is its own repeat key, so reading the pool is a split; a line is parsed when its puzzle is asked for. */
+/** Reads the pool, and lists each size's repeat keys (a line starts with its size). */
 export function readNumberCrossPool(poolFile: string): NumberCrossPool {
-  const pool = readLinePool(poolFile, {
-    keyOfLine: (line) => line,
-    parseLine: (_line, repeatKey) => puzzleFromRepeatKey(repeatKey),
-  });
+  const pool = readRepeatKeyPool(poolFile, puzzleFromRepeatKey);
   return {
     ...pool,
     repeatKeysOf(size) {

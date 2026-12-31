@@ -9,7 +9,7 @@ import { targetsOf } from "../../games/sum-strike/puzzle";
 import { buildSumStrikePool } from "../sum-strike/build-pool";
 import { lineDeductionSweeps } from "../sum-strike/deduce";
 import { formatSumStrikePool, SUM_STRIKE_POOL_PATH } from "../sum-strike/pool";
-import { writePoolFile } from "./pool-files";
+import { countsOf, writePoolFile } from "./pool-files";
 
 const startedAt = performance.now();
 const puzzles = buildSumStrikePool();
@@ -30,13 +30,3 @@ console.log(
   `Row and column targets: median ${percentile(0.5)}, 10% at most ${percentile(0.1)}, 90% at most ${percentile(0.9)}, largest ${lineTargets.at(-1)}`,
 );
 console.log(`Deduction sweeps: ${countsOf(puzzles.flatMap((puzzle) => lineDeductionSweeps(puzzle) ?? []))}`);
-
-/** "value: how many" for each value, smallest first. */
-function countsOf(values: readonly number[]): string {
-  const counts = new Map<number, number>();
-  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
-  return [...counts.entries()]
-    .toSorted(([first], [second]) => first - second)
-    .map(([value, count]) => `${value}: ${count}`)
-    .join(", ");
-}
