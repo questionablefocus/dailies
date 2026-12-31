@@ -13,10 +13,10 @@ export function sizeName(size: Size): string {
 
 /**
  * A spoiler-free summary of a solved puzzle: its size, the lives left in the solving attempt and any restarts, such as
- * "Number Cross #3 · Large ✅ · 🧡🧡🤍 · 1 restart". No grid is shared. Undefined until solved.
+ * "Number Cross #3 · Large ✅ · 💚💚🤍 · 1 restart". No grid is shared. Undefined until solved.
  */
 export function shareText(puzzleNumber: number, outcome: NumberCrossOutcome): string | undefined {
   if (!outcome.solved) return undefined;
-  const hearts = livesAsHearts(outcome.mistakes, "🧡");
+  const hearts = livesAsHearts(outcome.mistakes, "💚");
   return `${GAME_NAME} #${puzzleNumber} · ${sizeName(outcome.size)} ✅ · ${hearts}${restartsSuffix(outcome.restarts)}`;
 }

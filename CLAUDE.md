@@ -16,4 +16,5 @@
 
 - Prefer clear, descriptive names over comments.
 - Extract large standalone blocks into well-named functions.
+- Red-family colours (red, rose, orange, pink) only signal errors, such as Sudoku's clashing digits; game themes, lives and calm feedback use other hues.
 - Prefer outside-in tests that describe behaviour (Worker tests through HTTP, Playwright for UI flows) over tests of internals. Pure game rules get direct tests because they *are* the behaviour.

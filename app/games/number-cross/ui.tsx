@@ -6,12 +6,12 @@ import type { GameUi } from "../game-ui";
 import { NumberCrossIcon } from "./Icon";
 import { NumberCrossRules } from "./Rules";
 
-/** Number Cross's UI for pages outside the game: orange, like the numbers the player places. */
+/** Number Cross's UI for pages outside the game: lime, like the numbers the player places. */
 export const numberCrossUi: GameUi<"number-cross"> = {
   theme: {
-    text: "text-orange-800",
-    fill: "bg-orange-700 text-white",
-    soft: "bg-orange-100 text-orange-900",
+    text: "text-lime-800",
+    fill: "bg-lime-700 text-white",
+    soft: "bg-lime-100 text-lime-900",
   },
 
   Icon: NumberCrossIcon,
@@ -49,9 +49,9 @@ export const numberCrossUi: GameUi<"number-cross"> = {
   },
 };
 
-/** Number Cross's look on its game page: orange hearts and an orange result panel. */
+/** Number Cross's look on its game page: lime hearts and a lime result panel. */
 export const numberCrossLook: LivesGameLook = {
   theme: numberCrossUi.theme,
-  heartClassName: "fill-orange-600 text-orange-700",
-  resultClassName: "bg-orange-50 text-orange-950",
+  heartClassName: "fill-lime-600 text-lime-700",
+  resultClassName: "bg-lime-50 text-lime-950",
 };
