@@ -3,7 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { gameBySlug } from "../games/catalog";
 import type { WordGuessPuzzle } from "../games/word-guess/puzzle";
 import { progressSaved, puzzleFor, shortDate } from "./support/daily-puzzle";
-import { expectGuessInRow, guess, openGuesswork } from "./support/guesswork";
+import { expectGuessInRow, guess, makeFirstGuess, openGuesswork } from "./support/guesswork";
 import { test } from "./support/test";
 
 /**
@@ -42,7 +42,7 @@ test("a player opens a game's archive, plays an older puzzle and sees it in prog
   await oldestPuzzle.click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Guesswork · ${shortDate(oldestPuzzleDate)}`);
   await expect(page.getByRole("button", { name: "Enter" })).toBeEnabled();
-  await guess(page, wrongGuess);
+  await makeFirstGuess(page, wrongGuess);
   await expectGuessInRow(page, 1, wrongGuess);
   await page.goBack();
 
@@ -64,7 +64,7 @@ test("from the home page, a player browses the archive, plays an older puzzle an
   await page.locator(`a[href="/word-guess/${oldestPuzzleDate}"]`).click();
 
   await expect(page.getByRole("button", { name: "Enter" })).toBeEnabled();
-  await guess(page, wrongGuess);
+  await makeFirstGuess(page, wrongGuess);
   await expectGuessInRow(page, 1, wrongGuess);
   await page.getByRole("link", { name: "More Guesswork puzzles" }).click();
 

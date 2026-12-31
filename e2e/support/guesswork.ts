@@ -47,3 +47,20 @@ export async function guess(page: Page, word: string) {
   await page.keyboard.type(word);
   await page.keyboard.press("Enter");
 }
+
+/**
+ * Makes the first guess on a page whose word list may still be loading, as after a client-side navigation to the game:
+ * Enter then says the list is loading and keeps the guess, so it presses Enter again until the guess is in.
+ */
+export async function makeFirstGuess(page: Page, word: string) {
+  await page.keyboard.type(word);
+  await expect(async () => {
+    await page.keyboard.press("Enter");
+    await expect(row(page, 1).getByRole("img").first()).toHaveAccessibleName(
+      new RegExp(`^${word[0]!.toUpperCase()}, `),
+      {
+        timeout: 1_000,
+      },
+    );
+  }).toPass();
+}
