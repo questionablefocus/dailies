@@ -10,9 +10,9 @@ export function meta(): Route.MetaDescriptors {
 }
 
 /**
- * Finishes signing in: starts the session, claims the device's anonymous player for the account (PLAN.md §1.5,
- * "Accounts") and goes back to the page the sign-in started from. A sign-in that can't
- * finish (it took too long, started in another browser, or was refused) shows a page offering to try again.
+ * Finishes signing in: claims the device's anonymous player for the account that signed in (PLAN.md §1.5,
+ * "Accounts"), then starts the session and goes back to the page the sign-in started from. A sign-in that can't finish
+ * (it took too long, started in another browser, or was refused) shows a page offering to try again.
  */
 export async function loader({ request }: Route.LoaderArgs) {
   const auth = await requireAuthClient();
