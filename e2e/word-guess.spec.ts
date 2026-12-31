@@ -10,6 +10,8 @@ import {
   savedGuesses,
   test,
   todaysGuesswork,
+  WORD_LIST_CHUNK,
+  wordListChunkLoaded,
 } from "./support/guesswork";
 import { howToPlaySeen } from "./support/how-to-play";
 import { copiedText, copyInsteadOfSharing } from "./support/share";
@@ -210,9 +212,9 @@ test("guesses made offline are saved once the browser is back online", async ({ 
  */
 async function openGuessworkWithoutWordList(page: Page) {
   let failedRequests = 0;
-  const WORD_LIST = "**/word-guess-guesses-*.js";
+  const WORD_LIST = `**/${WORD_LIST_CHUNK}-*.js`;
   page.on("requestfailed", (request) => {
-    if (request.url().includes("word-guess-guesses")) failedRequests += 1;
+    if (request.url().includes(WORD_LIST_CHUNK)) failedRequests += 1;
   });
   let aborted = 0;
   await page.route(WORD_LIST, (route) => {
@@ -243,9 +245,9 @@ base("the board doesn't wait for the word list, and a guess made without it can 
   expect(wordList.aborted()).toBeGreaterThanOrEqual(3);
 
   await wordList.unroute();
-  const listLoaded = page.waitForResponse((response) => response.url().includes("word-guess-guesses") && response.ok());
+  const wordListLoaded = wordListChunkLoaded(page);
   await page.keyboard.press("Enter");
-  await (await listLoaded).finished();
+  await wordListLoaded;
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.keyboard.press("Enter");
   await expectGuessInRow(page, 1, word!);
@@ -266,11 +268,9 @@ base(
 
     await wordList.unroute();
     await context.setOffline(true);
-    const listLoaded = page.waitForResponse(
-      (response) => response.url().includes("word-guess-guesses") && response.ok(),
-    );
+    const wordListLoaded = wordListChunkLoaded(page);
     await context.setOffline(false);
-    await (await listLoaded).finished();
+    await wordListLoaded;
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
     await page.keyboard.press("Enter");

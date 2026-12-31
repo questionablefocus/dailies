@@ -32,14 +32,28 @@ export async function expectGuessInRow(page: Page, number: number, word: string)
   }
 }
 
+/** The code-split chunk holding the valid-guess word list: `word-guess-guesses-<hash>.js`. */
+export const WORD_LIST_CHUNK = "word-guess-guesses";
+
 /** Waits until the Guesswork board is hydrated and the valid-guess word list chunk has loaded (even from cache). */
 export async function waitUntilGuessworkReady(page: Page) {
   await expect(page.getByRole("button", { name: "Enter" })).toBeEnabled();
   await page.waitForFunction(
-    () => performance.getEntriesByType("resource").some((entry) => entry.name.includes("word-guess-guesses")),
-    undefined,
+    (chunk) => performance.getEntriesByType("resource").some((entry) => entry.name.includes(chunk)),
+    WORD_LIST_CHUNK,
     { polling: 50 },
   );
+}
+
+/**
+ * Waits for the word list chunk to load. Call it before whatever loads the chunk, and await it afterwards. The chunk
+ * comes back 200, or 304 when Guesswork loads again in the same tab: assets are served with `max-age=0` and an ETag,
+ * so the browser revalidates its cached copy. Any other status fails at once rather than waiting for a timeout.
+ */
+export async function wordListChunkLoaded(page: Page) {
+  const response = await page.waitForResponse((candidate) => candidate.url().includes(WORD_LIST_CHUNK));
+  expect([200, 304], `status of ${response.url()}`).toContain(response.status());
+  await response.finished();
 }
 
 /**
@@ -48,12 +62,10 @@ export async function waitUntilGuessworkReady(page: Page) {
  * so it also works when `page.clock.install()` is active.
  */
 export async function openGuesswork(page: Page, path = "/word-guess") {
-  const guessListReady = page.waitForResponse(
-    (response) => response.url().includes("word-guess-guesses") && response.ok(),
-  );
+  const wordListLoaded = wordListChunkLoaded(page);
   await page.goto(path);
   await expect(page.getByRole("button", { name: "Enter" })).toBeEnabled();
-  await (await guessListReady).finished();
+  await wordListLoaded;
 }
 
 /** Reloads Guesswork and waits for hydration and the word list chunk before returning. */
