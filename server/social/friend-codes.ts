@@ -8,6 +8,15 @@ export const FRIEND_CODE_PATTERN = new RegExp(`^[${FRIEND_CODE_ALPHABET}]{${FRIE
 
 const PUBLIC_ID_LENGTH = 16;
 
+/**
+ * A code as someone typed it, upper-cased with spaces and dashes dropped, or undefined if it can't be a friend code, so
+ * nothing is looked up for it.
+ */
+export function readTypedCode(typed: string): string | undefined {
+  const code = typed.toUpperCase().replace(/[\s-]/g, "");
+  return FRIEND_CODE_PATTERN.test(code) ? code : undefined;
+}
+
 /** A new random friend code, never worked out from the account: one of about 33.5 million. */
 export function newFriendCode(): string {
   return randomCharacters(FRIEND_CODE_LENGTH);
