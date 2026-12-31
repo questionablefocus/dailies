@@ -4,6 +4,14 @@ import { type GameSlug, games } from "./catalog";
 import { gameRules, publicDefinitionFor } from "./rules";
 import { solvingMoves as sudokuSolvingMoves } from "./sudoku/test-puzzles";
 
+/** A Wordsmith puzzle as `anagram@1` stored it, before goal words and bonus words. */
+const ANAGRAM_DEFINITION =
+  '{"letters":["a","l","n","o","p","t","u"],"words":["allot","alto","annual","annul","anon","appal","appall",' +
+  '"aunt","auto","loan","loll","loon","loop","loot","lull","noon","noun","null","onto","opal","output","pall",' +
+  '"pant","papa","papal","plan","plant","platoon","plop","plot","poll","pollutant","polo","pontoon","pool",' +
+  '"potato","pout","pull","pulp","punt","putt","tall","talon","tattoo","taunt","taut","toll","tonal","tool",' +
+  '"toot","total","tout","tuna","unto","upon"],"pangrams":["pollutant"],"maxScore":143}';
+
 /**
  * Rows as the code before the shared rules contract stored them (puzzles from `word-guess@1` and `anagram@1`, plays
  * saved through the API), copied verbatim from a database it wrote. Production holds rows of exactly these shapes, so
@@ -11,9 +19,13 @@ import { solvingMoves as sudokuSolvingMoves } from "./sudoku/test-puzzles";
  * they stay readable too.
  * Target's plays from before banking was removed read as the rules read them now (`readsAs`): solved by their last try,
  * or not yet solved. Wordsmith's plays from before goal words read with their goal progress (none of these found a goal
- * word), worked out the same from their progress.
+ * word), worked out the same from their progress, and its puzzle from before bonus words reads with none
+ * (`definitionReadsAs`).
  */
-const storedRows: Record<GameSlug, { definition: string; repeatKey: string; plays: StoredPlay[] }> = {
+const storedRows: Record<
+  GameSlug,
+  { definition: string; definitionReadsAs?: unknown; repeatKey: string; plays: StoredPlay[] }
+> = {
   "word-guess": {
     definition: '{"answer":"dorky"}',
     repeatKey: "dorky",
@@ -27,12 +39,8 @@ const storedRows: Record<GameSlug, { definition: string; repeatKey: string; play
     ],
   },
   anagram: {
-    definition:
-      '{"letters":["a","l","n","o","p","t","u"],"words":["allot","alto","annual","annul","anon","appal","appall",' +
-      '"aunt","auto","loan","loll","loon","loop","loot","lull","noon","noun","null","onto","opal","output","pall",' +
-      '"pant","papa","papal","plan","plant","platoon","plop","plot","poll","pollutant","polo","pontoon","pool",' +
-      '"potato","pout","pull","pulp","punt","putt","tall","talon","tattoo","taunt","taut","toll","tonal","tool",' +
-      '"toot","total","tout","tuna","unto","upon"],"pangrams":["pollutant"],"maxScore":143}',
+    definition: ANAGRAM_DEFINITION,
+    definitionReadsAs: { ...JSON.parse(ANAGRAM_DEFINITION), bonusWords: [] },
     repeatKey: "alnoptu",
     plays: [
       {
@@ -197,7 +205,7 @@ describe.each(games.map((game) => game.slug))("%s data stored by earlier code", 
 
   it("reads its puzzle definitions, with the repeat key migration 0002 gave them", () => {
     expect(readStoredPuzzle(game, rows.definition)).toEqual({
-      puzzle: JSON.parse(rows.definition),
+      puzzle: rows.definitionReadsAs ?? JSON.parse(rows.definition),
       repeatKey: rows.repeatKey,
     });
   });

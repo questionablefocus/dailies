@@ -4,8 +4,7 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { AnagramPuzzle } from "../../games/anagram/puzzle";
-import { findPlayablePuzzles, findPoolPuzzleProblems } from "../anagram/build-pool";
-import { type AnagramDictionary, createAnagramDictionary } from "../anagram/dictionary";
+import { type AnagramWordSources, findPlayablePuzzles, findPoolPuzzleProblems } from "../anagram/build-pool";
 import {
   ANAGRAM_POOL_PATH,
   type AnagramPool,
@@ -15,15 +14,15 @@ import {
   readAnagramPool,
 } from "../anagram/pool";
 import { diskDataFiles } from "./disk-data-files";
-import { ANAGRAM_POOL_DIR, loadWordLists } from "./load-word-lists";
+import { ANAGRAM_POOL_DIR, loadAnagramWordSources } from "./load-word-lists";
 
-let dictionary: AnagramDictionary;
+let wordSources: AnagramWordSources;
 let pool: AnagramPool;
 let expectedPuzzles: AnagramPuzzle[];
 
 beforeAll(async () => {
-  dictionary = createAnagramDictionary(loadWordLists().anagramDictionary);
-  expectedPuzzles = findPlayablePuzzles(dictionary);
+  wordSources = loadAnagramWordSources();
+  expectedPuzzles = findPlayablePuzzles(wordSources);
   pool = await readAnagramPool(diskDataFiles);
 });
 
@@ -62,7 +61,7 @@ describe("the Wordsmith puzzle pool", () => {
         if (path === `${ANAGRAM_POOL_PATH}/${POOL_LETTER_SETS_FILE}`) return "abcdefg\n";
         shardReads += 1;
         if (shardReads === 1) throw new Error("transient shard error");
-        return "abcdefg abcd abcdefg\n";
+        return "abcdefg abcd abcdefg | abcde\n";
       },
     });
 
@@ -70,10 +69,19 @@ describe("the Wordsmith puzzle pool", () => {
     await expect(flakyPool.puzzleFor("abcdefg")).resolves.toMatchObject({ letters: [..."abcdefg"] });
     expect(shardReads).toBe(2);
   });
+
+  it("refuses a line without bonus words, rather than publish its puzzle without them", async () => {
+    const halfRebuiltPool = await readAnagramPool({
+      read: async (path) =>
+        path === `${ANAGRAM_POOL_PATH}/${POOL_LETTER_SETS_FILE}` ? "abcdefg\n" : "abcdefg abcd abcdefg\n",
+    });
+
+    await expect(halfRebuiltPool.puzzleFor("abcdefg")).rejects.toThrow("has no bonus words separator");
+  });
 });
 
 function validate(puzzle: AnagramPuzzle): string[] {
-  return findPoolPuzzleProblems(puzzle, dictionary);
+  return findPoolPuzzleProblems(puzzle, wordSources);
 }
 
 describe("checking a pool puzzle against the dictionary", () => {
@@ -121,5 +129,17 @@ describe("checking a pool puzzle against the dictionary", () => {
 
   it("catches a puzzle with too few words to be playable", () => {
     expect(validate({ ...puzzle, words: puzzle.words.slice(0, 5) })).toContainEqual(expect.stringMatching(/5 words/));
+  });
+
+  it("catches a bonus word missing, or one that isn't a bonus word the letters make", () => {
+    const [missingWord = "", ...bonusWords] = puzzle.bonusWords;
+    const scoringWord = puzzle.words[0]!;
+
+    expect(validate({ ...puzzle, bonusWords })).toContainEqual(
+      expect.stringContaining(`missing from the bonus words: ${missingWord}`),
+    );
+    expect(validate({ ...puzzle, bonusWords: [...bonusWords, missingWord, scoringWord].toSorted() })).toContainEqual(
+      expect.stringContaining(`aren't bonus words the letters make: ${scoringWord}`),
+    );
   });
 });

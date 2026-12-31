@@ -141,6 +141,15 @@ describe("Wordsmith generation", () => {
       expect(lengths.filter((length) => length >= 7).length).toBeLessThanOrEqual(1);
     }
   });
+
+  it("stores each puzzle's bonus words, none of them a scoring word, in a definition small enough for a page", async () => {
+    for (const puzzle of await generateYear("anagram")) {
+      const { bonusWords, words } = puzzle.definition as AnagramPuzzle;
+      expect(bonusWords.length).toBeGreaterThan(0);
+      expect(bonusWords.some((word) => words.includes(word))).toBe(false);
+      expect(JSON.stringify(puzzle.definition).length).toBeLessThan(3_000);
+    }
+  });
 });
 
 describe("schedule validation and exhaustion handling", () => {
@@ -292,6 +301,14 @@ describe("validating Wordsmith puzzles for publishing", () => {
   it("rejects a puzzle without goal words", async () => {
     const { goalWords: _, ...withoutGoalWords } = puzzle;
     expect(await validateAnagram(withoutGoalWords)).toHaveLength(1);
+  });
+
+  it("rejects a puzzle without bonus words, or with others than the pool's", async () => {
+    const { bonusWords, ...withoutBonusWords } = puzzle;
+    expect(await validateAnagram(withoutBonusWords)).toHaveLength(1);
+    expect(await validateAnagram({ ...puzzle, bonusWords: bonusWords.slice(1) })).toContainEqual(
+      expect.stringMatching(/must be the pool's puzzle/),
+    );
   });
 
   it("rejects goal words other than the ones the generator chooses", async () => {

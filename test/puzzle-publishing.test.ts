@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { earliestFirstPuzzleDate, gameBySlug, type GameSlug, games } from "../games/catalog";
 import { SIZES } from "../games/number-cross/puzzle";
 import { DIFFICULTIES } from "../games/sudoku/puzzle";
+import { ANAGRAM_GENERATOR_VERSION } from "../generator/anagram/generate";
 import { ANAGRAM_POOL_PATH, readAnagramPool } from "../generator/anagram/pool";
 import type { DataFiles } from "../generator/data-files";
 import { NUMBER_CROSS_POOL_PATH, readNumberCrossPool } from "../generator/number-cross/pool";
@@ -21,7 +22,7 @@ import {
   type PuzzlePublishing,
 } from "../server/publishing/puzzle-publishing";
 import { createPublishing } from "../server/publishing/scheduled-publishing";
-import { addDays, daysBetween } from "../server/shared/calendar-date";
+import { addDays, daysBetween, toCalendarDate } from "../server/shared/calendar-date";
 import { MAX_TRIES_PER_RUN, RUNS_TO_FILL_WINDOW } from "../server/shared/publishing-pace";
 import { bundledDataFiles } from "../server/word-lists";
 import worker from "../workers/app";
@@ -452,6 +453,97 @@ describe("the hourly puzzle publishing run", () => {
     expect(datedFromTheFirstDay).toEqual([`${FIRST_PUZZLE_DAY} anagram`]);
   });
 });
+
+/**
+ * The Wordsmith puzzles the bonus-words backfill replaces, once the code that stores them is deployed: every unplayed
+ * one dated after tomorrow in UTC, which nobody can have seen (the earliest time zone, UTC+14, is at most a day ahead),
+ * whether or not it already has bonus words. The hourly run then republishes those dates.
+ */
+const UNPLAYED_WORDSMITH_PUZZLES_AFTER_TOMORROW =
+  "game = 'anagram' AND puzzle_date > date('now', '+1 day') " +
+  "AND NOT EXISTS (SELECT 1 FROM plays WHERE plays.puzzle_id = puzzles.id)";
+
+/** D1's clock, which the queries' date('now') reads, rather than the tests' fake one. */
+async function d1Now(): Promise<Date> {
+  return new Date((await env.DB.prepare(`SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now') AS now`).first<string>("now"))!);
+}
+
+/** Runs the backfill's DELETE, returning the dates it deleted, earliest first. */
+async function deleteWordsmithPuzzlesToReplace(): Promise<string[]> {
+  const { results } = await env.DB.prepare(
+    `DELETE FROM puzzles WHERE ${UNPLAYED_WORDSMITH_PUZZLES_AFTER_TOMORROW} RETURNING puzzle_date`,
+  ).all<{
+    puzzle_date: string;
+  }>();
+  return results.map((row) => row.puzzle_date).toSorted();
+}
+
+/**
+ * The window as production will have it some hours after the deploy: every date published before bonus words
+ * (`anagram@3`), except the newest, which the first run after the next midnight published with them.
+ */
+async function publishWindowBeforeBonusWords() {
+  const now = await d1Now();
+  await runHourlyCronUntilWindowIsFull(now.toISOString());
+  const asPublishedNow = await publishedPuzzles("anagram");
+  const newest = asPublishedNow.at(-1)!.date;
+  await env.DB.prepare(
+    `UPDATE puzzles SET definition = json_remove(definition, '$.bonusWords'), generator_version = 'anagram@3'
+     WHERE game = 'anagram' AND puzzle_date < ?`,
+  )
+    .bind(newest)
+    .run();
+  return {
+    now,
+    tomorrow: addDays(toCalendarDate(now), 1),
+    asPublishedNow,
+    before: await publishedPuzzles("anagram"),
+  };
+}
+
+describe("replacing Wordsmith puzzles published without bonus words", () => {
+  it("republishes every date after tomorrow as it was, with bonus words, whether or not it had them", async () => {
+    const { now, tomorrow, asPublishedNow, before } = await publishWindowBeforeBonusWords();
+
+    const deleted = await deleteWordsmithPuzzlesToReplace();
+    await runHourlyCronUntilWindowIsFull(now.toISOString());
+
+    expect(deleted).toEqual(before.map((puzzle) => puzzle.date).filter((date) => date > tomorrow));
+    expect(await publishedPuzzles("anagram")).toEqual(
+      before.map((puzzle, index) => (puzzle.date > tomorrow ? asPublishedNow[index] : puzzle)),
+    );
+  });
+
+  it("keeps a puzzle someone has played as it was, and republishes the others with bonus words", async () => {
+    const { now, before } = await publishWindowBeforeBonusWords();
+    const played = before.find((puzzle) => puzzle.date === addDays(toCalendarDate(now), 5))!;
+    await storePlayOf(played);
+
+    const deleted = await deleteWordsmithPuzzlesToReplace();
+    await runHourlyCronUntilWindowIsFull(now.toISOString());
+
+    const after = await publishedPuzzles("anagram");
+    expect(deleted).not.toContain(played.date);
+    expect(after.map((puzzle) => puzzle.date)).toEqual(before.map((puzzle) => puzzle.date));
+    expect(after.find((puzzle) => puzzle.date === played.date)).toEqual(played);
+    for (const date of deleted) {
+      expect(after.find((puzzle) => puzzle.date === date)?.generatorVersion).toBe(ANAGRAM_GENERATOR_VERSION);
+    }
+  });
+});
+
+/** Stores a play of a puzzle, so it counts as played. */
+async function storePlayOf(puzzle: PublishedRow) {
+  const { results } = await env.DB.prepare(`SELECT id FROM puzzles WHERE game = ? AND puzzle_date = ?`)
+    .bind(puzzle.game, puzzle.date)
+    .all<{ id: string }>();
+  await env.DB.prepare(
+    `INSERT INTO plays (id, player_id, puzzle_id, game, puzzle_date, status, progress, outcome, started_at, updated_at)
+     VALUES ('play-1', 'player-1', ?, ?, ?, 'in_progress', '{"foundWords":[]}', '{}', '', '')`,
+  )
+    .bind(results[0]?.id, puzzle.game, puzzle.date)
+    .run();
+}
 
 describe("publishing the next puzzle in a window", () => {
   // No date is live, so the earliest goes first.
