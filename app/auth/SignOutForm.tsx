@@ -3,6 +3,9 @@ import { type FormEvent, useRef, useState } from "react";
 import { sendAllUnsentProgress } from "../play/progress-saver";
 import { dropAllUnsentProgress } from "../play/unsent-progress";
 
+/** How long signing out waits for unsent progress to be sent before saying some couldn't be. */
+const LAST_SEND_TIMEOUT_MS = 10_000;
+
 /**
  * The account menu's sign-out buttons. Progress this browser hasn't sent yet belongs to the account, so it's sent
  * first; if some still can't be, the menu says so and signing out anyway drops it, rather than saving it later as the
@@ -21,7 +24,7 @@ export function SignOutForm() {
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const action = submitter instanceof HTMLButtonElement ? submitter.formAction : "/auth/sign-out";
     setSignOut({ step: "sending" });
-    if (await sendAllUnsentProgress()) submitTo(action);
+    if (await sendAllUnsentProgress({ giveUpAfterMs: LAST_SEND_TIMEOUT_MS })) submitTo(action);
     else setSignOut({ step: "held", action });
   }
 

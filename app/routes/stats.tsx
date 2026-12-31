@@ -7,7 +7,6 @@ import { createServices } from "../../server/services";
 import { KeepYourStreakPrompt } from "../auth/KeepYourStreakPrompt";
 import { playerRequest } from "../auth/session-context";
 import { gameUis } from "../games";
-import { afterSendingUnsentProgress } from "../play/send-progress-before-reading";
 import { GameStatsSection } from "../stats/GameStatsSection";
 import type { Route } from "./+types/stats";
 
@@ -28,11 +27,6 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     new Date(),
   );
   return data({ games: await services.stats.forPlayer(player.playerId, player.today) }, { headers: identityCookie });
-}
-
-/** Moves made on a game page just before coming here are sent before this page reads the player's progress. */
-export function clientLoader(args: Route.ClientLoaderArgs) {
-  return afterSendingUnsentProgress(args);
 }
 
 export default function StatsPage({ loaderData }: Route.ComponentProps) {

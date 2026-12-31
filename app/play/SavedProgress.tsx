@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 
 import type { ProgressRules } from "../../games/game-rules";
 import type { CalendarDate } from "../../server/shared/calendar-date";
-import { createProgressSaver, type ProgressSaver } from "./progress-saver";
+import { createProgressSaver, type ProgressSaver, whileOpen } from "./progress-saver";
 import {
   datesWithUnsentProgress,
   discardUnsentProgress,
@@ -129,6 +129,7 @@ function startSaving<Puzzle, Progress>({
     if (document.visibilityState === "hidden") sendNow();
   };
   resumeSaving();
+  const closePuzzle = whileOpen(saver);
   window.addEventListener("online", resumeSaving);
   document.addEventListener("visibilitychange", sendNowIfHidden);
   window.addEventListener("pagehide", sendNow);
@@ -136,6 +137,7 @@ function startSaving<Puzzle, Progress>({
     window.removeEventListener("online", resumeSaving);
     document.removeEventListener("visibilitychange", sendNowIfHidden);
     window.removeEventListener("pagehide", sendNow);
+    closePuzzle();
     savers.forEach((each) => each.pause());
   };
 }
