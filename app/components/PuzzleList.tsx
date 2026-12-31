@@ -33,7 +33,8 @@ export function PuzzleList({
             to={`/${game}/${puzzle.date}`}
             className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm hover:bg-stone-50"
           >
-            <PuzzleDay date={puzzle.date} today={today} />{" "}
+            <PuzzleDay date={puzzle.date} today={today} />
+            {/* Keeps the day and the badge apart in the link's accessible name, with or without CSS. */}{" "}
             <PlayStateBadge state={playStateOf(puzzle.play)} theme={theme} />
           </Link>
         </li>

@@ -48,19 +48,30 @@ export async function guess(page: Page, word: string) {
   await page.keyboard.press("Enter");
 }
 
+/** How many times `guessOnceTheWordListLoads` presses Enter while the word list is still loading. */
+const ENTERS_WHILE_THE_WORD_LIST_LOADS = 10;
+
 /**
- * Makes the first guess on a page whose word list may still be loading, as after a client-side navigation to the game:
- * Enter then says the list is loading and keeps the guess, so it presses Enter again until the guess is in.
+ * Makes a guess once the page can check it, as after a client-side navigation to the game, when the word list may still
+ * be loading: Enter then says so and keeps the guess, so it presses Enter again once that message has gone. Any other
+ * answer to Enter fails at once. Checks the guess is in row 1, so it's for a first guess.
  */
-export async function makeFirstGuess(page: Page, word: string) {
+export async function guessOnceTheWordListLoads(page: Page, word: string) {
+  await expect(page.getByRole("button", { name: "Enter" })).toBeEnabled();
   await page.keyboard.type(word);
-  await expect(async () => {
+  const submitted = row(page, 1)
+    .getByRole("img", { name: new RegExp(`^${word[0]!.toUpperCase()}, `) })
+    .first();
+  const stillLoading = page.getByRole("status").getByText("Loading the word list");
+  for (let enters = 0; enters < ENTERS_WHILE_THE_WORD_LIST_LOADS; enters += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- one Enter after another
     await page.keyboard.press("Enter");
-    await expect(row(page, 1).getByRole("img").first()).toHaveAccessibleName(
-      new RegExp(`^${word[0]!.toUpperCase()}, `),
-      {
-        timeout: 1_000,
-      },
-    );
-  }).toPass();
+    // oxlint-disable-next-line no-await-in-loop
+    await expect(submitted.or(stillLoading).first()).toBeVisible();
+    // oxlint-disable-next-line no-await-in-loop
+    if (await submitted.isVisible()) return;
+    // oxlint-disable-next-line no-await-in-loop
+    await expect(stillLoading).toBeHidden();
+  }
+  throw new Error(`The word list was still loading after ${ENTERS_WHILE_THE_WORD_LIST_LOADS} presses of Enter`);
 }
