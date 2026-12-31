@@ -7,8 +7,6 @@ export interface Entitlements {
   archive: boolean;
 }
 
-export const NO_ENTITLEMENTS: Entitlements = { archive: false };
-
 /** The latest 7 days of puzzles, today included, are free to everyone. */
 export const FREE_WINDOW_DAYS = 7;
 
@@ -16,7 +14,7 @@ export const FREE_WINDOW_DAYS = 7;
 export function decideAccess(
   puzzleDate: CalendarDate,
   playerToday: CalendarDate,
-  entitlements: Entitlements = NO_ENTITLEMENTS,
+  entitlements: Entitlements,
 ): PuzzleAccess {
   const age = daysBetween(puzzleDate, playerToday);
   if (age < 0) return "not_yet_available";

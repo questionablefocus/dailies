@@ -1,13 +1,17 @@
 import { addDays, type CalendarDate, type DateRange } from "../shared/calendar-date";
-import { decideAccess, type Entitlements, FREE_WINDOW_DAYS, NO_ENTITLEMENTS, type PuzzleAccess } from "./access-policy";
+import { decideAccess, type Entitlements, FREE_WINDOW_DAYS, type PuzzleAccess } from "./access-policy";
 
-/** Looks up what a player has been granted. Nobody has entitlements until the Entitlements context exists. */
+/** Looks up what a player has been granted. The Entitlements context (payments) will provide one. */
 export type EntitlementsLookup = (playerId: string) => Promise<Entitlements>;
 
-const nobodyHasEntitlements: EntitlementsLookup = async () => NO_ENTITLEMENTS;
+/** Every player has the archive: what production runs until the paywall (PLAN.md §1.8). */
+export const everyoneHasTheArchive: EntitlementsLookup = async () => ({ archive: true });
 
-/** Access application service: which puzzles a player may open. */
-export function createAccess(entitlementsOf: EntitlementsLookup = nobodyHasEntitlements) {
+/** No player has the archive: the paywall's world for players who haven't paid. */
+export const nobodyHasTheArchive: EntitlementsLookup = async () => ({ archive: false });
+
+/** Access application service: which puzzles a player may open, given what `entitlementsOf` says they've been granted. */
+export function createAccess(entitlementsOf: EntitlementsLookup) {
   return {
     async toPuzzle(playerId: string, puzzleDate: CalendarDate, playerToday: CalendarDate): Promise<PuzzleAccess> {
       return decideAccess(puzzleDate, playerToday, await entitlementsOf(playerId));

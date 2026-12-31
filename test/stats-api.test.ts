@@ -552,7 +552,7 @@ describe("GET /api/v1/games/:game/puzzles/:date/stats", () => {
   it("follows the same access rules as the puzzle", async () => {
     await publishFixturePuzzle("word-guess", daysFromToday(-8));
 
-    expect((await puzzleStats("word-guess", daysFromToday(-8))).status).toBe(403);
+    expect((await puzzleStats("word-guess", daysFromToday(-8))).status).toBe(200);
     expect((await puzzleStats("word-guess", daysFromToday(1))).status).toBe(404);
     expect((await puzzleStats("word-guess", daysFromToday(-6))).status).toBe(404);
     expect((await puzzleStats("chess", today())).status).toBe(404);

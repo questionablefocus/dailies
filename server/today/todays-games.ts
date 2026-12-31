@@ -49,11 +49,12 @@ async function todaysGame<G extends GameSlug>(
   services: Services,
   player: PlayerContext,
 ): Promise<TodaysGameFor<G>> {
-  const [published, plays] = await Promise.all([
+  const [published, recentPlays, playsOnTheDay] = await Promise.all([
     services.puzzles.listPublished(slug, freeWindow.from, freeWindow.to),
-    services.plays.listByPlayer(player.playerId, slug),
+    services.plays.listBetween(player.playerId, slug, freeWindow),
+    services.plays.listOnTheDay(player.playerId, slug),
   ]);
-  const playsByDate = new Map(plays.map((play) => [play.puzzleDate, play]));
+  const playsByDate = new Map(recentPlays.map((play) => [play.puzzleDate, play]));
   const recent: PuzzleWithPlay<G>[] = published.toReversed().map(({ date, number }) => {
     const play = playsByDate.get(date);
     return { date, number, play: play ? { status: play.status, outcome: play.outcome } : null };
@@ -65,7 +66,7 @@ async function todaysGame<G extends GameSlug>(
     tagline,
     today: { date: player.today, puzzle: recent[0]?.date === player.today ? recent[0] : null },
     recent,
-    currentStreak: services.stats.currentStreak(plays, player.today),
+    currentStreak: services.stats.currentStreak(playsOnTheDay, player.today),
   };
   return game;
 }

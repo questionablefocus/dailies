@@ -45,7 +45,7 @@ export function createStats(plays: Plays, puzzleStats: PuzzleStatsProjection) {
       return Promise.all(games.map(({ slug }) => playerGameStats(slug, playerId, today)));
     },
 
-    /** The player's current daily streak in one game, worked out from their plays of it. */
+    /** The player's current daily streak in one game, from every play of it that counted on the day (others are ignored). */
     currentStreak(playsOfGame: readonly StreakPlay[], today: CalendarDate): number {
       return dailyStreaks(playsOfGame, today).current;
     },

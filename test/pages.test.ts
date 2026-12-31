@@ -91,16 +91,6 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
     expect(titleOf(html)).toBe(`${name} · 4 Mar | Dailies`);
   });
 
-  it("says the archive is coming soon for a puzzle older than the free week", async () => {
-    await publishFixturePuzzle(game, daysFromToday(-7));
-
-    const { response, html } = await pageFor(`/${game}/${daysFromToday(-7)}`);
-
-    expect(response.status).toBe(403);
-    expect(html).toContain("Archive coming soon");
-    expect(titleOf(html)).toBe(`${name} · 3 Mar | Dailies`);
-  });
-
   it("says today's puzzle isn't out yet when none has been published", async () => {
     const { response, html } = await pageFor(`/${game}`);
 
@@ -126,14 +116,6 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
 
   it("links to today's puzzle from a puzzle that isn't out yet", async () => {
     const { html } = await pageFor(`/${game}/${daysFromToday(1)}`);
-
-    expect(html).toMatch(new RegExp(`<a[^>]*href="/${game}"[^>]*>Play today&#x27;s ${name}</a>`));
-  });
-
-  it("links to today's puzzle from a puzzle older than the free week, which a shared link may be", async () => {
-    await publishFixturePuzzle(game, daysFromToday(-7));
-
-    const { html } = await pageFor(`/${game}/${daysFromToday(-7)}`);
 
     expect(html).toMatch(new RegExp(`<a[^>]*href="/${game}"[^>]*>Play today&#x27;s ${name}</a>`));
   });
@@ -177,12 +159,13 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
     expect(tags["og:url"]).toBe(`https://dailies.test/${game}/${today()}`);
   });
 
-  it("still unfurls by the date in a shared link once the puzzle has left the free week", async () => {
+  it("unfurls a shared link to a puzzle that has left the free week like any other, with its link", async () => {
     await publishFixturePuzzle(game, daysFromToday(-7));
 
     const { html } = await pageFor(`/${game}/${daysFromToday(-7)}`);
 
     expect(linkPreviewTags(html)["og:title"]).toBe(`${name} · 3 Mar`);
+    expect(linkPreviewTags(html)["og:url"]).toBe(`https://dailies.test/${game}/${daysFromToday(-7)}`);
   });
 
   it(`/${game.toUpperCase()} is the same page: game paths are case-insensitive`, async () => {
