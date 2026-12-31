@@ -1,21 +1,11 @@
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 
-import { FRIEND_CODE_PATTERN } from "../server/social/friend-codes";
-import { newEmail, signInFromTheHeader } from "./support/signing-in";
+import { startFriendsAs } from "./support/friends";
 import { test } from "./support/test";
 
 const PHONE = { width: 375, height: 812 };
 
 test.use({ viewport: PHONE });
-
-/** Signs in on `page` as a new account and starts Friends as `name`, returning their friend code. */
-async function startFriendsAs(page: Page, name: string): Promise<string> {
-  await signInFromTheHeader(page, newEmail(), { from: "/friends" });
-  await page.getByRole("textbox", { name: "Choose the name your friends see" }).fill(name);
-  await page.getByRole("button", { name: "Get my friend code" }).click();
-  const yourCode = page.getByRole("region", { name: "Your friend code" });
-  return (await yourCode.getByText(FRIEND_CODE_PATTERN).textContent()) ?? "";
-}
 
 test("one player follows another by their code, sees them in Following and unfollows them", async ({
   browser,

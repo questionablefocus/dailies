@@ -2,11 +2,15 @@ import { Form, Link, useNavigation } from "react-router";
 
 import { MOST_TYPED_CODE_LENGTH } from "../../server/social/friend-codes";
 import type { FollowAnswer } from "../../server/social/social";
+import { FriendsAnswer } from "./FriendsAnswer";
 
-/** What following by code answered, with the code kept in the box when there's something to fix. */
-export type FollowAnswerShown = FollowAnswer & { code: string };
+/**
+ * What following by code answered, with the code kept in the box when there's something to fix, and an ID of its own,
+ * so each answer starts the box afresh even when it says the same as the one before.
+ */
+export type FollowAnswerShown = FollowAnswer & { code: string; id: string };
 
-/** Following someone by their code, what that answered, and the way to the people you follow. */
+/** Following someone by their code, what that answered, and the ways to the people you follow and who follow you. */
 export function AddAFriend({ following, result }: { following: number; result?: FollowAnswerShown }) {
   const submitting = useNavigation().state === "submitting";
   return (
@@ -20,8 +24,7 @@ export function AddAFriend({ following, result }: { following: number; result?: 
           Your friend's code
         </label>
         <input
-          // A new answer (a follow changes the count, a problem its message) starts the box afresh.
-          key={`${following}:${result?.message}`}
+          key={result?.id}
           id="friend-code"
           name="code"
           defaultValue={result?.code}
@@ -40,18 +43,15 @@ export function AddAFriend({ following, result }: { following: number; result?: 
           Follow
         </button>
       </Form>
-      {result && (
-        <p
-          id="follow-answer"
-          role={result.isProblem ? "alert" : "status"}
-          className={`mt-2 text-sm ${result.isProblem ? "text-red-700" : "text-stone-700"}`}
-        >
-          {result.message}
-        </p>
-      )}
-      <Link to="/friends/following" className="mt-4 inline-flex min-h-11 items-center font-medium underline">
-        {`Following · ${following}`}
-      </Link>
+      {result && <FriendsAnswer answer={result} id="follow-answer" className="mt-2" />}
+      <nav aria-label="Your friends" className="mt-4 flex gap-6">
+        <Link to="/friends/following" className="inline-flex min-h-11 items-center font-medium underline">
+          {`Following · ${following}`}
+        </Link>
+        <Link to="/friends/followers" className="inline-flex min-h-11 items-center font-medium underline">
+          Followers
+        </Link>
+      </nav>
     </section>
   );
 }

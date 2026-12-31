@@ -1,52 +1,12 @@
-import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { FRIEND_CODE_PATTERN } from "../server/social/friend-codes";
 import { Browser, onTheRealClock } from "./browser";
-import { visibleText } from "./support";
+import { answerTo, inFriendsAs, mainText, storeFollows } from "./friends";
 
 const NOBODY_WITH_THAT_CODE = "Couldn't follow anyone with that code. Check it with your friend.";
 const AT_THE_CAP = "You follow 100 people, the most you can. Unfollow someone to add another.";
 
 beforeEach(onTheRealClock);
-
-/** Someone signed in to their own account who has started Friends as `name`, with the code their page shows. */
-async function inFriendsAs(name: string) {
-  const browser = new Browser();
-  await browser.signIn({ email: `player-${crypto.randomUUID()}@example.com` });
-  const started = mainText(await (await browser.submitForm("/friends?index", { intent: "start", name })).text());
-  const code = started.split(" ").find((word) => FRIEND_CODE_PATTERN.test(word));
-  if (!code) throw new Error(`${name} has no code: ${started}`);
-  const row = await env.DB.prepare("SELECT account_id, public_id FROM friend_profiles WHERE friend_code = ?")
-    .bind(code)
-    .first<{ account_id: string; public_id: string }>();
-  return {
-    browser,
-    code,
-    accountId: row!.account_id,
-    publicId: row!.public_id,
-    follow: (typedCode: string) => browser.submitForm("/friends?index", { intent: "follow", code: typedCode }),
-    unfollow: (publicId: string) => browser.submitForm("/friends/following", { intent: "unfollow", person: publicId }),
-    following: async () => mainText(await browser.page("/friends/following")),
-  };
-}
-
-function mainText(html: string): string {
-  return visibleText(html.slice(html.indexOf("<main"), html.indexOf("</main>")));
-}
-
-async function answerTo(response: Response): Promise<string> {
-  return mainText(await response.text());
-}
-
-/** Stores follows straight into D1, to reach a cap without hundreds of accounts. */
-async function storeFollows(follows: { follower: string; followed: string }[]) {
-  await env.DB.batch(
-    follows.map(({ follower, followed }) =>
-      env.DB.prepare("INSERT INTO follows VALUES (?, ?, ?)").bind(follower, followed, new Date().toISOString()),
-    ),
-  );
-}
 
 describe("following by code", () => {
   it("follows the person with the code, says so and counts them on Friends", async () => {
@@ -223,5 +183,19 @@ describe("the people you follow", () => {
 
     expect(alexsList).toContain("You don't follow anyone yet.");
     expect(askingForSams).toBe(alexsList);
+  });
+});
+
+describe("a follow from an account that hasn't started Friends (a crafted form)", () => {
+  it("answers with the name step, suggesting the account's name", async () => {
+    const browser = new Browser();
+    await browser.signIn();
+
+    const response = await browser.submitForm("/friends?index", { intent: "follow", code: "ABCDE" });
+    const html = await response.text();
+
+    expect(response.status).toBe(400);
+    expect(mainText(html)).toContain("Choose your name first.");
+    expect(html).toMatch(/id="display-name"[^>]*value="Test"/);
   });
 });
