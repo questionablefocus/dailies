@@ -8,9 +8,11 @@ const DAYS_BEHIND = 1;
 
 /**
  * Each hourly run publishes at most this many puzzles per game, earliest first, so a run stays well inside the
- * Workers Free plan's 10 ms of CPU per Cron Trigger. Once the window is full, each game needs one more a day.
+ * Workers Free plan's 10 ms of CPU per Cron Trigger. Once the window is full, each game needs one more a day, so one a
+ * run is enough: a game more than a day behind (after launching, or an outage) catches up a puzzle an hour, and no run
+ * ever costs more than the day's usual one.
  */
-export const MAX_PUZZLES_PER_GAME_PER_RUN = 2;
+export const MAX_PUZZLES_PER_GAME_PER_RUN = 1;
 
 /** How many runs it takes to fill an empty publishing window. */
 export const RUNS_TO_FILL_WINDOW = Math.ceil((DAYS_BEHIND + 1 + DAYS_AHEAD) / MAX_PUZZLES_PER_GAME_PER_RUN);
