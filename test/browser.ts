@@ -53,16 +53,19 @@ export class Browser {
     return play?.progress ?? null;
   }
 
-  /** Submits a form on a page, as a browser does: a POST of its fields, from the page's site unless `origin` says. */
+  /**
+   * Submits a form on a page, as a browser does: a POST of its fields with the page's site as its `Origin`, or `origin`,
+   * or with no `Origin` at all when `withoutOrigin`.
+   */
   submitForm(
     path: string,
     fields: Record<string, string>,
-    { origin = WORKER_TESTS_ORIGIN }: { origin?: string | null } = {},
+    { origin = WORKER_TESTS_ORIGIN, withoutOrigin = false }: { origin?: string; withoutOrigin?: boolean } = {},
   ): Promise<Response> {
     return this.request(path, {
       method: "POST",
       body: new URLSearchParams(fields),
-      headers: origin === null ? {} : { Origin: origin },
+      headers: withoutOrigin ? {} : { Origin: origin },
     });
   }
 

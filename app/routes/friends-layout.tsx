@@ -1,7 +1,7 @@
 import { Outlet } from "react-router";
 
+import { ErrorPage } from "../components/ErrorPage";
 import { friendsMiddleware } from "../friends/friends-guard.server";
-import { FriendsRefusal, friendsRefusalOf } from "../friends/FriendsRefusal";
 import type { Route } from "./+types/friends-layout";
 
 /** Every Friends page sits under this route, so its guard covers each one's loader and action by construction. */
@@ -11,7 +11,7 @@ export default function FriendsLayout() {
   return <Outlet />;
 }
 
-/** A refused request, or a failure, shown inside the site's own page with a way back to Friends. */
+/** A refused request as a Friends page with a way back; anything else as the root shows it (a 404, a dev stack). */
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  return <FriendsRefusal message={friendsRefusalOf(error) ?? "Something went wrong in Friends."} />;
+  return <ErrorPage error={error} />;
 }

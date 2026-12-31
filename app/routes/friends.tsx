@@ -1,3 +1,4 @@
+import { accountState } from "../auth/account";
 import { authClient } from "../auth/auth.server";
 import { sessionContext } from "../auth/session-context";
 import { FriendsSignedOut } from "../friends/FriendsSignedOut";
@@ -8,18 +9,17 @@ export function meta(): Route.MetaDescriptors {
 }
 
 export async function loader({ context }: Route.LoaderArgs) {
-  if (context.get(sessionContext)) return { view: "signed-in" } as const;
-  return { view: (await authClient()) ? "signed-out" : "sign-in-unavailable" } as const;
+  return { signIn: accountState(context.get(sessionContext), (await authClient()) !== null).signIn };
 }
 
 export default function FriendsPage({ loaderData }: Route.ComponentProps) {
   return (
     <>
       <h1 className="mb-4 text-2xl font-semibold">Friends</h1>
-      {loaderData.view === "signed-in" ? (
+      {loaderData.signIn === "signed-in" ? (
         <p>Following your friends is coming soon.</p>
       ) : (
-        <FriendsSignedOut signInAvailable={loaderData.view === "signed-out"} />
+        <FriendsSignedOut signIn={loaderData.signIn} />
       )}
     </>
   );

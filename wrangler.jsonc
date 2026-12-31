@@ -42,6 +42,7 @@
     { "name": "FRIENDS_CHANGES_PER_ADDRESS", "namespace_id": "2007", "simple": { "limit": 20, "period": 60 } },
     { "name": "FRIENDS_READS_PER_ACCOUNT", "namespace_id": "2008", "simple": { "limit": 20, "period": 60 } },
     { "name": "FRIENDS_READS_PER_ADDRESS", "namespace_id": "2009", "simple": { "limit": 120, "period": 60 } },
+    { "name": "FRIENDS_RELOADS_PER_ACCOUNT", "namespace_id": "2010", "simple": { "limit": 10, "period": 60 } },
   ],
 
   "d1_databases": [

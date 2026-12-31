@@ -3,7 +3,7 @@ import { json } from "./player-request";
 import { RATE_LIMITS, type RateLimitName } from "./rate-limit-settings";
 
 /** A Rate Limiting binding with the period it counts over, which is how long a refused client is asked to wait. */
-interface RateLimiter {
+export interface RateLimiter {
   binding: RateLimit;
   periodSeconds: number;
 }
@@ -58,19 +58,31 @@ export function friendsReadLimits(env: Env): AccountLimits {
   };
 }
 
+/** The reload that follows a Friends change, per account: one for each change the changes limit lets through. */
+export function friendsReloadLimiter(env: Env): RateLimiter {
+  return rateLimiter(env, "FRIENDS_RELOADS_PER_ACCOUNT");
+}
+
 /**
  * For pages, which answer a refusal their own way: how many seconds the request's address or account must wait
  * before it's within `limits` again, or undefined if it's within them now. Counts the request, as `withinRateLimits`
- * does; a request nobody is signed in for has only its address counted.
+ * does; a request nobody is signed in for has only its address counted, and one with `countAddress` false only its
+ * account.
  */
 export function waitBeforeAllowed(
   request: Request,
   limits: AccountLimits,
   accountId: string | undefined,
+  { countAddress = true } = {},
 ): Promise<number | undefined> {
-  const address = { limiter: limits.perAddress, key: clientAddressKey(request) };
-  const account = accountId === undefined ? [] : [{ limiter: limits.perAccount, key: accountId }];
-  return secondsUntilAllowed([address, ...account]);
+  return secondsUntilAllowed(
+    addressAndIdentityChecks(request, countAddress ? limits.perAddress : null, limits.perAccount, accountId),
+  );
+}
+
+/** How many seconds `key` must wait before it's within `limiter` again, or undefined if it's within it now. */
+export function waitBeforeAllowedFor(limiter: RateLimiter, key: string): Promise<number | undefined> {
+  return secondsUntilAllowed([{ limiter, key }]);
 }
 
 /**
@@ -84,9 +96,22 @@ export function withinRateLimits(
   playerId: string | undefined,
   respond: () => Promise<Response>,
 ): Promise<Response> {
-  const address = { limiter: limits.perAddress, key: clientAddressKey(request) };
-  const player = playerId === undefined ? [] : [{ limiter: limits.perPlayer, key: playerId }];
-  return withinLimits([address, ...player], respond);
+  return withinLimits(addressAndIdentityChecks(request, limits.perAddress, limits.perPlayer, playerId), respond);
+}
+
+/**
+ * The checks for a request: its address (unless `perAddress` is null) and, if it has one, its player's or account's
+ * ID. A request without an ID has only its address counted.
+ */
+function addressAndIdentityChecks(
+  request: Request,
+  perAddress: RateLimiter | null,
+  perIdentity: RateLimiter,
+  id: string | undefined,
+): LimitCheck[] {
+  const address = perAddress === null ? [] : [{ limiter: perAddress, key: clientAddressKey(request) }];
+  const identity = id === undefined ? [] : [{ limiter: perIdentity, key: id }];
+  return [...address, ...identity];
 }
 
 /** Responds with `respond()` unless the request's address is over `limiter`'s limit, when the answer is a 429. */

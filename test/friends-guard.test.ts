@@ -20,10 +20,15 @@ async function signedIn({ address = newClientAddress() } = {}): Promise<Browser>
   return browser;
 }
 
-/** Any change on the Friends page (its form posts to its index route): the guard runs before any action. */
-function makeAChange(browser: Browser, options?: { origin?: string | null }): Promise<Response> {
+/**
+ * A change on the Friends page (its forms post to its index route). The page makes no changes yet, so a change the
+ * guard lets through is answered "Method Not Allowed".
+ */
+function makeAChange(browser: Browser, options?: { origin?: string; withoutOrigin?: boolean }): Promise<Response> {
   return browser.submitForm("/friends?index", { intent: "any-change" }, options);
 }
+
+const LET_THROUGH = 405;
 
 /** What a page shows, as text, leaving out the header. */
 async function mainText(response: Response): Promise<string> {
@@ -48,15 +53,43 @@ describe("the guard on every Friends page", () => {
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   });
 
+  it("lets a change from the site's own pages through to the page", async () => {
+    const response = await makeAChange(await signedIn());
+
+    expect(response.status).toBe(LET_THROUGH);
+  });
+
+  it("refuses a change without an Origin, in the Friends page with a way back", async () => {
+    const response = await makeAChange(await signedIn(), { withoutOrigin: true });
+
+    expect(response.status).toBe(403);
+    expect(await mainText(response)).toBe("Friends Changes in Friends can only be made on Dailies. Back to Friends");
+  });
+
   it.each([
     ["another site", "https://elsewhere.example"],
     ["a page without an origin", "null"],
-    ["a request without an Origin", null],
-  ])("refuses a change sent from %s", async (_, origin) => {
+  ])("refuses a change sent from %s (React Router's own check)", async (_, origin) => {
     const response = await makeAChange(await signedIn(), { origin });
 
-    expect(response.status).toBeGreaterThanOrEqual(400);
-    expect(response.status).toBeLessThan(500);
+    expect(response.status).toBe(400);
+  });
+
+  it("counts no refused change against the limits", async () => {
+    const browser = await signedIn();
+    for (let attempt = 1; attempt <= FRIENDS_CHANGES_PER_ACCOUNT.limit; attempt++) {
+      // oxlint-disable-next-line no-await-in-loop -- the limits are about requests one after another
+      await makeAChange(browser, { withoutOrigin: true });
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await makeAChange(browser, { origin: "https://elsewhere.example" });
+    }
+
+    const { letThrough } = await requestUntilRefused(2 * FRIENDS_CHANGES_PER_ACCOUNT.limit + 1, () =>
+      makeAChange(browser),
+    );
+
+    expect(letThrough.length).toBeGreaterThanOrEqual(FRIENDS_CHANGES_PER_ACCOUNT.limit);
+    expect(letThrough.every((status) => status === LET_THROUGH)).toBe(true);
   });
 
   it("refuses a change from someone signed out, in the Friends page with a way back", async () => {
@@ -106,6 +139,21 @@ describe("Friends rate limits", () => {
     expect(letThrough.length).toBeGreaterThanOrEqual(FRIENDS_READS_PER_ACCOUNT.limit);
     expect(refusal?.headers.get("Retry-After")).toBe("60");
     expect(await mainText(refusal!)).toBe("Friends Too many requests. Try again in a minute. Back to Friends");
+  });
+
+  it("don't count reads another site's pages ask for against the address, so they can't lock a network out", async () => {
+    const browser = new Browser();
+    const fromAnotherSite = { headers: { "Sec-Fetch-Site": "cross-site" } };
+
+    const { refusal: refusedFromAnotherSite } = await requestUntilRefused(2 * FRIENDS_READS_PER_ADDRESS.limit + 1, () =>
+      browser.request("/friends", fromAnotherSite),
+    );
+    const { letThrough } = await requestUntilRefused(2 * FRIENDS_READS_PER_ADDRESS.limit + 1, () =>
+      browser.request("/friends", { headers: { "Sec-Fetch-Site": "same-origin" } }),
+    );
+
+    expect(refusedFromAnotherSite).toBeUndefined();
+    expect(letThrough.length).toBeGreaterThanOrEqual(FRIENDS_READS_PER_ADDRESS.limit);
   });
 
   it("let a class behind one address load Friends together, up to the address's limit", async () => {

@@ -1,14 +1,5 @@
 import { addSessionCookies } from "@questionablefocus/auth-client/cookies";
-import {
-  isRouteErrorResponse,
-  Link,
-  Links,
-  Meta,
-  Outlet,
-  Scripts,
-  ScrollRestoration,
-  useRouteLoaderData,
-} from "react-router";
+import { Link, Links, Meta, Outlet, Scripts, ScrollRestoration, useRouteLoaderData } from "react-router";
 
 import { timeZoneCookieScript } from "../server/players/local-date";
 import type { Route } from "./+types/root";
@@ -16,8 +7,8 @@ import { accountState } from "./auth/account";
 import { AccountMenu } from "./auth/AccountMenu";
 import { authClient } from "./auth/auth.server";
 import { sessionContext } from "./auth/session-context";
+import { ErrorPage } from "./components/ErrorPage";
 import { StatsLink } from "./components/StatsLink";
-import { FriendsRefusal, friendsRefusalOf } from "./friends/FriendsRefusal";
 
 import "./app.css";
 
@@ -85,29 +76,5 @@ export default function App() {
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  const friendsRefusal = friendsRefusalOf(error);
-  if (friendsRefusal !== undefined) return <FriendsRefusal message={friendsRefusal} />;
-  let message = "Something went wrong";
-  let details = "An unexpected error occurred.";
-  let stack: string | undefined;
-
-  if (isRouteErrorResponse(error)) {
-    message = error.status === 404 ? "Page not found" : "Error";
-    details = error.status === 404 ? "The page you asked for doesn't exist." : error.statusText || details;
-  } else if (import.meta.env.DEV && error instanceof Error) {
-    details = error.message;
-    stack = error.stack;
-  }
-
-  return (
-    <>
-      <h1 className="text-2xl font-semibold">{message}</h1>
-      <p className="mt-2">{details}</p>
-      {stack && (
-        <pre className="mt-4 w-full overflow-x-auto p-4">
-          <code>{stack}</code>
-        </pre>
-      )}
-    </>
-  );
+  return <ErrorPage error={error} />;
 }
