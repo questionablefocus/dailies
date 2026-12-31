@@ -1,5 +1,5 @@
 import { GameButton } from "~/components/GameButton";
-import { useIconTooltip } from "~/components/IconTooltip";
+import { TOOLTIP_ANCHOR_CLASS, useIconTooltip } from "~/components/IconTooltip";
 
 import type { LetterFeedback } from "../../../games/word-guess/evaluation";
 import { FEEDBACK_COLOURS, FEEDBACK_LABELS } from "./tileStyles";
@@ -33,15 +33,19 @@ export function Keyboard({ letterFeedback, onLetter, onDelete, onEnter, enabled 
     <fieldset aria-label="Keyboard" className="mx-auto grid w-full max-w-lg min-w-0 gap-1.5 select-none">
       {KEY_ROWS.map((row) => (
         <div key={row.join("")} className="flex justify-center gap-1.5">
-          {row.map((key) => (
-            <KeyButton
-              key={key}
-              gameKey={key}
-              feedback={letterFeedback.get(key)}
-              onPress={() => pressKey(key)}
-              enabled={enabled}
-            />
-          ))}
+          {row.map((key) =>
+            key === "Backspace" ? (
+              <BackspaceKey key={key} onPress={() => pressKey(key)} enabled={enabled} />
+            ) : (
+              <KeyButton
+                key={key}
+                gameKey={key}
+                feedback={letterFeedback.get(key)}
+                onPress={() => pressKey(key)}
+                enabled={enabled}
+              />
+            ),
+          )}
         </div>
       ))}
     </fieldset>
@@ -59,7 +63,6 @@ function KeyButton({
   onPress: () => void;
   enabled: boolean;
 }) {
-  if (gameKey === "Backspace") return <BackspaceKey onPress={onPress} enabled={enabled} />;
   const isLetter = gameKey.length === 1;
   const colours = feedback ? FEEDBACK_COLOURS[feedback] : UNUSED_KEY_COLOURS;
 
@@ -80,16 +83,18 @@ const KEY_CLASSES =
 const WIDE_KEY_CLASSES = "flex-[1.5] px-1 text-xs";
 const UNUSED_KEY_COLOURS = "border-slate-200 bg-slate-200 text-slate-900";
 
-/** The Backspace key shows only an icon, so it has a tooltip naming it (never on touch, so fast typing isn't slowed). */
+/**
+ * The Backspace key shows only an icon, so it has a tooltip naming it: below the key, where it covers no other key, and
+ * never on touch, so fast typing isn't slowed.
+ */
 function BackspaceKey({ onPress, enabled }: { onPress: () => void; enabled: boolean }) {
-  const { labelledBy, hoverArea, tooltip } = useIconTooltip("Delete letter", { side: "above", align: "end" });
+  const { triggerProps, tooltip } = useIconTooltip("Delete letter", { placement: "below-end" });
   return (
     <GameButton
       disabled={!enabled}
-      aria-labelledby={labelledBy}
       onClick={onPress}
-      {...hoverArea}
-      className={`relative ${KEY_CLASSES} ${WIDE_KEY_CLASSES} ${UNUSED_KEY_COLOURS}`}
+      {...triggerProps}
+      className={`${TOOLTIP_ANCHOR_CLASS} ${KEY_CLASSES} ${WIDE_KEY_CLASSES} ${UNUSED_KEY_COLOURS}`}
     >
       <BackspaceIcon />
       {tooltip}

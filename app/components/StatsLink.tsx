@@ -1,13 +1,13 @@
 import { Link } from "react-router";
 
-import { HEADER_CONTROL_CLASSES } from "./header-control";
-import { useIconTooltip } from "./IconTooltip";
+import { headerControlClasses } from "./header-control";
+import { TOOLTIP_ANCHOR_CLASS, useIconTooltip } from "./IconTooltip";
 
 /** The header's link to `/stats`: a bar chart, named "Stats" by its tooltip. */
 export function StatsLink() {
-  const { labelledBy, hoverArea, tooltip } = useIconTooltip("Stats");
+  const { triggerProps, tooltip } = useIconTooltip("Stats");
   return (
-    <Link to="/stats" aria-labelledby={labelledBy} {...hoverArea} className={`${HEADER_CONTROL_CLASSES} w-11`}>
+    <Link to="/stats" {...triggerProps} className={`${headerControlClasses("icon")} ${TOOLTIP_ANCHOR_CLASS}`}>
       <BarChartIcon />
       {tooltip}
     </Link>
