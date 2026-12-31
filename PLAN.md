@@ -515,11 +515,11 @@ Each line is one small PR (aim for well under ~500 changed lines of hand-written
 - [x] **Growth: share permalinks** (user request from play-testing): every share comes with a link to the day's puzzle (Web Share's `url`, or the copied text's last line), and game pages have link preview tags
 - [x] Game page polish (user request from play-testing): Share centred on every game, page titles and headings show the game and date without the puzzle number, and Wordsmith drops its "Make words…" line (How to play keeps the rules); the site footer ("Free, no ads") is gone
 - [x] Fewer saves: the progress saver waits a few seconds between saves, for every game, and sends at once on a solve, when the page is hidden or on `pagehide`, with the unsent queue keeping progress meanwhile (Sudoku saves once per move, 200–400 saves for a solve with notes, against Workers Free's 100,000 requests and 100,000 D1 writes a day; from #58's correctness review, its own small PR after launch)
-- [ ] **Accounts** (claim anonymous players, sync across devices; §1.5 "Accounts" and §1.7)
+- [x] **Accounts** (claim anonymous players, sync across devices; §1.5 "Accounts" and §1.7)
   - [x] Signing in with the Questionable Focus account: the auth client, sign-in, sign-out and the header's account menu, off in production until go-live
   - [x] Accounts claim players, so progress and streaks follow a signed-in player across devices
   - [x] Go-live: signing in is on in production (`AUTH_ISSUER` and the required `DAILIES_CLIENT_SECRET`); previews stay without it
-  - [ ] Verified on production after the deploy: the header shows "Sign in", signing in with Google or Microsoft comes back signed in, progress follows to a second device, and both sign-outs work (the coordinator ticks this after the user's check)
+  - [x] Verified on production (the user, 2026-12-31): signing in and signing out work on dailies.questionablefocus.com
 - [x] **Fourth number game: Number Cross** (rules in §1.2, user request)
   - [x] Rules (`games/number-cross`): puzzle parsing, size by weekday, move log, places, mistakes and three lives, ruled-out numbers, restart, solved, outcome, share text
   - [x] Generator and solver (`generator/number-cross`): layouts, filling, uniqueness and deduction checks, grading by size, the pool, maker and validator (with the puzzle's date), CI check of the pool
