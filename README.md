@@ -53,7 +53,7 @@ Built:
 
 Planned:
 
-- The latest 7 days of puzzles free to play; older puzzles in a paid archive later
+- The archive (PLAN.md §1.8): every past puzzle by game and month at `/archive` and `/archive/<game>/<YYYY-MM>`, with your progress on each, linked from the home page and each game page. Free to everyone for now; a one-time payment will unlock it later, with the latest 7 days staying free
 
 ## Architecture
 
