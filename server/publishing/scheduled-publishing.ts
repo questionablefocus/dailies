@@ -19,7 +19,7 @@ export const publishPuzzlesOnSchedule: ExportedHandlerScheduledHandler<Env> = as
   const summary = logSummary(run);
   const skipped = run.outcomes.filter((outcome): outcome is SkippedOutcome => outcome.status === "skipped");
   for (const outcome of skipped) console.error(skippedMessage(outcome));
-  // The AggregateError's message is only the summary, so log each failed game's error, cause included.
+  // The AggregateError's message is only the summary, so log each error, cause included.
   for (const error of run.errors) console.error(error);
   if (run.errors.length > 0 || skipped.length > 0) throw new AggregateError(run.errors, summary);
 };
@@ -28,7 +28,7 @@ export const publishPuzzlesOnSchedule: ExportedHandlerScheduledHandler<Env> = as
 function logSummary({ outcomes, errors }: PublishingRun): string {
   const published = outcomes.filter((outcome) => outcome.status === "published").length;
   const skipped = outcomes.length - published;
-  const summary = `Published ${published} puzzles, skipped ${skipped}, ${errors.length} games failed`;
+  const summary = `Published ${published} puzzles, skipped ${skipped}, ${errors.length} failed with errors`;
   console.log(summary, JSON.stringify(outcomes));
   return summary;
 }

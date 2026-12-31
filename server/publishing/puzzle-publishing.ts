@@ -12,7 +12,7 @@ export type PublishingOutcome =
 export interface PublishingRun {
   /** One per date tried, in the order they were tried. */
   outcomes: PublishingOutcome[];
-  /** One per game whose generation threw, each wrapping the original error as its cause. */
+  /** One per date whose generation threw, each wrapping the original error as its cause. */
   errors: unknown[];
 }
 
@@ -22,9 +22,9 @@ interface MissingPuzzle {
 }
 
 /**
- * Puzzle publishing application service: publishes the most needed missing puzzle, one per run, so a run pays to load
- * only the game it publishes (the pace is set out in `server/shared/publishing-pace.ts`). A puzzle is generated and
- * validated against every earlier puzzle of its game before it's published. Safe to run repeatedly.
+ * Puzzle publishing application service: publishes one missing puzzle a run, in the order and at the pace that
+ * `server/shared/publishing-pace.ts` sets out. A puzzle is generated and validated against every earlier puzzle of its
+ * game before it's published. Safe to run repeatedly.
  */
 export function createPuzzlePublishing(puzzles: PuzzleCatalog, makers: PuzzleMakers) {
   async function findMissingDates(game: Game, range: DateRange): Promise<CalendarDate[]> {
@@ -34,18 +34,19 @@ export function createPuzzlePublishing(puzzles: PuzzleCatalog, makers: PuzzleMak
   }
 
   /**
-   * Every game's missing puzzles in the window, never before a game's first day, most needed first: dates that are
-   * today somewhere before the rest, then the earliest. The games are listed in catalog order and the sort is stable,
-   * so on the same date the game listed first goes first.
+   * Every game's missing puzzles in the window, never before a game's first day, most needed first (see
+   * `publishing-pace.ts`). The games are listed in catalog order and the sort is stable, so on the same date the game
+   * listed first goes first.
    */
   async function findMissingPuzzles(window: PublishingWindow): Promise<MissingPuzzle[]> {
     const missingByGame = await Promise.all(
       games.map(async (game) => (await findMissingDates(game, window)).map((date) => ({ game: game.slug, date }))),
     );
-    const notLive = (date: CalendarDate) => Number(!window.liveDates.includes(date));
-    return missingByGame
-      .flat()
-      .toSorted((first, second) => notLive(first.date) - notLive(second.date) || first.date.localeCompare(second.date));
+    const isLive = (date: CalendarDate) => window.liveDates.includes(date);
+    return missingByGame.flat().toSorted((first, second) => {
+      if (isLive(first.date) !== isLive(second.date)) return isLive(first.date) ? -1 : 1;
+      return first.date.localeCompare(second.date);
+    });
   }
 
   /** Generates, validates and publishes one game's puzzle for one date: published, or skipped with the reasons. */
@@ -63,12 +64,33 @@ export function createPuzzlePublishing(puzzles: PuzzleCatalog, makers: PuzzleMak
     return { game, date, status: "published" };
   }
 
+  /**
+   * Tries to publish one missing puzzle, recording what happened in the run: its outcome, or the error if generating it
+   * threw. True when it was published.
+   */
+  async function tryToPublishInto(
+    run: PublishingRun,
+    candidate: MissingPuzzle,
+    seeder: PuzzleSeeder,
+    usedKeysByGame: Map<GameSlug, ReadonlySet<string>>,
+  ): Promise<boolean> {
+    try {
+      const usedKeys = usedKeysByGame.get(candidate.game) ?? new Set(await puzzles.listRepeatKeys(candidate.game));
+      usedKeysByGame.set(candidate.game, usedKeys);
+      const outcome = await tryToPublish(candidate, seeder, usedKeys);
+      run.outcomes.push(outcome);
+      return outcome.status === "published";
+    } catch (cause) {
+      run.errors.push(new Error(`Publishing ${candidate.game} ${candidate.date} failed`, { cause }));
+      return false;
+    }
+  }
+
   return {
     /**
-     * Publishes the most needed missing puzzle in the window, trying the missing puzzles as a queue. A date that fails
-     * validation, or that the catalog refuses, is skipped for this run and its game's other dates move behind every
-     * other game's; a game whose generation throws is dropped for the run. So a failing date or game never holds up
-     * the others. At most `maxTries` dates are tried.
+     * Publishes the most needed missing puzzle in the window, trying the missing puzzles as a queue: when a date is
+     * skipped or throws, its game's other dates move behind every other game's (see `publishing-pace.ts`). At most
+     * `maxTries` dates are tried.
      */
     async publishNextPuzzle(window: PublishingWindow, seeder: PuzzleSeeder, maxTries: number): Promise<PublishingRun> {
       const run: PublishingRun = { outcomes: [], errors: [] };
@@ -79,21 +101,9 @@ export function createPuzzlePublishing(puzzles: PuzzleCatalog, makers: PuzzleMak
       for (let tries = 0; tries < maxTries; tries++) {
         const [next, ...rest] = queue;
         if (!next) break;
-        const ofThisGame = (candidate: MissingPuzzle) => candidate.game === next.game;
-        const ofOtherGames = (candidate: MissingPuzzle) => candidate.game !== next.game;
-        try {
-          // oxlint-disable-next-line no-await-in-loop -- read once per game, the first time the run tries it
-          const usedKeys = usedKeysByGame.get(next.game) ?? new Set(await puzzles.listRepeatKeys(next.game));
-          usedKeysByGame.set(next.game, usedKeys);
-          // oxlint-disable-next-line no-await-in-loop -- the run stops at the first puzzle it publishes
-          const outcome = await tryToPublish(next, seeder, usedKeys);
-          run.outcomes.push(outcome);
-          if (outcome.status === "published") break;
-          queue = [...rest.filter(ofOtherGames), ...rest.filter(ofThisGame)];
-        } catch (cause) {
-          run.errors.push(new Error(`Publishing ${next.game} failed`, { cause }));
-          queue = rest.filter(ofOtherGames);
-        }
+        // oxlint-disable-next-line no-await-in-loop -- the run stops at the first puzzle it publishes
+        if (await tryToPublishInto(run, next, seeder, usedKeysByGame)) break;
+        queue = [...rest.filter(({ game }) => game !== next.game), ...rest.filter(({ game }) => game === next.game)];
       }
       return run;
     },

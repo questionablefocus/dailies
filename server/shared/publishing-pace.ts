@@ -22,11 +22,14 @@ export interface PublishingWindow extends DateRange {
  * The games need one puzzle each a day, so 24 runs a day leave the rest for catching up: each game's new day 14 ahead
  * comes in the first runs after midnight UTC, and a new game's launch-day puzzle in the first run after it's deployed.
  *
- * A date that fails is skipped for the run and that game's other dates go behind every other game's, so a failing date
- * or game never holds up the rest; a run tries at most this many dates. A date that keeps failing is retried every
- * hour, and once it leaves the window its puzzle is never published: a gap in the archive that breaks streaks.
+ * A date that fails (fails validation, is refused by the catalog, or throws) is skipped for the run, and its game's
+ * other dates go behind every other game's, so the other games' dates are tried before the failing game's next one. A
+ * run tries at most one date per game, so even with every game but one failing, the healthy game gets a try every run.
+ * Once the other games are full, though, a failing game's dates take the rest of the run's tries, each costing a
+ * generation and validation. A date that keeps failing is retried every hour, and once it leaves the window its puzzle is never
+ * published: a gap in the archive that breaks streaks.
  */
-export const MAX_TRIES_PER_RUN = 3;
+export const MAX_TRIES_PER_RUN = games.length;
 
 /** How many hourly runs it takes to fill every game's empty publishing window, one puzzle a run. */
 export const RUNS_TO_FILL_WINDOW = (DAYS_BEHIND + 1 + DAYS_AHEAD) * games.length;
