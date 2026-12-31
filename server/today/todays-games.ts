@@ -1,6 +1,6 @@
 import { gameBySlug, type GameSlug, games } from "../../games/catalog";
 import type { PlayerContext } from "../players/player-identity";
-import { type PuzzleWithPlay, puzzlesWithPlays } from "../puzzles-with-plays";
+import { type PuzzleWithPlay, puzzlesWithPlaysBetween } from "../puzzles-with-plays";
 import type { Services } from "../services";
 import type { CalendarDate, DateRange } from "../shared/calendar-date";
 
@@ -35,12 +35,10 @@ async function todaysGame<G extends GameSlug>(
   services: Services,
   player: PlayerContext,
 ): Promise<TodaysGameFor<G>> {
-  const [published, recentPlays, playsOnTheDay] = await Promise.all([
-    services.puzzles.listPublished(slug, freeWindow.from, freeWindow.to),
-    services.plays.listBetween(player.playerId, slug, freeWindow),
+  const [recent, playsOnTheDay] = await Promise.all([
+    puzzlesWithPlaysBetween(services, player.playerId, slug, freeWindow),
     services.plays.listOnTheDay(player.playerId, slug),
   ]);
-  const recent = puzzlesWithPlays(published, recentPlays);
   const { name, tagline } = gameBySlug[slug];
   const game: TodaysGameOf<G> = {
     slug,

@@ -5,6 +5,7 @@ import {
   newPlayer,
   playerCookies,
   publishFixturePuzzle,
+  puzzleListText,
   requestAsPlayer,
   visibleText,
 } from "./support";
@@ -12,17 +13,14 @@ import {
 /** The tests' today is Wed 10 Mar 2027; Guesswork's first puzzle was on 28 Dec 2026. */
 const solvedInOne = (date: string) => ({ guesses: [fixtureAnswerOn(date)] });
 
-/** A month's list of puzzles as it looks, leaving out text only screen readers get. */
-function monthListText(html: string, label: string): string {
-  const list = html.match(new RegExp(`<ul aria-label="${label}".*?</ul>`, "s"))?.[0];
-  if (list === undefined) throw new Error(`No list labelled ${label}`);
-  return visibleText(list.replace(/<span class="sr-only">.*?<\/span>/gs, ""));
+/** Where the link a screen reader names `name` goes (its text, the parts hidden from screen readers left out). */
+function linkNamed(html: string, name: string): string | undefined {
+  const links = [...html.matchAll(/<a[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gs)];
+  return links.find(([, , text]) => spokenText(text!) === name)?.[1];
 }
 
-/** Where the link with this accessible label goes. */
-function linkLabelled(html: string, label: string): string | undefined {
-  const link = html.match(new RegExp(`<a[^>]*aria-label="${label}"[^>]*>`))?.[0];
-  return link?.match(/href="([^"]+)"/)?.[1];
+function spokenText(html: string): string {
+  return visibleText(html.replace(/<span aria-hidden="true">.*?<\/span>/gs, ""));
 }
 
 function linksIn(html: string): string[] {
@@ -46,7 +44,7 @@ describe("a game's archive", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(html).toContain("<title>Guesswork archive · March 2027 | Dailies</title>");
-    expect(monthListText(html, "Guesswork puzzles, March 2027")).toBe(
+    expect(puzzleListText(html, "Guesswork puzzles, March 2027")).toBe(
       "Today Play Thu In progress Tue 2 Mar Done Mon 1 Mar Play",
     );
     expect(linksIn(html)).toContain("/word-guess/2027-03-02");
@@ -59,9 +57,9 @@ describe("a game's archive", () => {
 
     const html = await player.page("/archive/word-guess/2027-02");
 
-    expect(monthListText(html, "Guesswork puzzles, February 2027")).toBe("Sun 14 Feb Play");
-    expect(linkLabelled(html, "Older: January 2027")).toBe("/archive/word-guess/2027-01");
-    expect(linkLabelled(html, "Newer: March 2027")).toBe("/archive/word-guess/2027-03");
+    expect(puzzleListText(html, "Guesswork puzzles, February 2027")).toBe("Sun 14 Feb Play");
+    expect(linkNamed(html, "Jan 2027, older")).toBe("/archive/word-guess/2027-01");
+    expect(linkNamed(html, "Mar 2027, newer")).toBe("/archive/word-guess/2027-03");
   });
 
   it("starts at the game's first puzzle and ends at the player's month, with no links beyond them", async () => {
@@ -70,8 +68,8 @@ describe("a game's archive", () => {
     const first = await player.page("/archive/word-guess/2026-12");
     const latest = await player.page("/archive/word-guess");
 
-    expect(first).not.toContain("Older:");
-    expect(latest).not.toContain("Newer:");
+    expect(first).not.toContain(", older<");
+    expect(latest).not.toContain(", newer<");
     expect(first).toContain("No puzzles this month.");
   });
 
@@ -82,7 +80,7 @@ describe("a game's archive", () => {
 
     const allMonths = html.slice(html.indexOf('<section aria-labelledby="all-months"'));
     expect(visibleText(allMonths.slice(0, allMonths.indexOf("</section>")))).toBe(
-      "All months 2027 Jan Feb Mar 2026 Dec",
+      "All months 2027 Jan 2027 Feb 2027 Mar 2027 2026 Dec 2026",
     );
     expect(allMonths).toMatch(/<a(?=[^>]*href="\/archive\/word-guess\/2027-01")(?=[^>]*aria-current="page")/);
   });
@@ -94,7 +92,7 @@ describe("a game's archive", () => {
 
     const html = await (await newPlayer()).page("/archive/word-guess");
 
-    expect(monthListText(html, "Guesswork puzzles, March 2027")).toBe("Yesterday Play");
+    expect(puzzleListText(html, "Guesswork puzzles, March 2027")).toBe("Yesterday Play");
   });
 
   it.each([
@@ -123,7 +121,8 @@ describe("a game's archive", () => {
 });
 
 describe("a game's archive, for a time zone spoofed ahead of every zone on Earth", () => {
-  // At 05:00 UTC on 31 Mar 2027 it's 31 Mar everywhere on Earth (19:00 at UTC+14); a raw +23:59 would make it 1 Apr.
+  // At 05:00 UTC on 31 Mar 2027 no zone on Earth has reached 1 Apr (it's 19:00 on 31 Mar at UTC+14, and still 30 Mar
+  // west of UTC−5); a raw +23:59 would make it 1 Apr.
   const spoofedAhead = playerCookies({ timeZone: "+23:59" });
 
   it("doesn't list or link a puzzle before its day, or open the next month", async () => {
@@ -134,7 +133,7 @@ describe("a game's archive, for a time zone spoofed ahead of every zone on Earth
     const nextMonth = await requestAsPlayer("/archive/word-guess/2027-04", spoofedAhead);
 
     const html = await thisMonth.text();
-    expect(monthListText(html, "Guesswork puzzles, March 2027")).toBe("Today Play");
+    expect(puzzleListText(html, "Guesswork puzzles, March 2027")).toBe("Today Play");
     expect(linksIn(html)).not.toContain("/word-guess/2027-04-01");
     expect(nextMonth.status).toBe(404);
   });

@@ -59,6 +59,11 @@ export function findGame(slug: string): Game | undefined {
   return games.find((game) => game.slug === slug);
 }
 
+/** The game a page's path names, if any. Page paths are case-insensitive: `/Target` is Target. */
+export function gameNamedBy(pathSegment: string | undefined): Game | undefined {
+  return findGame((pathSegment ?? "").toLowerCase());
+}
+
 /** The first day any game had a puzzle, as `YYYY-MM-DD`. */
 export function earliestFirstPuzzleDate(): string {
   return games.map((game) => game.firstPuzzleDate).reduce((earliest, date) => (date < earliest ? date : earliest));

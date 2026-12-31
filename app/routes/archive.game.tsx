@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { data } from "react-router";
 
-import { findGame } from "../../games/catalog";
+import { gameBySlug, gameNamedBy } from "../../games/catalog";
 import { recognisePlayer } from "../../server/api/player-request";
 import { archiveMonth } from "../../server/archive/archive-month";
 import { createServices } from "../../server/services";
@@ -21,7 +21,7 @@ export function headers(): HeadersInit {
  * A path that isn't a game, or a month the game had no puzzles in by the player's today, gets the site's 404.
  */
 export async function loader({ request, context, params }: Route.LoaderArgs) {
-  const game = findGame((params.game ?? "").toLowerCase());
+  const game = gameNamedBy(params.game);
   if (!game) throw data("Not a game", { status: 404 });
   if (params.month !== undefined && !isCalendarMonth(params.month)) throw data("Not a month", { status: 404 });
 
@@ -38,8 +38,8 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
 
 export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
   if (!loaderData) return [];
-  const { name } = findGame(loaderData.game)!;
-  const month = loaderData.month === null ? "" : ` · ${formatMonth(loaderData.month)}`;
+  const { name } = gameBySlug[loaderData.game];
+  const month = loaderData.launched ? ` · ${formatMonth(loaderData.month)}` : "";
   return [{ title: `${name} archive${month} | Dailies` }];
 }
 

@@ -17,6 +17,8 @@ import {
   playerIdFrom,
   publishFixturePuzzle,
   puzzleCatalog,
+  puzzleListSpoken,
+  puzzleListText,
   requestAsPlayer,
   solvingNumberCrossMovesOn,
   visibleText,
@@ -275,22 +277,6 @@ describe("home page", () => {
   });
 });
 
-function recentList(html: string, gameName: string): string {
-  const list = html.match(new RegExp(`<ul aria-label="Recent ${gameName} puzzles".*?</ul>`, "s"))?.[0];
-  if (list === undefined) throw new Error(`No recent puzzles list for ${gameName}`);
-  return list;
-}
-
-/** A game's recent puzzles list as it looks, leaving out text only screen readers get. */
-function recentListText(html: string, gameName: string): string {
-  return visibleText(recentList(html, gameName).replace(/<span class="sr-only">.*?<\/span>/gs, ""));
-}
-
-/** A game's recent puzzles list as a screen reader reads it, leaving out text hidden from it. */
-function recentListSpoken(html: string, gameName: string): string {
-  return visibleText(recentList(html, gameName).replace(/<span aria-hidden="true">.*?<\/span>/gs, ""));
-}
-
 describe("recent puzzles on the home page", () => {
   it("lists the last 7 days of each game, newest first, with how far the player got with each", async () => {
     await Promise.all(
@@ -308,10 +294,10 @@ describe("recent puzzles on the home page", () => {
 
     const html = await player.page("/");
 
-    expect(recentListText(html, "Guesswork")).toBe(
+    expect(puzzleListText(html, "Recent Guesswork puzzles")).toBe(
       "Today Play Yesterday Done Mon In progress Sun Play Sat Play Fri Play Thu Play",
     );
-    expect(recentListText(html, "Wordsmith")).toContain("Sun In progress");
+    expect(puzzleListText(html, "Recent Wordsmith puzzles")).toContain("Sun In progress");
     expect(html).toContain(`href="/word-guess/${daysFromToday(-1)}"`);
     expect(html).toContain(`href="/anagram/${daysFromToday(-6)}"`);
     expect(html).not.toContain(`/${daysFromToday(-7)}"`);
@@ -324,7 +310,9 @@ describe("recent puzzles on the home page", () => {
 
     const html = await player.page("/");
 
-    expect(recentListSpoken(html, "Guesswork")).toBe("Today, Wed 10 Mar Play Yesterday, Tue 9 Mar Play Mon 8 Mar Play");
+    expect(puzzleListSpoken(html, "Recent Guesswork puzzles")).toBe(
+      "Today, Wed 10 Mar Play Yesterday, Tue 9 Mar Play Mon 8 Mar Play",
+    );
   });
 
   it("skips days with no published puzzle", async () => {
@@ -333,7 +321,7 @@ describe("recent puzzles on the home page", () => {
 
     const html = await player.page("/");
 
-    expect(recentListText(html, "Guesswork")).toBe("Mon Play");
+    expect(puzzleListText(html, "Recent Guesswork puzzles")).toBe("Mon Play");
     expect(visibleText(html)).toContain("Wordsmith No puzzles yet.");
   });
 });
