@@ -1,4 +1,4 @@
-import type { FollowAnswer } from "../../server/social/social";
+import type { ChangeAnswer } from "../../server/social/social";
 
 /** What a Friends change answered: announced as an alert, in red, when it's a problem to fix, and politely otherwise. */
 export function FriendsAnswer({
@@ -6,7 +6,7 @@ export function FriendsAnswer({
   id,
   className = "",
 }: {
-  answer: FollowAnswer;
+  answer: ChangeAnswer;
   id?: string;
   className?: string;
 }) {

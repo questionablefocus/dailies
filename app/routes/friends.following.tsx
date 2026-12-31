@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { data, Link } from "react-router";
 
 import { createServices } from "../../server/services";
-import { type FollowAnswer, type FollowedPerson, NOT_IN_YOUR_LIST } from "../../server/social/social";
+import { type ChangeAnswer, type FollowedPerson, NOT_IN_YOUR_LIST } from "../../server/social/social";
 import { FollowingList } from "../friends/FollowingList";
 import { accountMakingTheChange, refuseUnknownFriendsChange } from "../friends/friends-guard.server";
 import { friendsVisitor, type SignedOutPage } from "../friends/friends-visitor.server";
@@ -20,7 +20,7 @@ export const shouldRevalidate = noReloadAfterAChange;
 type FollowingPageData =
   | SignedOutPage
   | { view: "not-started" }
-  | { view: "following"; people: FollowedPerson[]; answer?: FollowAnswer };
+  | { view: "following"; people: FollowedPerson[]; answer?: ChangeAnswer };
 
 export async function loader({ context }: Route.LoaderArgs): Promise<FollowingPageData> {
   const visitor = await friendsVisitor(context, (social, accountId) => social.following(accountId));

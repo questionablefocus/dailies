@@ -2,6 +2,8 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createFollowRepository } from "../server/social/follow-repository";
+import { FRIEND_CODE_PATTERN } from "../server/social/friend-codes";
+import { FOLLOW_CAPS } from "../server/social/social";
 import { Browser, onTheRealClock } from "./browser";
 import { answerTo, inFriendsAs, mainText, nextFriendCodesDrawnWillBe } from "./friends";
 
@@ -13,7 +15,16 @@ afterEach(() => vi.restoreAllMocks());
 
 /** The code the settings page shows. */
 function codeIn(settings: string): string | undefined {
-  return settings.match(/Your friend code ([A-Z0-9]{5}) /)?.[1];
+  return settings.split(" ").find((word) => FRIEND_CODE_PATTERN.test(word));
+}
+
+/** Moves every code the account gave up `ms` further into the past, as if that time had gone by. */
+async function timePasses(accountId: string, ms: number) {
+  await env.DB.prepare(
+    "UPDATE retired_friend_codes SET retired_at = strftime('%Y-%m-%dT%H:%M:%fZ', retired_at, ?) WHERE account_id = ?",
+  )
+    .bind(`-${ms / 1000} seconds`, accountId)
+    .run();
 }
 
 describe("renaming", () => {
@@ -37,7 +48,10 @@ describe("renaming", () => {
 
     expect(response.status).toBe(400);
     expect(mainText(html)).toContain("A name can't have an @, so it's never an email address.");
-    expect(html).toContain('value="sam@example.com"');
+    expect(html).toMatch(
+      /aria-invalid="true"[^>]*value="sam@example.com"|value="sam@example.com"[^>]*aria-invalid="true"/,
+    );
+    expect(mainText(html)).toContain("They see you as Sam .");
     expect(await sam.settings()).toContain("The name your friends see");
   });
 });
@@ -68,6 +82,31 @@ describe("New code", () => {
 
     expect(again.status).toBe(400);
     expect(await answerTo(again)).toContain("You can get a new code once an hour. Try again later.");
+  });
+
+  it("takes over a code's row when the code was given up before, over a year ago, by someone else", async () => {
+    const sam = await inFriendsAs("Sam");
+    const yearsAgo = new Date(Date.now() - 400 * DAY_MS).toISOString();
+    const retiredLongAgo = (code: string) =>
+      env.DB.prepare("INSERT INTO retired_friend_codes (code, account_id, retired_at) VALUES (?, 'someone-else', ?)")
+        .bind(code, yearsAgo)
+        .run();
+    await retiredLongAgo(sam.code);
+
+    const newCode = await sam.newCode();
+    const samsNewCode = codeIn(await answerTo(newCode))!;
+    await retiredLongAgo(samsNewCode);
+    const left = await sam.leave();
+    const rows = await env.DB.prepare("SELECT code, account_id FROM retired_friend_codes ORDER BY code").all<{
+      code: string;
+      account_id: string;
+    }>();
+
+    expect(newCode.status).toBe(200);
+    expect(left.status).toBe(200);
+    expect(rows.results).toEqual(
+      [sam.code, samsNewCode].toSorted().map((code) => ({ code, account_id: sam.accountId })),
+    );
   });
 
   it("never gives anyone a code given up within the year", async () => {
@@ -114,9 +153,7 @@ describe("leaving Friends", () => {
     await sam.leave();
 
     const tooSoon = await sam.browser.submitForm("/friends?index", { intent: "start", name: "Sam" });
-    await env.DB.prepare("UPDATE retired_friend_codes SET retired_at = ?")
-      .bind(new Date(Date.now() - DAY_MS - 60_000).toISOString())
-      .run();
+    await timePasses(sam.accountId, DAY_MS + 60_000);
     const aDayLater = await answerTo(await sam.browser.submitForm("/friends?index", { intent: "start", name: "Sam" }));
 
     expect(tooSoon.status).toBe(400);
@@ -125,18 +162,37 @@ describe("leaving Friends", () => {
     expect(aDayLater).not.toContain(sam.code);
   });
 
+  it("holds both limits through a leave-and-start loop", async () => {
+    const sam = await inFriendsAs("Sam");
+    const start = () => sam.browser.submitForm("/friends?index", { intent: "start", name: "Sam" });
+    await sam.newCode();
+    await sam.leave();
+
+    const startedRightAway = await start();
+    await timePasses(sam.accountId, 2 * 60 * 60 * 1000);
+    const startedHoursLater = await start();
+    await timePasses(sam.accountId, DAY_MS);
+    const startedADayLater = await start();
+    const newCodeAfterADay = await sam.newCode();
+    const anotherNewCode = await sam.newCode();
+
+    expect(startedRightAway.status).toBe(400);
+    expect(startedHoursLater.status).toBe(400);
+    expect(startedADayLater.status).toBe(200);
+    expect(newCodeAfterADay.status).toBe(200);
+    expect(anotherNewCode.status).toBe(400);
+  });
+
   it("leaves no follow behind when a follow lands after the follower left (another tab)", async () => {
     const sam = await inFriendsAs("Sam");
     const alex = await inFriendsAs("Alex");
     await alex.leave();
-    const caps = { mostFollowing: 100, mostFollowers: 500, mostFollowersEver: 600 };
-
     // The follow statement itself, as a follow already past Social's profile check would run it.
     const follow = await createFollowRepository(env.DB).follow(
       alex.accountId,
       { by: "code", code: sam.code },
       new Date().toISOString(),
-      caps,
+      FOLLOW_CAPS,
     );
     const follows = await env.DB.prepare("SELECT COUNT(*) AS count FROM follows").first<{ count: number }>();
 

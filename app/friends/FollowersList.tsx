@@ -1,14 +1,14 @@
 import { Form, Link, useNavigation } from "react-router";
 
-import type { FollowAnswer, Follower } from "../../server/social/social";
+import type { ChangeAnswer, Follower } from "../../server/social/social";
+import { CARD_CLASS, ROW_BUTTON_CLASS } from "./classes";
 import { FriendsAnswer } from "./FriendsAnswer";
-import { ROW_BUTTON_CLASS } from "./row-button";
 
 interface FollowersListProps {
   people: Follower[];
   page: number;
   more: boolean;
-  answer?: FollowAnswer;
+  answer?: ChangeAnswer;
 }
 
 /**
@@ -19,7 +19,7 @@ export function FollowersList({ people, page, more, answer }: FollowersListProps
   // A second tap while a change is on its way would only find it made.
   const submitting = useNavigation().state === "submitting";
   return (
-    <section className="rounded-lg border border-stone-200 bg-white p-4 shadow-sm">
+    <section className={CARD_CLASS}>
       {answer && <FriendsAnswer answer={answer} className="mb-3" />}
       {people.length === 0 ? (
         <p className="text-stone-600">

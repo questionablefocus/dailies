@@ -1,20 +1,21 @@
 import { Form, Link, useNavigation } from "react-router";
 
 import { MOST_TYPED_CODE_LENGTH } from "../../server/social/friend-codes";
-import type { FollowAnswer } from "../../server/social/social";
+import type { ChangeAnswer } from "../../server/social/social";
+import { CARD_CLASS } from "./classes";
 import { FriendsAnswer } from "./FriendsAnswer";
 
 /**
  * What following by code answered, with the code kept in the box when there's something to fix, and an ID of its own,
  * so each answer starts the box afresh even when it says the same as the one before.
  */
-export type FollowAnswerShown = FollowAnswer & { code: string; id: string };
+export type FollowAnswerShown = ChangeAnswer & { code: string; id: string };
 
 /** Following someone by their code, what that answered, and the ways to the people you follow and who follow you. */
 export function AddAFriend({ following, result }: { following: number; result?: FollowAnswerShown }) {
   const submitting = useNavigation().state === "submitting";
   return (
-    <section aria-labelledby="add-a-friend" className="rounded-lg border border-stone-200 bg-white p-4 shadow-sm">
+    <section aria-labelledby="add-a-friend" className={CARD_CLASS}>
       <h2 id="add-a-friend" className="font-semibold">
         Add a friend
       </h2>

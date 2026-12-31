@@ -35,31 +35,14 @@ export type Follow =
   | { outcome: "followed" | "already-following" | "refused"; displayName: string }
   | { outcome: "nobody" };
 
-/** Someone who stopped following the account: whether it follows them, and its followers, before they stopped. */
+/** Someone who stopped following the account: whether it follows them, and how many followers it has now. */
 export interface RemovedFollower {
   displayName: string;
   youFollowThem: boolean;
-  yourFollowers: number;
+  followersNow: number;
 }
 
-/** Which way a follow runs from the account: someone it follows, or someone who follows it. */
-type Direction = "following" | "follower";
-
 export function createFollowRepository(db: D1Database) {
-  /** Deletes the follow between the account and the person with `publicId`, the way `direction` says it runs. */
-  const deleteFollow = (accountId: string, publicId: string, direction: Direction) => {
-    const [yours, theirs] =
-      direction === "following"
-        ? ["follower_account_id", "followed_account_id"]
-        : ["followed_account_id", "follower_account_id"];
-    return db
-      .prepare(
-        `DELETE FROM follows WHERE ${yours} = ?1
-         AND ${theirs} = (SELECT account_id FROM friend_profiles WHERE public_id = ?2)`,
-      )
-      .bind(accountId, publicId);
-  };
-
   return {
     async countFollowing(accountId: string): Promise<number> {
       const row = await db
@@ -171,37 +154,50 @@ export function createFollowRepository(db: D1Database) {
              WHERE follows.follower_account_id = ?1 AND them.public_id = ?2`,
           )
           .bind(accountId, publicId),
-        deleteFollow(accountId, publicId, "following"),
+        db
+          .prepare(
+            `DELETE FROM follows WHERE follower_account_id = ?1
+             AND followed_account_id = (SELECT account_id FROM friend_profiles WHERE public_id = ?2)`,
+          )
+          .bind(accountId, publicId),
       ]);
       return found?.results[0]?.display_name;
     },
 
     /**
-     * Stops the person with `publicId` following the account. Returns their name, whether the account follows them and
-     * how many followers it had, as they stood before, or undefined if they didn't follow it.
+     * Stops the person with `publicId` following the account. Returns their name and whether the account follows them,
+     * and how many followers it has now, or undefined if they didn't follow it.
      */
     async removeFollower(accountId: string, publicId: string): Promise<RemovedFollower | undefined> {
-      const [found] = await db.batch<{ display_name: string; you_follow_them: number; your_followers: number }>([
+      const [found, , followers] = await db.batch<{
+        display_name?: string;
+        you_follow_them?: number;
+        count?: number;
+      }>([
         db
           .prepare(
             `SELECT them.display_name,
                EXISTS (SELECT 1 FROM follows WHERE follower_account_id = ?1 AND followed_account_id = them.account_id)
-                 AS you_follow_them,
-               (SELECT COUNT(*) FROM follows WHERE followed_account_id = ?1) AS your_followers
+                 AS you_follow_them
              FROM follows JOIN friend_profiles AS them ON them.account_id = follows.follower_account_id
              WHERE follows.followed_account_id = ?1 AND them.public_id = ?2`,
           )
           .bind(accountId, publicId),
-        deleteFollow(accountId, publicId, "follower"),
+        db
+          .prepare(
+            `DELETE FROM follows WHERE followed_account_id = ?1
+             AND follower_account_id = (SELECT account_id FROM friend_profiles WHERE public_id = ?2)`,
+          )
+          .bind(accountId, publicId),
+        db.prepare("SELECT COUNT(*) AS count FROM follows WHERE followed_account_id = ?").bind(accountId),
       ]);
       const them = found?.results[0];
-      return (
-        them && {
-          displayName: them.display_name,
-          youFollowThem: them.you_follow_them === 1,
-          yourFollowers: them.your_followers,
-        }
-      );
+      if (them?.display_name === undefined) return undefined;
+      return {
+        displayName: them.display_name,
+        youFollowThem: them.you_follow_them === 1,
+        followersNow: followers?.results[0]?.count ?? 0,
+      };
     },
   };
 }
