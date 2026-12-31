@@ -49,3 +49,17 @@ function startOfDayUtc(date: CalendarDate): number {
 export function datesBetween(from: CalendarDate, to: CalendarDate): CalendarDate[] {
   return Array.from({ length: Math.max(0, daysBetween(from, to) + 1) }, (_, offset) => addDays(from, offset));
 }
+
+/** Time zones on Earth run from UTC−12 to UTC+14. */
+const EARLIEST_UTC_OFFSET_HOURS = -12;
+const LATEST_UTC_OFFSET_HOURS = 14;
+const MILLISECONDS_PER_HOUR = 3_600_000;
+
+/**
+ * The dates that are today somewhere on Earth at this instant, in order: two or three, from the date in UTC−12 to the
+ * date in UTC+14.
+ */
+export function datesTodaySomewhere(now: Date): CalendarDate[] {
+  const dateAtOffset = (hours: number) => toCalendarDate(new Date(now.getTime() + hours * MILLISECONDS_PER_HOUR));
+  return datesBetween(dateAtOffset(EARLIEST_UTC_OFFSET_HOURS), dateAtOffset(LATEST_UTC_OFFSET_HOURS));
+}

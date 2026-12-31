@@ -1,8 +1,8 @@
 /**
- * Publishes puzzles to the local D1 database the same way production does: runs the Worker's scheduled handler
- * once for each day from `--from` (default today) to today, then again until today's window (the day before through
- * 14 days ahead) is full, since each run publishes at most a couple of puzzles per game. Safe to re-run. Exits
- * non-zero if any run fails, for example when PUZZLE_SEED_SECRET is missing.
+ * Publishes puzzles to the local D1 database the same way production does: runs the Worker's scheduled handler once
+ * per game for each day from `--from` (default today) to today, the runs it takes to publish each game's next day,
+ * then again until today's window (the day before through 14 days ahead) is full, since each run publishes one
+ * puzzle. Safe to re-run. Exits non-zero if any run fails, for example when PUZZLE_SEED_SECRET is missing.
  *
  *   pnpm puzzles:publish:local                     # yesterday (UTC) through 14 days ahead
  *   pnpm puzzles:publish:local --from 2026-12-28   # also backfill from a past date, e.g. to try the archive
@@ -14,6 +14,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
+import { games } from "../games/catalog";
 import { type CalendarDate, datesBetween, isCalendarDate, toCalendarDate } from "../server/shared/calendar-date";
 import { RUNS_TO_FILL_WINDOW } from "../server/shared/publishing-pace";
 
@@ -77,5 +78,8 @@ async function publishWithLocalWorker(days: CalendarDate[]) {
 
 const today = toCalendarDate(new Date());
 const { from, url } = readOptions(today);
-const runDays = [...datesBetween(from, today), ...Array<CalendarDate>(RUNS_TO_FILL_WINDOW - 1).fill(today)];
+const runDays = [
+  ...datesBetween(from, today).flatMap((day) => Array<CalendarDate>(games.length).fill(day)),
+  ...Array<CalendarDate>(RUNS_TO_FILL_WINDOW).fill(today),
+];
 await (url ? publishThrough(url, runDays) : publishWithLocalWorker(runDays));
