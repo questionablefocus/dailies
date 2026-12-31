@@ -1,8 +1,10 @@
 import { gameBySlug, type GameSlug, games } from "../../games/catalog";
 import type { PlayerContext } from "../players/player-identity";
-import { type PuzzleWithPlay, puzzlesWithPlaysBetween } from "../puzzles-with-plays";
+import type { PlaySummaryOf, StreakPlay } from "../plays/plays";
+import { type PuzzleWithPlay, withPlays } from "../puzzles-with-plays";
+import type { PublishedPuzzleSummary } from "../puzzles/puzzle-catalog";
 import type { Services } from "../services";
-import type { CalendarDate, DateRange } from "../shared/calendar-date";
+import type { CalendarDate } from "../shared/calendar-date";
 
 export interface TodaysGameOf<G extends GameSlug> {
   slug: G;
@@ -24,21 +26,34 @@ export type TodaysGame = TodaysGameFor<GameSlug>;
  * Each game with its puzzle for the player's today, the last week of puzzles, how far they've got with each, and
  * their current daily streak. Used by `GET /api/v1/games` and the home page.
  */
-export function todaysGames(services: Services, player: PlayerContext): Promise<TodaysGame[]> {
+export async function todaysGames(services: Services, player: PlayerContext): Promise<TodaysGame[]> {
   const freeWindow = services.access.freeWindow(player.today);
-  return Promise.all(games.map((game) => todaysGame(game.slug, freeWindow, services, player)));
+  const [publishedByGame, recentPlaysByGame, streakPlaysByGame] = await Promise.all([
+    services.puzzles.listAllPublished(freeWindow.from, freeWindow.to),
+    services.plays.listByPlayerSince(player.playerId, freeWindow.from),
+    services.plays.listStreakPlays(player.playerId),
+  ]);
+  return games.map((game) =>
+    todaysGame(
+      game.slug,
+      publishedByGame[game.slug],
+      recentPlaysByGame[game.slug],
+      streakPlaysByGame[game.slug],
+      services,
+      player,
+    ),
+  );
 }
 
-async function todaysGame<G extends GameSlug>(
+function todaysGame<G extends GameSlug>(
   slug: G,
-  freeWindow: DateRange,
+  published: readonly PublishedPuzzleSummary[],
+  recentPlays: readonly PlaySummaryOf<G>[],
+  streakPlays: readonly StreakPlay[],
   services: Services,
   player: PlayerContext,
-): Promise<TodaysGameFor<G>> {
-  const [recent, playsOnTheDay] = await Promise.all([
-    puzzlesWithPlaysBetween(services, player.playerId, slug, freeWindow),
-    services.plays.listOnTheDay(player.playerId, slug),
-  ]);
+): TodaysGameFor<G> {
+  const recent = withPlays(published, recentPlays);
   const { name, tagline } = gameBySlug[slug];
   const game: TodaysGameOf<G> = {
     slug,
@@ -46,7 +61,7 @@ async function todaysGame<G extends GameSlug>(
     tagline,
     today: { date: player.today, puzzle: recent[0]?.date === player.today ? recent[0] : null },
     recent,
-    currentStreak: services.stats.currentStreak(playsOnTheDay, player.today),
+    currentStreak: services.stats.currentStreak(streakPlays, player.today),
   };
   return game;
 }

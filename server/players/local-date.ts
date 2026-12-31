@@ -1,6 +1,6 @@
 import { type CalendarDate, calendarDateIn, toCalendarDate } from "../shared/calendar-date";
 import { legacyTimeZone, legacyTimeZoneCookieExpiryScript } from "./legacy-cookies";
-import { readCookie } from "./player-cookie";
+import { PLAYER_COOKIE_MAX_AGE_SECONDS, readCookie } from "./player-cookie";
 
 /** Cookie holding the browser's IANA time zone, set by a tiny inline script on every page. */
 export const TIME_ZONE_COOKIE = "__Host-dailies_tz";
@@ -69,4 +69,4 @@ function dateAtUtcOffset(now: Date, offsetHours: number): CalendarDate {
 }
 
 /** Inline script for the page head that keeps the time zone cookie up to date (and clears its old, unprefixed name). */
-export const timeZoneCookieScript = `document.cookie="${TIME_ZONE_COOKIE}="+encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)+";path=/;max-age=34560000;samesite=lax;secure";${legacyTimeZoneCookieExpiryScript}`;
+export const timeZoneCookieScript = `document.cookie="${TIME_ZONE_COOKIE}="+encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)+";path=/;max-age=${PLAYER_COOKIE_MAX_AGE_SECONDS};samesite=lax;secure";${legacyTimeZoneCookieExpiryScript}`;

@@ -139,6 +139,24 @@ describe("rate limits on first saves, which store a new player", () => {
     expect(refusal?.status).toBe(429);
   });
 
+  it("don't burn the first-save budget on invalid, empty, or unpublished saves", async () => {
+    const address = newClientAddress();
+    for (let attempt = 0; attempt < FIRST_SAVES_PER_ADDRESS.limit + 5; attempt++) {
+      // oxlint-disable-next-line no-await-in-loop -- sending rejected saves sequentially
+      const bad = await requestAsPlayer(
+        `/api/v1/games/sum-strike/puzzles/${today()}/play`,
+        playerCookies(),
+        { method: "PUT", body: JSON.stringify({ progress: { moves: [] }, localDate: today() }) },
+        address,
+      );
+      expect(bad.status).toBe(422);
+    }
+
+    const validFirstSave = await saveFrom(address, 1);
+
+    expect(validFirstSave.status).toBe(200);
+  });
+
   it("don't hold up players who have saved before from the same address", async () => {
     const address = newClientAddress();
     const regular = await newPlayer();

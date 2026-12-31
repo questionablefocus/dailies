@@ -1,5 +1,5 @@
-import type { GameSlug } from "../../games/catalog";
-import { gameRules, type OutcomeOf } from "../../games/rules";
+import { type GameSlug, games } from "../../games/catalog";
+import { gameRules, type OutcomeOf, type ProgressOf } from "../../games/rules";
 import { adapterFor, CorruptStoredDataError, type ProgressRejection, type ProgressState } from "../game-adapters";
 import type { CalendarDate, DateRange } from "../shared/calendar-date";
 import { newUlid } from "../shared/ulid";
@@ -12,13 +12,25 @@ import {
   type StoredPlaySummary,
 } from "./play-repository";
 
+export type { PlayStatus };
+
 export type Play = PlayRecord;
+
+/** A play of game `G`, with its progress, outcome and status normalized by that game's rules. */
+export type PlayOf<G extends GameSlug> = Omit<PlayRecord, "game" | "progress" | "outcome"> & {
+  game: G;
+  progress: ProgressOf<G>;
+  outcome: OutcomeOf<G>;
+};
 
 /** A stored play summary of game `G`, with its outcome and status read by that game's rules. */
 export type PlaySummaryOf<G extends GameSlug> = Omit<StoredPlaySummary, "game" | "outcome"> & {
   game: G;
   outcome: OutcomeOf<G>;
 };
+
+/** A player's normalized play summaries grouped by game, oldest puzzle first within each game. */
+export type PlaysByGame = { [G in GameSlug]: PlaySummaryOf<G>[] };
 
 /** What a daily streak needs from a play: its puzzle's date and whether it counted on the day. */
 export type StreakPlay = Pick<StoredPlaySummary, "puzzleDate" | "onTheDay">;
@@ -37,6 +49,16 @@ export interface ProgressToSave {
   snapshot: unknown;
   /** The player's local date when they made this progress. */
   localDate: CalendarDate;
+}
+
+export interface SaveProgressOptions {
+  /**
+   * Called immediately before writing a new or changed play. Return `false` to abort the write without saving
+   * (for example, when a first-save rate limit refuses a new player).
+   */
+  ensurePlayerStored?: () => Promise<boolean | void>;
+  /** Clock read right before the D1 write so `updatedAt` reflects when the write actually lands. */
+  clock?: () => Date;
 }
 
 export type SaveRejection = ProgressRejection | "conflict";
@@ -71,7 +93,8 @@ export type SaveResult =
   | { saved: true; play: Play }
   /** The saved play, which the progress didn't extend. */
   | { saved: false; reason: "progress_rewound"; play: Play }
-  | { saved: false; reason: Exclude<SaveRejection, "progress_rewound"> };
+  | { saved: false; reason: Exclude<SaveRejection, "progress_rewound"> }
+  | { saved: false; reason: "aborted" };
 
 /**
  * Plays application service: a player's progress and outcome on a puzzle. `writeOnOutcomeChange` lets another context
@@ -81,8 +104,13 @@ export function createPlays(db: D1Database, { writeOnOutcomeChange }: { writeOnO
   const repository = createPlayRepository(db);
 
   return {
-    find(playerId: string, puzzleId: string): Promise<Play | undefined> {
-      return repository.find(playerId, puzzleId);
+    /** A player's play of one puzzle, with its progress, outcome and status normalized by the game's rules. */
+    async findForPuzzle<G extends GameSlug>(
+      playerId: string,
+      puzzle: { id: string; game: G; definition: unknown },
+    ): Promise<PlayOf<G> | undefined> {
+      const stored = await repository.find(playerId, puzzle.id);
+      return stored && normalizePlay(puzzle, stored);
     },
 
     /** A player's play of one puzzle, with its outcome read by the game's rules. */
@@ -119,16 +147,32 @@ export function createPlays(db: D1Database, { writeOnOutcomeChange }: { writeOnO
       await repository.adopt(fromPlayerId, intoPlayerId, swaps);
     },
 
-    /** Every play of one game by a player, oldest puzzle first. */
-    async listByPlayer<G extends GameSlug>(playerId: string, game: G): Promise<PlaySummaryOf<G>[]> {
-      const stored = await repository.listSummariesByPlayer(playerId, game);
-      return stored.map((play) => withOutcomeOf(game, play));
+    /** Every play by a player across all games, grouped by game, oldest puzzle first. */
+    async listAllByPlayer(playerId: string): Promise<PlaysByGame> {
+      const stored = await repository.listAllSummariesByPlayer(playerId);
+      return groupByGame(stored);
     },
 
-    /** A player's plays of one game that counted toward the streak on the day, oldest puzzle first. */
-    async listOnTheDay<G extends GameSlug>(playerId: string, game: G): Promise<PlaySummaryOf<G>[]> {
-      const stored = await repository.listSummariesOnTheDay(playerId, game);
-      return stored.map((play) => withOutcomeOf(game, play));
+    /** A player's plays dated on or after `fromDate` across all games, grouped by game, oldest puzzle first. */
+    async listByPlayerSince(playerId: string, fromDate: CalendarDate): Promise<PlaysByGame> {
+      const stored = await repository.listSummariesByPlayerSince(playerId, fromDate);
+      return groupByGame(stored);
+    },
+
+    /** Every on-the-day puzzle date by a player across all games, grouped by game, read from the streak index alone. */
+    async listStreakPlays(playerId: string): Promise<Record<GameSlug, StreakPlay[]>> {
+      const rows = await repository.listStreakDatesByPlayer(playerId);
+      const bySlug = new Map<GameSlug, StreakPlay[]>();
+      for (const { game, puzzleDate } of rows) {
+        const list = bySlug.get(game);
+        const entry: StreakPlay = { puzzleDate, onTheDay: true };
+        if (list) list.push(entry);
+        else bySlug.set(game, [entry]);
+      }
+      return Object.fromEntries(games.map(({ slug }) => [slug, bySlug.get(slug) ?? []])) as Record<
+        GameSlug,
+        StreakPlay[]
+      >;
     },
 
     /** A player's plays of one game's puzzles dated in `dates`, oldest puzzle first. */
@@ -145,9 +189,13 @@ export function createPlays(db: D1Database, { writeOnOutcomeChange }: { writeOnO
 
     /**
      * Saves progress after re-checking it with the game's rules. Progress may only move forward. Progress that changes
-     * nothing (the same save again, from a retry or another tab) is answered as saved without writing.
+     * nothing (the same save again, from a retry or another tab) is answered as saved without writing or storing the
+     * player.
      */
-    async saveProgress(request: ProgressToSave, now: Date = new Date()): Promise<SaveResult> {
+    async saveProgress(
+      request: ProgressToSave,
+      { ensurePlayerStored, clock = () => new Date() }: SaveProgressOptions = {},
+    ): Promise<SaveResult> {
       const stored = await repository.find(request.playerId, request.puzzle.id);
       const check = adapterFor(request.puzzle.game).checkProgress(
         request.puzzle.definition,
@@ -157,19 +205,50 @@ export function createPlays(db: D1Database, { writeOnOutcomeChange }: { writeOnO
       if (!check.accepted) {
         if (check.reason !== "progress_rewound") return { saved: false, reason: check.reason };
         if (!stored) throw new Error("Only saved progress can be rewound");
-        return { saved: false, reason: check.reason, play: stored };
+        return { saved: false, reason: check.reason, play: normalizePlay(request.puzzle, stored) };
       }
 
-      const play = advancePlay(stored, request, check.state, now);
-      if (stored && changesNothing(stored, play)) return { saved: true, play: stored };
+      const nextStatus: PlayStatus = check.state.finished ? "finished" : "in_progress";
+      const nextOnTheDay =
+        (stored?.onTheDay ?? false) || (check.state.countsTowardStreak && request.localDate === request.puzzle.date);
+      if (
+        stored &&
+        changesNothing(stored, {
+          status: nextStatus,
+          progress: check.state.progress,
+          outcome: check.state.outcome,
+          onTheDay: nextOnTheDay,
+        })
+      ) {
+        return { saved: true, play: normalizePlay(request.puzzle, stored) };
+      }
+
+      if (ensurePlayerStored && (await ensurePlayerStored()) === false) {
+        return { saved: false, reason: "aborted" };
+      }
+
+      const play = advancePlay(stored, request, check.state, nextStatus, nextOnTheDay, clock());
       const change = outcomeChangeOf(play.game, stored, play);
       const alongside = change && writeOnOutcomeChange(change);
       const written = stored
-        ? await repository.update(play, stored.progress, alongside)
+        ? await repository.update(play, stored.version, alongside)
         : await repository.insert(play, alongside);
       return written ? { saved: true, play } : { saved: false, reason: "conflict" };
     },
   };
+}
+
+/** Normalizes a stored play's progress, outcome and status through its game's rules. */
+function normalizePlay<G extends GameSlug>(puzzle: { game: G; definition: unknown }, stored: PlayRecord): PlayOf<G> {
+  const rules = gameRules[puzzle.game];
+  const parsedPuzzle = rules.parsePuzzle(puzzle.definition);
+  if (parsedPuzzle === undefined) throw new CorruptStoredDataError("A published puzzle definition no longer parses");
+  const publicPuzzle = rules.publicDefinition(parsedPuzzle);
+  const progress = rules.parseStoredProgress(publicPuzzle, stored.progress);
+  if (progress === undefined) throw new CorruptStoredDataError("A saved play's progress no longer parses");
+  const outcome = rules.outcomeOf(publicPuzzle, progress);
+  const status: PlayStatus = rules.isFinished(outcome) ? "finished" : "in_progress";
+  return { ...stored, game: puzzle.game, progress, outcome, status };
 }
 
 /** The outcome change a save makes, read by the game's rules, or none when the outcome stays the same. */
@@ -215,27 +294,51 @@ function outcomeOf<G extends GameSlug>(game: G, outcome: unknown): OutcomeOf<G> 
   return parsed;
 }
 
-/** True when `advanced` has the same progress and on-the-day flag as `stored`, so writing it would change nothing. */
-function changesNothing(stored: Play, advanced: Play): boolean {
-  return advanced.onTheDay === stored.onTheDay && JSON.stringify(advanced.progress) === JSON.stringify(stored.progress);
+function groupByGame(rows: readonly StoredPlaySummary[]): PlaysByGame {
+  const bySlug = new Map<GameSlug, StoredPlaySummary[]>();
+  for (const row of rows) {
+    const list = bySlug.get(row.game);
+    if (list) list.push(row);
+    else bySlug.set(row.game, [row]);
+  }
+  return Object.fromEntries(
+    games.map(({ slug }) => [slug, (bySlug.get(slug) ?? []).map((row) => withOutcomeOf(slug, row))]),
+  ) as PlaysByGame;
 }
 
-function advancePlay(stored: Play | undefined, request: ProgressToSave, state: ProgressState, now: Date): Play {
+/** True when `next` has the same progress, outcome, status and on-the-day flag as `stored`. */
+function changesNothing(stored: Play, next: Pick<Play, "status" | "progress" | "outcome" | "onTheDay">): boolean {
+  return (
+    next.onTheDay === stored.onTheDay &&
+    next.status === stored.status &&
+    JSON.stringify(next.progress) === JSON.stringify(stored.progress) &&
+    JSON.stringify(next.outcome) === JSON.stringify(stored.outcome)
+  );
+}
+
+function advancePlay(
+  stored: Play | undefined,
+  request: ProgressToSave,
+  state: ProgressState,
+  status: PlayStatus,
+  onTheDay: boolean,
+  now: Date,
+): Play {
   const timestamp = now.toISOString();
-  const qualifiesOnTheDay = state.countsTowardStreak && request.localDate === request.puzzle.date;
   return {
     id: stored?.id ?? newUlid(now.getTime()),
     playerId: request.playerId,
     puzzleId: request.puzzle.id,
     game: request.puzzle.game,
     puzzleDate: request.puzzle.date,
-    status: state.finished ? "finished" : "in_progress",
+    status,
     progress: state.progress,
     outcome: state.outcome,
-    onTheDay: (stored?.onTheDay ?? false) || qualifiesOnTheDay,
+    onTheDay,
     startedAt: stored?.startedAt ?? timestamp,
     updatedAt: timestamp,
     finishedAt: stored?.finishedAt ?? (state.finished ? timestamp : null),
+    version: (stored?.version ?? 0) + 1,
   };
 }
 

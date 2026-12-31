@@ -22,7 +22,7 @@ import {
   type PublishingRun,
   type PuzzlePublishing,
 } from "../server/publishing/puzzle-publishing";
-import { createServices } from "../server/services";
+import { createPublishing } from "../server/publishing/scheduled-publishing";
 import { addDays, daysBetween, toCalendarDate } from "../server/shared/calendar-date";
 import { MAX_TRIES_PER_RUN, RUNS_TO_FILL_WINDOW } from "../server/shared/publishing-pace";
 import { bundledDataFiles } from "../server/word-lists";
@@ -523,7 +523,7 @@ describe("publishing the next puzzle in a window", () => {
   }
 
   it("publishes one puzzle a call, and nothing once no date is missing", async () => {
-    const runs = await publishTimes(createServices(env).publishing, MISSING + 1);
+    const runs = await publishTimes(createPublishing(env), MISSING + 1);
 
     expect(runs.slice(0, MISSING).map((run) => [run.errors, run.outcomes.map((outcome) => outcome.status)])).toEqual(
       Array.from({ length: MISSING }, () => [[], ["published"]]),

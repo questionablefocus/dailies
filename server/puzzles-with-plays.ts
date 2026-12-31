@@ -1,7 +1,6 @@
 import type { GameSlug } from "../games/catalog";
 import type { OutcomeOf } from "../games/rules";
-import type { PlayStatus } from "./plays/play-repository";
-import type { PlaySummaryOf } from "./plays/plays";
+import type { PlayStatus, PlaySummaryOf } from "./plays/plays";
 import type { PublishedPuzzleSummary } from "./puzzles/puzzle-catalog";
 import type { Services } from "./services";
 import type { CalendarDate, DateRange } from "./shared/calendar-date";
@@ -37,7 +36,8 @@ export async function puzzlesWithPlaysBetween<G extends GameSlug>(
   return withPlays(published, plays);
 }
 
-function withPlays<G extends GameSlug>(
+/** Pairs published puzzles (newest first) with a player's plays of them, matched by puzzle date. */
+export function withPlays<G extends GameSlug>(
   published: readonly PublishedPuzzleSummary[],
   plays: readonly PlaySummaryOf<G>[],
 ): PuzzleWithPlay<G>[] {

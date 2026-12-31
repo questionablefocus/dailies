@@ -34,6 +34,11 @@ export interface PublishedPuzzleSummary {
   number: number;
 }
 
+/** A published puzzle summary tagged with its game, for queries spanning every game. */
+export interface PublishedGamePuzzleSummary extends PublishedPuzzleSummary {
+  game: GameSlug;
+}
+
 export function createPuzzleRepository(db: D1Database) {
   return {
     /** Inserts all the puzzles in one transaction: if any of them conflicts with a published puzzle, none are. */
@@ -71,6 +76,14 @@ export function createPuzzleRepository(db: D1Database) {
         .bind(game, from, to)
         .all<{ puzzle_date: string; number: number }>();
       return results.map((row) => ({ date: row.puzzle_date, number: row.number }));
+    },
+
+    async listAllSummaries(from: CalendarDate, to: CalendarDate): Promise<PublishedGamePuzzleSummary[]> {
+      const { results } = await db
+        .prepare("SELECT game, puzzle_date, number FROM puzzles WHERE puzzle_date BETWEEN ? AND ? ORDER BY puzzle_date")
+        .bind(from, to)
+        .all<{ game: GameSlug; puzzle_date: string; number: number }>();
+      return results.map((row) => ({ game: row.game, date: row.puzzle_date, number: row.number }));
     },
 
     /** Read from the (game, repeat_key) index alone. */

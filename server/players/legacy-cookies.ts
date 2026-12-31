@@ -47,8 +47,8 @@ export async function legacyPlayerId(
 ): Promise<string | undefined> {
   const legacyId = readPlayerId(request, LEGACY_PLAYER_COOKIE);
   if (legacyId === undefined || legacyId === cookiePlayerId) return undefined;
-  if (!(await lookups.hasPlayedBefore(legacyId, PLAYER_COOKIE_CUTOVER))) return undefined;
   if (cookiePlayerId !== undefined && (await lookups.isStored(cookiePlayerId))) return undefined;
+  if (!(await lookups.hasPlayedBefore(legacyId, PLAYER_COOKIE_CUTOVER))) return undefined;
   return legacyId;
 }
 

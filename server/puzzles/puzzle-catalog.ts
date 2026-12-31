@@ -1,5 +1,5 @@
-import type { GameSlug } from "../../games/catalog";
-import { adapterFor } from "../game-adapters";
+import { type GameSlug, games } from "../../games/catalog";
+import { gameRules } from "../../games/rules";
 import { type CalendarDate, isCalendarDate } from "../shared/calendar-date";
 import { newUlid } from "../shared/ulid";
 import { puzzleNumber } from "./puzzle-number";
@@ -33,12 +33,21 @@ export type PublishResult =
 
 type PreparedPuzzle = { valid: true; puzzle: PuzzleToStore } | { valid: false; reason: PublishRejection };
 
+function parseDefinition<G extends GameSlug>(
+  game: G,
+  definition: unknown,
+): { definition: unknown; repeatKey: string } | undefined {
+  const rules = gameRules[game];
+  const puzzle = rules.parsePuzzle(definition);
+  return puzzle === undefined ? undefined : { definition: puzzle, repeatKey: rules.repeatKeyOf(puzzle) };
+}
+
 /** Checks a puzzle against the catalog's rules and gives it its ID, number and repeat key, ready to store. */
 function preparePuzzle(request: PuzzleToPublish, now: Date): PreparedPuzzle {
   if (!isCalendarDate(request.date)) return { valid: false, reason: "invalid_date" };
   const number = puzzleNumber(request.game, request.date);
   if (number < 1) return { valid: false, reason: "before_first_puzzle" };
-  const parsed = adapterFor(request.game).parseDefinition(request.definition);
+  const parsed = parseDefinition(request.game, request.definition);
   if (parsed === undefined) return { valid: false, reason: "invalid_definition" };
   const { definition, repeatKey } = parsed;
   const puzzle = {
@@ -94,6 +103,21 @@ export function createPuzzleCatalog(db: D1Database) {
     /** The date and number of each puzzle published for this game from `from` to `to` inclusive, oldest first. */
     listPublished(game: GameSlug, from: CalendarDate, to: CalendarDate): Promise<PublishedPuzzleSummary[]> {
       return repository.listSummaries(game, from, to);
+    },
+
+    /** Every game's published puzzles from `from` to `to` inclusive, grouped by game, oldest first. */
+    async listAllPublished(from: CalendarDate, to: CalendarDate): Promise<Record<GameSlug, PublishedPuzzleSummary[]>> {
+      const rows = await repository.listAllSummaries(from, to);
+      const bySlug = new Map<GameSlug, PublishedPuzzleSummary[]>();
+      for (const { game, date, number } of rows) {
+        const list = bySlug.get(game);
+        if (list) list.push({ date, number });
+        else bySlug.set(game, [{ date, number }]);
+      }
+      return Object.fromEntries(games.map(({ slug }) => [slug, bySlug.get(slug) ?? []])) as Record<
+        GameSlug,
+        PublishedPuzzleSummary[]
+      >;
     },
 
     /** The repeat key of every puzzle published for this game so far, so generators can avoid reusing them. */

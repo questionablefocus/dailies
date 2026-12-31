@@ -32,7 +32,9 @@ import {
   fixtureGoalWordsOn,
   fixtureNumberCrossPuzzleOn,
   newPlayer,
+  playerCookies,
   publishFixturePuzzle,
+  requestAsPlayer,
   solvingNumberCrossMovesOn,
   wrongNumberCrossMoveOn,
 } from "./support";
@@ -310,14 +312,29 @@ describe("Target plays saved with banked tries", () => {
     });
   });
 
-  it("keeps a solved play's solve: another one is refused", async () => {
+  it("keeps a solved play's solve: another one is refused with the normalized play", async () => {
     const player = await newPlayer();
     await storePlaySavedWithBankedTries(player.playerId, "solvedInTwoTries");
     const solveOnPar = { started: true, steps: puzzle803.solution };
 
+    const reloaded = await (await player.loadPuzzle("target", today())).json<{ play: PlayView }>();
     const response = await player.saveProgress("target", today(), solveOnPar);
 
+    expect(reloaded.play).toMatchObject({
+      status: "finished",
+      progress: {
+        started: true,
+        steps: [
+          { left: 0, operator: "*", right: 1 },
+          { left: 3, operator: "-", right: 5 },
+          { left: 6, operator: "+", right: 7 },
+        ],
+      },
+      outcome: { solved: true, numbersUsed: 4, par: 3 },
+    });
     expect(response.status).toBe(409);
+    expect(response.headers.get("set-cookie")).not.toBeNull();
+    expect(await response.json()).toEqual({ error: "progress_rewound", play: reloaded.play });
   });
 });
 
@@ -561,8 +578,76 @@ describe("the daily streak flag", () => {
       .first<{ puzzle_id: string }>();
     const stored = row && (await repository.find(player.playerId, row.puzzle_id));
     if (!stored?.onTheDay) throw new Error("Expected a play that counted on the day");
-    await repository.update({ ...stored, onTheDay: false }, stored.progress);
+    await repository.update({ ...stored, onTheDay: false }, stored.version);
 
     expect(await (await player.loadPuzzle("anagram", today())).json()).toMatchObject({ play: { onTheDay: true } });
+  });
+});
+
+describe("request hardening on PUT .../play", () => {
+  it("refuses bodies over 64 KiB with 413 without renewing the cookie", async () => {
+    const player = await newPlayer();
+    const oversized = JSON.stringify({
+      progress: { guesses: ["a".repeat(65 * 1024)] },
+      localDate: today(),
+    });
+
+    const response = await requestAsPlayer(
+      `/api/v1/games/word-guess/puzzles/${today()}/play`,
+      playerCookies({ playerId: player.playerId }),
+      { method: "PUT", body: oversized },
+      player.address,
+    );
+
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "payload_too_large" });
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it.each(["GET", "POST"] as const)(
+    "answers %s on .../play with JSON 405, Allow: PUT and private, no-store",
+    async (method) => {
+      const player = await newPlayer();
+
+      const response = await requestAsPlayer(
+        `/api/v1/games/word-guess/puzzles/${today()}/play`,
+        playerCookies({ playerId: player.playerId }),
+        { method },
+        player.address,
+      );
+
+      expect(response.status).toBe(405);
+      expect(response.headers.get("allow")).toBe("PUT");
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(await response.json()).toEqual({ error: "method_not_allowed" });
+    },
+  );
+
+  it("does not renew Set-Cookie on 400, 404 or 422 responses", async () => {
+    const player = await newPlayer();
+
+    const responses = await Promise.all([
+      player.saveProgress("word-guess", today(), { guesses: [] }, daysFromToday(-2)), // 400
+      player.saveProgress("anagram", daysFromToday(-1), { foundWords: ["acre"] }), // 404
+      player.saveProgress("word-guess", today(), { guesses: [] }), // 422
+    ]);
+
+    expect(responses.map((response) => response.status)).toEqual([400, 404, 422]);
+    expect(responses.map((response) => response.headers.get("set-cookie"))).toEqual([null, null, null]);
+  });
+
+  it("uses the play version column for optimistic locking", async () => {
+    const player = await newPlayer();
+    await playFrom(await player.saveProgress("word-guess", today(), { guesses: ["slate"] }));
+    const repository = createPlayRepository(env.DB);
+    const row = await env.DB.prepare("SELECT puzzle_id FROM plays WHERE player_id = ? AND game = 'word-guess'")
+      .bind(player.playerId)
+      .first<{ puzzle_id: string }>();
+    const stored = (await repository.find(player.playerId, row!.puzzle_id))!;
+
+    expect(stored.version).toBe(1);
+    expect(await repository.update({ ...stored, status: "in_progress" }, 999)).toBe(false);
+    expect(await repository.update({ ...stored, status: "in_progress" }, 1)).toBe(true);
+    expect((await repository.find(player.playerId, row!.puzzle_id))?.version).toBe(2);
   });
 });

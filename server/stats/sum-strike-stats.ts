@@ -1,7 +1,7 @@
 import { isMistakeFree } from "../../games/sum-strike/outcome";
 import type { PlaySummaryOf } from "../plays/plays";
 import type { GameStats } from "./game-stats";
-import { average, meanOf, percentage } from "./numbers";
+import { average, meanOf, percentage, solveStats } from "./numbers";
 import { countIn } from "./puzzle-tally";
 
 export interface SumStrikePlayerStats {
@@ -29,10 +29,10 @@ type SumStrikeTallyKey = "solved" | "mistakeFree" | "restarts";
 
 export const sumStrikeStats: GameStats<"sum-strike", SumStrikePlayerStats, SumStrikePuzzleStats, SumStrikeTallyKey> = {
   playerStats(plays) {
-    const solved = solvedPlays(plays);
+    const { solved, solveRate } = solveStats(plays);
     return {
       solved: solved.length,
-      solveRate: percentage(solved.length, plays.length),
+      solveRate,
       mistakeFreeSolves: solved.filter((play) => isMistakeFree(play.outcome)).length,
       averageRestarts: averageRestartsOf(plays),
     };
@@ -55,10 +55,6 @@ export const sumStrikeStats: GameStats<"sum-strike", SumStrikePlayerStats, SumSt
     };
   },
 };
-
-function solvedPlays(plays: readonly SumStrikePlay[]): SumStrikePlay[] {
-  return plays.filter((play) => play.outcome.solved);
-}
 
 function averageRestartsOf(plays: readonly SumStrikePlay[]): number {
   return average(plays.map((play) => play.outcome.restarts));
