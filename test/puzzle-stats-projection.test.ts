@@ -120,6 +120,12 @@ async function tallyVersionOf(puzzleId: string) {
   return row?.tally_version ?? null;
 }
 
+/**
+ * Each game's random plays make about a hundred saves and stats reads through the Worker, which took up to 5.3 s on a
+ * busy CI runner against Vitest's default 5 s; four times the slowest seen leaves room without hiding a hang.
+ */
+const RANDOM_PLAYS_TIMEOUT_MS = 20_000;
+
 describe("puzzle stats projection", () => {
   /** Saves that lost to another save of the same play, whose tally change the `changes()` gate must skip. */
   let conflicts = 0;
@@ -155,6 +161,7 @@ describe("puzzle stats projection", () => {
         expect(kept.players).toBe(6 * seed);
       }
     },
+    RANDOM_PLAYS_TIMEOUT_MS,
   );
 
   // Runs after the random plays above (a file's tests run in order), over every game's runs.
