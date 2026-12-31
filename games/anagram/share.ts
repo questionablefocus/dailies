@@ -9,17 +9,18 @@ const UNREACHED_SEGMENT = "⬜";
 
 /**
  * For example: "Wordsmith #12 ✅ 7/7 · Wordy · 23 words" once done (every goal word found) or "Wordsmith #12 · 4/7 ·
- * Wordy · 23 words" before, followed by a milestone bar "🟨🟨🟨⬜⬜⬜".
+ * Wordy · 23 words" before, with " · +3 bonus words" after once a bonus word is found, followed by a milestone bar
+ * "🟨🟨🟨⬜⬜⬜".
  */
 export function shareText(puzzleNumber: number, outcome: AnagramOutcome): string {
   const goal = `${outcome.goalWordsFound}/${GOAL_WORD_COUNT}`;
   const heading = isDone(outcome)
     ? `${GAME_NAME} #${puzzleNumber} ✅ ${goal}`
     : `${GAME_NAME} #${puzzleNumber} · ${goal}`;
-  const summary = [heading, findMilestone(outcome.milestone).name, pluralise(outcome.words, "word", "words")].join(
-    " · ",
-  );
-  return `${summary}\n${milestoneBar(outcome)}`;
+  const bonus =
+    outcome.bonusWordsFound > 0 ? [`+${pluralise(outcome.bonusWordsFound, "bonus word", "bonus words")}`] : [];
+  const summary = [heading, findMilestone(outcome.milestone).name, pluralise(outcome.words, "word", "words"), ...bonus];
+  return `${summary.join(" · ")}\n${milestoneBar(outcome)}`;
 }
 
 /** One segment per milestone after "Warming up", filled once reached. */

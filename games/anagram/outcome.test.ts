@@ -10,7 +10,7 @@ const wordsOutsideGoal = centralPuzzle.words.filter((word) => !goalWords.include
 
 describe("Wordsmith outcome", () => {
   it("summarises words, score, milestone, pangrams and goal words found", () => {
-    const outcome = outcomeOf(centralPuzzle, { foundWords: ["rental", "central"] });
+    const outcome = outcomeOf(centralPuzzle, { foundWords: ["rental", "central"], bonusWords: [] });
 
     expect(outcome).toEqual({
       words: 2,
@@ -18,28 +18,33 @@ describe("Wordsmith outcome", () => {
       milestone: "wordsmith",
       pangramsFound: 1,
       goalWordsFound: 2,
+      bonusWordsFound: 0,
     });
   });
 
   it("starts at Warming up with nothing found", () => {
-    expect(outcomeOf(centralPuzzle, { foundWords: [] })).toEqual({
+    expect(outcomeOf(centralPuzzle, { foundWords: [], bonusWords: [] })).toEqual({
       words: 0,
       score: 0,
       milestone: "warming-up",
       pangramsFound: 0,
       goalWordsFound: 0,
+      bonusWordsFound: 0,
     });
   });
 
   it("is done once every goal word is found, with words outside the goal still scoring", () => {
-    const outcome = outcomeOf(centralPuzzle, { foundWords: [...wordsOutsideGoal, ...goalWords] });
+    const outcome = outcomeOf(centralPuzzle, { foundWords: [...wordsOutsideGoal, ...goalWords], bonusWords: [] });
 
     expect(outcome).toMatchObject({ words: 9, score: 39, milestone: "every-word", goalWordsFound: 7 });
     expect(isDone(outcome)).toBe(true);
   });
 
   it("isn't done with words outside the goal, however many", () => {
-    const outcome = outcomeOf(centralPuzzle, { foundWords: [...wordsOutsideGoal, ...goalWords.slice(1)] });
+    const outcome = outcomeOf(centralPuzzle, {
+      foundWords: [...wordsOutsideGoal, ...goalWords.slice(1)],
+      bonusWords: [],
+    });
 
     expect(outcome).toMatchObject({ goalWordsFound: 6 });
     expect(isDone(outcome)).toBe(false);
@@ -48,14 +53,14 @@ describe("Wordsmith outcome", () => {
 
 describe("Wordsmith finishing the day", () => {
   it("finishes and counts toward the streak once every goal word is found", () => {
-    const outcome = outcomeOf(centralPuzzle, { foundWords: goalWords });
+    const outcome = outcomeOf(centralPuzzle, { foundWords: goalWords, bonusWords: [] });
 
     expect(isFinished(outcome)).toBe(true);
     expect(countsTowardStreak(outcome)).toBe(true);
   });
 
   it("doesn't finish or count before then, whatever the milestone", () => {
-    const outcome = outcomeOf(centralPuzzle, { foundWords: goalWords.slice(1) });
+    const outcome = outcomeOf(centralPuzzle, { foundWords: goalWords.slice(1), bonusWords: [] });
 
     expect(outcome.milestone).toBe("lexicon");
     expect(isFinished(outcome)).toBe(false);
@@ -64,16 +69,24 @@ describe("Wordsmith finishing the day", () => {
 });
 
 describe("Wordsmith stored outcomes", () => {
-  it("reads an outcome with goal progress", () => {
+  it("reads an outcome with goal progress and bonus words", () => {
     const stored = {
       words: 7,
       score: 37,
       milestone: "lexicon",
       pangramsFound: 1,
       goalWordsFound: 7,
+      bonusWordsFound: 2,
     } as const;
 
     expect(parseOutcome(stored)).toEqual(stored);
+  });
+
+  it("reads an outcome saved before bonus words as having found none", () => {
+    const before = { words: 7, score: 37, milestone: "lexicon", pangramsFound: 1, goalWordsFound: 7 };
+
+    expect(parseOutcome(before)).toEqual({ ...before, bonusWordsFound: 0 });
+    expect(parseOutcome({ ...before, bonusWordsFound: -1 })).toBeUndefined();
   });
 
   it("refuses goal progress that isn't a count of up to 7 words", () => {
@@ -88,8 +101,8 @@ describe("Wordsmith stored outcomes", () => {
     const before = { words: 2, score: 15, milestone: "wordy", pangramsFound: 1 };
     const everyWord = { words: 9, score: 39, milestone: "every-word", pangramsFound: 1 };
 
-    expect(parseOutcome(before)).toEqual({ ...before, goalWordsFound: 0 });
-    expect(parseOutcome(everyWord)).toEqual({ ...everyWord, goalWordsFound: 7 });
+    expect(parseOutcome(before)).toEqual({ ...before, goalWordsFound: 0, bonusWordsFound: 0 });
+    expect(parseOutcome(everyWord)).toEqual({ ...everyWord, goalWordsFound: 7, bonusWordsFound: 0 });
   });
 
   it.each([

@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { MAX_BONUS_WORDS } from "../../games/anagram/progress";
 import type { AnagramPuzzle } from "../../games/anagram/puzzle";
 import { type AnagramWordSources, findPlayablePuzzles, findPoolPuzzleProblems } from "../anagram/build-pool";
 import {
@@ -52,6 +53,11 @@ describe("the Wordsmith puzzle pool", () => {
 
   it("has years of daily puzzles", () => {
     expect(pool.letterSets.length).toBeGreaterThan(5 * 365);
+  });
+
+  it("gives no puzzle more bonus words than progress can hold", () => {
+    const overTheCap = expectedPuzzles.filter((puzzle) => puzzle.bonusWords.length > MAX_BONUS_WORDS);
+    expect(overTheCap.map((puzzle) => puzzle.letters.join(""))).toEqual([]);
   });
 
   it("clears a failed shard load so a later lookup can retry", async () => {
