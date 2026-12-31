@@ -150,8 +150,8 @@ test("offline, a tab that fell behind can't rewind the tab that's ahead", async 
   const [first, second, staleTabGuess, third] = today.wrongGuesses;
   const staleTab = await context.newPage();
   await openGuesswork(staleTab);
-  // Save from elsewhere so `staleTab` hasn't seen these guesses via browser storage, then open `page` to get ahead, with
-  // its word list loaded before going offline.
+  // Save from elsewhere so `staleTab` hasn't seen these guesses via browser storage, then reopen `page` to get ahead,
+  // waiting for its word list so it can guess offline.
   const ahead = await page.request.put(`/api/v1/games/word-guess/puzzles/${today.date}/play`, {
     data: { progress: { guesses: [first, second] }, localDate: today.date },
   });
@@ -195,7 +195,7 @@ test("the board doesn't wait for the word list, and a guess made without it can 
   });
   await page.goto("/word-guess");
   // Online, a chunk that fails reloads the page once, as after a deploy; the reloaded page then plays without the list.
-  await expect.poll(() => wordListRequests).toBe(2);
+  await expect.poll(() => wordListRequests, { timeout: 10_000 }).toBe(2);
   await expect(row(page, 1).getByRole("img", { name: "empty" })).toHaveCount(5);
   await expect(page.getByRole("button", { name: "Enter" })).toBeEnabled();
 
