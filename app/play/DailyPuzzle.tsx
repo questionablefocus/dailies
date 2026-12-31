@@ -1,11 +1,10 @@
 import { Link } from "react-router";
 
 import { gameBySlug, type GameSlug } from "../../games/catalog";
-import { gameRules } from "../../games/rules";
 import { monthOf } from "../../server/shared/calendar-month";
 import { archiveMonthPath } from "../archive/archive-paths";
 import { formatShortPuzzleDate } from "../components/puzzle-date";
-import { gameComponent } from "../games/game-components";
+import type { GameBundle } from "../games/game-ui";
 import { GameIcon } from "../games/icons";
 import { useTodayInThisBrowser } from "../hooks/useTodayInThisBrowser";
 import type { DailyPuzzlePage } from "./daily-puzzle.server";
@@ -14,14 +13,14 @@ import { HowToPlay } from "./HowToPlay";
 import { SavedProgress } from "./SavedProgress";
 
 /**
- * A daily puzzle page: its heading ("Wordsmith · 30 Dec"), the game (from `game-components.ts`) with the player's progress
- * saved, how everyone did once the player's play counts, and a link to the game's archive for the puzzle's month.
+ * A daily puzzle page: its heading ("Wordsmith · 30 Dec"), the game (from its lazy bundle in `game-components.ts`) with
+ * the player's progress saved, how everyone did once the player's play counts, and a link to the game's archive for the
+ * puzzle's month.
  */
-export function DailyPuzzle<G extends GameSlug>({ page }: { page: DailyPuzzlePage<G> }) {
+export function DailyPuzzle<G extends GameSlug>({ page, bundle }: { page: DailyPuzzlePage<G>; bundle: GameBundle<G> }) {
   useTodayInThisBrowser({ followsToday: page.isTodayPage, date: page.date });
   const { name } = gameBySlug[page.game];
-  const rules = gameRules[page.game];
-  const Game = gameComponent(page.game);
+  const { Game, rules, Rules, PuzzleStatsDetail } = bundle;
 
   return (
     <>
@@ -33,7 +32,7 @@ export function DailyPuzzle<G extends GameSlug>({ page }: { page: DailyPuzzlePag
             <span className="font-normal text-stone-500">{`· ${formatShortPuzzleDate(page.date)}`}</span>
           </span>
         </h1>
-        <HowToPlay game={page.game} />
+        <HowToPlay game={page.game} Rules={Rules} />
       </div>
       <SavedProgress rules={rules} date={page.date} puzzle={page.puzzle} serverProgress={page.progress}>
         {({ progress, onProgress, confirmedPlayCounts }) => (
@@ -45,7 +44,12 @@ export function DailyPuzzle<G extends GameSlug>({ page }: { page: DailyPuzzlePag
               progress={progress}
               onProgress={onProgress}
             />
-            <HowEveryoneDid game={page.game} date={page.date} confirmedPlayCounts={confirmedPlayCounts} />
+            <HowEveryoneDid
+              game={page.game}
+              date={page.date}
+              confirmedPlayCounts={confirmedPlayCounts}
+              PuzzleStatsDetail={PuzzleStatsDetail}
+            />
           </>
         )}
       </SavedProgress>

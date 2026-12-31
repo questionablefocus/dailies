@@ -1,6 +1,6 @@
 import { data } from "react-router";
 
-import { loadGameComponent } from "~/games/game-components";
+import { type GameBundleRenderer, gameBundleRenderers, loadGameBundle } from "~/games/game-components";
 import { loadDailyPuzzleInBrowser } from "~/play/daily-puzzle-client-loader";
 import { dailyPuzzleMeta, type DailyPuzzlePageSummary } from "~/play/daily-puzzle-meta";
 import { type DailyPuzzlePage, dailyPuzzleHeaders, loadDailyPuzzle } from "~/play/daily-puzzle.server";
@@ -26,7 +26,7 @@ export function loader({ request, params, context }: Route.LoaderArgs) {
 // hydration reaches it.
 if (typeof document !== "undefined") {
   const game = gameNamedBy(window.location.pathname.split("/")[1]);
-  if (game) void loadGameComponent(game.slug).catch(() => undefined);
+  if (game) void loadGameBundle(game.slug).catch(() => undefined);
 }
 
 /**
@@ -35,7 +35,7 @@ if (typeof document !== "undefined") {
  */
 export async function clientLoader(args: Route.ClientLoaderArgs) {
   const game = gameNamedBy(args.params.game);
-  const gameLoaded = game ? loadGameComponent(game.slug).catch(() => undefined) : undefined;
+  const gameLoaded = game ? loadGameBundle(game.slug).catch(() => undefined) : undefined;
   const page = await loadDailyPuzzleInBrowser(args);
   await gameLoaded;
   return page;
@@ -64,7 +64,12 @@ function pageSummary(
 }
 
 export default function GamePage({ loaderData: page }: Route.ComponentProps) {
-  return <DailyPuzzle page={page} />;
+  return <LoadedDailyPuzzle page={page} />;
+}
+
+function LoadedDailyPuzzle<G extends GameSlug>({ page }: { page: DailyPuzzlePage<G> }) {
+  const WithBundle: GameBundleRenderer<G> = gameBundleRenderers[page.game];
+  return <WithBundle>{(bundle) => <DailyPuzzle page={page} bundle={bundle} />}</WithBundle>;
 }
 
 export function ErrorBoundary({ error, params }: Route.ErrorBoundaryProps) {

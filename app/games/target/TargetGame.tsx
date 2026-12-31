@@ -7,14 +7,17 @@ import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import { ShareButton } from "~/components/ShareButton";
 import { useIsHydrated } from "~/hooks/useIsHydrated";
 
+import { targetRules } from "../../../games/target";
 import { isFinished, outcomeOf } from "../../../games/target/outcome";
 import type { PublicTargetPuzzle } from "../../../games/target/puzzle";
 import { shareText } from "../../../games/target/share";
 import { OPERATORS, workThrough } from "../../../games/target/steps";
-import type { GameProps } from "../game-ui";
+import type { GameBundle, GameProps } from "../game-ui";
 import { NumberTiles } from "./NumberTiles";
 import { OperatorKeys } from "./OperatorKeys";
+import { TargetPuzzleStats } from "./PuzzleStats";
 import { ResultPanel } from "./ResultPanel";
+import { TargetRules } from "./Rules";
 import { targetUi } from "./ui";
 import { useTargetTry } from "./useTargetTry";
 import { WorkingLines } from "./WorkingLines";
@@ -93,3 +96,10 @@ function TargetHeader({ puzzle }: { puzzle: PublicTargetPuzzle }) {
     </div>
   );
 }
+
+export const targetBundle: GameBundle<"target"> = {
+  Game: TargetGame,
+  rules: targetRules,
+  Rules: TargetRules,
+  PuzzleStatsDetail: TargetPuzzleStats,
+};

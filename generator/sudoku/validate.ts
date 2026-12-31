@@ -3,7 +3,7 @@ import type { CalendarDate } from "../../server/shared/calendar-date";
 import type { SudokuPool } from "./pool";
 
 export const SHAPE_PROBLEM =
-  "definition must be 81 givens, a solution that fills the grid and agrees with them, and a difficulty";
+  "definition must be 81 givens with at least one empty cell, a solution that fills the grid and agrees with them, and a difficulty";
 
 export interface SudokuValidationContext {
   pool: SudokuPool;
@@ -28,7 +28,6 @@ export function validateSudokuPuzzleFromPool(
   if (puzzle.difficulty !== dayDifficulty) {
     problems.push(`${date} is for ${dayDifficulty} puzzles, not ${puzzle.difficulty}`);
   }
-  if (!puzzle.givens.includes("0")) problems.push("every cell is a given");
   if (usedRepeatKeys.has(puzzle.givens)) problems.push("givens used before");
   if (puzzle.difficulty === pool.difficulty) {
     const line = pool.lineFor(puzzle.givens);

@@ -50,13 +50,14 @@ const GIVENS = new RegExp(`^[0-9]{${CELL_COUNT}}$`);
 const SOLUTION = new RegExp(`^[1-9]{${CELL_COUNT}}$`);
 
 /**
- * Reads a stored or submitted definition, returning it only if it is a Sudoku puzzle: givens and a solution of the
- * right shape, a solution that fills every row, column and box with 1–9, and givens that agree with it.
+ * Reads a stored or submitted definition, returning it only if it is a Sudoku puzzle: givens with at least one empty
+ * cell and a solution of the right shape, a solution that fills every row, column and box with 1–9, and givens that
+ * agree with it.
  */
 export function parsePuzzle(definition: unknown): SudokuPuzzle | undefined {
   if (!isRecord(definition)) return undefined;
   const { givens, solution, difficulty } = definition;
-  if (typeof givens !== "string" || !GIVENS.test(givens)) return undefined;
+  if (typeof givens !== "string" || !GIVENS.test(givens) || !givens.includes("0")) return undefined;
   if (typeof solution !== "string" || !SOLUTION.test(solution) || !isCompleteGrid(solution)) return undefined;
   if (!agreesWithSolution(givens, solution) || !isDifficulty(difficulty)) return undefined;
   return { givens, solution, difficulty };

@@ -1,5 +1,5 @@
 import { isIntBetween, isRecord } from "../parse";
-import { isStepList, normaliseStep, type Step } from "./steps";
+import { isStepList, normaliseStep, playTry, type Step } from "./steps";
 
 /** A published Target puzzle. Stored as JSON in `puzzles.definition`. */
 export interface TargetPuzzle {
@@ -32,7 +32,10 @@ export const MAX_TARGET = 999;
 /** No starting number is above 100, so even the product of all six stays an exact whole number. */
 export const MAX_STARTING_NUMBER = 100;
 
-/** Reads a stored or submitted definition, returning it only if it has the shape of a Target puzzle. */
+/**
+ * Reads a stored or submitted definition, returning it only if it is a valid Target puzzle whose solution makes the
+ * target in `par` numbers.
+ */
 export function parsePuzzle(definition: unknown): TargetPuzzle | undefined {
   if (!isRecord(definition)) return undefined;
   const { numbers, target, par, solution } = definition;
@@ -40,7 +43,10 @@ export function parsePuzzle(definition: unknown): TargetPuzzle | undefined {
   if (!isIntBetween(target, MIN_TARGET, MAX_TARGET)) return undefined;
   if (!isIntBetween(par, MIN_PAR, NUMBER_COUNT)) return undefined;
   if (!isStepList(solution)) return undefined;
-  return { numbers: [...numbers], target, par, solution: solution.map(normaliseStep) };
+  const parsed: TargetPuzzle = { numbers: [...numbers], target, par, solution: solution.map(normaliseStep) };
+  const played = playTry(parsed, parsed.solution);
+  if (!played.accepted || !played.result.reachedTarget || played.result.numbersUsed !== par) return undefined;
+  return parsed;
 }
 
 /**

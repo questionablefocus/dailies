@@ -1,71 +1,12 @@
-import { BarChart } from "../../components/BarChart";
-import { StatTiles } from "../../components/StatTiles";
 import type { GameUi } from "../game-ui";
 import { GuessworkIcon } from "./Icon";
-import { GuessworkRules } from "./Rules";
-import { FEEDBACK_COLOURS } from "./tileStyles";
 
-const OTHER_PLAYERS_BAR = "bg-slate-200 text-slate-900";
-
-/** Guesswork's UI for pages outside the game: green, yellow and slate, like its board. */
-export const guessworkUi: GameUi<"word-guess"> = {
+/** Guesswork's theme and icon for shared pages: green, yellow and slate, like its board. */
+export const guessworkUi: GameUi = {
   theme: {
     text: "text-green-800",
     fill: "bg-green-700 text-white",
     soft: "bg-yellow-100 text-yellow-900",
   },
-
   Icon: GuessworkIcon,
-
-  Rules: GuessworkRules,
-
-  PuzzleStatsDetail({ stats, yourOutcome }) {
-    const yourBucket = yourOutcome && (yourOutcome.solved ? String(yourOutcome.guesses) : "X");
-    return (
-      <>
-        <StatTiles
-          tiles={[
-            ["Players", stats.players],
-            ["Solved %", stats.solveRate],
-          ]}
-        />
-        <h3 className="mt-4 mb-2 text-sm font-semibold text-stone-700">Guesses taken (% of finished players)</h3>
-        <BarChart
-          label="Everyone's guesses taken"
-          max={100}
-          yoursColour={FEEDBACK_COLOURS.correct}
-          bars={Object.entries(stats.guessDistributionShare).map(([guesses, share]) => ({
-            label: guesses,
-            value: share,
-            colour: OTHER_PLAYERS_BAR,
-            yours: guesses === yourBucket,
-          }))}
-        />
-      </>
-    );
-  },
-
-  PlayerStatsDetail({ stats }) {
-    return (
-      <>
-        <StatTiles
-          tiles={[
-            ["Wins", stats.wins],
-            ["Win %", stats.winPercentage],
-            ["Current win streak", stats.currentWinStreak],
-            ["Best win streak", stats.bestWinStreak],
-          ]}
-        />
-        <h3 className="mt-4 mb-2 text-sm font-semibold text-stone-700">Guess distribution</h3>
-        <BarChart
-          label="Guess distribution"
-          bars={Object.entries(stats.guessDistribution).map(([guesses, count]) => ({
-            label: guesses,
-            value: count,
-            colour: guesses === "X" ? FEEDBACK_COLOURS.absent : FEEDBACK_COLOURS.correct,
-          }))}
-        />
-      </>
-    );
-  },
 };

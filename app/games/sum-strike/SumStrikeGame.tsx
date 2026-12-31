@@ -5,10 +5,13 @@ import { usePhysicalKeyboard } from "~/components/physical-keyboard";
 import type { GridHandle } from "~/components/roving-grid";
 import { useIsHydrated } from "~/hooks/useIsHydrated";
 
+import { sumStrikeRules } from "../../../games/sum-strike";
 import { shareText } from "../../../games/sum-strike/share";
-import type { GameProps } from "../game-ui";
+import type { GameBundle, GameProps } from "../game-ui";
 import { Grid } from "./Grid";
 import { ModeToggle } from "./ModeToggle";
+import { SumStrikePuzzleStats } from "./PuzzleStats";
+import { SumStrikeRules } from "./Rules";
 import { sumStrikeLook } from "./ui";
 import { useSumStrikeGame } from "./useSumStrikeGame";
 
@@ -51,3 +54,10 @@ export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
     />
   );
 }
+
+export const sumStrikeBundle: GameBundle<"sum-strike"> = {
+  Game: SumStrikeGame,
+  rules: sumStrikeRules,
+  Rules: SumStrikeRules,
+  PuzzleStatsDetail: SumStrikePuzzleStats,
+};

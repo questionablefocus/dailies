@@ -1,9 +1,8 @@
-import { useEffect, useId, useRef } from "react";
+import { type ComponentType, useEffect, useId, useRef } from "react";
 
 import { GameButton } from "~/components/GameButton";
 
 import { gameBySlug, type GameSlug } from "../../games/catalog";
-import { gameUis } from "../games";
 import { hasSeenHowToPlay, rememberSeenHowToPlay } from "./seen-how-to-play";
 
 /**
@@ -11,12 +10,11 @@ import { hasSeenHowToPlay, rememberSeenHowToPlay } from "./seen-how-to-play";
  * player's first visit to the game, then only when asked for. A native `<dialog>` moves focus in and back out,
  * closes on Escape and keeps the page behind it inert; keys pressed in it don't reach the game.
  */
-export function HowToPlay({ game }: { game: GameSlug }) {
+export function HowToPlay({ game, Rules }: { game: GameSlug; Rules: ComponentType }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const autoOpenedFor = useRef<GameSlug>(undefined);
   const titleId = useId();
   const { name } = gameBySlug[game];
-  const { Rules } = gameUis[game];
 
   const openDialog = () => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();

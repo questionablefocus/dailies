@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parsePuzzle, repeatKeyOf } from "./puzzle";
-import { puzzle803 } from "./test-puzzles";
+import { puzzle803, step } from "./test-puzzles";
 
 describe("Reading a Target puzzle definition", () => {
   it("accepts six numbers, a target from 101 to 999, a par and solution steps", () => {
@@ -33,6 +33,9 @@ describe("Reading a Target puzzle definition", () => {
     ["a par of 1", { ...puzzle803, par: 1 }],
     ["a par over six", { ...puzzle803, par: 7 }],
     ["no solution", { ...puzzle803, solution: [] }],
+    ["a solution that doesn't make the target", { ...puzzle803, target: 804 }],
+    ["a solution the rules refuse", { ...puzzle803, solution: [step(0, "*", 0)] }],
+    ["a solution that doesn't use par numbers", { ...puzzle803, par: 4 }],
     ["an unknown operator", { ...puzzle803, solution: [{ left: 0, operator: "^", right: 1 }] }],
     ["a step without a number id", { ...puzzle803, solution: [{ left: "100", operator: "+", right: 1 }] }],
     ["not an object", "803"],

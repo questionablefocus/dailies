@@ -3,7 +3,7 @@ import { isIntBetween, isRecord } from "../parse";
 /** A published Sum Strike puzzle. Stored as JSON in `puzzles.definition`. */
 export interface SumStrikePuzzle {
   /** 7 rows of 7 digits, 1–9. */
-  readonly grid: number[][];
+  readonly grid: readonly number[][];
   /** Which cells stay (true) and which are struck out (false) in the one pattern that meets every target. */
   readonly solution: readonly (readonly boolean[])[];
 }

@@ -62,10 +62,8 @@ describe("Validating a Sudoku puzzle before publishing", () => {
 
   it("refuses a grid where every cell is a given", () => {
     const nothingToPlay = { ...sudokuPuzzle, givens: sudokuPuzzle.solution };
-    const problems = validateSudokuPuzzleFromPool(nothingToPlay, onWednesday);
 
-    expect(problems).toContainEqual(expect.stringMatching(/every cell is a given/));
-    expect(problems).toContainEqual(expect.stringMatching(/puzzle pool/));
+    expect(validateSudokuPuzzleFromPool(nothingToPlay, onWednesday)).toEqual([SHAPE_PROBLEM]);
   });
 });
 
@@ -126,9 +124,7 @@ describe("What the Sudoku pool takes", () => {
   it("refuses a puzzle with nothing to play, more than one solution, or a wrong shape", () => {
     const solved = sudokuPuzzle.solution;
 
-    expect(findPoolPuzzleProblems({ ...sudokuPuzzle, givens: solved })).toContainEqual(
-      expect.stringMatching(/every cell is a given/),
-    );
+    expect(findPoolPuzzleProblems({ ...sudokuPuzzle, givens: solved })).toEqual([SHAPE_PROBLEM]);
     expect(findPoolPuzzleProblems({ ...sudokuPuzzle, givens: "0".repeat(18) + solved.slice(18) })).toContainEqual(
       expect.stringMatching(/more than one solution/),
     );

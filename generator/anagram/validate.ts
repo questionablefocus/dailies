@@ -44,7 +44,7 @@ function isSameList(list: readonly string[], other: readonly string[]): boolean 
   return list.length === other.length && list.every((item, index) => other[index] === item);
 }
 
-function findLetterProblems(letters: string[]): string[] {
+function findLetterProblems(letters: readonly string[]): string[] {
   const problems: string[] = [];
   if (letters.length !== LETTER_COUNT) problems.push(`must have ${LETTER_COUNT} letters`);
   if (!letters.every((letter) => letter.length === 1 && letter >= "a" && letter <= "z")) {
