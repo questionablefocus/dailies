@@ -16,6 +16,7 @@ import { accountState } from "./auth/account";
 import { AccountMenu } from "./auth/AccountMenu";
 import { authClient } from "./auth/auth.server";
 import { sessionContext } from "./auth/session-context";
+import { StatsLink } from "./components/StatsLink";
 
 import "./app.css";
 
@@ -69,10 +70,8 @@ function SiteHeader() {
         <Link to="/" className="text-xl font-bold tracking-tight">
           Dailies
         </Link>
-        <div className="flex items-center gap-4">
-          <Link to="/stats" className="font-medium text-stone-700 hover:text-stone-950">
-            Stats
-          </Link>
+        <div className="flex items-center gap-1">
+          <StatsLink />
           {account && <AccountMenu account={account} />}
         </div>
       </nav>

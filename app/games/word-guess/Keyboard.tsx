@@ -1,4 +1,5 @@
 import { GameButton } from "~/components/GameButton";
+import { useIconTooltip } from "~/components/IconTooltip";
 
 import type { LetterFeedback } from "../../../games/word-guess/evaluation";
 import { FEEDBACK_COLOURS, FEEDBACK_LABELS } from "./tileStyles";
@@ -58,25 +59,45 @@ function KeyButton({
   onPress: () => void;
   enabled: boolean;
 }) {
+  if (gameKey === "Backspace") return <BackspaceKey onPress={onPress} enabled={enabled} />;
   const isLetter = gameKey.length === 1;
-  const colours = feedback ? FEEDBACK_COLOURS[feedback] : "border-slate-200 bg-slate-200 text-slate-900";
+  const colours = feedback ? FEEDBACK_COLOURS[feedback] : UNUSED_KEY_COLOURS;
 
   return (
     <GameButton
       disabled={!enabled}
       aria-label={keyLabel(gameKey, feedback)}
       onClick={onPress}
-      className={`flex h-14 touch-manipulation items-center justify-center rounded-md border font-semibold uppercase active:brightness-90 disabled:opacity-60 ${
-        isLetter ? "max-w-11 flex-1 text-lg" : "flex-[1.5] px-1 text-xs"
-      } ${colours}`}
+      className={`${KEY_CLASSES} ${isLetter ? "max-w-11 flex-1 text-lg" : WIDE_KEY_CLASSES} ${colours}`}
     >
-      {gameKey === "Backspace" ? <BackspaceIcon /> : gameKey}
+      {gameKey}
+    </GameButton>
+  );
+}
+
+const KEY_CLASSES =
+  "flex h-14 touch-manipulation items-center justify-center rounded-md border font-semibold uppercase active:brightness-90 disabled:opacity-60";
+const WIDE_KEY_CLASSES = "flex-[1.5] px-1 text-xs";
+const UNUSED_KEY_COLOURS = "border-slate-200 bg-slate-200 text-slate-900";
+
+/** The Backspace key shows only an icon, so it has a tooltip naming it (never on touch, so fast typing isn't slowed). */
+function BackspaceKey({ onPress, enabled }: { onPress: () => void; enabled: boolean }) {
+  const { labelledBy, hoverArea, tooltip } = useIconTooltip("Delete letter", { side: "above", align: "end" });
+  return (
+    <GameButton
+      disabled={!enabled}
+      aria-labelledby={labelledBy}
+      onClick={onPress}
+      {...hoverArea}
+      className={`relative ${KEY_CLASSES} ${WIDE_KEY_CLASSES} ${UNUSED_KEY_COLOURS}`}
+    >
+      <BackspaceIcon />
+      {tooltip}
     </GameButton>
   );
 }
 
 function keyLabel(gameKey: GameKey, feedback: LetterFeedback | undefined): string {
-  if (gameKey === "Backspace") return "Delete letter";
   if (gameKey === "Enter") return "Enter";
   const letter = gameKey.toUpperCase();
   return feedback ? `${letter}, ${FEEDBACK_LABELS[feedback]}` : letter;
