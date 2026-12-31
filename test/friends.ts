@@ -24,9 +24,9 @@ export async function inFriendsAs(name: string) {
     following: async () => mainText(await browser.page("/friends/following")),
     followers: async (page = 1) => mainText(await browser.page(`/friends/followers?page=${page}`)),
     followBack: (publicId: string) =>
-      browser.submitForm("/friends/followers", { intent: "follow-back", person: publicId, page: "1" }),
+      browser.submitForm("/friends/followers", { intent: "follow-back", person: publicId }),
     removeFollower: (publicId: string) =>
-      browser.submitForm("/friends/followers", { intent: "remove", person: publicId, page: "1" }),
+      browser.submitForm("/friends/followers", { intent: "remove", person: publicId }),
   };
 }
 
@@ -42,7 +42,9 @@ export async function answerTo(response: Response): Promise<string> {
 export async function storeFollows(follows: { follower: string; followed: string; at?: string }[]) {
   await env.DB.batch(
     follows.map(({ follower, followed, at = new Date().toISOString() }) =>
-      env.DB.prepare("INSERT INTO follows VALUES (?, ?, ?)").bind(follower, followed, at),
+      env.DB.prepare(
+        "INSERT INTO follows (follower_account_id, followed_account_id, created_at) VALUES (?, ?, ?)",
+      ).bind(follower, followed, at),
     ),
   );
 }
@@ -52,7 +54,9 @@ export async function storeProfiles(name: string, count: number): Promise<string
   const accountIds = Array.from({ length: count }, (_, index) => `${name}-account-${index + 1}`);
   await env.DB.batch(
     accountIds.map((accountId, index) =>
-      env.DB.prepare("INSERT INTO friend_profiles VALUES (?, ?, ?, ?, ?)").bind(
+      env.DB.prepare(
+        "INSERT INTO friend_profiles (account_id, public_id, friend_code, display_name, created_at) VALUES (?, ?, ?, ?, ?)",
+      ).bind(
         accountId,
         `${name}-public-${index + 1}`,
         `${name}-code-${index + 1}`,

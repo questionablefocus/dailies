@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { data, Link } from "react-router";
 
 import { createServices } from "../../server/services";
-import type { Follower } from "../../server/social/social";
+import { type FollowAnswer, type FollowersPageShown, NOT_IN_YOUR_LIST } from "../../server/social/social";
 import { FollowersList } from "../friends/FollowersList";
 import { accountMakingTheChange, refuseUnknownFriendsChange } from "../friends/friends-guard.server";
 import { friendsVisitor, type SignedOutPage } from "../friends/friends-visitor.server";
@@ -16,24 +16,26 @@ export function meta(): Route.MetaDescriptors {
 
 export const shouldRevalidate = noReloadAfterAChange;
 
-/** What `/friends/followers` shows; its loader and its action answer with one of these. */
-type FollowersPageData =
-  | SignedOutPage
-  | { view: "not-started" }
-  | { view: "followers"; people: Follower[]; page: number; more: boolean; message?: string; isProblem?: boolean };
+/** One page of the followers list as the page shows it, with what a change answered. */
+type FollowersListPage = { view: "followers" } & FollowersPageShown & { answer?: FollowAnswer };
 
-/** The page of followers asked for, `?page=2` and on, newest first; anything else is the first. */
-function pageNumber(value: string | null): number {
-  const page = Number(value);
+/** What `/friends/followers` shows; its loader and its action answer with one of these. */
+type FollowersPageData = SignedOutPage | { view: "not-started" } | FollowersListPage;
+
+/**
+ * The page of followers asked for in the URL, `?page=2` and on, newest first; anything else is the first. A form on
+ * the page posts to its own URL, so its action reads the same page.
+ */
+function pageAsked(request: Request): number {
+  const page = Number(new URL(request.url).searchParams.get("page"));
   return Number.isSafeInteger(page) && page >= 1 ? page : 1;
 }
 
 export async function loader({ request, context }: Route.LoaderArgs): Promise<FollowersPageData> {
-  const page = pageNumber(new URL(request.url).searchParams.get("page"));
-  const visitor = await friendsVisitor(context, (social, accountId) => social.followers(accountId, page));
+  const visitor = await friendsVisitor(context, (social, accountId) => social.followers(accountId, pageAsked(request)));
   if (visitor.kind === "signed-out") return visitor.page;
   if (visitor.kind === "not-started") return { view: "not-started" };
-  return { view: "followers", page, ...visitor.pageData };
+  return { view: "followers", ...visitor.pageData };
 }
 
 /**
@@ -44,20 +46,17 @@ export async function action({ request, context }: Route.ActionArgs) {
   const { accountId } = accountMakingTheChange(context);
   const form = await request.formData();
   const intent = form.get("intent");
-  const person = String(form.get("person") ?? "");
-  const page = pageNumber(String(form.get("page")));
-  const { social } = createServices(env);
   if (intent !== "follow-back" && intent !== "remove") refuseUnknownFriendsChange();
+  const { social } = createServices(env);
+  const person = String(form.get("person") ?? "");
   const change =
     intent === "follow-back"
       ? await social.followBack(accountId, person, new Date())
       : await social.removeFollower(accountId, person);
-  const list = { view: "followers", page, ...(await social.followers(accountId, page)) } as const;
-  if (change.kind === "not-a-follower") {
-    return data<FollowersPageData>({ ...list, message: "That person isn't in your list.", isProblem: true }, 404);
-  }
-  const isProblem = change.kind === "problem";
-  return data<FollowersPageData>({ ...list, message: change.message, isProblem }, isProblem ? 400 : 200);
+  if (change.kind === "not-started") return data<FollowersPageData>({ view: "not-started" }, 400);
+  const list = { view: "followers" as const, ...(await social.followers(accountId, pageAsked(request))) };
+  if (change.kind === "not-a-follower") return data<FollowersPageData>({ ...list, answer: NOT_IN_YOUR_LIST }, 404);
+  return data<FollowersPageData>({ ...list, answer: change.answer }, change.answer.isProblem ? 400 : 200);
 }
 
 export default function FollowersPage({ loaderData, actionData }: Route.ComponentProps) {

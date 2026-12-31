@@ -185,3 +185,17 @@ describe("the people you follow", () => {
     expect(askingForSams).toBe(alexsList);
   });
 });
+
+describe("a follow from an account that hasn't started Friends (a crafted form)", () => {
+  it("answers with the name step, suggesting the account's name", async () => {
+    const browser = new Browser();
+    await browser.signIn();
+
+    const response = await browser.submitForm("/friends?index", { intent: "follow", code: "ABCDE" });
+    const html = await response.text();
+
+    expect(response.status).toBe(400);
+    expect(mainText(html)).toContain("Choose your name first.");
+    expect(html).toMatch(/id="display-name"[^>]*value="Test"/);
+  });
+});

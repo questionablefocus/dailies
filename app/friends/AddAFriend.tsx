@@ -2,6 +2,7 @@ import { Form, Link, useNavigation } from "react-router";
 
 import { MOST_TYPED_CODE_LENGTH } from "../../server/social/friend-codes";
 import type { FollowAnswer } from "../../server/social/social";
+import { FriendsAnswer } from "./FriendsAnswer";
 
 /**
  * What following by code answered, with the code kept in the box when there's something to fix, and an ID of its own,
@@ -42,15 +43,7 @@ export function AddAFriend({ following, result }: { following: number; result?: 
           Follow
         </button>
       </Form>
-      {result && (
-        <p
-          id="follow-answer"
-          role={result.isProblem ? "alert" : "status"}
-          className={`mt-2 text-sm ${result.isProblem ? "text-red-700" : "text-stone-700"}`}
-        >
-          {result.message}
-        </p>
-      )}
+      {result && <FriendsAnswer answer={result} id="follow-answer" className="mt-2" />}
       <nav aria-label="Your friends" className="mt-4 flex gap-6">
         <Link to="/friends/following" className="inline-flex min-h-11 items-center font-medium underline">
           {`Following · ${following}`}

@@ -9,19 +9,34 @@ export interface Follower extends FollowedPerson {
   followedBack: boolean;
 }
 
-/** What following back did: followed, found them followed already, or nothing (they don't follow you, or a cap). */
-export type FollowBack =
-  | { outcome: "followed" | "already-following"; displayName: string }
-  | { outcome: "not-a-follower" | "at-the-cap" };
+/** One page of an account's followers, newest first, and whether there are older ones. */
+export interface FollowersPage {
+  people: Follower[];
+  more: boolean;
+}
 
 /** The caps a follow is decided under (Social's policy, PLAN.md §1.5). */
 export interface FollowCaps {
   mostFollowing: number;
+  /** Followers a code can bring someone who doesn't follow the follower. */
   mostFollowers: number;
+  /** Followers anyone can have, follow backs included, which only following and unfollowing in turn can reach. */
+  mostFollowersEver: number;
 }
 
-/** What one follow by code did: followed the person with it, found them already followed, or followed nobody. */
-export type FollowByCode = { outcome: "followed" | "already-following"; displayName: string } | { outcome: "nobody" };
+/** Whom a follow is for: whoever has a code, or someone who follows the follower (a follow back), by public ID. */
+export type FollowTarget = { by: "code"; code: string } | { by: "follower"; publicId: string };
+
+/**
+ * What one follow did: followed them, found them followed already, was refused by a cap (they exist, and for a follow
+ * back they follow you), or found nobody to follow (no one with the code, or no follower with the ID).
+ */
+export type Follow =
+  | { outcome: "followed" | "already-following" | "refused"; displayName: string }
+  | { outcome: "nobody" };
+
+/** Which way a follow runs from the account: someone it follows, or someone who follows it. */
+type Direction = "following" | "follower";
 
 export function createFollowRepository(db: D1Database) {
   return {
@@ -34,37 +49,52 @@ export function createFollowRepository(db: D1Database) {
     },
 
     /**
-     * Follows whoever has `code`, in one statement from both profiles (so an account that has left Friends can't
-     * follow), unless it's the follower themself or a cap is reached. Then reads who has the code and whether the
-     * follower follows them now. D1 runs one statement at a time, so two follows at once can't get past a cap.
+     * Follows the target in one statement from both profiles (so an account that has left Friends can't follow),
+     * never the follower themself and under every cap: the follower's own; for someone who follows the follower, the
+     * ceiling on anyone's followers; for anyone else (by code only), the followers a code can bring. Then reads
+     * whether the target follows the follower and whether the follower follows them now. D1 runs one statement at a
+     * time, so two follows at once can't get past a cap.
      */
-    async followByCode(followerId: string, code: string, now: string, caps: FollowCaps): Promise<FollowByCode> {
-      const [inserted, found] = await db.batch<{ display_name: string; follows: number }>([
+    async follow(followerId: string, target: FollowTarget, now: string, caps: FollowCaps): Promise<Follow> {
+      const targetColumn = target.by === "code" ? "friend_code" : "public_id";
+      const targetValue = target.by === "code" ? target.code : target.publicId;
+      const followsYou = `EXISTS (SELECT 1 FROM follows WHERE follower_account_id = followed.account_id AND followed_account_id = ?1)`;
+      const theirFollowers = `(SELECT COUNT(*) FROM follows WHERE followed_account_id = followed.account_id)`;
+      const [inserted, found] = await db.batch<{ display_name: string; follows_you: number; followed: number }>([
         db
           .prepare(
             `INSERT INTO follows (follower_account_id, followed_account_id, created_at)
              SELECT follower.account_id, followed.account_id, ?3
              FROM friend_profiles AS follower, friend_profiles AS followed
-             WHERE follower.account_id = ?1 AND followed.friend_code = ?2
+             WHERE follower.account_id = ?1 AND followed.${targetColumn} = ?2
                AND followed.account_id <> follower.account_id
                AND (SELECT COUNT(*) FROM follows WHERE follower_account_id = ?1) < ?4
-               AND (SELECT COUNT(*) FROM follows WHERE followed_account_id = followed.account_id) < ?5
+               AND CASE WHEN ${followsYou} THEN ${theirFollowers} < ?5 ELSE ?6 AND ${theirFollowers} < ?7 END
              ON CONFLICT DO NOTHING`,
           )
-          .bind(followerId, code, now, caps.mostFollowing, caps.mostFollowers),
+          .bind(
+            followerId,
+            targetValue,
+            now,
+            caps.mostFollowing,
+            caps.mostFollowersEver,
+            target.by === "code" ? 1 : 0,
+            caps.mostFollowers,
+          ),
         db
           .prepare(
-            `SELECT display_name, EXISTS (
-               SELECT 1 FROM follows WHERE follower_account_id = ?1 AND followed_account_id = account_id
-             ) AS follows
-             FROM friend_profiles WHERE friend_code = ?2`,
+            `SELECT followed.display_name, ${followsYou} AS follows_you, EXISTS (
+               SELECT 1 FROM follows WHERE follower_account_id = ?1 AND followed_account_id = followed.account_id
+             ) AS followed
+             FROM friend_profiles AS followed WHERE followed.${targetColumn} = ?2 AND followed.account_id <> ?1`,
           )
-          .bind(followerId, code),
+          .bind(followerId, targetValue),
       ]);
       const person = found?.results[0];
-      if (!person || person.follows !== 1) return { outcome: "nobody" };
-      const followedNow = (inserted?.meta.changes ?? 0) > 0;
-      return { outcome: followedNow ? "followed" : "already-following", displayName: person.display_name };
+      if (!person || (target.by === "follower" && person.follows_you !== 1)) return { outcome: "nobody" };
+      const displayName = person.display_name;
+      if ((inserted?.meta.changes ?? 0) > 0) return { outcome: "followed", displayName };
+      return { outcome: person.followed === 1 ? "already-following" : "refused", displayName };
     },
 
     /** The people an account follows, by name. */
@@ -82,38 +112,22 @@ export function createFollowRepository(db: D1Database) {
         .toSorted((a, b) => a.displayName.localeCompare(b.displayName));
     },
 
-    /** Stops following the person with `publicId`, and returns their name, or undefined if the account didn't follow them. */
-    async unfollow(followerId: string, publicId: string): Promise<string | undefined> {
-      const [found] = await db.batch<{ display_name: string }>([
-        db
-          .prepare(
-            `SELECT followed.display_name FROM follows
-             JOIN friend_profiles AS followed ON followed.account_id = follows.followed_account_id
-             WHERE follows.follower_account_id = ?1 AND followed.public_id = ?2`,
-          )
-          .bind(followerId, publicId),
-        db
-          .prepare(
-            `DELETE FROM follows WHERE follower_account_id = ?1
-             AND followed_account_id = (SELECT account_id FROM friend_profiles WHERE public_id = ?2)`,
-          )
-          .bind(followerId, publicId),
-      ]);
-      return found?.results[0]?.display_name;
-    },
-
-    /** One page of an account's followers, newest first, and whether there are older ones. */
-    async followers(accountId: string, page: number, pageSize: number): Promise<{ people: Follower[]; more: boolean }> {
+    /**
+     * One page of an account's followers, newest first. The page is picked from the followers index alone, then only
+     * its people are looked up, so a later page reads about its own size plus the index rows it skips.
+     */
+    async followers(accountId: string, page: number, pageSize: number): Promise<FollowersPage> {
       const { results } = await db
         .prepare(
           `SELECT follower.public_id, follower.display_name, mine.followed_account_id IS NOT NULL AS followed_back
-           FROM follows AS theirs
+           FROM (
+             SELECT follower_account_id, created_at FROM follows WHERE followed_account_id = ?1
+             ORDER BY created_at DESC, follower_account_id DESC LIMIT ?2 OFFSET ?3
+           ) AS theirs
            JOIN friend_profiles AS follower ON follower.account_id = theirs.follower_account_id
            LEFT JOIN follows AS mine
              ON mine.follower_account_id = ?1 AND mine.followed_account_id = theirs.follower_account_id
-           WHERE theirs.followed_account_id = ?1
-           ORDER BY theirs.created_at DESC, theirs.follower_account_id DESC
-           LIMIT ?2 OFFSET ?3`,
+           ORDER BY theirs.created_at DESC, theirs.follower_account_id DESC`,
         )
         .bind(accountId, pageSize + 1, (page - 1) * pageSize)
         .all<{ public_id: string; display_name: string; followed_back: number }>();
@@ -126,56 +140,38 @@ export function createFollowRepository(db: D1Database) {
     },
 
     /**
-     * Follows back someone who follows the account, in one statement from both profiles, under the account's own cap
-     * only: a follow back isn't held back by the other's followers (PLAN.md §1.5). Then reads whether they follow the
-     * account and whether it follows them now.
+     * Ends a follow between the account and the person with `publicId`: one the account makes (`following`, an
+     * unfollow) or one made of it (`follower`, a remove). Returns their name and whether the account follows them
+     * (as it stood before), or undefined if there was no such follow.
      */
-    async followBack(accountId: string, publicId: string, now: string, mostFollowing: number): Promise<FollowBack> {
-      const [inserted, found] = await db.batch<{ display_name: string; follows_you: number; followed: number }>([
+    async endFollow(
+      accountId: string,
+      publicId: string,
+      direction: Direction,
+    ): Promise<{ displayName: string; youFollowThem: boolean } | undefined> {
+      const [yours, theirs] =
+        direction === "following"
+          ? ["follower_account_id", "followed_account_id"]
+          : ["followed_account_id", "follower_account_id"];
+      const [found] = await db.batch<{ display_name: string; you_follow_them: number }>([
         db
           .prepare(
-            `INSERT INTO follows (follower_account_id, followed_account_id, created_at)
-             SELECT me.account_id, them.account_id, ?3 FROM friend_profiles AS me, friend_profiles AS them
-             WHERE me.account_id = ?1 AND them.public_id = ?2 AND them.account_id <> me.account_id
-               AND EXISTS (SELECT 1 FROM follows WHERE follower_account_id = them.account_id AND followed_account_id = ?1)
-               AND (SELECT COUNT(*) FROM follows WHERE follower_account_id = ?1) < ?4
-             ON CONFLICT DO NOTHING`,
+            `SELECT them.display_name, EXISTS (
+               SELECT 1 FROM follows WHERE follower_account_id = ?1 AND followed_account_id = them.account_id
+             ) AS you_follow_them
+             FROM follows JOIN friend_profiles AS them ON them.account_id = follows.${theirs}
+             WHERE follows.${yours} = ?1 AND them.public_id = ?2`,
           )
-          .bind(accountId, publicId, now, mostFollowing),
+          .bind(accountId, publicId),
         db
           .prepare(
-            `SELECT display_name,
-               EXISTS (SELECT 1 FROM follows WHERE follower_account_id = account_id AND followed_account_id = ?1) AS follows_you,
-               EXISTS (SELECT 1 FROM follows WHERE follower_account_id = ?1 AND followed_account_id = account_id) AS followed
-             FROM friend_profiles WHERE public_id = ?2`,
+            `DELETE FROM follows WHERE ${yours} = ?1
+             AND ${theirs} = (SELECT account_id FROM friend_profiles WHERE public_id = ?2)`,
           )
           .bind(accountId, publicId),
       ]);
       const them = found?.results[0];
-      if (!them || them.follows_you !== 1) return { outcome: "not-a-follower" };
-      if ((inserted?.meta.changes ?? 0) > 0) return { outcome: "followed", displayName: them.display_name };
-      if (them.followed === 1) return { outcome: "already-following", displayName: them.display_name };
-      return { outcome: "at-the-cap" };
-    },
-
-    /** Stops someone following the account, and returns their name, or undefined if they didn't follow it. */
-    async removeFollower(accountId: string, publicId: string): Promise<string | undefined> {
-      const [found] = await db.batch<{ display_name: string }>([
-        db
-          .prepare(
-            `SELECT follower.display_name FROM follows
-             JOIN friend_profiles AS follower ON follower.account_id = follows.follower_account_id
-             WHERE follows.followed_account_id = ?1 AND follower.public_id = ?2`,
-          )
-          .bind(accountId, publicId),
-        db
-          .prepare(
-            `DELETE FROM follows WHERE followed_account_id = ?1
-             AND follower_account_id = (SELECT account_id FROM friend_profiles WHERE public_id = ?2)`,
-          )
-          .bind(accountId, publicId),
-      ]);
-      return found?.results[0]?.display_name;
+      return them && { displayName: them.display_name, youFollowThem: them.you_follow_them === 1 };
     },
   };
 }

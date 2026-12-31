@@ -1,14 +1,15 @@
 import { Form, useNavigation } from "react-router";
 
-import type { FollowedPerson } from "../../server/social/social";
+import type { FollowAnswer, FollowedPerson } from "../../server/social/social";
+import { FriendsAnswer, ROW_BUTTON_CLASS } from "./FriendsAnswer";
 
 /** The people you follow, by name, each with Unfollow (no confirmation: following again takes their code). */
-export function FollowingList({ people, message }: { people: FollowedPerson[]; message?: string }) {
+export function FollowingList({ people, answer }: { people: FollowedPerson[]; answer?: FollowAnswer }) {
   // A second tap while an unfollow is on its way would only find them gone.
   const submitting = useNavigation().state === "submitting";
   return (
     <section className="rounded-lg border border-stone-200 bg-white p-4 shadow-sm">
-      {message && <output className="mb-3 block text-sm text-stone-700">{message}</output>}
+      {answer && <FriendsAnswer answer={answer} className="mb-3" />}
       {people.length === 0 ? (
         <p className="text-stone-600">You don't follow anyone yet. Add a friend by their code on Friends.</p>
       ) : (
@@ -23,7 +24,7 @@ export function FollowingList({ people, message }: { people: FollowedPerson[]; m
                   type="submit"
                   aria-label={`Unfollow ${person.displayName}`}
                   disabled={submitting}
-                  className="min-h-11 rounded-full border border-stone-300 px-4 text-sm font-medium hover:bg-stone-100 disabled:opacity-60"
+                  className={ROW_BUTTON_CLASS}
                 >
                   Unfollow
                 </button>

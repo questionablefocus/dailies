@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { data, Link } from "react-router";
 
 import { createServices } from "../../server/services";
-import type { FollowedPerson } from "../../server/social/social";
+import { type FollowAnswer, type FollowedPerson, NOT_IN_YOUR_LIST } from "../../server/social/social";
 import { FollowingList } from "../friends/FollowingList";
 import { accountMakingTheChange, refuseUnknownFriendsChange } from "../friends/friends-guard.server";
 import { friendsVisitor, type SignedOutPage } from "../friends/friends-visitor.server";
@@ -20,7 +20,7 @@ export const shouldRevalidate = noReloadAfterAChange;
 type FollowingPageData =
   | SignedOutPage
   | { view: "not-started" }
-  | { view: "following"; people: FollowedPerson[]; message?: string };
+  | { view: "following"; people: FollowedPerson[]; answer?: FollowAnswer };
 
 export async function loader({ context }: Route.LoaderArgs): Promise<FollowingPageData> {
   const visitor = await friendsVisitor(context, (social, accountId) => social.following(accountId));
@@ -42,12 +42,10 @@ export async function action({ request, context }: Route.ActionArgs) {
   const name = await social.unfollow(accountId, String(form.get("person") ?? ""));
   const people = await social.following(accountId);
   if (name === undefined) {
-    return data<FollowingPageData>(
-      { view: "following", people, message: "That person isn't in your list." },
-      { status: 404 },
-    );
+    return data<FollowingPageData>({ view: "following", people, answer: NOT_IN_YOUR_LIST }, { status: 404 });
   }
-  return data<FollowingPageData>({ view: "following", people, message: `You no longer follow ${name}.` });
+  const answer = { message: `You no longer follow ${name}.`, isProblem: false };
+  return data<FollowingPageData>({ view: "following", people, answer });
 }
 
 export default function FollowingPage({ loaderData, actionData }: Route.ComponentProps) {
@@ -59,7 +57,7 @@ export default function FollowingPage({ loaderData, actionData }: Route.Componen
       {page.view === "not-started" && (
         <p>Choose your name on Friends first, then follow your friends by their codes.</p>
       )}
-      {page.view === "following" && <FollowingList people={page.people} message={page.message} />}
+      {page.view === "following" && <FollowingList people={page.people} answer={page.answer} />}
       <Link to="/friends" className="mt-4 inline-flex min-h-11 items-center font-medium underline">
         Back to Friends
       </Link>
