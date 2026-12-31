@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { playerCookies, publishFixturePuzzle, requestAsPlayer } from "./support";
 
 /**
- * At 05:00 UTC on 10 Mar 2027 it's 10 Mar everywhere on Earth (19:00 at UTC+14), so 11 Mar's puzzle isn't out yet. A
- * raw offset of +23:59 would make it 11 Mar.
+ * At 05:00 UTC on 10 Mar 2027 no zone on Earth has reached 11 Mar (it's 19:00 on 10 Mar at UTC+14, and still 9 Mar
+ * west of UTC−5), so 11 Mar's puzzle isn't out yet. A raw offset of +23:59 would make it 11 Mar.
  */
 const BEFORE_ANYWHERE_REACHES_11_MAR = new Date("2027-03-10T05:00:00Z");
 const NOT_OUT_YET = "2027-03-11";

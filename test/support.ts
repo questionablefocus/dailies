@@ -343,3 +343,20 @@ export function visibleText(html: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** The HTML of the list of puzzles labelled `label` (Recent puzzles on the home page, a month in the archive). */
+function puzzleList(html: string, label: string): string {
+  const list = html.match(new RegExp(`<ul aria-label="${label}".*?</ul>`, "s"))?.[0];
+  if (list === undefined) throw new Error(`No list labelled ${label}`);
+  return list;
+}
+
+/** A list of puzzles as it looks, leaving out text only screen readers get. */
+export function puzzleListText(html: string, label: string): string {
+  return visibleText(puzzleList(html, label).replace(/<span class="sr-only">.*?<\/span>/gs, ""));
+}
+
+/** A list of puzzles as a screen reader reads it, leaving out text hidden from it. */
+export function puzzleListSpoken(html: string, label: string): string {
+  return visibleText(puzzleList(html, label).replace(/<span aria-hidden="true">.*?<\/span>/gs, ""));
+}

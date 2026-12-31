@@ -1,4 +1,5 @@
 import { daysBetween } from "../../server/shared/calendar-date";
+import { type CalendarMonth, firstDayOf } from "../../server/shared/calendar-month";
 
 /** A calendar date (`YYYY-MM-DD`) as the instant its day starts in UTC, which the formats below read it in. */
 function startOfDay(date: string): Date {
@@ -36,3 +37,14 @@ export function relativeDay(date: string, today: string): { shown: string; spoke
   if (daysAgo > 1 && daysAgo <= DAYS_A_WEEKDAY_NAMES) return { shown: formatWeekday(date), spoken: fullDate };
   return { shown: fullDate, spoken: fullDate };
 }
+
+const monthFormat = (options: Intl.DateTimeFormatOptions) => {
+  const format = dateFormat(options);
+  return (month: CalendarMonth) => format(firstDayOf(month));
+};
+
+/** A calendar month (`YYYY-MM`) as "December 2026". */
+export const formatMonth = monthFormat({ month: "long", year: "numeric" });
+
+/** A calendar month (`YYYY-MM`) as "Dec". */
+export const formatShortMonth = monthFormat({ month: "short" });

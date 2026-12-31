@@ -1,5 +1,5 @@
 import type { GameSlug } from "../../games/catalog";
-import type { PlaySoFar } from "../../server/today/todays-games";
+import type { PlaySoFar } from "../../server/puzzles-with-plays";
 
 /** How far a player has got with a puzzle, for cards and lists. */
 export type PlayState = "not-started" | "in-progress" | "done";

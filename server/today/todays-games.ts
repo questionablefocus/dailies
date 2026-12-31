@@ -1,22 +1,8 @@
 import { gameBySlug, type GameSlug, games } from "../../games/catalog";
-import type { OutcomeOf } from "../../games/rules";
 import type { PlayerContext } from "../players/player-identity";
-import type { PlayStatus } from "../plays/play-repository";
+import { type PuzzleWithPlay, puzzlesWithPlaysBetween } from "../puzzles-with-plays";
 import type { Services } from "../services";
 import type { CalendarDate, DateRange } from "../shared/calendar-date";
-
-/** How far a player has got with a puzzle of game `G`: finished or not, from the game's rules, and its outcome. */
-export interface PlaySoFar<G extends GameSlug> {
-  status: PlayStatus;
-  outcome: OutcomeOf<G>;
-}
-
-/** A published puzzle and the player's play of it, if any. */
-export interface PuzzleWithPlay<G extends GameSlug> {
-  date: CalendarDate;
-  number: number;
-  play: PlaySoFar<G> | null;
-}
 
 export interface TodaysGameOf<G extends GameSlug> {
   slug: G;
@@ -49,16 +35,10 @@ async function todaysGame<G extends GameSlug>(
   services: Services,
   player: PlayerContext,
 ): Promise<TodaysGameFor<G>> {
-  const [published, recentPlays, playsOnTheDay] = await Promise.all([
-    services.puzzles.listPublished(slug, freeWindow.from, freeWindow.to),
-    services.plays.listBetween(player.playerId, slug, freeWindow),
+  const [recent, playsOnTheDay] = await Promise.all([
+    puzzlesWithPlaysBetween(services, player.playerId, slug, freeWindow),
     services.plays.listOnTheDay(player.playerId, slug),
   ]);
-  const playsByDate = new Map(recentPlays.map((play) => [play.puzzleDate, play]));
-  const recent: PuzzleWithPlay<G>[] = published.toReversed().map(({ date, number }) => {
-    const play = playsByDate.get(date);
-    return { date, number, play: play ? { status: play.status, outcome: play.outcome } : null };
-  });
   const { name, tagline } = gameBySlug[slug];
   const game: TodaysGameOf<G> = {
     slug,

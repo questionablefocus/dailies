@@ -7,15 +7,10 @@ import { type DailyPuzzlePage, dailyPuzzleHeaders, loadDailyPuzzle } from "~/pla
 import { DailyPuzzle } from "~/play/DailyPuzzle";
 import { PuzzleUnavailable } from "~/play/PuzzleUnavailable";
 
-import { findGame, type GameSlug } from "../../games/catalog";
+import { gameNamedBy, type GameSlug } from "../../games/catalog";
 import { isCalendarDate } from "../../server/shared/calendar-date";
 import { playerRequest } from "../auth/session-context";
 import type { Route } from "./+types/game";
-
-/** The game a page's path names. Paths are case-insensitive, as they were with a route per game: `/Target` is Target. */
-function gameNamedBy(slug: string | undefined) {
-  return findGame((slug ?? "").toLowerCase());
-}
 
 /**
  * Every game's pages, from the catalog: `/<game>` is today's puzzle in the player's time zone, and `/<game>/:date` the
