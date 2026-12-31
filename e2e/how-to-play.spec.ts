@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import type { AnagramPuzzle } from "../games/anagram/puzzle";
 import type { GameSlug } from "../games/catalog";
 import { puzzleFor, todaysDate } from "./support/daily-puzzle";
+import { guessOnceTheWordListLoads, row } from "./support/guesswork";
 import { test } from "./support/test";
 import { shortestWord } from "./support/wordsmith";
 
@@ -18,29 +19,20 @@ interface GamePage {
   submitAWord(page: Page): Promise<void>;
 }
 
-const guessworkRow = (page: Page) => page.getByRole("group", { name: "Guess 1", exact: true }).getByRole("img");
-
 const GAME_PAGES: readonly GamePage[] = [
   {
     slug: "word-guess",
     name: "Guesswork",
     async expectTyped(page, letters) {
-      const tiles = guessworkRow(page);
+      const tiles = row(page, 1).getByRole("img");
       for (const [index, letter] of [...letters].entries()) {
         // oxlint-disable-next-line no-await-in-loop -- one tile after another
         await expect(tiles.nth(index)).toHaveAccessibleName(letter.toUpperCase());
       }
-      await expect(
-        page.getByRole("group", { name: "Guess 1", exact: true }).getByRole("img", { name: "empty" }),
-      ).toHaveCount(5 - letters.length);
+      await expect(row(page, 1).getByRole("img", { name: "empty" })).toHaveCount(5 - letters.length);
     },
     async submitAWord(page) {
-      await page.keyboard.type("sound");
-      // Enter again if the guess had to wait for the word list.
-      await expect(async () => {
-        await page.keyboard.press("Enter");
-        await expect(guessworkRow(page).first()).toHaveAccessibleName(/^S, /, { timeout: 1_000 });
-      }).toPass();
+      await guessOnceTheWordListLoads(page, "sound");
     },
   },
   {
