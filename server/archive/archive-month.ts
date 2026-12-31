@@ -4,6 +4,7 @@ import { type PuzzleWithPlay, puzzlesWithPlaysBetween } from "../puzzles-with-pl
 import type { Services } from "../services";
 import type { CalendarDate, DateRange } from "../shared/calendar-date";
 import { type CalendarMonth, firstDayOf, lastDayOf, monthOf, monthsBetween } from "../shared/calendar-month";
+import { hasLaunched } from "./launched";
 
 /** One game's archive for one month, or word that its first puzzle is after the player's today. */
 export type ArchiveMonth =
@@ -22,8 +23,8 @@ export type ArchiveMonth =
     };
 
 /**
- * A game's archive for `requestedMonth`, or for the month of the player's today when none is asked for. Undefined for
- * a month the game has had no puzzles in by the player's today (before its first, or after today). Reads one month of
+ * A game's archive for `requestedMonth`, or for the month of the player's today when none is asked for or the one asked
+ * for is after it. Undefined for a month before the game's first puzzle, or any month of a game not launched yet. Reads one month of
  * the game's puzzles and the player's plays of them, so a page costs the same however long the archive gets.
  */
 export async function archiveMonth(
@@ -33,10 +34,13 @@ export async function archiveMonth(
   requestedMonth: CalendarMonth | undefined,
 ): Promise<ArchiveMonth | undefined> {
   const { firstPuzzleDate } = gameBySlug[game];
-  if (player.today < firstPuzzleDate) return requestedMonth === undefined ? { launched: false, game } : undefined;
+  if (!hasLaunched(game, player.today)) return requestedMonth === undefined ? { launched: false, game } : undefined;
 
-  const months = monthsBetween(monthOf(firstPuzzleDate), monthOf(player.today));
-  const month = requestedMonth ?? monthOf(player.today);
+  const latestMonth = monthOf(player.today);
+  const months = monthsBetween(monthOf(firstPuzzleDate), latestMonth);
+  // A month ahead of the player's today shows their latest month: a link made for another time zone's date (a first
+  // visit, before the browser has told the server its zone) can be a month ahead near a month's end.
+  const month = requestedMonth === undefined || requestedMonth > latestMonth ? latestMonth : requestedMonth;
   if (!months.includes(month)) return undefined;
   const dates = datesShownIn(month, firstPuzzleDate, player.today);
   const puzzles = await puzzlesWithPlaysBetween(services, player.playerId, game, dates);

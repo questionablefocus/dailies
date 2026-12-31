@@ -39,7 +39,7 @@ test("the home page lists the last week of each game's puzzles", async ({ page }
   await expect(recentGuesswork.first()).toHaveAccessibleName(/^Today, \w{3} \d{1,2} \w{3} Play$/);
   const recentWordsmith = page.getByRole("list", { name: "Recent Wordsmith puzzles" }).getByRole("link");
   await expect(recentWordsmith.first()).toHaveAttribute("href", /^\/anagram\/\d{4}-\d{2}-\d{2}$/);
-  await expect(page.getByText("Older puzzles: archive coming soon")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Browse the archive" })).toHaveAttribute("href", "/archive");
 });
 
 for (const game of games) {

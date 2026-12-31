@@ -48,3 +48,26 @@ test("a player opens a game's archive, plays an older puzzle and sees it in prog
 
   await expect(oldestPuzzle).toHaveAccessibleName(/ In progress$/);
 });
+
+test("from the home page, a player browses the archive, plays an older puzzle and finds it in progress there", async ({
+  page,
+}) => {
+  const wrongGuess = await aWrongGuessFor(page, oldestPuzzleDate);
+  await page.goto("/");
+
+  await page.getByRole("link", { name: "Browse the archive" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Archive" })).toBeVisible();
+  await page.getByRole("link", { name: /^Guesswork / }).click();
+  await expect(page).toHaveURL("/archive/word-guess");
+  // Guesswork's first puzzle was on 28 Dec 2026.
+  await page.getByRole("link", { name: "Dec 2026", exact: true }).click();
+  await page.locator(`a[href="/word-guess/${oldestPuzzleDate}"]`).click();
+
+  await expect(page.getByRole("button", { name: "Enter" })).toBeEnabled();
+  await guess(page, wrongGuess);
+  await expectGuessInRow(page, 1, wrongGuess);
+  await page.getByRole("link", { name: "More Guesswork puzzles" }).click();
+
+  await expect(page).toHaveURL(`/archive/word-guess/${oldestPuzzleDate.slice(0, 7)}`);
+  await expect(page.locator(`a[href="/word-guess/${oldestPuzzleDate}"]`)).toHaveAccessibleName(/ In progress$/);
+});

@@ -1,10 +1,12 @@
+import { Link } from "react-router";
+
 import type { GameSlug } from "../../games/catalog";
 import type { TodaysGame, TodaysGameOf } from "../../server/today/todays-games";
 import { PuzzleList } from "../components/PuzzleList";
 import { gameUis } from "../games";
 import { GameIcon } from "../games/icons";
 
-/** The last week of puzzles for each game, with how far the player got with each, and a teaser for the archive. */
+/** The last week of puzzles for each game, with how far the player got with each, and a link to the archive. */
 export function RecentPuzzles({ games }: { games: readonly TodaysGame[] }) {
   return (
     <section aria-labelledby="recent-puzzles" className="mt-8">
@@ -16,7 +18,11 @@ export function RecentPuzzles({ games }: { games: readonly TodaysGame[] }) {
           <GameRecentPuzzles key={game.slug} game={game} />
         ))}
       </div>
-      <p className="mt-4 text-sm text-stone-500">Older puzzles: archive coming soon</p>
+      <p className="mt-4 text-sm">
+        <Link to="/archive" className="font-medium text-stone-700 underline">
+          Browse the archive
+        </Link>
+      </p>
     </section>
   );
 }

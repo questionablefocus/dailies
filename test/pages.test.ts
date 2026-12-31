@@ -91,6 +91,14 @@ describe.each(games.map((game) => [game.name, game.slug] as const))("%s pages", 
     expect(titleOf(html)).toBe(`${name} · 4 Mar | Dailies`);
   });
 
+  it("links to the game's archive for the puzzle's month", async () => {
+    await publishFixturePuzzle(game, "2027-02-27");
+
+    const { html } = await pageFor(`/${game}/2027-02-27`);
+
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/archive/${game}/2027-02"[^>]*>More ${name} puzzles</a>`));
+  });
+
   it("says today's puzzle isn't out yet when none has been published", async () => {
     const { response, html } = await pageFor(`/${game}`);
 

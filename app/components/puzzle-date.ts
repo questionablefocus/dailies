@@ -17,6 +17,9 @@ export const formatPuzzleDate = dateFormat({ weekday: "short", day: "numeric", m
 /** A puzzle's calendar date (`YYYY-MM-DD`) as "30 Dec". */
 export const formatShortPuzzleDate = dateFormat({ day: "numeric", month: "short" });
 
+/** A calendar date (`YYYY-MM-DD`) as "28 Dec 2026". */
+export const formatDateWithYear = dateFormat({ day: "numeric", month: "short", year: "numeric" });
+
 /** A calendar date (`YYYY-MM-DD`) as "Wednesday 30 December". */
 export const formatLongDay = dateFormat({ weekday: "long", day: "numeric", month: "long" });
 

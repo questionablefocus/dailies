@@ -301,7 +301,7 @@ describe("recent puzzles on the home page", () => {
     expect(html).toContain(`href="/word-guess/${daysFromToday(-1)}"`);
     expect(html).toContain(`href="/anagram/${daysFromToday(-6)}"`);
     expect(html).not.toContain(`/${daysFromToday(-7)}"`);
-    expect(visibleText(html)).toContain("Older puzzles: archive coming soon");
+    expect(html).toMatch(/<a[^>]*href="\/archive"[^>]*>Browse the archive<\/a>/);
   });
 
   it("reads each day out with its full date", async () => {
