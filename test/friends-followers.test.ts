@@ -1,0 +1,156 @@
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { Browser, onTheRealClock } from "./browser";
+import { answerTo, inFriendsAs, mainText, storeFollows, storeProfiles } from "./friends";
+
+const AT_THE_CAP = "You follow 100 people, the most you can. Unfollow someone to add another.";
+const NOT_IN_YOUR_LIST = "That person isn't in your list.";
+
+beforeEach(onTheRealClock);
+
+describe("the people who follow you", () => {
+  it("are listed newest first, each saying whether you follow them back", async () => {
+    const alex = await inFriendsAs("Alex");
+    const sam = await inFriendsAs("Sam");
+    const bea = await inFriendsAs("Bea");
+    await storeFollows([
+      { follower: sam.accountId, followed: alex.accountId, at: "2026-12-30T10:00:00.000Z" },
+      { follower: bea.accountId, followed: alex.accountId, at: "2026-12-31T10:00:00.000Z" },
+      { follower: alex.accountId, followed: sam.accountId },
+    ]);
+
+    expect(await alex.followers()).toContain("Bea Follow back Remove Sam Following Remove");
+  });
+
+  it("come 100 to a page, with Older and Newer between pages", async () => {
+    const alex = await inFriendsAs("Alex");
+    const fans = await storeProfiles("Fan", 101);
+    await storeFollows(
+      fans.map((fan, index) => ({ follower: fan, followed: alex.accountId, at: new Date(index * 1000).toISOString() })),
+    );
+
+    const first = await alex.followers(1);
+    const second = await alex.followers(2);
+
+    expect(first.match(/Fan \d+ Follow back/g)).toHaveLength(100);
+    expect(first).toMatch(/^Followers Fan 101 Follow back/);
+    expect(first).toContain("Older");
+    expect(second).toMatch(/^Followers Fan 1 Follow back Remove Newer/);
+  });
+
+  it("are nobody's to see but yours", async () => {
+    const alex = await inFriendsAs("Alex");
+    const sam = await inFriendsAs("Sam");
+    await sam.follow(alex.code);
+    const bea = await inFriendsAs("Bea");
+
+    const beasPage = mainText(await bea.browser.page(`/friends/followers?account=${alex.accountId}`));
+
+    expect(beasPage).toContain("Nobody follows you yet.");
+  });
+});
+
+describe("following back", () => {
+  it("follows someone who follows you, and shows them as followed", async () => {
+    const alex = await inFriendsAs("Alex");
+    const sam = await inFriendsAs("Sam");
+    await sam.follow(alex.code);
+
+    const response = await alex.followBack(sam.publicId);
+
+    expect(response.status).toBe(200);
+    expect(await answerTo(response)).toContain("You're following Sam. Sam Following Remove");
+    expect(await alex.following()).toContain("Sam Unfollow");
+  });
+
+  it("isn't held back by their 500 followers", async () => {
+    const alex = await inFriendsAs("Alex");
+    const sam = await inFriendsAs("Sam");
+    await sam.follow(alex.code);
+    await storeFollows(
+      Array.from({ length: 500 }, (_, index) => ({ follower: `fan-${index}`, followed: sam.accountId })),
+    );
+
+    expect(await answerTo(await alex.followBack(sam.publicId))).toContain("You're following Sam.");
+  });
+
+  it("is refused once you follow 100 people", async () => {
+    const alex = await inFriendsAs("Alex");
+    const sam = await inFriendsAs("Sam");
+    await sam.follow(alex.code);
+    await storeFollows(
+      Array.from({ length: 100 }, (_, index) => ({ follower: alex.accountId, followed: `idol-${index}` })),
+    );
+
+    const response = await alex.followBack(sam.publicId);
+
+    expect(response.status).toBe(400);
+    expect(await answerTo(response)).toContain(`${AT_THE_CAP} Sam Follow back Remove`);
+  });
+
+  it("answers someone who doesn't follow you, and an ID nobody has, alike: with the list and a 404", async () => {
+    const alex = await inFriendsAs("Alex");
+    const sam = await inFriendsAs("Sam");
+    const bea = await inFriendsAs("Bea");
+    await bea.follow(alex.code);
+
+    const notAFollower = await alex.followBack(sam.publicId);
+    const nobodys = await alex.followBack("NOBODYHASTHISID0");
+
+    expect(notAFollower.status).toBe(404);
+    expect(await answerTo(notAFollower)).toContain(`${NOT_IN_YOUR_LIST} Bea Follow back Remove`);
+    expect(nobodys.status).toBe(404);
+    expect(await answerTo(nobodys)).toContain(`${NOT_IN_YOUR_LIST} Bea Follow back Remove`);
+    expect(await alex.following()).toContain("You don't follow anyone yet.");
+  });
+});
+
+describe("removing a follower", () => {
+  it("stops them following you, and says they can follow again with your code", async () => {
+    const alex = await inFriendsAs("Alex");
+    const sam = await inFriendsAs("Sam");
+    await sam.follow(alex.code);
+
+    const response = await alex.removeFollower(sam.publicId);
+
+    expect(response.status).toBe(200);
+    expect(await answerTo(response)).toContain(
+      "Sam can follow you again with your code. To stop that, block them or get a new code. Nobody follows you yet.",
+    );
+    expect(await sam.following()).toContain("You don't follow anyone yet.");
+  });
+
+  it("answers a second Remove of the same person with the list and a 404", async () => {
+    const alex = await inFriendsAs("Alex");
+    const sam = await inFriendsAs("Sam");
+    await sam.follow(alex.code);
+    await alex.removeFollower(sam.publicId);
+
+    const again = await alex.removeFollower(sam.publicId);
+
+    expect(again.status).toBe(404);
+    expect(await answerTo(again)).toContain(`${NOT_IN_YOUR_LIST} Nobody follows you yet.`);
+  });
+
+  it("refuses a change the page doesn't make", async () => {
+    const alex = await inFriendsAs("Alex");
+
+    const response = await alex.browser.submitForm("/friends/followers", { intent: "follow-everyone" });
+
+    expect(response.status).toBe(422);
+  });
+});
+
+describe("a follow from an account that hasn't started Friends (a crafted form)", () => {
+  it("answers with the name step, suggesting the account's name", async () => {
+    const browser = new Browser();
+    await browser.signIn();
+
+    const response = await browser.submitForm("/friends?index", { intent: "follow", code: "ABCDE" });
+    const html = await response.text();
+
+    expect(response.status).toBe(400);
+    expect(mainText(html)).toContain("Choose your name first.");
+    expect(html).toMatch(/id="display-name"[^>]*value="Test"/);
+  });
+});

@@ -30,7 +30,7 @@ export async function loader({ context }: Route.LoaderArgs): Promise<FriendsPage
   const visitor = await friendsVisitor(context, (social, accountId) => social.countFollowing(accountId));
   if (visitor.kind === "signed-out") return visitor.page;
   if (visitor.kind === "not-started") return { view: "name-step", name: suggestedDisplayName(visitor.session.name) };
-  return profilePage(visitor.profile, visitor.alongside);
+  return profilePage(visitor.profile, visitor.pageData);
 }
 
 /**
@@ -43,7 +43,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   const intent = form.get("intent");
   if (intent === "start") return start(session.accountId, String(form.get("name") ?? ""));
   if (intent === "follow") return follow(session.accountId, session.name, String(form.get("code") ?? ""));
-  return refuseUnknownFriendsChange();
+  refuseUnknownFriendsChange();
 }
 
 async function start(accountId: string, typedName: string) {
@@ -67,7 +67,10 @@ async function follow(accountId: string, accountName: string | null, typedCode: 
   const { answer } = result;
   // The code stays in the box when there's something to fix, unless it's too long to be anyone's.
   const code = answer.isProblem && typedCode.length <= MOST_TYPED_CODE_LENGTH ? typedCode : "";
-  const page = { ...profilePage(result.profile, result.following), follow: { ...answer, code } };
+  const page = {
+    ...profilePage(result.profile, result.following),
+    follow: { ...answer, code, id: crypto.randomUUID() },
+  };
   return data<FriendsPageData>(page, { status: answer.isProblem ? 400 : 200 });
 }
 

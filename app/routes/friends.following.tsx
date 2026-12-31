@@ -26,7 +26,7 @@ export async function loader({ context }: Route.LoaderArgs): Promise<FollowingPa
   const visitor = await friendsVisitor(context, (social, accountId) => social.following(accountId));
   if (visitor.kind === "signed-out") return visitor.page;
   if (visitor.kind === "not-started") return { view: "not-started" };
-  return { view: "following", people: visitor.alongside };
+  return { view: "following", people: visitor.pageData };
 }
 
 /**

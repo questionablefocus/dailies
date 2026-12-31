@@ -17,15 +17,16 @@ export type SignedOutPage = { view: "signed-out" | "unavailable" };
 export type FriendsVisitor<T> =
   | { kind: "signed-out"; page: SignedOutPage }
   | { kind: "not-started"; session: Session }
-  | { kind: "in-friends"; session: Session; profile: FriendProfile; alongside: T };
+  | { kind: "in-friends"; session: Session; profile: FriendProfile; pageData: T };
 
 /**
  * Works out who is visiting a Friends page, for its loader. For an account, it reads the profile and, at the same
- * time, whatever else the page shows (`readAlongside`), so a page is one round of reads.
+ * time, whatever else the page shows (`readPageData`), so a page is one round of reads. That read runs for an account
+ * that hasn't started Friends too (it finds nothing, as such an account has no follows), the price of one round.
  */
 export async function friendsVisitor<T>(
   context: Readonly<RouterContextProvider>,
-  readAlongside: (social: Social, accountId: string) => Promise<T>,
+  readPageData: (social: Social, accountId: string) => Promise<T>,
 ): Promise<FriendsVisitor<T>> {
   const session = context.get(sessionContext);
   const { signIn } = accountState(session, (await authClient()) !== null);
@@ -33,9 +34,9 @@ export async function friendsVisitor<T>(
     return { kind: "signed-out", page: { view: signIn === "unavailable" ? "unavailable" : "signed-out" } };
   }
   const { social } = createServices(env);
-  const [profile, alongside] = await Promise.all([
+  const [profile, pageData] = await Promise.all([
     social.profileOf(session.accountId),
-    readAlongside(social, session.accountId),
+    readPageData(social, session.accountId),
   ]);
-  return profile ? { kind: "in-friends", session, profile, alongside } : { kind: "not-started", session };
+  return profile ? { kind: "in-friends", session, profile, pageData } : { kind: "not-started", session };
 }
