@@ -150,12 +150,13 @@ test("offline, a tab that fell behind can't rewind the tab that's ahead", async 
   const [first, second, staleTabGuess, third] = today.wrongGuesses;
   const staleTab = await context.newPage();
   await openGuesswork(staleTab);
-  // Save from elsewhere so `staleTab` hasn't seen these guesses via browser storage, then reload `page` to get ahead.
+  // Save from elsewhere so `staleTab` hasn't seen these guesses via browser storage, then reopen `page` to get ahead,
+  // waiting for its word list so it can guess offline.
   const ahead = await page.request.put(`/api/v1/games/word-guess/puzzles/${today.date}/play`, {
     data: { progress: { guesses: [first, second] }, localDate: today.date },
   });
   expect(ahead.ok()).toBe(true);
-  await page.reload();
+  await openGuesswork(page);
   await expectGuessInRow(page, 2, second!);
   await context.setOffline(true);
 
@@ -187,14 +188,24 @@ test("the board doesn't wait for the word list, and a guess made without it can 
   const page = await context.newPage();
   // Vite names the word list's chunk after its file, with a content hash: word-guess-guesses-<hash>.js.
   const WORD_LIST = "**/word-guess-guesses-*.js";
-  await page.route(WORD_LIST, (route) => route.abort("internetdisconnected"));
+  let wordListRequests = 0;
+  await page.route(WORD_LIST, (route) => {
+    wordListRequests += 1;
+    return route.abort("internetdisconnected");
+  });
   await page.goto("/word-guess");
+  // Online, a chunk that fails reloads the page once, as after a deploy; the reloaded page then plays without the list.
+  await expect.poll(() => wordListRequests, { timeout: 10_000 }).toBe(2);
   await expect(row(page, 1).getByRole("img", { name: "empty" })).toHaveCount(5);
   await expect(page.getByRole("button", { name: "Enter" })).toBeEnabled();
 
   const [word] = today.wrongGuesses;
-  await guess(page, word!);
-  await expect(page.getByRole("status").getByText("Couldn't load the word list")).toBeVisible();
+  await page.keyboard.type(word!);
+  // Until the reloaded page has given up on the list, Enter says it's still loading.
+  await expect(async () => {
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("status").getByText("Couldn't load the word list")).toBeVisible({ timeout: 1_000 });
+  }).toPass();
 
   await page.unroute(WORD_LIST);
   // The first Enter after a failed load tries again; once the list is in, Enter submits the guess.
