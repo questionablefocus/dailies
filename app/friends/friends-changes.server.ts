@@ -1,6 +1,12 @@
 import { data } from "react-router";
 
-import { type ChangeAnswer, type FriendsListChange, NOT_IN_YOUR_LIST } from "../../server/social/social";
+import { nameToShowBack, suggestedDisplayName } from "../../server/social/display-name";
+import {
+  type ChangeAnswer,
+  type FriendsListChange,
+  NOT_IN_YOUR_LIST,
+  type StartResult,
+} from "../../server/social/social";
 import { refuseUnknownFriendsChange } from "./friends-guard.server";
 
 /**
@@ -22,4 +28,32 @@ export async function answerListChange<List extends object>(change: FriendsListC
   const list = await readList();
   if (change.kind === "not-in-your-list") return data<Page>({ ...list, answer: NOT_IN_YOUR_LIST }, 404);
   return data<Page>({ ...list, answer: change.answer }, change.answer.isProblem ? 400 : 200);
+}
+
+/** A page asking for the name friends see: with the name kept, and why the last try didn't start Friends, if it didn't. */
+export type NameStepPage = { view: "name-step"; name: string; problem?: string; answer?: ChangeAnswer };
+
+/** The name step again after a start that didn't start Friends (400): the name refused, or starting again too soon. */
+export function nameStepAfter(started: Exclude<StartResult, { kind: "started" }>, typedName: string) {
+  const name = nameToShowBack(typedName);
+  switch (started.kind) {
+    case "refused-name":
+      return data<NameStepPage>({ view: "name-step", name, problem: started.problem }, 400);
+    case "left-too-recently":
+      // A page message: the name is fine, it's the start that's too soon.
+      return data<NameStepPage>({ view: "name-step", name, answer: started.answer }, 400);
+  }
+}
+
+/**
+ * The name step for a change that needs a name on Friends the account doesn't have (it left in another tab), with the
+ * account's suggested name (400).
+ */
+export function nameStepFirst(accountName: string | null) {
+  const page: NameStepPage = {
+    view: "name-step",
+    name: suggestedDisplayName(accountName),
+    problem: "Choose your name first.",
+  };
+  return data(page, 400);
 }

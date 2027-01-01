@@ -2,7 +2,7 @@ import { Form, Link, useNavigation } from "react-router";
 
 import { MOST_TYPED_CODE_LENGTH } from "../../server/social/friend-codes";
 import type { ChangeAnswer } from "../../server/social/social";
-import { CARD_CLASS } from "./classes";
+import { CARD_CLASS, PRIMARY_BUTTON_CLASS } from "./classes";
 import { FriendsAnswer } from "./FriendsAnswer";
 
 /**
@@ -36,11 +36,7 @@ export function AddAFriend({ following, result }: { following: number; result?: 
           aria-describedby={result ? "follow-answer" : undefined}
           className="min-h-11 w-40 rounded-md border border-stone-300 px-3 font-mono text-base uppercase focus-visible:outline-2 focus-visible:outline-stone-700"
         />
-        <button
-          type="submit"
-          disabled={submitting}
-          className="min-h-11 rounded-full bg-stone-900 px-5 font-medium text-white hover:bg-stone-700 disabled:opacity-60"
-        >
+        <button type="submit" disabled={submitting} className={PRIMARY_BUTTON_CLASS}>
           Follow
         </button>
       </Form>

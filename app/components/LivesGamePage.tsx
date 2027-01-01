@@ -92,7 +92,7 @@ export function LivesGamePage({
         </ControlButton>
       )}
       {phase === "out-of-moves" && <MoveLimitNotice ref={moveLimit} />}
-      {share && <ShareButton result={share} url={puzzleUrl} />}
+      {share && <ShareButton text={share} url={puzzleUrl} />}
     </div>
   );
 }

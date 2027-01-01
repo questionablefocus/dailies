@@ -23,10 +23,11 @@ export interface FriendResultOf<G extends GameSlug> {
 
 /**
  * What an account may see of friends' results for a puzzle: them, or nothing until its own play is done. Following
- * nobody, it also gets its own friend code, for the panel's "Invite a friend".
+ * nobody, it gets its own friend code instead, for the panel's "Invite a friend".
  */
 export type FriendsResultsOf<G extends GameSlug> =
-  | { friends: FriendResultOf<G>[]; yourCode?: string }
+  | { friends: FriendResultOf<G>[] }
+  | { friends: []; yourCode: string }
   | { refusal: "finish_first" };
 
 const ORDER_OF_PLAYS = { finished: 0, in_progress: 1, none: 2 } as const;

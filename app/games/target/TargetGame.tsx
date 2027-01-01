@@ -82,7 +82,7 @@ export function TargetGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgre
           </div>
         </div>
       )}
-      {share && <ShareButton result={share} url={puzzleUrl} />}
+      {share && <ShareButton text={share} url={puzzleUrl} />}
     </div>
   );
 }

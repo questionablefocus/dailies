@@ -72,7 +72,7 @@ export function SudokuGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgre
         />
       )}
       {phase === "out-of-moves" && <MoveLimitNotice ref={focusTargets.moveLimit} />}
-      {share && <ShareButton result={share} url={puzzleUrl} />}
+      {share && <ShareButton text={share} url={puzzleUrl} />}
     </div>
   );
 }

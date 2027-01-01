@@ -85,9 +85,14 @@ export const NOT_IN_YOUR_LIST: ChangeAnswer = problem("That person isn't in your
 const AT_THE_CAP = `You follow ${FOLLOW_CAPS.mostFollowing} people, the most you can. Unfollow someone to add another.`;
 
 /** The answer for a code nobody has, and for any other code that doesn't follow, so no answer says a code exists. */
-const NOBODY_WITH_THAT_CODE = "Couldn't follow anyone with that code. Check it with your friend.";
-/** What an invite link that can't follow anyone says, whether its code is unknown, retired or blocked, or its owner full. */
-const NOBODY_WITH_THAT_LINK = "Couldn't follow anyone with this link. Ask your friend for a new one.";
+/**
+ * What a follow that can't follow anyone says, by how the code came: typed, or in an invite link (whether its code is
+ * unknown, retired or blocked, or its owner full, or there's no code in it at all).
+ */
+const NOBODY_FOLLOWED = {
+  code: "Couldn't follow anyone with that code. Check it with your friend.",
+  link: "Couldn't follow anyone with this link. Ask your friend for a new one.",
+} as const;
 
 /** How many random codes starting Friends tries before giving up: a clash is about 1 in 33.5 million per profile. */
 const CODE_TRIES = 5;
@@ -153,22 +158,22 @@ export function createSocial(db: D1Database) {
     },
 
     /**
-     * Follows whoever has the code typed, or the code an invite link carries (`fromALink`) (PLAN.md §1.9). The
+     * Follows whoever has the code typed, or the code an invite link carries (`via: "link"`) (PLAN.md §1.9). The
      * follower's own count is checked before the code is looked up, so the answer at the cap says nothing about the
-     * code; a code nobody has, and one whose owner has the most followers, answer alike, and a link says so as a link.
+     * code; a code nobody has, and one whose owner has the most followers, answer alike, as the code came.
      */
     async followByCode(
       accountId: string,
       typedCode: string,
       now: Date,
-      { fromALink = false } = {},
+      { via = "code" }: { via?: keyof typeof NOBODY_FOLLOWED } = {},
     ): Promise<FollowResult> {
-      const nobody = fromALink ? NOBODY_WITH_THAT_LINK : NOBODY_WITH_THAT_CODE;
+      const nobody = NOBODY_FOLLOWED[via];
       const [profile, following] = await Promise.all([profiles.find(accountId), follows.countFollowing(accountId)]);
       if (!profile) return { kind: "not-started" };
       const answered = (answer: ChangeAnswer): FollowResult => ({ kind: "answered", profile, answer });
       const typed = readTypedCode(typedCode);
-      if (typed.kind === "empty") return answered(problem("Type your friend's code."));
+      if (typed.kind === "empty") return answered(problem(via === "link" ? nobody : "Type your friend's code."));
       if (typed.kind === "not-a-code") return answered(problem(nobody));
       if (following >= FOLLOW_CAPS.mostFollowing) {
         return answered(problem(AT_THE_CAP));

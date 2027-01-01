@@ -29,7 +29,7 @@ export function ResultPanel({ solved, guessCount, answer, shareText, puzzleUrl, 
         The word was <strong className="font-bold tracking-wide uppercase">{answer}</strong>
       </p>
       <div className="mt-4">
-        <ShareButton result={shareText} url={puzzleUrl} />
+        <ShareButton text={shareText} url={puzzleUrl} />
       </div>
     </ResultCard>
   );

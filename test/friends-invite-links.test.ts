@@ -1,10 +1,10 @@
-import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RATE_LIMITS } from "../server/api/rate-limit-settings";
 import { Browser, onTheRealClock, signInPath } from "./browser";
 import { answerTo, inFriendsAs, mainText } from "./friends";
 import { requestUntilRefused } from "./support";
+import { watchD1 } from "./watch-d1";
 
 const DEAD_LINK = "Couldn't follow anyone with this link. Ask your friend for a new one.";
 const { FRIENDS_CHANGES_PER_ACCOUNT } = RATE_LIMITS;
@@ -51,8 +51,8 @@ describe("an invite link", () => {
     const page = mainText(await newcomer.page(`/friends/add/${sam.code}`));
     const followed = await newcomer.submitForm(`/friends/add/${sam.code}`, { intent: "start-and-follow", name: "Bea" });
 
-    expect(page).toContain("Choose the name your friends see");
-    expect(page).toContain("Follow");
+    expect(page).toMatch(/Choose the name your friends see .* Follow Go to Friends$/);
+    expect(page).not.toContain("Get my friend code");
     expect(await answerTo(followed)).toContain("You're following Sam.");
     expect(mainText(await newcomer.page("/friends"))).toContain("They see you as Bea");
   });
@@ -82,24 +82,31 @@ describe("an invite link", () => {
   it("never reads its code when opened: only Follow looks it up", async () => {
     const sam = await inFriendsAs("Sam");
     const alex = await inFriendsAs("Alex");
-    const bound: unknown[] = [];
-    const prepare = env.DB.prepare.bind(env.DB);
-    vi.spyOn(env.DB, "prepare").mockImplementation((sql: string) => {
-      const statement = prepare(sql);
-      const bind = statement.bind.bind(statement);
-      statement.bind = (...values: unknown[]) => {
-        bound.push(...values);
-        return bind(...values);
-      };
-      return statement;
-    });
+    const d1 = watchD1();
 
     await alex.browser.page(`/friends/add/${sam.code}`);
-    const boundOnOpening = [...bound];
+    const boundOnOpening = d1.hasBound(sam.code);
     await followByLink(alex, sam.code);
 
-    expect(boundOnOpening).not.toContain(sam.code);
-    expect(bound).toContain(sam.code);
+    expect(boundOnOpening).toBe(false);
+    expect(d1.hasBound(sam.code)).toBe(true);
+  });
+
+  it("opens the same for a code nobody has as for a real one, so it gives nothing away", async () => {
+    const sam = await inFriendsAs("Sam");
+    const alex = await inFriendsAs("Alex");
+
+    const [real, nobodys] = await Promise.all(
+      [sam.code, "ZZZZZ"].map(async (code) => mainText(await alex.browser.page(`/friends/add/${code}`))),
+    );
+
+    expect(nobodys).toBe(real);
+  });
+
+  it("answers a link with no code in it as a dead link", async () => {
+    const alex = await inFriendsAs("Alex");
+
+    expect(await answerTo(await followByLink(alex, "-"))).toContain(DEAD_LINK);
   });
 
   it("follows within the same limits as a typed code", async () => {
@@ -110,7 +117,8 @@ describe("an invite link", () => {
       followByLink(alex, sam.code),
     );
 
-    expect(letThrough.length).toBeGreaterThanOrEqual(FRIENDS_CHANGES_PER_ACCOUNT.limit - 2);
+    // Starting Friends was one of Alex's changes this minute.
+    expect(letThrough.length).toBeGreaterThanOrEqual(FRIENDS_CHANGES_PER_ACCOUNT.limit - 1);
     expect(refusal?.status).toBe(429);
   });
 });

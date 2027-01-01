@@ -4,15 +4,7 @@ import { BUTTON_CLASS, CARD_CLASS } from "./classes";
 import { InviteAFriend } from "./InviteAFriend";
 
 /** The code friends follow you with, ready to copy, the name they'll see, and your invite link to share. */
-export function YourFriendCode({
-  displayName,
-  friendCode,
-  inviteUrl,
-}: {
-  displayName: string;
-  friendCode: string;
-  inviteUrl: string;
-}) {
+export function YourFriendCode({ displayName, friendCode }: { displayName: string; friendCode: string }) {
   return (
     <section aria-labelledby="your-friend-code" className={CARD_CLASS}>
       <h2 id="your-friend-code" className="font-semibold">
@@ -26,7 +18,7 @@ export function YourFriendCode({
         <CopyButton text={friendCode} />
       </div>
       <div className="mt-3">
-        <InviteAFriend inviteUrl={inviteUrl} />
+        <InviteAFriend friendCode={friendCode} />
       </div>
     </section>
   );
