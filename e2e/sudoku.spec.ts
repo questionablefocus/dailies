@@ -2,7 +2,16 @@ import { expect } from "@playwright/test";
 
 import { MAX_MOVES } from "../games/sudoku/progress";
 import { difficultyName } from "../games/sudoku/share";
-import { boxOf, flushProgressSave, hidePage, progressSaved } from "./support/daily-puzzle";
+import {
+  boxOf,
+  centreOf,
+  expectTextInside,
+  flushProgressSave,
+  fontSizeOf,
+  hidePage,
+  inkSizeOf,
+  progressSaved,
+} from "./support/daily-puzzle";
 import { howToPlaySeen } from "./support/how-to-play";
 import { recordWebShares, sharedData } from "./support/share";
 import {
@@ -14,6 +23,7 @@ import {
   feedback,
   givenCell,
   grid,
+  noteIn,
   openSudoku,
   playElsewhereAndReload,
   puzzleUrl,
@@ -102,6 +112,33 @@ test("notes pencil digits into an empty cell, and stay under a digit placed over
   await expect(cell(page, target!)).toHaveAccessibleName(/^empty, notes 1 7, row /);
 });
 
+test("each note keeps its own place in the cell, 1 top left, 5 in the centre and 9 bottom right", async ({
+  page,
+  today,
+}) => {
+  const [target] = emptyCells(today.definition);
+  await select(page, target!);
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await digitButton(page, 1).click();
+  await digitButton(page, 9).click();
+  const one = await boxOf(noteIn(page, target!, 1));
+  const nine = await boxOf(noteIn(page, target!, 9));
+
+  await digitButton(page, 5).click();
+
+  await expect(cell(page, target!)).toHaveAccessibleName(/^empty, notes 1 5 9, row /);
+  expect(await boxOf(noteIn(page, target!, 1))).toEqual(one);
+  expect(await boxOf(noteIn(page, target!, 9))).toEqual(nine);
+  const cellBox = await boxOf(cell(page, target!));
+  const five = await boxOf(noteIn(page, target!, 5));
+  expect(Math.abs(centreOf(five).x - centreOf(cellBox).x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(centreOf(five).y - centreOf(cellBox).y)).toBeLessThanOrEqual(1);
+  expect(one.x + one.width).toBeLessThanOrEqual(five.x);
+  expect(one.y + one.height).toBeLessThanOrEqual(five.y);
+  expect(five.x + five.width).toBeLessThanOrEqual(nine.x);
+  expect(five.y + five.height).toBeLessThanOrEqual(nine.y);
+});
+
 test("undo takes back the last move, one at a time", async ({ page, today }) => {
   const [first, second] = solvingMoves(today);
   const undo = page.getByRole("button", { name: "Undo" });
@@ -166,8 +203,8 @@ test("the grid is one tab stop, on the selected cell, and arrows outside it leav
   await expect(cell(page, target!)).toBeFocused();
 });
 
-for (const width of [320, 360]) {
-  test(`the grid and number pad fit a ${width} px wide phone, centred, and a message doesn't move them`, async ({
+for (const width of [320, 360, 375]) {
+  test(`the grid and number pad fit a ${width} px wide phone, centred, with every digit inside its square, and a message doesn't move them`, async ({
     page,
     today,
   }) => {
@@ -182,6 +219,8 @@ for (const width of [320, 360]) {
     expect(gridBefore.x).toBeGreaterThanOrEqual(0);
     expect(padBefore.x + padBefore.width).toBeLessThanOrEqual(width);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expectTextInside(cell(page, givenCell(today.definition)));
+    await expectTextInside(digitButton(page, 1));
 
     // The longest message a move can raise, wrapped over two lines on a phone.
     await enter(page, target!, clashingDigit(today, target!));
@@ -189,6 +228,32 @@ for (const width of [320, 360]) {
     expect((await boxOf(grid(page))).y).toBe(gridBefore.y);
   });
 }
+
+test("zoomed in to 150% on a 375 px phone, digits stay at least 20 px and a full cell of notes fits its rows", async ({
+  page,
+  today,
+}) => {
+  await page.setViewportSize({ width: 250, height: 740 });
+  await page.reload();
+  await expect(digitButton(page, 1)).toBeEnabled();
+  const [target] = emptyCells(today.definition);
+
+  expect(await fontSizeOf(cell(page, givenCell(today.definition)).locator("span"))).toBeGreaterThanOrEqual(20);
+  await select(page, target!);
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  for (const digit of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+    // oxlint-disable-next-line no-await-in-loop -- notes are tapped in one after another
+    await digitButton(page, digit).click();
+  }
+
+  await expect(cell(page, target!)).toHaveAccessibleName(/^empty, notes 1 2 3 4 5 6 7 8 9, row /);
+  const third = (await boxOf(cell(page, target!))).height / 3;
+  const inks = await Promise.all([1, 5, 9].map((digit) => inkSizeOf(noteIn(page, target!, digit))));
+  for (const ink of inks) {
+    expect(ink.height).toBeLessThanOrEqual(third);
+    expect(ink.width).toBeLessThanOrEqual(third);
+  }
+});
 
 test("when two devices make different moves, the second snaps to what was saved first", async ({
   page,
