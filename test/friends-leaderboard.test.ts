@@ -1,17 +1,17 @@
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameSlug } from "../games/catalog";
-import { boardFor } from "../server/friends/leaderboard";
+import { boardFor, streakIn } from "../server/friends/leaderboard";
 import { earliestDateOnEarth } from "../server/players/local-date";
 import { accountPlayerId } from "../server/players/players";
 import { createServices } from "../server/services";
 import { Browser, onTheRealClock } from "./browser";
-import { d1With } from "./d1-with";
 import { guessworkPlays, targetPlays } from "./fixture-plays";
 import { inFriendsAs, mainText } from "./friends";
 import { day, noonOn, solvedOnTheirDays } from "./standings";
 import { type ProgressOn, publishFixturePuzzle, visibleText } from "./support";
+import { watchD1 } from "./watch-d1";
 
 type InFriends = Awaited<ReturnType<typeof inFriendsAs>>;
 
@@ -38,6 +38,8 @@ async function boardOf(person: InFriends, search = "") {
   const rows = html.match(/<ol aria-label="Standings this week".*?<\/ol>/s)?.[0] ?? "";
   return { heading: mainText(html).split(" Puzzles done")[0], rows: visibleText(rows) };
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("the Friends board", () => {
   beforeEach(onTheRealClock);
@@ -94,19 +96,34 @@ describe("the Friends board", () => {
     expect(response.headers.get("Location")).toBe("/friends");
   });
 
-  it("reads nothing and repairs nothing for someone who hasn't started Friends", async () => {
+  it("reads no board, standings or plays, for someone who hasn't started Friends", async () => {
     const first = await theEarliestDatePublished();
     const browser = new Browser();
     await browser.signIn({ email: `player-${crypto.randomUUID()}@example.com` });
     await browser.saveProgress("word-guess", first, guessworkPlays.solvedInOne(first), first);
-    await env.DB.exec("DELETE FROM player_standings");
+    const d1 = watchD1();
 
     const page = mainText(await browser.page("/friends"));
 
     expect(page).toContain("Choose the name your friends see");
-    expect(await env.DB.prepare("SELECT COUNT(*) AS count FROM player_standings").first()).toEqual({ count: 0 });
+    expect(d1.count()).toBeGreaterThan(0);
+    expect(d1.queriesMatching(/player_standings|FROM plays/)).toEqual([]);
   });
 });
+
+/** Your streak on your row and on your stats page, for days solved in the order given, on `today`. */
+async function yourStreaks(accountId: string, offsets: number[], today: number) {
+  const player = accountPlayerId(accountId);
+  await solvedOnTheirDays(player, offsets);
+  const { stats } = createServices(env);
+  const viewer = { accountId, displayName: "Alex", today: day(today) };
+  const board = await boardFor(stats, [], viewer, "all", noonOn(day(today)));
+  const statsPage = await stats.forPlayer(player, day(today));
+  return {
+    onYourRow: streakIn(board.rows[0]!, "word-guess"),
+    onYourStatsPage: statsPage.find((game) => game.game === "word-guess")?.currentStreak,
+  };
+}
 
 describe("your own row", () => {
   // Through the application services, as sign-in can't move the clock between days.
@@ -128,19 +145,38 @@ describe("your own row", () => {
     expect(statsPages.map((page) => page.find((game) => game.game === "word-guess")?.currentStreak)).toEqual([2, 0]);
   });
 
+  // Today is the 10th; a day dated after it (the 11th) was saved on a device further east, and your home and stats pages
+  // don't count it yet.
+  it.each([
+    ["today not done yet", [6, 7, 8, 10], 3],
+    ["today done", [7, 8, 9, 10], 3],
+    ["yesterday missed", [6, 7, 10], 0],
+    ["today done after the later day, so your standing took it late", [6, 7, 8, 10, 9], 4],
+  ])("matches your stats page with a day after your today, %s", async (_, offsets, streak) => {
+    expect(await yourStreaks(`ahead-${offsets.join("-")}`, offsets, 9)).toEqual({
+      onYourRow: streak,
+      onYourStatsPage: streak,
+    });
+  });
+
+  it("shows a long streak behind a day after your today as the 12 days its record holds", async () => {
+    // 16 days up to yesterday (the 20th is today, not done yet), then the 22nd from a device further east.
+    const sixteenDays = Array.from({ length: 16 }, (_, index) => 4 + index);
+
+    expect(await yourStreaks("ahead-of-a-long-streak", [...sixteenDays, 21], 20)).toEqual({
+      onYourRow: 12,
+      onYourStatsPage: 16,
+    });
+  });
+
   it("reads no plays, however long your history, only everyone's standings", async () => {
     await solvedOnTheirDays(you, [0, 1, 2]);
-    const queriesOfPlays: string[] = [];
-    const db = d1With(env.DB, {
-      prepare: (sql: string) => {
-        if (/\bplays\b/.test(sql)) queriesOfPlays.push(sql);
-        return env.DB.prepare(sql);
-      },
-    });
+    const d1 = watchD1();
 
-    const board = await boardFor(createServices({ ...env, DB: db }).stats, [], viewerOn(day(2)), "all", noonOn(day(2)));
+    const board = await boardFor(createServices(env).stats, [], viewerOn(day(2)), "all", noonOn(day(2)));
 
     expect(board.rows[0]).toMatchObject({ you: true, done: 3 });
-    expect(queriesOfPlays).toEqual([]);
+    expect(d1.count()).toBeGreaterThan(0);
+    expect(d1.queriesMatching(/FROM plays/)).toEqual([]);
   });
 });
