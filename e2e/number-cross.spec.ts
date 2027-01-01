@@ -102,7 +102,7 @@ test("after three mistakes the board locks until the player restarts with three 
   await page.getByRole("button", { name: "Restart" }).click();
 
   await expect(lives(page, 3)).toBeAttached();
-  await expect(feedback(page)).toHaveText("Grid cleared. You have 3 lives again.");
+  await expect(feedback(page)).toHaveText("Grid cleared. 3 lives.");
   await expect(bank(page).getByRole("button", { name: /ruled out/ })).toHaveCount(0);
   await flushProgressSave(page, today.date);
   expect((await savedMoves(page, today.date))?.at(-1)).toEqual({ action: "restart" });

@@ -19,9 +19,9 @@ export const LIVES_FEEDBACK_STYLES: Readonly<Record<LivesFeedbackKind, string>> 
 
 const OUT_OF_LIVES_MESSAGE = "Out of lives. Restart to try again.";
 
-/** What a restart says. */
+/** What a restart says: the grid is clear and every life is back, such as "Grid cleared. 3 lives." */
 export const RESTARTED_FEEDBACK: LivesFeedback = {
-  message: `Grid cleared. You have ${LIVES} lives again.`,
+  message: `Grid cleared. ${pluralise(LIVES, "life", "lives")}.`,
   kind: "plain",
 };
 
