@@ -1,7 +1,7 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { MAX_MOVES } from "../games/number-cross/progress";
-import { equationsThrough, numberAt, type NumberCrossPuzzle } from "../games/number-cross/puzzle";
+import { type Cell, equationsThrough, numberAt, type NumberCrossPuzzle } from "../games/number-cross/puzzle";
 import { toCalendarDate } from "../server/shared/calendar-date";
 import { boxOf, flushProgressSave, progressSaved, puzzleFor, saveProgressViaApi } from "./support/daily-puzzle";
 import {
@@ -184,14 +184,34 @@ test("numbers are only crossed out for an empty square they were wrong in", asyn
   await expect(bank(page).getByRole("button", { name: /ruled out here/ })).toHaveCount(0);
 });
 
-test("on a keyboard, arrow keys move between number squares and a typed number goes in on Enter", async ({
-  page,
-  today,
-  isMobile,
-}) => {
-  test.skip(isMobile, "Phones have no physical keyboard");
-  const [first] = solvingMoves(today.definition);
-  await choose(page, today.definition, first!.cell);
+/** Each arrow key and the way it moves in the grid, as [rows, columns]. */
+const ARROWS = [
+  ["ArrowRight", [0, 1]],
+  ["ArrowLeft", [0, -1]],
+  ["ArrowDown", [1, 0]],
+  ["ArrowUp", [-1, 0]],
+] as const;
+
+/**
+ * An arrow key that moves on from a number square in this puzzle, and the square it lands on: the nearest number square
+ * that way, past symbols and empty squares. A square can have nothing to its right or left (the top of an equation
+ * read down, with nothing else in its row), so the key comes from the puzzle, not the day's layout; every number square
+ * is in an equation of at least three numbers, so one of the four always moves.
+ */
+function arrowMovingOnFrom(puzzle: NumberCrossPuzzle, [row, column]: Cell): { key: string; landsOn: Cell } {
+  const inGrid = (index: number) => index >= 0 && index < puzzle.grid.length;
+  for (const [key, [rows, columns]] of ARROWS) {
+    for (let r = row + rows, c = column + columns; inGrid(r) && inGrid(c); r += rows, c += columns) {
+      if (typeof puzzle.grid[r]![c] === "number") return { key, landsOn: [r, c] };
+    }
+  }
+  throw new Error(`No arrow key moves on from row ${row + 1}, column ${column + 1}`);
+}
+
+/** Types the first blank's number in and places it with Enter, then moves on from it with an arrow key. */
+async function typeEnterAndMoveOn(page: Page, puzzle: NumberCrossPuzzle) {
+  const [first] = solvingMoves(puzzle);
+  await choose(page, puzzle, first!.cell);
   await square(page, first!.cell).focus();
 
   await page.keyboard.type(String(first!.number));
@@ -199,16 +219,28 @@ test("on a keyboard, arrow keys move between number squares and a typed number g
   await page.keyboard.press("Enter");
 
   await expect(square(page, first!.cell)).toHaveAccessibleName(new RegExp(`, ${first!.number}, placed, `));
-  const [row, column] = first!.cell;
-  const direction = column + 2 < today.definition.grid.length ? "ArrowRight" : "ArrowLeft";
-  await page.keyboard.press(direction);
-  await expect(
-    grid(page)
-      .getByRole("button", { name: new RegExp(`^Row ${row + 1}, column `) })
-      .and(page.locator(":focus")),
-  ).toBeVisible();
-  await expect(square(page, first!.cell)).not.toBeFocused();
+  const { key, landsOn } = arrowMovingOnFrom(puzzle, first!.cell);
+  await page.keyboard.press(key);
+  await expect(square(page, landsOn)).toBeFocused();
+}
+
+test("on a keyboard, arrow keys move between number squares and a typed number goes in on Enter", async ({
+  page,
+  today,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Phones have no physical keyboard");
+  await typeEnterAndMoveOn(page, today.definition);
 });
+
+for (const size of ["small", "large"] as const) {
+  base(`on a keyboard, arrow keys move on from the first square of a ${size} grid`, async ({ page, isMobile }) => {
+    base.skip(isMobile, "Phones have no physical keyboard");
+    const date = layoutFixtureDates(toCalendarDate(new Date()))[size];
+    await openNumberCross(page, `/number-cross/${date}`);
+    await typeEnterAndMoveOn(page, (await puzzleFor<NumberCrossPuzzle>(page, "number-cross", date)).definition);
+  });
+}
 
 test("moves made offline are saved once the browser is back online", async ({ page, context, today }) => {
   const [first] = solvingMoves(today.definition);
