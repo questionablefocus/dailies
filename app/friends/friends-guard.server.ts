@@ -63,7 +63,7 @@ const guardFriendsRequests: MiddlewareFunction<Response> = async ({ request, con
   }
   if (!session) return next();
   // Only reads another site asks for are spared the address limit: a change's Sec-Fetch-Site could be forged by a script.
-  const wait = await waitBeforeAllowed(request, KINDS[kind].limits(env), session?.accountId, {
+  const wait = await waitBeforeAllowed(request, KINDS[kind].limits(env), session.accountId, {
     countAddress: kind === "change" || friendsReadCountsAddress(request),
   });
   if (wait !== undefined) {

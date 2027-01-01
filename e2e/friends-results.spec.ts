@@ -21,6 +21,25 @@ async function solveTodaysGuessworkAndOpenIt(page: Page) {
   await page.goto("/word-guess");
 }
 
+declare global {
+  interface Window {
+    /** When each results panel's fade began, by its heading's ID, from `recordWhenResultsFadeIn`. */
+    resultsFadedInAt: Record<string, number>;
+  }
+}
+
+/** Records, in `window.resultsFadedInAt`, when each results panel on the page starts fading in. */
+async function recordWhenResultsFadeIn(page: Page) {
+  await page.evaluate(() => {
+    window.resultsFadedInAt = {};
+    document.addEventListener("animationstart", (event) => {
+      const heading =
+        event.animationName === "results-in" && event.target instanceof Element && event.target.querySelector("h2");
+      if (heading) window.resultsFadedInAt[heading.id] = event.timeStamp;
+    });
+  });
+}
+
 /** `page`, on its Friends page, follows whoever has `code`. */
 async function follow(page: Page, code: string) {
   await page.getByRole("textbox", { name: "Your friend's code" }).fill(code);
@@ -117,4 +136,52 @@ test("on a 375px phone, a long result goes under the friend's name rather than c
   expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await theirPhone.close();
+});
+
+test("a session that ended since the page loaded shows no Friends panel, and no Try again that can't work", async ({
+  page,
+}) => {
+  await signInFromTheHeader(page, newEmail());
+  await page.route("**/api/v1/games/*/puzzles/*/friends", (route) =>
+    route.fulfill({ status: 401, json: { error: "sign_in_required" } }),
+  );
+  const friendsAnswered = page.waitForResponse((response) => response.url().endsWith("/friends"));
+
+  await solveTodaysGuessworkAndOpenIt(page);
+  await friendsAnswered;
+
+  await expect(page.getByRole("region", { name: "How everyone did" })).toBeVisible();
+  await expect(friendsPanel(page)).toBeHidden();
+});
+
+test("a fresh Guesswork finish fades Friends in together with How everyone did, and a reload shows both at once", async ({
+  page,
+}) => {
+  await signInFromTheHeader(page, newEmail());
+  await openGuesswork(page);
+  const today = await todaysGuesswork(page);
+  const howEveryoneDid = page.getByRole("region", { name: "How everyone did" });
+  await recordWhenResultsFadeIn(page);
+  // A slow answer, as on a slow network: the fade mustn't wait for it.
+  await page.route("**/api/v1/games/*/puzzles/*/friends", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.continue();
+  });
+  const saved = progressSaved(page, today.date);
+
+  await guess(page, today.answer);
+  await saved;
+
+  await expect(howEveryoneDid).toHaveCSS("animation-name", "results-in");
+  await expect(friendsPanel(page)).toHaveCSS("animation-name", "results-in");
+  await expect.poll(() => page.evaluate(() => Object.keys(window.resultsFadedInAt))).toHaveLength(2);
+  const fadedInAt = await page.evaluate(() => window.resultsFadedInAt);
+  expect(Math.abs(fadedInAt["how-everyone-did"]! - fadedInAt["friends-results"]!)).toBeLessThan(50);
+  await expect(friendsPanel(page).getByRole("link", { name: "Follow friends to see how they did" })).toBeVisible();
+
+  await page.reload();
+
+  await expect(friendsPanel(page)).toBeVisible();
+  await expect(howEveryoneDid).toHaveCSS("animation-name", "none");
+  await expect(friendsPanel(page)).toHaveCSS("animation-name", "none");
 });

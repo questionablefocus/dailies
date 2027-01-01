@@ -9,8 +9,8 @@ import { createStats } from "./stats/stats";
 /** The application services, for API handlers and React Router loaders and actions. */
 export function createServices(env: Env) {
   const puzzleStats = createPuzzleStatsProjection(env.DB);
-  // Stats keeps each puzzle's tally up to date in the batch that saves a play, without Plays importing Stats.
-  const plays = createPlays(env.DB, { writeOnOutcomeChange: puzzleStats.writeOnOutcomeChange });
+  // Stats writes in the batch that saves a play (each puzzle's tally), without Plays importing Stats.
+  const plays = createPlays(env.DB, { writeOnPlayChange: puzzleStats.writeOnPlayChange });
   const puzzles = createPuzzleCatalog(env.DB);
   return {
     puzzles,

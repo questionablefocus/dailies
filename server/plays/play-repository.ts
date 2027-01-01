@@ -185,10 +185,10 @@ export function createPlayRepository(db: D1Database) {
     },
 
     /**
-     * Inserts a new play, with `alongside` (if any) straight after it in the same batch. Returns false if the player
+     * Inserts a new play, with `alongside` straight after it, in order, in the same batch. Returns false if the player
      * already has a play for this puzzle.
      */
-    insert(play: NewPlayRecord, alongside?: D1PreparedStatement): Promise<boolean> {
+    insert(play: NewPlayRecord, alongside: readonly D1PreparedStatement[] = []): Promise<boolean> {
       const statement = db
         .prepare(
           `INSERT INTO plays (${PLAY_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
@@ -214,10 +214,14 @@ export function createPlayRepository(db: D1Database) {
     /**
      * Updates a play only if it's still the player's and its version is still `expectedVersion`, so concurrent saves
      * (or an account adopting the play meanwhile) can't overwrite each other. `on_the_day` never goes back to 0, even
-     * if a save that read the play before it was set lands after. `alongside` (if any) goes straight after it in the
+     * if a save that read the play before it was set lands after. `alongside` goes straight after it, in order, in the
      * same batch.
      */
-    update(play: PlayRecord, expectedVersion: number, alongside?: D1PreparedStatement): Promise<boolean> {
+    update(
+      play: PlayRecord,
+      expectedVersion: number,
+      alongside: readonly D1PreparedStatement[] = [],
+    ): Promise<boolean> {
       const statement = db
         .prepare(
           `UPDATE plays SET status = ?, progress = ?, outcome = ?, on_the_day = MAX(on_the_day, ?), updated_at = ?,
@@ -240,11 +244,11 @@ export function createPlayRepository(db: D1Database) {
   };
 
   /**
-   * Runs a play write, and `alongside` straight after it in one batch (a transaction), so they land together or not at
-   * all. True when the play write changed a row.
+   * Runs a play write, and `alongside` in order straight after it, in one batch (a transaction), so they land together
+   * or not at all. True when the play write changed a row.
    */
-  async function writeChangedRow(write: D1PreparedStatement, alongside: D1PreparedStatement | undefined) {
-    const [result] = await db.batch(alongside ? [write, alongside] : [write]);
+  async function writeChangedRow(write: D1PreparedStatement, alongside: readonly D1PreparedStatement[]) {
+    const [result] = await db.batch([write, ...alongside]);
     return result !== undefined && result.meta.changes > 0;
   }
 }

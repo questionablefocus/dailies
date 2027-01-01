@@ -84,15 +84,14 @@ export function withinFriendsReadLimits(
 }
 
 /**
- * For the Friends pages, whose guard answers a refusal as a page: how many seconds the request's address or account
- * must wait before it's within `limits` again, or undefined if it's within them now. Counts the request, as
- * `withinRateLimits` does; a request nobody is signed in for has only its address counted, and one with
- * `countAddress` false only its account.
+ * For the Friends pages, whose guard answers a refusal as a page: how many seconds a signed-in account's request, or
+ * its address, must wait before it's within `limits` again, or undefined if it's within them now. Counts the request,
+ * as `withinRateLimits` does; one with `countAddress` false counts against its account alone.
  */
 export function waitBeforeAllowed(
   request: Request,
   limits: AccountLimits,
-  accountId: string | undefined,
+  accountId: string,
   { countAddress = true } = {},
 ): Promise<number | undefined> {
   return secondsUntilAllowed(
