@@ -11,6 +11,7 @@ welsh
 # Also never a Wordsmith goal word, which every player must find to finish the day: sexual, crude, bodily,
 # drug and insulting words, slurs and graphic violence. They still score when typed. Each blocks its forms with up
 # to two endings too, so keep a word out if its forms would catch everyday words ("bum" catches "bald").
+abscess
 addict
 albino
 armpit
@@ -44,12 +45,15 @@ drunks
 dumb
 dunce
 dung
+ebonies
 erect
 excrement
 fatty
 feces
 fetus
 fondle
+frat
+funner
 gayer
 gayest
 gays
@@ -92,6 +96,7 @@ nuder
 obese
 opium
 orgies
+orifice
 ovary
 pantie
 pervert
@@ -119,11 +124,13 @@ testis
 thong
 torture
 ugly
+unzip
 urinate
 urine
 uteri
 vaginae
 vaginal
 virgin
+webcam
 yokel
 yokels
