@@ -86,6 +86,8 @@ const AT_THE_CAP = `You follow ${FOLLOW_CAPS.mostFollowing} people, the most you
 
 /** The answer for a code nobody has, and for any other code that doesn't follow, so no answer says a code exists. */
 const NOBODY_WITH_THAT_CODE = "Couldn't follow anyone with that code. Check it with your friend.";
+/** What an invite link that can't follow anyone says, whether its code is unknown, retired or blocked, or its owner full. */
+const NOBODY_WITH_THAT_LINK = "Couldn't follow anyone with this link. Ask your friend for a new one.";
 
 /** How many random codes starting Friends tries before giving up: a clash is about 1 in 33.5 million per profile. */
 const CODE_TRIES = 5;
@@ -151,17 +153,23 @@ export function createSocial(db: D1Database) {
     },
 
     /**
-     * Follows whoever has the code typed (PLAN.md §1.9). The follower's own count is checked before the code is looked
-     * up, so the answer at the cap says nothing about the code; a code nobody has, and one whose owner has the most
-     * followers, answer alike.
+     * Follows whoever has the code typed, or the code an invite link carries (`fromALink`) (PLAN.md §1.9). The
+     * follower's own count is checked before the code is looked up, so the answer at the cap says nothing about the
+     * code; a code nobody has, and one whose owner has the most followers, answer alike, and a link says so as a link.
      */
-    async followByCode(accountId: string, typedCode: string, now: Date): Promise<FollowResult> {
+    async followByCode(
+      accountId: string,
+      typedCode: string,
+      now: Date,
+      { fromALink = false } = {},
+    ): Promise<FollowResult> {
+      const nobody = fromALink ? NOBODY_WITH_THAT_LINK : NOBODY_WITH_THAT_CODE;
       const [profile, following] = await Promise.all([profiles.find(accountId), follows.countFollowing(accountId)]);
       if (!profile) return { kind: "not-started" };
       const answered = (answer: ChangeAnswer): FollowResult => ({ kind: "answered", profile, answer });
       const typed = readTypedCode(typedCode);
       if (typed.kind === "empty") return answered(problem("Type your friend's code."));
-      if (typed.kind === "not-a-code") return answered(problem(NOBODY_WITH_THAT_CODE));
+      if (typed.kind === "not-a-code") return answered(problem(nobody));
       if (following >= FOLLOW_CAPS.mostFollowing) {
         return answered(problem(AT_THE_CAP));
       }
@@ -181,7 +189,7 @@ export function createSocial(db: D1Database) {
           return answered(note(`You already follow ${followed.displayName}.`));
         case "refused":
         case "nobody":
-          return answered(problem(NOBODY_WITH_THAT_CODE));
+          return answered(problem(nobody));
       }
     },
 

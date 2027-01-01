@@ -1,9 +1,18 @@
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useIsHydrated } from "../hooks/useIsHydrated";
 import { BUTTON_CLASS, CARD_CLASS } from "./classes";
+import { InviteAFriend } from "./InviteAFriend";
 
-/** The code friends follow you with, ready to copy, and the name they'll see. */
-export function YourFriendCode({ displayName, friendCode }: { displayName: string; friendCode: string }) {
+/** The code friends follow you with, ready to copy, the name they'll see, and your invite link to share. */
+export function YourFriendCode({
+  displayName,
+  friendCode,
+  inviteUrl,
+}: {
+  displayName: string;
+  friendCode: string;
+  inviteUrl: string;
+}) {
   return (
     <section aria-labelledby="your-friend-code" className={CARD_CLASS}>
       <h2 id="your-friend-code" className="font-semibold">
@@ -15,6 +24,9 @@ export function YourFriendCode({ displayName, friendCode }: { displayName: strin
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <span className="font-mono text-3xl font-semibold tracking-[0.2em]">{friendCode}</span>
         <CopyButton text={friendCode} />
+      </div>
+      <div className="mt-3">
+        <InviteAFriend inviteUrl={inviteUrl} />
       </div>
     </section>
   );

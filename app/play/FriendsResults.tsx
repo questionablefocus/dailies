@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import type { GameSlug } from "../../games/rules";
 import type { FriendPlayOf, FriendResultOf } from "../../server/friends/friends-results";
 import type { CalendarDate } from "../../server/shared/calendar-date";
+import { InviteAFriend, inviteLinkPath } from "../friends/InviteAFriend";
 import type { GameBundle } from "../games/game-ui";
 import { fetchFriendsResults } from "./friends-results-client";
 import { type Loaded, useLoadOnce } from "./load-once";
@@ -50,7 +51,9 @@ export function FriendsResults<G extends GameSlug>({
       loaded={shown}
       tryAgain={retry}
     >
-      {(friends) => <FriendsList friends={friends} summarizeOutcome={summarizeOutcome} />}
+      {({ friends, yourCode }) => (
+        <FriendsList friends={friends} yourCode={yourCode} summarizeOutcome={summarizeOutcome} />
+      )}
     </ResultsPanel>
   );
 }
@@ -67,18 +70,22 @@ function panelShowing<T>(loaded: Loaded<T | null>, { showLoading }: { showLoadin
 
 function FriendsList<G extends GameSlug>({
   friends,
+  yourCode,
   summarizeOutcome,
 }: {
   friends: FriendResultOf<G>[];
+  /** Given when following nobody, for "Invite a friend". */
+  yourCode: string | undefined;
   summarizeOutcome: SummarizeOutcome<G>;
 }) {
   if (friends.length === 0) {
     return (
-      <p className="mt-2">
+      <div className="mt-2 grid justify-items-start gap-3">
         <Link to="/friends" className="font-medium underline">
           Follow friends to see how they did
         </Link>
-      </p>
+        {yourCode && <InviteAFriend inviteUrl={new URL(inviteLinkPath(yourCode), location.origin).href} />}
+      </div>
     );
   }
   return (
