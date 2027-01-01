@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { streaksOver } from "./streaks";
+import { addDays, type CalendarDate } from "../shared/calendar-date";
+import { currentStreakOver, streaksOver } from "./streaks";
 
 describe("streaks", () => {
   it("are zero with no days played", () => {
@@ -47,5 +48,38 @@ describe("streaks", () => {
 
   it("ignore the order and repeats of the days given", () => {
     expect(streaksOver(["2027-03-10", "2027-03-09", "2027-03-10"], "2027-03-10")).toEqual({ current: 2, best: 2 });
+  });
+});
+
+/** The current streak counted a day at a time back from today, as a check on the halving. */
+function countedDayByDay(days: readonly CalendarDate[], today: CalendarDate, todayStillOpen: boolean): number {
+  const played = new Set(days);
+  let day = todayStillOpen && !played.has(today) ? addDays(today, -1) : today;
+  let length = 0;
+  for (; played.has(day); day = addDays(day, -1)) length += 1;
+  return length;
+}
+
+describe("the current streak alone", () => {
+  it("ignores days after today, as a player in a later time zone may have", () => {
+    expect(currentStreakOver(["2027-03-09", "2027-03-10", "2027-03-11"], "2027-03-10")).toBe(2);
+  });
+
+  it("counts a streak of ten years ending today", () => {
+    const days = Array.from({ length: 3653 }, (_, index) => addDays("2027-03-10", -index));
+
+    expect(currentStreakOver(days, "2027-03-10")).toBe(3653);
+  });
+
+  it("agrees with counting day by day on random histories, today open or closed", () => {
+    const today = "2027-03-10";
+    for (let trial = 0; trial < 500; trial += 1) {
+      const days = Array.from({ length: 1 + (trial % 40) }, (_, index) =>
+        addDays(today, -((index * 7 + trial * 13) % 45) + (trial % 3)),
+      );
+      for (const todayStillOpen of [true, false]) {
+        expect(currentStreakOver(days, today, { todayStillOpen })).toBe(countedDayByDay(days, today, todayStillOpen));
+      }
+    }
   });
 });

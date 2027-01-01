@@ -5,6 +5,7 @@ import { createFollowRepository } from "../server/social/follow-repository";
 import { FRIEND_CODE_PATTERN } from "../server/social/friend-codes";
 import { createSocial, FOLLOW_CAPS } from "../server/social/social";
 import { Browser, onTheRealClock } from "./browser";
+import { d1With } from "./d1-with";
 import { answerTo, inFriendsAs, mainText, nextFriendCodesDrawnWillBe, followingRow } from "./friends";
 
 const NOBODY_WITH_THAT_CODE = "Couldn't follow anyone with that code. Check it with your friend.";
@@ -257,17 +258,11 @@ describe("the settings page", () => {
  */
 function withAStaleRetiredRead(db: D1Database): D1Database {
   let stale = true;
-  return new Proxy(db, {
-    get(target, property) {
-      if (property === "prepare") {
-        return (sql: string) => {
-          if (!stale || !sql.includes("MAX(retired_at)")) return target.prepare(sql);
-          stale = false;
-          return { bind: () => ({ first: async () => ({ retired_at: null }) }) };
-        };
-      }
-      const value: unknown = Reflect.get(target, property);
-      return typeof value === "function" ? value.bind(target) : value;
+  return d1With(db, {
+    prepare: (sql: string) => {
+      if (!stale || !sql.includes("MAX(retired_at)")) return db.prepare(sql);
+      stale = false;
+      return { bind: () => ({ first: async () => ({ retired_at: null }) }) };
     },
   });
 }
