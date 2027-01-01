@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { Browser, onTheRealClock } from "./browser";
-import { answerTo, inFriendsAs, mainText, storeFollows, followingRow } from "./friends";
+import { answerTo, inFriendsAs, mainText, storeFollows, storeProfiles, followingRow } from "./friends";
 
 const NOBODY_WITH_THAT_CODE = "Couldn't follow anyone with that code. Check it with your friend.";
 const AT_THE_CAP = "You follow 100 people, the most you can. Unfollow someone to add another.";
@@ -98,9 +98,8 @@ describe("following by code", () => {
   it("answers someone following 100 people the same, whatever the code, before looking it up", async () => {
     const sam = await inFriendsAs("Sam");
     const alex = await inFriendsAs("Alex");
-    await storeFollows(
-      Array.from({ length: 100 }, (_, index) => ({ follower: alex.accountId, followed: `idol-${index}` })),
-    );
+    const idols = await storeProfiles("idol", 100);
+    await storeFollows(idols.map((followed) => ({ follower: alex.accountId, followed })));
 
     const withSamsCode = await answerTo(await alex.follow(sam.code));
     const withNobodysCode = await answerTo(await alex.follow("ZZZZZ"));

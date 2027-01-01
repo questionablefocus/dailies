@@ -5,9 +5,12 @@ import { FRIEND_CODE_ALPHABET, FRIEND_CODE_LENGTH, FRIEND_CODE_PATTERN } from ".
 import { Browser } from "./browser";
 import { visibleText } from "./support";
 
-/** Someone signed in to their own account who has started Friends as `name`, with the code their page shows. */
-export async function inFriendsAs(name: string) {
-  const browser = new Browser();
+/**
+ * Someone signed in to their own account who has started Friends as `name`, with the code their page shows, on a
+ * browser in `timeZone` (UTC by default).
+ */
+export async function inFriendsAs(name: string, { timeZone = "UTC" } = {}) {
+  const browser = new Browser({ timeZone });
   const email = `player-${crypto.randomUUID()}@example.com`;
   await browser.signIn({ email });
   const started = mainText(await (await browser.submitForm("/friends?index", { intent: "start", name })).text());

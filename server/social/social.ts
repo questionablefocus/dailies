@@ -21,7 +21,7 @@ export interface BlockedPerson {
 
 /** What starting Friends did: started (or found the account's profile), or refused the name, or a start too soon. */
 export type StartResult =
-  | { kind: "started"; profile: FriendProfile; following: number }
+  | { kind: "started"; profile: FriendProfile }
   | { kind: "refused-name"; problem: string }
   | { kind: "left-too-recently"; answer: ChangeAnswer };
 
@@ -40,10 +40,8 @@ export interface ChangeAnswer {
   isProblem: boolean;
 }
 
-/** What following by code did, with what the page needs to show it: the follower's profile and how many they follow. */
-export type FollowResult =
-  | { kind: "not-started" }
-  | { kind: "answered"; profile: FriendProfile; following: number; answer: ChangeAnswer };
+/** What following by code did, with the follower's profile for the page that shows it. */
+export type FollowResult = { kind: "not-started" } | { kind: "answered"; profile: FriendProfile; answer: ChangeAnswer };
 
 /**
  * What a change on one of the Friends lists did (follow back, remove, unfollow, block): answered, or found nobody in
@@ -128,20 +126,15 @@ export function createSocial(db: D1Database) {
       const check = checkDisplayName(typedName);
       if (!check.ok) return { kind: "refused-name", problem: check.problem };
       // An account that started already (another tab) keeps its profile, and may follow people by now.
-      const [existing, following, lastRetiredAt] = await Promise.all([
+      const [existing, lastRetiredAt] = await Promise.all([
         profiles.find(accountId),
-        follows.countFollowing(accountId),
         profiles.lastRetiredAt(accountId),
       ]);
-      if (existing) return { kind: "started", profile: existing, following };
+      if (existing) return { kind: "started", profile: existing };
       const leftTooRecently: StartResult = { kind: "left-too-recently", answer: problem(LEFT_TOO_RECENTLY) };
       if (isWithin(lastRetiredAt, START_AGAIN_AFTER_MS, now)) return leftTooRecently;
       const profile = await insertProfile(accountId, check.name, now);
-      return profile === "left-too-recently" ? leftTooRecently : { kind: "started", profile, following };
-    },
-
-    countFollowing(accountId: string): Promise<number> {
-      return follows.countFollowing(accountId);
+      return profile === "left-too-recently" ? leftTooRecently : { kind: "started", profile };
     },
 
     /** The people the account follows, by name, as its pages show them. */
@@ -165,12 +158,7 @@ export function createSocial(db: D1Database) {
     async followByCode(accountId: string, typedCode: string, now: Date): Promise<FollowResult> {
       const [profile, following] = await Promise.all([profiles.find(accountId), follows.countFollowing(accountId)]);
       if (!profile) return { kind: "not-started" };
-      const answered = (answer: ChangeAnswer, followingNow = following): FollowResult => ({
-        kind: "answered",
-        profile,
-        following: followingNow,
-        answer,
-      });
+      const answered = (answer: ChangeAnswer): FollowResult => ({ kind: "answered", profile, answer });
       const typed = readTypedCode(typedCode);
       if (typed.kind === "empty") return answered(problem("Type your friend's code."));
       if (typed.kind === "not-a-code") return answered(problem(NOBODY_WITH_THAT_CODE));
@@ -188,7 +176,7 @@ export function createSocial(db: D1Database) {
       );
       switch (followed.outcome) {
         case "followed":
-          return answered(note(`You're following ${followed.displayName}.`), following + 1);
+          return answered(note(`You're following ${followed.displayName}.`));
         case "already-following":
           return answered(note(`You already follow ${followed.displayName}.`));
         case "refused":
