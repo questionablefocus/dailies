@@ -37,7 +37,12 @@ export function Grid({
   });
   useImperativeHandle(ref, () => ({ focus: focusSelected }));
   return (
-    <table ref={container} aria-label="Grid" className="mx-auto border-separate" style={CELL_SIZE_VARIABLES}>
+    <table
+      ref={container}
+      aria-label="Grid"
+      className={`mx-auto border-separate ${WHERE_LARGE_DIGITS_FIT}`}
+      style={CELL_SIZE_VARIABLES}
+    >
       <thead>
         <tr>
           {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- the empty corner above the row targets */}
@@ -86,33 +91,48 @@ const GAPS_ACROSS = GRID_SIZE + 2;
 const DIGIT_CAP = 0.8;
 /**
  * WCAG's large text, for bold: 14 pt (18.67 px). A struck digit's muted grey is only 3:1, enough for large text alone.
- * The cell grows to fit a digit this size before the row targets keep their floor (see `CELL_SIZE_VARIABLES`).
+ * Where the column can hold seven such digits, the cell grows to fit one before the row targets keep their floor (see
+ * `CELL_SIZE_VARIABLES` and `WHERE_LARGE_DIGITS_FIT`).
  */
 const LARGE_BOLD_TEXT = "14pt";
+
+/**
+ * Seven digits can be large text only in a column at least 199 px wide: seven and three-quarter cells of 17.5 pt (a
+ * `LARGE_BOLD_TEXT` digit at `DIGIT_CAP` of its cell, with the row targets' column at its share of one) and nine 2 px
+ * gaps, 198.8 px. Tailwind needs the width written out, so keep it in step with `GRID_SIZE`, `ROW_TARGET_SHARE`,
+ * `DIGIT_CAP`, `LARGE_BOLD_TEXT` and `GAP`. In a narrower column (a phone zoomed past about 190%), the cell doesn't
+ * grow for large digits (`--large-digits-fit` turns that floor off), so the row targets keep their floor, and a struck
+ * digit (`--struck-digit`), no longer large text, goes back to stone-600 (7:1); elsewhere it's a mid grey at 3:1.
+ */
+const WHERE_LARGE_DIGITS_FIT =
+  "[--struck-digit:color-mix(in_oklab,var(--color-stone-400),var(--color-stone-500))] @max-[199px]:[--struck-digit:var(--color-stone-600)] @max-[199px]:[--large-digits-fit:0]";
 
 /**
  * Every cell is the same square, `--cell` wide (see "Sizing grid games" in PLAN §1.4): as wide as the game's column
  * (`cqw`, from the lives-game page) leaves for seven cells once the gaps (`--room`) and the row targets are taken off,
  * up to 56 px. A row target is `--target` wide, three quarters of a cell but never under its floor, unless keeping the
- * floor would shrink a digit below large text: a larger default font grows the floor (it's in rem), and without this
- * it would give smaller digits. So `--cell` is the smallest of the cap, the cell with the target at its share, and the
- * cell with the target at its floor but no smaller than one whose digit is large text; `--target` takes what's left,
- * up to its share or floor.
+ * floor would shrink a digit below large text where the column could hold large digits: a larger default font grows
+ * the floor (it's in rem), and without this would push the digits below large text. So `--cell` is the smallest of the
+ * cap, the cell with the target at its share, and the cell with the target at its floor but, where large digits fit,
+ * no smaller than one whose digit is large text (`--large-digit-cell`); `--target` takes what's left, up to its share
+ * or floor.
  */
 const CELL_SIZE_VARIABLES = {
   "--gap": GAP,
   "--room": `calc(100cqw - ${GAPS_ACROSS} * var(--gap))`,
-  "--cell": `min(3.5rem, calc(var(--room) / ${GRID_SIZE + ROW_TARGET_SHARE}), max(calc((var(--room) - ${ROW_TARGET_FLOOR}) / ${GRID_SIZE}), calc(${LARGE_BOLD_TEXT} / ${DIGIT_CAP})))`,
+  "--large-digit-cell": `calc(${LARGE_BOLD_TEXT} / ${DIGIT_CAP} * var(--large-digits-fit, 1))`,
+  "--cell": `min(3.5rem, calc(var(--room) / ${GRID_SIZE + ROW_TARGET_SHARE}), max(calc((var(--room) - ${ROW_TARGET_FLOOR}) / ${GRID_SIZE}), var(--large-digit-cell)))`,
   "--target": `min(max(calc(var(--cell) * ${ROW_TARGET_SHARE}), ${ROW_TARGET_FLOOR}), calc(var(--room) - ${GRID_SIZE} * var(--cell)))`,
-  "--digit-text": `min(calc(var(--cell) * ${DIGIT_CAP}), max(calc(var(--cell) * 0.65), 1.25rem))`,
+  "--digit-text": `min(calc(var(--cell) * ${DIGIT_CAP}), max(calc(var(--cell) * 0.65), 1.25rem, ${LARGE_BOLD_TEXT}))`,
   "--target-text": "min(calc(min(var(--cell), var(--target)) * 0.65), max(calc(var(--cell) * 0.5), 0.875rem))",
   borderSpacing: "var(--gap)",
 } as CSSProperties;
 
 /**
  * A digit (`--digit-text`) is 65% of its cell, and at least 20 px (1.25 rem, so it grows with zoom and a larger default
- * font) up to `DIGIT_CAP` of the cell: 23 px on a 320 px phone, 27 px at 375 px and 36 px on a desktop, 20 px on a
- * 375 px phone zoomed to 150%, and large text (`LARGE_BOLD_TEXT`) wherever the column is at least 199 px wide. A
+ * font, and never under large text, `LARGE_BOLD_TEXT`) up to `DIGIT_CAP` of the cell: 23 px on a 320 px phone, 27 px
+ * at 375 px and 36 px on a desktop, 20 px on a 375 px phone zoomed to 150%, and large text wherever the column holds
+ * seven large digits (`WHERE_LARGE_DIGITS_FIT`). A
  * target is half a cell and at least 14 px (`--target-text`), up to 0.65 of the narrower of a cell and the row
  * targets, so two digits fit both its column and the row targets' column.
  */
@@ -135,13 +155,10 @@ const CELL_STATE_LABELS: Record<CellState, string> = {
  * and shadows, so there a struck digit is lined through and a circle is an outline. A circle a mistake leaves looks
  * like the player's own: the lost life and the message say what happened.
  *
- * The mid grey is 3:1 against the cell, enough for large text, which the digit is wherever the game's column is at
- * least 199 px wide: seven and three-quarter cells (the row targets' column never gives up more than its share) of
- * 17.5 pt, whose digits are `LARGE_BOLD_TEXT` at `DIGIT_CAP`, and nine 2 px gaps. In a narrower column (a phone zoomed
- * past about 190%) the digit is smaller, so it goes back to stone-600 (7:1).
+ * The digit's grey, `--struck-digit`, is 3:1 against the cell where the digit is large text, and 7:1 where it can't
+ * be (`WHERE_LARGE_DIGITS_FIT`).
  */
-const STRUCK_DIGIT =
-  "font-bold text-[color-mix(in_oklab,var(--color-stone-400),var(--color-stone-500))] @max-[199px]:text-stone-600 forced-colors:line-through";
+const STRUCK_DIGIT = "font-bold text-(--struck-digit) forced-colors:line-through";
 const STRUCK_SLASH =
   "bg-[linear-gradient(to_bottom_right,transparent_calc(50%_-_1px),var(--color-stone-300)_calc(50%_-_1px),var(--color-stone-300)_calc(50%_+_1px),transparent_calc(50%_+_1px))]";
 const STRUCK_DIGIT_HALO =
@@ -204,7 +221,7 @@ function CellButton({
  */
 const TARGET_PLACES: Record<"row" | "col", string> = {
   row: "w-(--target) text-right align-bottom pb-[calc((var(--cell)_-_var(--digit-text))/2)]",
-  col: "py-[0.15em] text-center align-bottom",
+  col: "pt-[0.2em] pb-[0.15em] text-center align-bottom",
 };
 
 /**

@@ -218,6 +218,7 @@ test("a number circled after a mistake looks like one the player circled", async
 for (const { width, defaultFont } of [
   { width: 375, defaultFont: 16 },
   { width: 250, defaultFont: 16 },
+  { width: 250, defaultFont: 12 },
   { width: 250, defaultFont: 24 },
   { width: 320, defaultFont: 24 },
 ]) {
@@ -242,6 +243,32 @@ for (const { width, defaultFont } of [
     const struckContrast = await contrastOf(struck);
     expect(struckContrast).toBeGreaterThanOrEqual(3);
     expect(struckContrast).toBeLessThan((await contrastOf(cell(page, openCell!))) / 4);
+  });
+}
+
+// Where seven digits can't all be large text (a column under 199 px), the cells don't grow for them, so the row
+// targets keep their floor and their size: 187 px is a 375 px phone zoomed to 200%.
+for (const { width, defaultFont, targetAtLeast } of [
+  { width: 187, defaultFont: 16, targetAtLeast: 10.6 },
+  { width: 240, defaultFont: 24, targetAtLeast: 13 },
+]) {
+  test(`at ${width} px with a ${defaultFont} px default font, too narrow for large digits, targets stay at least ${targetAtLeast} px, inside their squares, and the grid fits`, async ({
+    page,
+    today,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addStyleTag({ content: `html { font-size: ${defaultFont}px; }` });
+    const { row, column } = twoDigitLines(today.definition);
+
+    expect(await fontSizeOf(rowTarget(page, row.index))).toBeGreaterThanOrEqual(targetAtLeast);
+    expect(await fontSizeOf(columnTarget(page, column.index))).toBeGreaterThanOrEqual(targetAtLeast);
+    await expectTextInside(rowTarget(page, row.index));
+    await expectTextInside(columnTarget(page, column.index));
+    const [grid, main] = await Promise.all([
+      boxOf(page.getByRole("table", { name: "Grid" })),
+      boxOf(page.getByRole("main")),
+    ]);
+    expect(grid.x + grid.width).toBeLessThanOrEqual(main.x + main.width);
   });
 }
 
