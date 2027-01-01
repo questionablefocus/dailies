@@ -83,6 +83,16 @@ describe("the Wordsmith puzzle pool", () => {
     expect(shortOfGoalWords).toEqual([]);
   });
 
+  it("gives nearly every pool puzzle four 4-letter goal words, two of 5 and one of 6, and none longer", () => {
+    const lengthsOfGoalWords = expectedPuzzles.map((puzzle) =>
+      chooseGoalWords(puzzle, pool.neverGoalWords).map((word) => word.length),
+    );
+    const withTheUsualLengths = lengthsOfGoalWords.filter((lengths) => lengths.join() === "4,4,4,4,5,5,6");
+
+    expect(withTheUsualLengths.length / expectedPuzzles.length).toBeGreaterThan(0.97);
+    expect(Math.max(...lengthsOfGoalWords.flat())).toBe(6);
+  });
+
   it("publishes aciknpy without nappy among its goal words, as the maker picks and validates them", async () => {
     const maker = createWordsmithMaker(diskDataFiles);
     const everyOtherLetterSet = new Set(pool.letterSets.filter((letterSet) => letterSet !== "aciknpy"));
