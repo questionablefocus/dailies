@@ -47,12 +47,12 @@ function ModeHalf({ chosen, icon, label }: { chosen: boolean; icon: ReactNode; l
   );
 }
 
-/** A cell with a stroke through it. */
+/** A cell with a slash through it, as struck cells have. */
 function StrikeIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="2">
       <rect x="3" y="3" width="14" height="14" rx="3" />
-      <path d="M1 10h18" strokeLinecap="round" />
+      <path d="M2 18L18 2" strokeLinecap="round" />
     </svg>
   );
 }

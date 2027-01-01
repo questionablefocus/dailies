@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 import { LIVES } from "../../games/sum-strike/board";
 import type { SumStrikeProgress } from "../../games/sum-strike/progress";
-import type { Cell, SumStrikePuzzle } from "../../games/sum-strike/puzzle";
+import { type Cell, type SumStrikePuzzle, targetsOf } from "../../games/sum-strike/puzzle";
 import { type DailyPuzzle, puzzleFor, savedProgress, todaysDate } from "./daily-puzzle";
 import { test as base } from "./test";
 
@@ -53,6 +53,22 @@ export function cellsOf(puzzle: SumStrikePuzzle): { struck: Cell[]; kept: Cell[]
   return {
     struck: cells.filter(({ keep }) => !keep).map(({ cell: position }) => position),
     kept: cells.filter(({ keep }) => keep).map(({ cell: position }) => position),
+  };
+}
+
+/** The first row and the first column whose targets have two digits, and the cells to strike to meet each. */
+export function twoDigitLines(puzzle: SumStrikePuzzle): {
+  row: { index: number; strikes: Cell[] };
+  column: { index: number; strikes: Cell[] };
+} {
+  const targets = targetsOf(puzzle);
+  const { struck } = cellsOf(puzzle);
+  const row = targets.rows.findIndex((target) => target >= 10);
+  const column = targets.columns.findIndex((target) => target >= 10);
+  if (row < 0 || column < 0) throw new Error("The puzzle has no two-digit row or column target");
+  return {
+    row: { index: row, strikes: struck.filter(([cellRow]) => cellRow === row) },
+    column: { index: column, strikes: struck.filter(([, cellColumn]) => cellColumn === column) },
   };
 }
 

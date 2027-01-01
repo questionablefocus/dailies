@@ -1,7 +1,17 @@
-import { expect } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
 
 import { MAX_MOVES } from "../games/sum-strike/progress";
-import { boxOf, flushProgressSave, hidePage, progressSaved, saveProgressViaApi } from "./support/daily-puzzle";
+import {
+  boxOf,
+  contrastOf,
+  expectTextInside,
+  flushProgressSave,
+  fontSizeOf,
+  hidePage,
+  inkBoxOf,
+  progressSaved,
+  saveProgressViaApi,
+} from "./support/daily-puzzle";
 import { howToPlaySeen } from "./support/how-to-play";
 import {
   cell,
@@ -16,6 +26,7 @@ import {
   savedMoves,
   tapCells,
   test,
+  twoDigitLines,
 } from "./support/sum-strike";
 import { test as base } from "./support/test";
 
@@ -59,23 +70,97 @@ base("each row's target is on its left and each column's above it", async ({ pag
   expect(Math.abs(columnTargetBox.x - columnStart.x)).toBeLessThan(columnStart.width / 2);
 });
 
-for (const width of [320, 360]) {
-  test(`the grid fits a ${width} px wide phone, centred, and stays put as rows are completed`, async ({
+// 250 px is a 375 px phone zoomed to 150%.
+for (const width of [250, 320, 360, 375]) {
+  test(`the grid fits a ${width} px wide phone, centred, with a digit and two-digit targets inside their squares, and stays put as lines are completed`, async ({
     page,
     today,
   }) => {
     await page.setViewportSize({ width, height: 740 });
-    const firstRowStrikes = cellsOf(today.definition).struck.filter(([row]) => row === 0);
+    const { row, column } = twoDigitLines(today.definition);
     const before = await boxOf(cell(page, [3, 3]));
 
-    await tapCells(page, firstRowStrikes);
-    await expect(rowTarget(page, 0)).toHaveAccessibleName(/, complete$/);
+    await tapCells(page, row.strikes);
+    await expect(rowTarget(page, row.index)).toHaveAccessibleName(/, complete$/);
 
     expect((await boxOf(cell(page, [3, 3]))).x).toBe(before.x);
     const grid = await boxOf(page.getByRole("table", { name: "Grid" }));
     expect(grid.x).toBeGreaterThanOrEqual(0);
     expect(Math.abs(grid.x - (width - grid.x - grid.width))).toBeLessThanOrEqual(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expectTextInside(cell(page, [3, 3]));
+    await expectTextInside(rowTarget(page, row.index));
+    await expectTextInside(columnTarget(page, column.index));
+  });
+}
+
+// Zooming in narrows the page, but never shrinks the digits below 20 px.
+for (const { width, digitAtLeast, targetAtLeast } of [
+  { width: 250, digitAtLeast: 20, targetAtLeast: 14 },
+  { width: 320, digitAtLeast: 21, targetAtLeast: 16 },
+]) {
+  test(`on a ${width} px wide page, the digits are at least ${digitAtLeast} px and bold, with targets almost as large`, async ({
+    page,
+    today: _today,
+  }) => {
+    await page.setViewportSize({ width, height: 740 });
+
+    expect(await fontSizeOf(cell(page, [3, 3]))).toBeGreaterThanOrEqual(digitAtLeast);
+    await expect(cell(page, [3, 3])).toHaveCSS("font-weight", "700");
+    expect(await fontSizeOf(rowTarget(page, 3))).toBeGreaterThanOrEqual(targetAtLeast);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+// A larger default font (24 px, as a player with poorer eyesight might set) grows the text, but rows stay a cell tall.
+for (const width of [250, 320]) {
+  test(`with a 24 px default font at ${width} px, rows are one cell tall, row targets sit on their row's line, and the grid fits`, async ({
+    page,
+    today,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addStyleTag({ content: "html { font-size: 24px; }" });
+    const { row, column } = twoDigitLines(today.definition);
+    const lastCell = cell(page, [row.index, 6]);
+
+    const [target, cellBox] = await Promise.all([boxOf(rowTarget(page, row.index)), boxOf(lastCell)]);
+    expect(Math.abs(target.height - cellBox.height)).toBeLessThanOrEqual(0.5);
+    const [targetInk, digitInk] = await Promise.all([inkBoxOf(rowTarget(page, row.index)), inkBoxOf(lastCell)]);
+    // The target's line ends where the digits' lines do, so the baselines differ only by a font-dependent fraction of
+    // the difference in size (0.7 px on macOS, 1.2 px on CI's Linux font), within inkBoxOf's pixel of slack.
+    expect(Math.abs(targetInk.y + targetInk.height - (digitInk.y + digitInk.height))).toBeLessThanOrEqual(1.5);
+    const [grid, main] = await Promise.all([
+      boxOf(page.getByRole("table", { name: "Grid" })),
+      boxOf(page.getByRole("main")),
+    ]);
+    expect(grid.x).toBeGreaterThanOrEqual(main.x);
+    expect(grid.x + grid.width).toBeLessThanOrEqual(main.x + main.width);
+    await expectTextInside(cell(page, [3, 3]));
+    await expectTextInside(rowTarget(page, row.index));
+    await expectTextInside(columnTarget(page, column.index));
+  });
+}
+
+for (const width of [250, 320, 375, 1280]) {
+  test(`at ${width} px, a met target's tick doesn't touch its two-digit number`, async ({ page, today }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { row, column } = twoDigitLines(today.definition);
+
+    await tapCells(page, [...new Set([...row.strikes, ...column.strikes])]);
+
+    for (const target of [rowTarget(page, row.index), columnTarget(page, column.index)]) {
+      // oxlint-disable-next-line no-await-in-loop -- one target after the other
+      await expect(target).toHaveAccessibleName(/, complete$/);
+      // oxlint-disable-next-line no-await-in-loop -- one target after the other
+      const [number, tick] = await Promise.all([inkBoxOf(target), boxOf(target.locator("svg"))]);
+      const clear = 1;
+      const apart =
+        tick.y + tick.height + clear <= number.y ||
+        tick.x >= number.x + number.width + clear ||
+        number.y + number.height + clear <= tick.y ||
+        number.x >= tick.x + tick.width + clear;
+      expect(apart, `tick ${JSON.stringify(tick)} against number ${JSON.stringify(number)}`).toBe(true);
+    }
   });
 }
 
@@ -107,7 +192,7 @@ test("on a 360 px wide phone, no message moves the grid", async ({ page, today }
   await expectMessageWithGridInPlace("Grid cleared. You have 3 lives again.");
 });
 
-test("striking a cell that stays is a mistake: it's kept with a fixed circle and a life is lost", async ({
+test("striking a cell that stays is a mistake: it's circled for the player and a life is lost", async ({
   page,
   today,
 }) => {
@@ -116,8 +201,55 @@ test("striking a cell that stays is a mistake: it's kept with a fixed circle and
   await cell(page, keptCell!).click();
 
   await expect(feedback(page)).toHaveText("That number stays in. It's circled for you. 2 lives left.");
-  await expect(cell(page, keptCell!)).toHaveAccessibleName(/, kept$/);
+  await expect(cell(page, keptCell!)).toHaveAccessibleName(/, circled for you$/);
   await expect(lives(page, 2)).toBeAttached();
+});
+
+test("a number circled after a mistake looks like one the player circled", async ({ page, today }) => {
+  const [keptByMistake, circledByPlayer] = cellsOf(today.definition).kept;
+
+  await cell(page, keptByMistake!).click();
+  await modeSwitch(page).click();
+  await cell(page, circledByPlayer!).click();
+
+  await expect(cell(page, circledByPlayer!)).toHaveAccessibleName(/, circled$/);
+  expect(await circleLookOf(cell(page, keptByMistake!))).toEqual(await circleLookOf(cell(page, circledByPlayer!)));
+});
+
+test("a struck number's digit stays readable", async ({ page, today }) => {
+  const [struckCell] = cellsOf(today.definition).struck;
+  const [row, column] = struckCell!;
+
+  await cell(page, struckCell!).click();
+
+  const struck = cell(page, struckCell!);
+  await expect(struck).toHaveAccessibleName(/, struck out$/);
+  await expect(struck).toHaveText(String(today.definition.grid[row]![column]));
+  await expectTextInside(struck);
+  expect(await contrastOf(struck)).toBeGreaterThanOrEqual(4.5);
+});
+
+test("with forced colours (Windows High Contrast), struck, circled and open numbers still look different", async ({
+  page,
+  today,
+}) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  const { struck, kept } = cellsOf(today.definition);
+  const [keptByMistake, circledByPlayer, open] = kept;
+
+  await cell(page, struck[0]!).click();
+  await cell(page, keptByMistake!).click();
+  await modeSwitch(page).click();
+  await cell(page, circledByPlayer!).click();
+
+  await expect(cell(page, struck[0]!)).toHaveCSS("text-decoration-line", "line-through");
+  for (const circled of [circledByPlayer!, keptByMistake!]) {
+    // oxlint-disable-next-line no-await-in-loop -- one cell after the other
+    await expect(cell(page, circled)).toHaveCSS("outline-style", "solid");
+  }
+  await expect(cell(page, open!)).toHaveCSS("text-decoration-line", "none");
+  await expect(cell(page, open!)).not.toHaveCSS("outline-style", "solid");
+  await expect(cell(page, circledByPlayer!)).toHaveCSS("text-decoration-line", "none");
 });
 
 test("tapping a kept cell again, in either mode, says it stays", async ({ page, today }) => {
@@ -300,3 +432,11 @@ test("a play that has made every move a log can hold says it can't be finished",
   await expect(page.getByText("This puzzle has reached the move limit and can't be finished today")).toBeVisible();
   await expect(cell(page, keptCell!)).toBeDisabled();
 });
+
+/** What makes a circled cell look circled: its shape, fill, ring and digit colour. */
+function circleLookOf(locator: Locator) {
+  return locator.evaluate((element) => {
+    const { borderRadius, backgroundColor, boxShadow, color } = getComputedStyle(element);
+    return { borderRadius, backgroundColor, boxShadow, color };
+  });
+}
