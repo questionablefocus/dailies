@@ -1,9 +1,17 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import { MAX_MOVES } from "../games/sudoku/progress";
-import type { Cell } from "../games/sudoku/puzzle";
 import { difficultyName } from "../games/sudoku/share";
-import { boxOf, flushProgressSave, hidePage, progressSaved } from "./support/daily-puzzle";
+import {
+  boxOf,
+  centreOf,
+  expectTextInside,
+  flushProgressSave,
+  fontSizeOf,
+  hidePage,
+  inkSizeOf,
+  progressSaved,
+} from "./support/daily-puzzle";
 import { howToPlaySeen } from "./support/how-to-play";
 import { recordWebShares, sharedData } from "./support/share";
 import {
@@ -15,6 +23,7 @@ import {
   feedback,
   givenCell,
   grid,
+  noteIn,
   openSudoku,
   playElsewhereAndReload,
   puzzleUrl,
@@ -220,6 +229,32 @@ for (const width of [320, 360, 375]) {
   });
 }
 
+test("zoomed in to 150% on a 375 px phone, digits stay at least 20 px and a full cell of notes fits its rows", async ({
+  page,
+  today,
+}) => {
+  await page.setViewportSize({ width: 250, height: 740 });
+  await page.reload();
+  await expect(digitButton(page, 1)).toBeEnabled();
+  const [target] = emptyCells(today.definition);
+
+  expect(await fontSizeOf(cell(page, givenCell(today.definition)).locator("span"))).toBeGreaterThanOrEqual(20);
+  await select(page, target!);
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  for (const digit of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+    // oxlint-disable-next-line no-await-in-loop -- notes are tapped in one after another
+    await digitButton(page, digit).click();
+  }
+
+  await expect(cell(page, target!)).toHaveAccessibleName(/^empty, notes 1 2 3 4 5 6 7 8 9, row /);
+  const third = (await boxOf(cell(page, target!))).height / 3;
+  const inks = await Promise.all([1, 5, 9].map((digit) => inkSizeOf(noteIn(page, target!, digit))));
+  for (const ink of inks) {
+    expect(ink.height).toBeLessThanOrEqual(third);
+    expect(ink.width).toBeLessThanOrEqual(third);
+  }
+});
+
 test("when two devices make different moves, the second snaps to what was saved first", async ({
   page,
   context,
@@ -288,28 +323,3 @@ test("How to play explains filling in, notes and the keyboard", async ({ page, t
   await expect(dialog).toContainText("each 3×3 box holds every digit once");
   await expect(dialog).toContainText("N turns Notes on and off");
 });
-
-/** A note's digit in a cell, drawn for sight only (the cell's name reads its notes out). */
-function noteIn(page: Page, cellIndex: Cell, digit: number) {
-  return cell(page, cellIndex).getByText(String(digit), { exact: true });
-}
-
-function centreOf(box: { x: number; y: number; width: number; height: number }) {
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-/** Checks an element's text, glyphs and line spacing, lies within its box, so it isn't cut off or spilling over. */
-async function expectTextInside(element: Locator) {
-  const box = await boxOf(element);
-  const text = await element.evaluate((node) => {
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const { x, y, width, height } = range.getBoundingClientRect();
-    return { x, y, width, height };
-  });
-  expect(text.width).toBeGreaterThan(0);
-  expect(text.x).toBeGreaterThanOrEqual(box.x);
-  expect(text.y).toBeGreaterThanOrEqual(box.y);
-  expect(text.x + text.width).toBeLessThanOrEqual(box.x + box.width);
-  expect(text.y + text.height).toBeLessThanOrEqual(box.y + box.height);
-}

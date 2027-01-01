@@ -53,6 +53,11 @@ export function cell(page: Page, cellIndex: Cell) {
   });
 }
 
+/** A note's digit in a cell, drawn for sight only (the cell's name reads its notes out): its third of the cell. */
+export function noteIn(page: Page, cellIndex: Cell, digit: number) {
+  return cell(page, cellIndex).getByText(String(digit), { exact: true });
+}
+
 /** A digit on the number pad. */
 export function digitButton(page: Page, digit: number) {
   return page.getByRole("group", { name: /a digit$/ }).getByRole("button", { name: String(digit), exact: true });

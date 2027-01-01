@@ -50,7 +50,7 @@ export function Grid({
     <table
       ref={container}
       aria-label="Grid"
-      className={`mx-auto border-collapse border-2 border-stone-800 ${CELL_SIZE}`}
+      className={`mx-auto border-collapse border-2 border-stone-800 ${CELL_SIZE_VARIABLE}`}
     >
       <tbody>
         {ROWS.map((row) => (
@@ -117,15 +117,27 @@ function boxEdges(row: number, column: number): string {
  * (the game is a size container, so `cqw` is the column's width), up to 44 px on a phone and 48 px from the `sm`
  * breakpoint. Digits and notes are sized from it, so they fill the cell on every screen.
  */
-const CELL_SIZE = "[--cell:min(2.75rem,calc((100cqw_-_16px)/9))] sm:[--cell:3rem]";
+const CELL_SIZE_VARIABLE = "[--cell:min(2.75rem,calc((100cqw_-_16px)/9))] sm:[--cell:3rem]";
 
-/** A digit nearly fills its cell's height; notes are as large as three to a row allows, and never under 10 px. */
-const DIGIT_TEXT = "text-[length:calc(var(--cell)*0.75)] leading-none";
-const NOTE_TEXT = "text-[length:max(10px,calc(var(--cell)*0.34))] leading-none";
+/**
+ * A digit is three quarters of its cell, and at least 20 px (1.25 rem, so it grows with zoom and a larger default font)
+ * up to 0.9 of the cell. Zooming in on a phone narrows the column in CSS px, and so the cell: without the floor, a
+ * player who zooms would get smaller digits. Only a cell under 22 px takes them below 20 px.
+ */
+const DIGIT_TEXT = "text-[length:min(calc(var(--cell)*0.9),max(calc(var(--cell)*0.75),1.25rem))] leading-none";
+/**
+ * Notes are a third of the cell, a row each, and never under 10 px (0.625 rem) while a digit's ink (under 0.75 of its
+ * size) still fits its row, which holds to 0.4 of the cell; in a smaller cell they shrink with it rather than overlap,
+ * so a zoomed-in phone gives up note size before digit size.
+ */
+const NOTE_TEXT = "text-[length:min(calc(var(--cell)*0.4),max(calc(var(--cell)/3),0.625rem))] leading-none";
 
-/** Givens are black and heavy; the player's digits are sky blue and lighter, so the two differ in more than colour. */
+/**
+ * Givens are near-black and heavy (bold where a font has no black); the player's digits are sky blue and medium
+ * (regular where a font has no medium), so the two differ in weight as well as colour with any font.
+ */
 function digitStyle(given: boolean, clashes: boolean): string {
-  const weight = given ? "font-black" : "font-semibold";
+  const weight = given ? "font-black" : "font-medium";
   const colour = clashes ? "text-red-700" : given ? "text-stone-950" : "text-sky-800";
   return `${weight} ${colour}`;
 }
@@ -184,7 +196,7 @@ function Notes({ notes }: { notes: readonly number[] }) {
   return (
     <span
       aria-hidden="true"
-      className={`grid size-full grid-cols-3 grid-rows-3 p-px font-semibold text-stone-700 ${NOTE_TEXT}`}
+      className={`grid size-full grid-cols-3 grid-rows-3 font-semibold text-stone-700 ${NOTE_TEXT}`}
     >
       {NOTE_DIGITS.map((digit) => (
         <span key={digit} className="flex items-center justify-center">

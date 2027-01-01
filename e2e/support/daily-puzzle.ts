@@ -178,6 +178,45 @@ export async function boxOf(locator: Locator): Promise<{ x: number; y: number; w
   return box;
 }
 
+export function centreOf(box: { x: number; y: number; width: number; height: number }) {
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** Checks that an element's text (glyphs and line spacing) lies within its box, so it isn't cut off or spilling over. */
+export async function expectTextInside(element: Locator) {
+  const box = await boxOf(element);
+  const text = await element.evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const { x, y, width, height } = range.getBoundingClientRect();
+    return { x, y, width, height };
+  });
+  expect(text.width).toBeGreaterThan(0);
+  expect(text.x).toBeGreaterThanOrEqual(box.x);
+  expect(text.y).toBeGreaterThanOrEqual(box.y);
+  expect(text.x + text.width).toBeLessThanOrEqual(box.x + box.width);
+  expect(text.y + text.height).toBeLessThanOrEqual(box.y + box.height);
+}
+
+/** An element's computed font size, in CSS px. */
+export async function fontSizeOf(element: Locator): Promise<number> {
+  return element.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+}
+
+/** How much room an element's text actually inks (its glyphs' outlines, without line spacing), in CSS px. */
+export async function inkSizeOf(element: Locator): Promise<{ width: number; height: number }> {
+  return element.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const context = document.createElement("canvas").getContext("2d")!;
+    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const ink = context.measureText(node.textContent ?? "");
+    return {
+      width: ink.actualBoundingBoxLeft + ink.actualBoundingBoxRight,
+      height: ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent,
+    };
+  });
+}
+
 /** Checks the Share button sits in the middle of the page's main column, to within a pixel. */
 export async function expectShareButtonCentred(page: Page) {
   const share = await boxOf(page.getByRole("button", { name: "Share" }));
