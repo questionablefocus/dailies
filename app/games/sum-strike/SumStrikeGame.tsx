@@ -48,6 +48,7 @@ export function SumStrikeGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
           board={game.board}
           lineSums={game.lineSums}
           locked={!isHydrated || phase !== "playing"}
+          solved={phase === "solved"}
           onTap={game.tapCell}
         />
       }

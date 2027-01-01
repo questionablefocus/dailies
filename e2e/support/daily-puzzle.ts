@@ -243,15 +243,15 @@ export async function inkBoxOf(element: Locator): Promise<{ x: number; y: number
 }
 
 /**
- * The WCAG contrast ratio between an element's text colour and its own background colour, which must be opaque: it
- * throws for a transparent or translucent background (what shows through isn't measured), and it ignores background
- * images.
+ * The WCAG contrast ratio between an element's text colour and its background colour, which must be opaque: it throws
+ * for a transparent or translucent background (what shows through isn't measured), and it ignores background images.
+ * With `throughTransparent`, a transparent background is looked through to the nearest ancestor's instead, for an
+ * element drawn straight on its container (never one positioned over something else).
  */
-export async function contrastOf(element: Locator): Promise<number> {
-  const ratio = await element.evaluate((node) => {
-    const { color, backgroundColor } = getComputedStyle(node);
+export async function contrastOf(element: Locator, { throughTransparent = false } = {}): Promise<number> {
+  const ratio = await element.evaluate((node, lookThrough) => {
     const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-    const luminance = (cssColour: string) => {
+    const colourOf = (cssColour: string) => {
       context.clearRect(0, 0, 1, 1);
       context.fillStyle = cssColour;
       context.fillRect(0, 0, 1, 1);
@@ -260,15 +260,23 @@ export async function contrastOf(element: Locator): Promise<number> {
         const value = channel / 255;
         return value <= 0.040_45 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
       });
-      return { luminance: 0.2126 * r! + 0.7152 * g! + 0.0722 * b!, opaque: alpha === 255 };
+      return { luminance: 0.2126 * r! + 0.7152 * g! + 0.0722 * b!, alpha: alpha!, cssColour };
     };
-    const background = luminance(backgroundColor);
-    if (!background.opaque) return { backgroundColor };
-    const [darker, lighter] = [luminance(color).luminance, background.luminance].toSorted((a, b) => a - b);
+    const backgroundOf = (styled: Element) => colourOf(getComputedStyle(styled).backgroundColor);
+    let background = backgroundOf(node);
+    if (lookThrough) {
+      for (let ancestor = node.parentElement; background.alpha === 0 && ancestor; ancestor = ancestor.parentElement) {
+        background = backgroundOf(ancestor);
+      }
+    }
+    if (background.alpha !== 255) return { backgroundColor: background.cssColour };
+    const [darker, lighter] = [colourOf(getComputedStyle(node).color).luminance, background.luminance].toSorted(
+      (a, b) => a - b,
+    );
     return (lighter! + 0.05) / (darker! + 0.05);
-  });
+  }, throughTransparent);
   if (typeof ratio !== "number") {
-    throw new Error(`contrastOf needs an opaque background, but the element's is ${ratio.backgroundColor}`);
+    throw new Error(`contrastOf needs an opaque background, but found ${ratio.backgroundColor}`);
   }
   return ratio;
 }

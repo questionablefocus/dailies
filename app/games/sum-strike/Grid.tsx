@@ -7,7 +7,7 @@ import { type Board, cellState, type CellState, type LineSum } from "../../../ga
 import { type ByLine, type Cell, GRID_SIZE, type SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
 
 /**
- * The 7×7 grid with each row's target on its left and each column's above it, a tick once a line meets its target.
+ * The 7×7 grid with each row's target on its left and each column's above it, green once a line meets its target.
  * The grid is one tab stop: arrow keys move between its cells, and Tab moves on past it.
  */
 export function Grid({
@@ -16,6 +16,7 @@ export function Grid({
   board,
   lineSums,
   locked,
+  solved,
   onTap,
 }: {
   ref?: Ref<GridHandle>;
@@ -24,6 +25,8 @@ export function Grid({
   lineSums: ByLine<LineSum>;
   /** True once the grid takes no more taps: solved, or out of lives. */
   locked: boolean;
+  /** True once the puzzle is solved (not out of lives or moves): the grid settles into its calm, finished look. */
+  solved: boolean;
   onTap: (cell: Cell) => void;
 }) {
   const [tabStop, setTabStop] = useState<Cell>([0, 0]);
@@ -34,7 +37,12 @@ export function Grid({
   });
   useImperativeHandle(ref, () => ({ focus: focusSelected }));
   return (
-    <table ref={container} aria-label="Grid" className="mx-auto border-separate" style={CELL_SIZE_VARIABLES}>
+    <table
+      ref={container}
+      aria-label="Grid"
+      className={`mx-auto border-separate ${WHERE_LARGE_DIGITS_FIT}`}
+      style={CELL_SIZE_VARIABLES}
+    >
       <thead>
         <tr>
           {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- the empty corner above the row targets */}
@@ -59,6 +67,7 @@ export function Grid({
                   state={cellState(board, [row, column])}
                   rovingProps={cellProps([row, column])}
                   locked={locked}
+                  solved={solved}
                   onTap={onTap}
                 />
               </td>
@@ -78,29 +87,54 @@ const ROW_TARGET_SHARE = 0.75;
 const ROW_TARGET_FLOOR = "1.375rem";
 /** Border spacing puts a gap before each column (the row targets, then the cells) and one after the last. */
 const GAPS_ACROSS = GRID_SIZE + 2;
+/** The largest share of its cell a digit takes, where its glyph's box still fits. */
+const DIGIT_CAP = 0.8;
+/**
+ * WCAG's large text, for bold: 14 pt (18.67 px). A struck digit's muted grey is only 3:1, enough for large text alone.
+ * Where the column can hold seven such digits, the cell grows to fit one before the row targets keep their floor (see
+ * `CELL_SIZE_VARIABLES` and `WHERE_LARGE_DIGITS_FIT`).
+ */
+const LARGE_BOLD_TEXT = "14pt";
+
+/**
+ * Seven digits can be large text only in a column at least 199 px wide: seven and three-quarter cells of 17.5 pt (a
+ * `LARGE_BOLD_TEXT` digit at `DIGIT_CAP` of its cell, with the row targets' column at its share of one) and nine 2 px
+ * gaps, 198.8 px. Tailwind needs the width written out, so keep it in step with `GRID_SIZE`, `ROW_TARGET_SHARE`,
+ * `DIGIT_CAP`, `LARGE_BOLD_TEXT` and `GAP`. In a narrower column (a phone zoomed past about 190%), the cell doesn't
+ * grow for large digits (`--large-digits-fit` turns that floor off), so the row targets keep their floor, and a struck
+ * digit (`--struck-digit`), no longer large text, goes back to stone-600 (7:1); elsewhere it's a mid grey at 3:1.
+ */
+const WHERE_LARGE_DIGITS_FIT =
+  "[--struck-digit:color-mix(in_oklab,var(--color-stone-400),var(--color-stone-500))] @max-[199px]:[--struck-digit:var(--color-stone-600)] @max-[199px]:[--large-digits-fit:0]";
 
 /**
  * Every cell is the same square, `--cell` wide (see "Sizing grid games" in PLAN §1.4): as wide as the game's column
- * (`cqw`, from the lives-game page) leaves for seven cells once the gaps and the row targets are taken off, up to 56 px.
- * A row target is `--target` wide, three quarters of a cell but never under its floor; the two terms in `--cell`'s
- * `min()` are the cell with the target at its share and at its floor, and the smaller one is always the one that fits.
+ * (`cqw`, from the lives-game page) leaves for seven cells once the gaps (`--room`) and the row targets are taken off,
+ * up to 56 px. A row target is `--target` wide, three quarters of a cell but never under its floor, unless keeping the
+ * floor would shrink a digit below large text where the column could hold large digits: a larger default font grows
+ * the floor (it's in rem), and without this would push the digits below large text. So `--cell` is the smallest of the
+ * cap, the cell with the target at its share, and the cell with the target at its floor but, where large digits fit,
+ * no smaller than one whose digit is large text (`--large-digit-cell`); `--target` takes what's left, up to its share
+ * or floor.
  */
 const CELL_SIZE_VARIABLES = {
   "--gap": GAP,
-  "--cell": `min(3.5rem, calc((100cqw - ${GAPS_ACROSS} * var(--gap)) / ${GRID_SIZE + ROW_TARGET_SHARE}), calc((100cqw - ${GAPS_ACROSS} * var(--gap) - ${ROW_TARGET_FLOOR}) / ${GRID_SIZE}))`,
-  "--target": `max(calc(var(--cell) * ${ROW_TARGET_SHARE}), ${ROW_TARGET_FLOOR})`,
-  "--digit-text": "min(calc(var(--cell) * 0.8), max(calc(var(--cell) * 0.65), 1.25rem))",
+  "--room": `calc(100cqw - ${GAPS_ACROSS} * var(--gap))`,
+  "--large-digit-cell": `calc(${LARGE_BOLD_TEXT} / ${DIGIT_CAP} * var(--large-digits-fit, 1))`,
+  "--cell": `min(3.5rem, calc(var(--room) / ${GRID_SIZE + ROW_TARGET_SHARE}), max(calc((var(--room) - ${ROW_TARGET_FLOOR}) / ${GRID_SIZE}), var(--large-digit-cell)))`,
+  "--target": `min(max(calc(var(--cell) * ${ROW_TARGET_SHARE}), ${ROW_TARGET_FLOOR}), calc(var(--room) - ${GRID_SIZE} * var(--cell)))`,
+  "--digit-text": `min(calc(var(--cell) * ${DIGIT_CAP}), max(calc(var(--cell) * 0.65), 1.25rem, ${LARGE_BOLD_TEXT}))`,
   "--target-text": "min(calc(min(var(--cell), var(--target)) * 0.65), max(calc(var(--cell) * 0.5), 0.875rem))",
-  "--tick": "max(calc(var(--cell) * 0.3), 0.625rem)",
-  "--tick-gap": "2px",
   borderSpacing: "var(--gap)",
 } as CSSProperties;
 
 /**
- * A digit (`--digit-text`) is 65% of its cell, and at least 20 px (1.25 rem, so it grows with zoom and a larger default font) up to 0.8
- * of the cell, where its glyph's box still fits: 23 px on a 320 px phone, 27 px at 375 px and 36 px on a desktop, and
- * 20 px on a 375 px phone zoomed to 150%. A target is half a cell and at least 14 px (`--target-text`), up to 0.65 of
- * the narrower of a cell and the row targets, so two digits fit both its column and the row targets' column.
+ * A digit (`--digit-text`) is 65% of its cell, and at least 20 px (1.25 rem, so it grows with zoom and a larger default
+ * font, and never under large text, `LARGE_BOLD_TEXT`) up to `DIGIT_CAP` of the cell: 23 px on a 320 px phone, 27 px
+ * at 375 px and 36 px on a desktop, 20 px on a 375 px phone zoomed to 150%, and large text wherever the column holds
+ * seven large digits (`WHERE_LARGE_DIGITS_FIT`). A
+ * target is half a cell and at least 14 px (`--target-text`), up to 0.65 of the narrower of a cell and the row
+ * targets, so two digits fit both its column and the row targets' column.
  */
 const DIGIT_TEXT = "text-(length:--digit-text) leading-none";
 const TARGET_TEXT = "text-(length:--target-text) leading-none";
@@ -114,25 +148,40 @@ const CELL_STATE_LABELS: Record<CellState, string> = {
 };
 
 /**
- * A struck cell keeps its digit readable: muted and flat instead of a raised tile, with a slash behind the digit (at
- * least 3:1 against the fill) whose halo in the fill's colour stops it at the digit's strokes. So struck, open and
- * circled cells differ by shape and not only by colour. Forced colours (Windows High Contrast) drop backgrounds and
- * shadows, so there a struck digit is lined through and a circle is an outline. A circle a mistake leaves looks like
- * the player's own: the lost life and the message say what happened.
+ * A struck cell recedes behind open and circled ones but keeps its digit recognisable: a flat, muted cell instead of a
+ * raised tile, the digit a bold mid grey and a light slash behind it, whose halo in the cell's colour stops it at the
+ * digit's strokes. The slash can be lighter than the digit, since the cell's name says it's struck. So struck, open
+ * and circled cells differ by shape and not only by colour. Forced colours (Windows High Contrast) drop backgrounds
+ * and shadows, so there a struck digit is lined through and a circle is an outline. A circle a mistake leaves looks
+ * like the player's own: the lost life and the message say what happened.
+ *
+ * The digit's grey, `--struck-digit`, is 3:1 against the cell where the digit is large text, and 7:1 where it can't
+ * be (`WHERE_LARGE_DIGITS_FIT`).
  */
-const STRUCK_FILL = "[--struck-fill:var(--color-stone-100)] bg-(--struck-fill)";
+const STRUCK_DIGIT = "font-bold text-(--struck-digit) forced-colors:line-through";
 const STRUCK_SLASH =
-  "bg-[linear-gradient(to_bottom_right,transparent_calc(50%_-_1px),var(--color-stone-500)_calc(50%_-_1px),var(--color-stone-500)_calc(50%_+_1px),transparent_calc(50%_+_1px))]";
+  "bg-[linear-gradient(to_bottom_right,transparent_calc(50%_-_1px),var(--color-stone-300)_calc(50%_-_1px),var(--color-stone-300)_calc(50%_+_1px),transparent_calc(50%_+_1px))]";
 const STRUCK_DIGIT_HALO =
   "[text-shadow:0_0_2px_var(--struck-fill),0_0_2px_var(--struck-fill),0_0_3px_var(--struck-fill),0_0_3px_var(--struck-fill)]";
+const STRUCK = `rounded-md [--struck-fill:var(--color-stone-100)] bg-(--struck-fill) ${STRUCK_SLASH} ${STRUCK_DIGIT_HALO} ${STRUCK_DIGIT}`;
+const OPEN = "rounded-md bg-white font-bold text-stone-900 ring-1 ring-stone-200";
 const CIRCLED =
   "rounded-full bg-white font-bold text-violet-800 ring-2 ring-violet-600 forced-colors:outline-2 forced-colors:outline-solid";
 const CELL_STYLES: Record<CellState, string> = {
-  open: "rounded-md bg-white font-bold text-stone-900 shadow-sm ring-1 ring-stone-200",
-  struck: `rounded-md ${STRUCK_FILL} font-semibold text-stone-600 ${STRUCK_SLASH} ${STRUCK_DIGIT_HALO} forced-colors:line-through`,
+  open: `${OPEN} shadow-sm`,
+  struck: STRUCK,
   circled: CIRCLED,
   kept: CIRCLED,
 };
+
+/**
+ * Once solved, the grid settles: struck cells lose their fill and slash, leaving only their muted digit on the page,
+ * and every number that stays stands plain on a flat tile, the circles (notes that have done their job) gone. Their
+ * names still say struck and circled.
+ */
+function solvedLook(state: CellState): string {
+  return state === "struck" ? STRUCK_DIGIT : OPEN;
+}
 
 function CellButton({
   digit,
@@ -140,6 +189,7 @@ function CellButton({
   state,
   rovingProps,
   locked,
+  solved,
   onTap,
 }: {
   digit: number;
@@ -148,15 +198,17 @@ function CellButton({
   /** The grid's tab stop and arrow keys, from `useRovingGrid`. */
   rovingProps: RovingCellProps;
   locked: boolean;
+  solved: boolean;
   onTap: (cell: Cell) => void;
 }) {
+  const look = solved ? solvedLook(state) : CELL_STYLES[state];
   return (
     <GameButton
       {...rovingProps}
       aria-label={cellLabel(digit, cell, state)}
       disabled={locked}
       onClick={() => onTap(cell)}
-      className={`block size-(--cell) ${DIGIT_TEXT} tabular-nums ${CELL_STYLES[state]}`}
+      className={`block size-(--cell) ${DIGIT_TEXT} tabular-nums ${look}`}
     >
       {digit}
     </GameButton>
@@ -165,50 +217,34 @@ function CellButton({
 
 /**
  * Row targets sit beside their row, right-aligned, with their line ending where the row's digits' lines end, so they
- * read on the same line; the room above the number, less a small gap, is left for the tick. Column targets sit on top
- * of their column, as tall as the number (and the room its glyphs need below it), the gap and a tick above it.
+ * read on the same line. Column targets sit on top of their column, with room above and below the number for its glyphs.
  */
 const TARGET_PLACES: Record<"row" | "col", string> = {
-  row: "w-(--target) text-right align-bottom pb-[calc((var(--cell)_-_var(--digit-text))/2)] [--tick-room:calc((var(--cell)_+_var(--digit-text))/2_-_var(--target-text)_-_var(--tick-gap))]",
-  col: "h-[calc(var(--target-text)*1.15_+_var(--tick-gap)_+_var(--tick))] pb-[0.15em] text-center align-bottom [--tick-room:var(--tick)]",
+  row: "w-(--target) text-right align-bottom pb-[calc((var(--cell)_-_var(--digit-text))/2)]",
+  col: "pt-[0.2em] pb-[0.15em] text-center align-bottom",
 };
 
 /**
- * The tick (`--tick`) is 30% of a cell and at least 10 px (0.625 rem), but never bigger than the room above the
- * target's number, so it never touches the number: a zoomed-in phone shrinks a row's tick before its number. It's
- * drawn, not a text glyph, so no fallback font makes it taller than its room.
+ * A target turns green once its line adds up. Green alone isn't enough for every player, so a met target also drops
+ * from bold to regular, and an unmet one is near-black: the two differ in lightness by over 3:1 as well as in hue and
+ * weight. Forced colours (Windows High Contrast) turn both the same colour, so there a met target is also underlined.
+ * Both stay the same width, so meeting a target never moves the grid under the player's finger.
  */
-const TICK_SIZE = "size-[min(var(--tick-room),var(--tick))]";
+const TARGET_LOOKS: Record<"met" | "unmet", string> = {
+  unmet: "font-bold text-stone-900",
+  met: "font-normal text-emerald-700 forced-colors:underline forced-colors:decoration-2 forced-colors:underline-offset-2",
+};
 
-/**
- * A row's or column's target, heading its line. The tick sits in a corner, out of the flow, so a line meeting its
- * target never changes the target's width or moves the grid under the player's finger.
- */
+/** A row's or column's target, heading its line. */
 function LineTarget({ scope, label, line }: { scope: "row" | "col"; label: string; line: LineSum }) {
   const status = line.complete ? "complete" : `${line.sum} so far`;
   return (
     <th
       scope={scope}
       aria-label={`${label} target ${line.target}, ${status}`}
-      className={`relative ${TARGET_PLACES[scope]} ${TARGET_TEXT} font-bold tabular-nums ${
-        line.complete ? "text-emerald-700" : "text-stone-700"
-      }`}
+      className={`${TARGET_PLACES[scope]} ${TARGET_TEXT} tabular-nums ${TARGET_LOOKS[line.complete ? "met" : "unmet"]}`}
     >
       {line.target}
-      {line.complete && (
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 12 12"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className={`absolute top-0 right-0 ${TICK_SIZE}`}
-        >
-          <path d="M2 6.5l2.5 2.5L10 3" />
-        </svg>
-      )}
     </th>
   );
 }
