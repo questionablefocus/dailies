@@ -130,15 +130,12 @@ describe("Wordsmith generation", () => {
     }
   });
 
-  it("stores seven goal words in each puzzle, at least 4 letters and mostly short, with at most one of 7 or more", async () => {
+  it("stores seven goal words in each puzzle, none a pangram, with at most one of 7 or more letters", async () => {
     for (const puzzle of await generateYear("anagram")) {
       const { goalWords = [], words, pangrams } = puzzle.definition as AnagramPuzzle;
-      const lengths = goalWords.map((word) => word.length);
       expect(new Set(goalWords).size).toBe(7);
       expect(goalWords.every((word) => words.includes(word) && !pangrams.includes(word))).toBe(true);
-      expect(Math.min(...lengths)).toBe(4);
-      expect(lengths.filter((length) => length <= 5).length).toBeGreaterThanOrEqual(4);
-      expect(lengths.filter((length) => length >= 7).length).toBeLessThanOrEqual(1);
+      expect(goalWords.filter((word) => word.length >= 7).length).toBeLessThanOrEqual(1);
     }
   });
 

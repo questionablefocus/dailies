@@ -29,12 +29,15 @@ let wordSources: AnagramWordSources;
 let pool: AnagramPool;
 let expectedPuzzles: AnagramPuzzle[];
 let expectedNeverGoalWords: string[];
+/** Each expected puzzle's goal words, as the maker would choose them. */
+let goalWordsOfPuzzles: string[][];
 
 beforeAll(async () => {
   wordSources = loadAnagramWordSources();
   expectedPuzzles = findPlayablePuzzles(wordSources);
   expectedNeverGoalWords = findNeverGoalWords(loadExcludedAnswers(), wordSources.dictionary);
   pool = await readAnagramPool(diskDataFiles);
+  goalWordsOfPuzzles = expectedPuzzles.map((puzzle) => chooseGoalWords(puzzle, pool.neverGoalWords));
 });
 
 function committedPoolFile(fileName: string): string {
@@ -75,12 +78,22 @@ describe("the Wordsmith puzzle pool", () => {
     expect(overTheCap.map((puzzle) => puzzle.letters.join(""))).toEqual([]);
   });
 
-  it("still gives every pool puzzle seven different goal words with its never-goal words held back", () => {
-    const shortOfGoalWords = expectedPuzzles.flatMap((puzzle) => {
-      const goalWords = chooseGoalWords(puzzle, pool.neverGoalWords);
-      return new Set(goalWords).size === GOAL_WORD_COUNT ? [] : [`${puzzle.letters.join("")}: ${goalWords.join(" ")}`];
-    });
+  it("still gives every pool puzzle seven different goal words, none of them a never-goal word", () => {
+    const shortOfGoalWords = goalWordsOfPuzzles.flatMap((goalWords, index) =>
+      new Set(goalWords).size === GOAL_WORD_COUNT && !goalWords.some((word) => pool.neverGoalWords.has(word))
+        ? []
+        : [`${expectedPuzzles[index]!.letters.join("")}: ${goalWords.join(" ")}`],
+    );
     expect(shortOfGoalWords).toEqual([]);
+  });
+
+  it("gives most pool puzzles four 4-letter goal words, one of 5, one of 6 and one of 7, and none two of 7 or more", () => {
+    const lengthsOfGoalWords = goalWordsOfPuzzles.map((goalWords) => goalWords.map((word) => word.length));
+    const withTheUsualLengths = lengthsOfGoalWords.filter((lengths) => lengths.join() === "4,4,4,4,5,6,7");
+    const withTwoLongWords = lengthsOfGoalWords.filter((lengths) => lengths.filter((length) => length >= 7).length > 1);
+
+    expect(withTheUsualLengths.length / expectedPuzzles.length).toBeGreaterThan(0.85);
+    expect(withTwoLongWords).toEqual([]);
   });
 
   it("publishes aciknpy without nappy among its goal words, as the maker picks and validates them", async () => {

@@ -46,12 +46,25 @@ describe("word lists", () => {
     expect(excluded.filter((word) => allWords.has(word))).toEqual([]);
   });
 
-  it("leaves the answer-only exclusions out of the Guesswork answers but still accepts them as guesses", () => {
+  it("leaves the answer-only exclusions out of the Guesswork answers but still accepts the 5-letter ones as guesses", () => {
     const answers = new Set(wordGuessAnswers);
     const guesses = new Set(wordGuessGuesses);
     const excludedAnswers = loadExcludedAnswers();
     expect(excludedAnswers.filter((word) => answers.has(word))).toEqual([]);
-    expect(excludedAnswers.filter((word) => !guesses.has(word))).toEqual([]);
+    expect(excludedAnswers.filter((word) => word.length === 5 && !guesses.has(word))).toEqual([]);
+  });
+
+  it("has no answer-only exclusion that blocks nothing: each is a Guesswork guess or has a form in the Wordsmith dictionary", () => {
+    const guesses = new Set(wordGuessGuesses);
+    const dictionary = new Set(anagramDictionary);
+    const blocksNothing = loadExcludedAnswers().filter(
+      (word) =>
+        !guesses.has(word) &&
+        !formsOf(word)
+          .flatMap(formsOf)
+          .some((form) => dictionary.has(form)),
+    );
+    expect(blocksNothing).toEqual([]);
   });
 
   it("has Wordsmith bonus words that the dictionary doesn't have", () => {
