@@ -8,6 +8,7 @@ import { createServices } from "../server/services";
 import { createStandingsProjection } from "../server/stats/standings";
 import { todaysGames } from "../server/today/todays-games";
 import { Browser, onTheRealClock } from "./browser";
+import { d1With } from "./d1-with";
 import { guessworkPlays } from "./fixture-plays";
 import { day, EVERY_GAME, expectedStanding, guessworkStanding, noonOn, solvedOnTheirDays, weekFrom } from "./standings";
 import { publishFixturePuzzle } from "./support";
@@ -185,11 +186,5 @@ async function accountThatClaimed(playerId: string): Promise<string> {
 
 /** The database, except that every batch fails, as writes do once D1's daily budget is spent. */
 function withBatchesFailing(db: D1Database): D1Database {
-  return new Proxy(db, {
-    get(target, property) {
-      if (property === "batch") return () => Promise.reject(new Error("D1 is out of writes for today"));
-      const value: unknown = Reflect.get(target, property);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
+  return d1With(db, { batch: () => Promise.reject(new Error("D1 is out of writes for today")) });
 }

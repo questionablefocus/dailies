@@ -5,7 +5,7 @@ import { type GamePlayerStats, type GamePuzzleStats, statsFor } from "./game-sta
 import type { PuzzleStatsProjection } from "./puzzle-stats";
 import { countIn, type PuzzleTally } from "./puzzle-tally";
 import type { StandingsProjection } from "./standings";
-import { streaksOver } from "./streaks";
+import { currentStreakOver, streaksOver } from "./streaks";
 
 interface StatsEveryGameHas {
   /** Puzzles the player has started, whenever they played them. */
@@ -39,6 +39,12 @@ export type PuzzleStatsFor<G extends GameSlug> = { [K in G]: PuzzleStatsOf<K> }[
  * a puzzle's come from its tally in the puzzle stats projection, and account players' standings from theirs.
  */
 export function createStats(plays: Plays, puzzleStats: PuzzleStatsProjection, standings: StandingsProjection) {
+  /** A read of the player's plays, with their standings repaired from it, as their home and stats pages read. */
+  const readRepairingStandings = <PlaysByGame extends Record<GameSlug, readonly StreakPlay[]>>(
+    playerId: string,
+    readPlays: () => Promise<PlaysByGame>,
+  ) => standings.withStandingsRepaired(playerId, readPlays, new Date());
+
   return {
     /** Some account players' standings for the Friends board (`StandingsProjection.standingsOf`). */
     standingsOf: standings.standingsOf,
@@ -48,11 +54,7 @@ export function createStats(plays: Plays, puzzleStats: PuzzleStatsProjection, st
      * the plays it reads.
      */
     async forPlayer(playerId: string, today: CalendarDate): Promise<PlayerGameStats[]> {
-      const playsByGame = await standings.withStandingsRepaired(
-        playerId,
-        () => plays.listAllByPlayer(playerId),
-        new Date(),
-      );
+      const playsByGame = await readRepairingStandings(playerId, () => plays.listAllByPlayer(playerId));
       return games.map(({ slug }) => playerGameStats(slug, playsByGame[slug], today));
     },
 
@@ -60,13 +62,11 @@ export function createStats(plays: Plays, puzzleStats: PuzzleStatsProjection, st
      * The player's current daily streak in each game, up to their local `today`, from every play that counted on its
      * day, repairing their standings from those plays (the home page and `GET /api/v1/games`).
      */
-    async currentStreaks(playerId: string, today: CalendarDate): Promise<Map<GameSlug, number>> {
-      const streakPlays = await standings.withStandingsRepaired(
-        playerId,
-        () => plays.listStreakPlays(playerId),
-        new Date(),
-      );
-      return new Map(games.map(({ slug }) => [slug, dailyStreaks(streakPlays[slug], today).current]));
+    async currentStreaks(playerId: string, today: CalendarDate): Promise<Record<GameSlug, number>> {
+      const streakPlays = await readRepairingStandings(playerId, () => plays.listStreakPlays(playerId));
+      return Object.fromEntries(
+        games.map(({ slug }) => [slug, currentStreakOver(onTheDayDates(streakPlays[slug]), today)]),
+      ) as Record<GameSlug, number>;
     },
 
     /** Everyone's stats for one puzzle. */
@@ -106,10 +106,11 @@ function puzzleStatsFrom<G extends GameSlug>(game: G, tally: PuzzleTally): Puzzl
 
 /** Runs of consecutive puzzle dates whose play counted toward the streak on the day. */
 function dailyStreaks(plays: readonly StreakPlay[], today: CalendarDate) {
-  return streaksOver(
-    plays.filter((play) => play.onTheDay).map((play) => play.puzzleDate),
-    today,
-  );
+  return streaksOver(onTheDayDates(plays), today);
+}
+
+function onTheDayDates(plays: readonly StreakPlay[]): CalendarDate[] {
+  return plays.filter((play) => play.onTheDay).map((play) => play.puzzleDate);
 }
 
 export type Stats = ReturnType<typeof createStats>;

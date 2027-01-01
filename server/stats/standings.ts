@@ -2,8 +2,9 @@ import { type GameSlug, games } from "../../games/catalog";
 import { earliestDateOnEarth } from "../players/local-date";
 import { isAccountPlayerId } from "../players/players";
 import type { PlayChange, StatementsAfterPlayWrite, StreakPlay } from "../plays/plays";
-import { addDays, type CalendarDate, type DateRange, daysBetween } from "../shared/calendar-date";
+import { addDays, type CalendarDate, type DateRange } from "../shared/calendar-date";
 import { createStandingsRepository, daysDoneBetween, recentDaysOf, type StandingRow } from "./standings-repository";
+import { runEndingAt, sortedDistinct } from "./streaks";
 
 /** How a player stands in a game on the Friends board. */
 export interface Standing {
@@ -89,32 +90,15 @@ function standingOf(stored: StandingRow, week: DateRange, lapsedBefore: Calendar
 }
 
 /**
- * A game's standing as the player's own plays say it should be, or none if no play of it was done on its day. Reads
- * only the days it needs from the end (the streak, and the last 14), so it costs the same however long the history.
+ * A game's standing as the player's own plays say it should be, or none if no play of it was done on its day: the run
+ * ending at its last day, as `streaksOver` counts it, found by halving, and the last 14 days. Past sorting the days, it
+ * reads only those, so it grows with the history only as the sort does.
  */
 function standingFromPlays(game: GameSlug, plays: readonly StreakPlay[]): StandingRow | undefined {
-  const days = [...new Set(plays.filter((play) => play.onTheDay).map((play) => play.puzzleDate))].toSorted();
+  const days = sortedDistinct(plays.filter((play) => play.onTheDay).map((play) => play.puzzleDate));
   const lastDate = days.at(-1);
   if (lastDate === undefined) return undefined;
-  return { game, lastDate, streak: streakEndingAtTheLast(days), recentDays: recentDaysOf(days) };
-}
-
-/**
- * The run of consecutive days ending at the last of `sortedDays` (sorted, without repeats), as `streaksOver` counts it
- * on that day. Day `i` starts such a run exactly when it is as many days before the last as there are days after it,
- * and that holds for every day in the run and none before it, so the run's start is found by halving: a few dates
- * read, however long the streak.
- */
-function streakEndingAtTheLast(sortedDays: readonly CalendarDate[]): number {
-  const last = sortedDays.length - 1;
-  const inTheRun = (index: number) => daysBetween(sortedDays[index]!, sortedDays[last]!) === last - index;
-  let [outside, inside] = [-1, last];
-  while (inside - outside > 1) {
-    const middle = Math.floor((outside + inside) / 2);
-    if (inTheRun(middle)) inside = middle;
-    else outside = middle;
-  }
-  return last - inside + 1;
+  return { game, lastDate, streak: runEndingAt(days, days.length - 1), recentDays: recentDaysOf(days) };
 }
 
 /** Whether the stored row already says what the repair would write. */

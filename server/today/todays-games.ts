@@ -35,13 +35,7 @@ export async function todaysGames(services: Services, player: PlayerContext): Pr
     services.stats.currentStreaks(player.playerId, player.today),
   ]);
   return games.map((game) =>
-    todaysGame(
-      game.slug,
-      publishedByGame[game.slug],
-      recentPlaysByGame[game.slug],
-      currentStreaks.get(game.slug) ?? 0,
-      player,
-    ),
+    todaysGame(game.slug, publishedByGame[game.slug], recentPlaysByGame[game.slug], currentStreaks[game.slug], player),
   );
 }
 
