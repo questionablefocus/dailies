@@ -8,7 +8,7 @@ export function SudokuRules() {
       </p>
       <h3 className="mt-4 font-semibold">Filling in</h3>
       <ul className="mt-1 list-disc space-y-1 pl-5">
-        <li>Tap a cell, then a digit to place it. Clear empties the cell, and Undo takes back your last move.</li>
+        <li>Tap a cell, then a digit to place it.</li>
         <li>Turn on Notes to pencil in the digits a cell could hold; tap a noted digit again to rub it out.</li>
         <li>A digit that's already in its row, column or box shows in red. There's no other checking, and no lives.</li>
       </ul>
@@ -20,7 +20,6 @@ export function SudokuRules() {
       <p className="mt-1">
         Puzzles are medium on Monday and Tuesday, hard from Wednesday to Friday, and expert at the weekend.
       </p>
-      <p className="mt-4">There's a new puzzle every day.</p>
     </>
   );
 }

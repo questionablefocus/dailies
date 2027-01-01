@@ -42,7 +42,7 @@ export function SudokuGame({ puzzle, puzzleNumber, puzzleUrl, progress, onProgre
         {difficultyName(puzzle.difficulty)}
       </p>
       {phase === "solved" ? (
-        <ResultPanel outcome={outcome} headingRef={focusTargets.resultHeading} />
+        <ResultPanel headingRef={focusTargets.resultHeading} />
       ) : (
         <FeedbackMessage
           feedback={game.feedback}

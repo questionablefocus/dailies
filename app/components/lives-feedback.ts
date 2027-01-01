@@ -1,5 +1,4 @@
 import { pluralise } from "../../games/counts";
-import { LIVES } from "../../games/lives";
 import { moveLogRefusalMessage } from "./move-log";
 
 /** A mistake is shown in its own calm colour; every other message is plain. */
@@ -21,7 +20,7 @@ const OUT_OF_LIVES_MESSAGE = "Out of lives. Restart to try again.";
 
 /** What a restart says. */
 export const RESTARTED_FEEDBACK: LivesFeedback = {
-  message: `Grid cleared. You have ${LIVES} lives again.`,
+  message: "Grid cleared.",
   kind: "plain",
 };
 
