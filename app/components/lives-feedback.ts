@@ -1,4 +1,5 @@
 import { pluralise } from "../../games/counts";
+import { LIVES } from "../../games/lives";
 import { moveLogRefusalMessage } from "./move-log";
 
 /** A mistake is shown in its own calm colour; every other message is plain. */
@@ -18,9 +19,9 @@ export const LIVES_FEEDBACK_STYLES: Readonly<Record<LivesFeedbackKind, string>> 
 
 const OUT_OF_LIVES_MESSAGE = "Out of lives. Restart to try again.";
 
-/** What a restart says. */
+/** What a restart says: the grid is clear and every life is back, such as "Grid cleared. 3 lives." */
 export const RESTARTED_FEEDBACK: LivesFeedback = {
-  message: "Grid cleared.",
+  message: `Grid cleared. ${pluralise(LIVES, "life", "lives")}.`,
   kind: "plain",
 };
 

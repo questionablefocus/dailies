@@ -189,7 +189,7 @@ test("on a 360 px wide phone, no message moves the grid", async ({ page, today }
   await cell(page, kept[2]!).click();
   await expectMessageWithGridInPlace("That number stays in. Out of lives. Restart to try again.");
   await page.getByRole("button", { name: "Restart" }).click();
-  await expectMessageWithGridInPlace("Grid cleared.");
+  await expectMessageWithGridInPlace("Grid cleared. 3 lives.");
 });
 
 test("striking a cell that stays is a mistake: it's circled for the player and a life is lost", async ({
