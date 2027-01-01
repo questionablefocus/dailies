@@ -68,6 +68,24 @@ export function daysDoneBetween(standing: StandingRow, from: CalendarDate, to: C
   return done;
 }
 
+/** Whether a standing's day `daysBack` days before its `lastDate` was done on its day (within its 14 days). */
+export function isDoneDaysBack(standing: StandingRow, daysBack: number): boolean {
+  return daysBack >= 0 && daysBack < RECENT_DAYS && (standing.recentDays & (1 << daysBack)) !== 0;
+}
+
+/**
+ * The run of days done on their day ending `daysBack` days before a standing's `lastDate` (a day done): the stored
+ * streak less `daysBack` when every day from there to `lastDate` was done, else counted back through the 14 days.
+ */
+export function streakEndingDaysBack(standing: StandingRow, daysBack: number): number {
+  let allDoneToTheLast = true;
+  for (let day = 0; day < daysBack; day += 1) allDoneToTheLast &&= isDoneDaysBack(standing, day);
+  if (allDoneToTheLast) return standing.streak - daysBack;
+  let run = 0;
+  while (isDoneDaysBack(standing, daysBack + run)) run += 1;
+  return run;
+}
+
 /**
  * `recentDays` for days done on their day (sorted, without repeats, ending at the standing's `lastDate`), as the UPSERT
  * keeps it: bit n for `lastDate` minus n, within 14 days. Only the last 14 days are read, however long the history.

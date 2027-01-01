@@ -11,6 +11,18 @@ test.use({ viewport: PHONE });
 
 const standings = (page: Page) => page.getByRole("list", { name: "Standings this week" }).getByRole("listitem");
 
+/** What's drawn just inside each end of the tooltip named `name`: the tooltip itself, unless something clips it. */
+async function edgesDrawnOf(page: Page, name: string) {
+  const tooltip = page.getByRole("tooltip", { name });
+  await expect(tooltip).toBeVisible();
+  const box = (await tooltip.boundingBox())!;
+  return page.evaluate(
+    (points) =>
+      points.map(({ x, y }) => document.elementFromPoint(x, y)?.closest("[role=tooltip]")?.textContent ?? null),
+    [box.x + 3, box.x + box.width - 3].map((x) => ({ x, y: box.y + box.height / 2 })),
+  );
+}
+
 async function solvesTodaysGuesswork(page: Page, guesses: (answer: string, wrong: string[]) => string[]) {
   const today = await todaysGuesswork(page);
   await saveProgressViaApi(page, "word-guess", today.date, { guesses: guesses(today.answer, today.wrongGuesses) });
@@ -58,16 +70,13 @@ test("the board's game icons are named by tooltips that show in full, not clippe
   await page.getByRole("button", { name: "Follow", exact: true }).click();
   await expect(page.getByText("You're following Sam.")).toBeVisible();
 
-  await page.getByRole("link", { name: "All games" }).focus();
-  await page.keyboard.press("Tab");
-  const tooltip = page.getByRole("tooltip", { name: "Guesswork" });
-  await expect(tooltip).toBeVisible();
-  const box = (await tooltip.boundingBox())!;
-  const drawnThere = await page.evaluate(
-    ({ x, y }) => document.elementFromPoint(x, y)?.closest("[role=tooltip]")?.textContent,
-    { x: box.x + box.width / 2, y: box.y + box.height / 2 },
-  );
+  await page.waitForFunction(() => "__reactRouterDataRouter" in window);
+  await page.getByRole("link", { name: "Guesswork" }).hover();
+  const firstIcon = await edgesDrawnOf(page, "Guesswork");
+  await page.getByRole("link", { name: "Number Cross" }).hover();
+  const lastIcon = await edgesDrawnOf(page, "Number Cross");
 
-  expect(drawnThere).toBe("Guesswork");
+  expect(firstIcon).toEqual(["Guesswork", "Guesswork"]);
+  expect(lastIcon).toEqual(["Number Cross", "Number Cross"]);
   await samsPhone.close();
 });

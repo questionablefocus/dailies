@@ -4,7 +4,7 @@ import { gameBySlug, type GameSlug, games } from "../../games/catalog";
 import { type Board, type BoardRow, type GameStreak, streakIn } from "../../server/friends/leaderboard";
 import { TOOLTIP_ANCHOR_CLASS, useIconTooltip } from "../components/IconTooltip";
 import { gameUis } from "../games";
-import { GameIcon } from "../games/icons";
+import { GameIcon, ICON_STROKE } from "../games/icons";
 import { CARD_CLASS } from "./classes";
 
 /**
@@ -50,16 +50,21 @@ function GamePicker({ current }: { current: GameSlug | undefined }) {
       >
         All games
       </Link>
-      {games.map(({ slug }) => (
-        <GamePickerLink key={slug} game={slug} current={current === slug} />
+      {games.map(({ slug }, index) => (
+        <GamePickerLink key={slug} game={slug} current={current === slug} nearTheEnd={index >= games.length - 2} />
       ))}
     </nav>
   );
 }
 
-/** One game's board, shown as the game's icon, named by its tooltip. */
-function GamePickerLink({ game, current }: { game: GameSlug; current: boolean }) {
-  const { triggerProps, tooltip } = useIconTooltip(gameBySlug[game].name);
+/**
+ * One game's board, shown as the game's icon, named by its tooltip: lined up with the icon's end for the last icons, so
+ * the row doesn't clip it on a narrow screen.
+ */
+function GamePickerLink({ game, current, nearTheEnd }: { game: GameSlug; current: boolean; nearTheEnd: boolean }) {
+  const { triggerProps, tooltip } = useIconTooltip(gameBySlug[game].name, {
+    placement: nearTheEnd ? "below-end" : "below",
+  });
   return (
     <Link
       to={`/friends?game=${game}`}
@@ -92,7 +97,7 @@ function StreakIcons() {
         const { Icon } = gameUis[slug];
         return (
           <symbol key={slug} id={STREAK_ICON_IDS[slug]} viewBox="0 0 24 24">
-            <g fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+            <g {...ICON_STROKE}>
               <Icon />
             </g>
           </symbol>
@@ -103,7 +108,7 @@ function StreakIcons() {
 }
 
 function Rank({ rank }: { rank: number | null }) {
-  return <span>{rank ?? "–"}</span>;
+  return <span className="board-rank">{rank ?? "–"}</span>;
 }
 
 /**
@@ -112,19 +117,28 @@ function Rank({ rank }: { rank: number | null }) {
  */
 function Name({ row, spokenAfter }: { row: BoardRow; spokenAfter: string }) {
   return (
-    <span className={row.you ? "font-semibold" : undefined}>
+    <span className={`block truncate${row.you ? " font-semibold" : ""}`}>
       {row.you ? "You" : row.name}
       <span className="sr-only">{`${row.you ? " (your own row)" : ""}: ${spokenAfter}`}</span>
     </span>
   );
 }
 
-/** Yours shaded, so it stands apart; every row's layout is `.board-rows`' (`app.css`). */
+/** Yours shaded, so it stands apart; the rows' layout is `.board-rows` and its parts' (`app.css`). */
 function rowClass(row: BoardRow): string | undefined {
   return row.you ? "-mx-2 rounded-md bg-stone-100 px-2" : undefined;
 }
 
 const doneThisWeek = (done: number) => `${done} done this week`;
+
+/** The week's count, for sight: the name's line says it for screen readers. */
+function Done({ done }: { done: number }) {
+  return (
+    <span aria-hidden="true" className="board-done">
+      {done}
+    </span>
+  );
+}
 
 /** A row of every game's board: the name with each game's current streak under it, and the week's count. */
 function AllGamesRow({ row }: { row: BoardRow }) {
@@ -132,11 +146,11 @@ function AllGamesRow({ row }: { row: BoardRow }) {
   return (
     <li className={rowClass(row)}>
       <Rank rank={row.rank} />
-      <span>
+      <span className="board-name">
         <Name row={row} spokenAfter={doneThisWeek(row.done) + (streaks ? `; day streaks: ${streaks}` : "")} />
         {row.streaks.length > 0 && <Streaks streaks={row.streaks} />}
       </span>
-      <span aria-hidden="true">{row.done}</span>
+      <Done done={row.done} />
     </li>
   );
 }
@@ -147,13 +161,13 @@ function OneGameRow({ row, game }: { row: BoardRow; game: GameSlug }) {
   return (
     <li className={rowClass(row)}>
       <Rank rank={row.rank} />
-      <span>
+      <span className="board-name">
         <Name row={row} spokenAfter={doneThisWeek(row.done)} />
       </span>
       <span className="shrink-0 text-sm text-stone-600 tabular-nums">
         {streak > 0 ? `${streak}-day streak` : "No streak"}
       </span>
-      <span aria-hidden="true">{row.done}</span>
+      <Done done={row.done} />
     </li>
   );
 }

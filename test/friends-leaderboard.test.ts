@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameSlug } from "../games/catalog";
 import { boardFor } from "../server/friends/leaderboard";
@@ -41,6 +41,7 @@ async function boardOf(person: InFriends, search = "") {
 
 describe("the Friends board", () => {
   beforeEach(onTheRealClock);
+  afterEach(() => vi.restoreAllMocks());
 
   it("asks someone who follows nobody to add friends, with no board of games to pick", async () => {
     const alex = await inFriendsAs("Alex", AT_THE_EARLIEST_DATE);
@@ -94,17 +95,19 @@ describe("the Friends board", () => {
     expect(response.headers.get("Location")).toBe("/friends");
   });
 
-  it("reads nothing and repairs nothing for someone who hasn't started Friends", async () => {
+  it("reads no board, standings or plays, for someone who hasn't started Friends", async () => {
     const first = await theEarliestDatePublished();
     const browser = new Browser();
     await browser.signIn({ email: `player-${crypto.randomUUID()}@example.com` });
     await browser.saveProgress("word-guess", first, guessworkPlays.solvedInOne(first), first);
-    await env.DB.exec("DELETE FROM player_standings");
+    const prepared = vi.spyOn(env.DB, "prepare");
 
     const page = mainText(await browser.page("/friends"));
+    const readsOfTheBoard = prepared.mock.calls.filter(([sql]) => /player_standings|\bplays\b/.test(sql));
 
     expect(page).toContain("Choose the name your friends see");
-    expect(await env.DB.prepare("SELECT COUNT(*) AS count FROM player_standings").first()).toEqual({ count: 0 });
+    expect(prepared).toHaveBeenCalled();
+    expect(readsOfTheBoard).toEqual([]);
   });
 });
 
@@ -126,6 +129,26 @@ describe("your own row", () => {
     expect(stillOpen.rows[0]?.streaks).toEqual([{ game: "word-guess", length: 2 }]);
     expect(afterAMissedDay.rows[0]?.streaks).toEqual([]);
     expect(statsPages.map((page) => page.find((game) => game.game === "word-guess")?.currentStreak)).toEqual([2, 0]);
+  });
+
+  // Today is the 10th; a day dated after it (the 11th) was saved on a device further east, and your home and stats pages
+  // don't count it yet.
+  it.each([
+    ["today not done yet", [6, 7, 8, 10], 3],
+    ["today done", [7, 8, 9, 10], 3],
+    ["yesterday missed", [6, 7, 10], 0],
+  ])("matches your stats page with a day after your today, %s", async (_, offsets, streak) => {
+    const accountId = `ahead-${offsets.join("-")}`;
+    const player = accountPlayerId(accountId);
+    await solvedOnTheirDays(player, offsets);
+    const { stats } = createServices(env);
+    const viewer = { accountId, displayName: "Alex", today: day(9) };
+
+    const board = await boardFor(stats, [], viewer, "all", noonOn(day(9)));
+    const statsPage = await stats.forPlayer(player, day(9));
+
+    expect(board.rows[0]?.streaks).toEqual(streak > 0 ? [{ game: "word-guess", length: streak }] : []);
+    expect(statsPage.find((game) => game.game === "word-guess")?.currentStreak).toBe(streak);
   });
 
   it("reads no plays, however long your history, only everyone's standings", async () => {
