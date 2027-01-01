@@ -1,6 +1,7 @@
 import { expect, type Locator } from "@playwright/test";
 
 import { MAX_MOVES } from "../games/sum-strike/progress";
+import { targetsOf } from "../games/sum-strike/puzzle";
 import {
   boxOf,
   contrastOf,
@@ -141,28 +142,26 @@ for (const width of [250, 320]) {
   });
 }
 
-for (const width of [250, 320, 375, 1280]) {
-  test(`at ${width} px, a met target's tick doesn't touch its two-digit number`, async ({ page, today }) => {
-    await page.setViewportSize({ width, height: 900 });
-    const { row, column } = twoDigitLines(today.definition);
+test("a met target shows no tick, is announced as complete, and differs from an unmet one by weight as well as colour", async ({
+  page,
+  today,
+}) => {
+  const { row } = twoDigitLines(today.definition);
+  const unmetRow = row.index === 0 ? 1 : 0;
 
-    await tapCells(page, [...new Set([...row.strikes, ...column.strikes])]);
+  await tapCells(page, row.strikes);
 
-    for (const target of [rowTarget(page, row.index), columnTarget(page, column.index)]) {
-      // oxlint-disable-next-line no-await-in-loop -- one target after the other
-      await expect(target).toHaveAccessibleName(/, complete$/);
-      // oxlint-disable-next-line no-await-in-loop -- one target after the other
-      const [number, tick] = await Promise.all([inkBoxOf(target), boxOf(target.locator("svg"))]);
-      const clear = 1;
-      const apart =
-        tick.y + tick.height + clear <= number.y ||
-        tick.x >= number.x + number.width + clear ||
-        number.y + number.height + clear <= tick.y ||
-        number.x >= tick.x + tick.width + clear;
-      expect(apart, `tick ${JSON.stringify(tick)} against number ${JSON.stringify(number)}`).toBe(true);
-    }
-  });
-}
+  const met = rowTarget(page, row.index);
+  const unmet = rowTarget(page, unmetRow);
+  await expect(met).toHaveAccessibleName(/, complete$/);
+  await expect(unmet).toHaveAccessibleName(/ so far$/);
+  await expect(met).toHaveText(String(targetsOf(today.definition).rows[row.index]));
+  await expect(met.locator("svg")).toHaveCount(0);
+  expect(await contrastOf(met)).toBeGreaterThanOrEqual(4.5);
+  const [metLook, unmetLook] = await Promise.all([met.evaluate(textLookOf), unmet.evaluate(textLookOf)]);
+  expect(metLook.fontWeight).not.toBe(unmetLook.fontWeight);
+  expect(metLook.color).not.toBe(unmetLook.color);
+});
 
 test("on a 360 px wide phone, no message moves the grid", async ({ page, today }) => {
   await page.setViewportSize({ width: 360, height: 740 });
@@ -216,8 +215,12 @@ test("a number circled after a mistake looks like one the player circled", async
   expect(await circleLookOf(cell(page, keptByMistake!))).toEqual(await circleLookOf(cell(page, circledByPlayer!)));
 });
 
-test("a struck number's digit stays readable", async ({ page, today }) => {
+test("a struck number recedes behind open ones, but its digit stays readable as large text", async ({
+  page,
+  today,
+}) => {
   const [struckCell] = cellsOf(today.definition).struck;
+  const [openCell] = cellsOf(today.definition).kept;
   const [row, column] = struckCell!;
 
   await cell(page, struckCell!).click();
@@ -226,7 +229,35 @@ test("a struck number's digit stays readable", async ({ page, today }) => {
   await expect(struck).toHaveAccessibleName(/, struck out$/);
   await expect(struck).toHaveText(String(today.definition.grid[row]![column]));
   await expectTextInside(struck);
-  expect(await contrastOf(struck)).toBeGreaterThanOrEqual(4.5);
+  // Bold and at least 20 px counts as large text, whose floor is 3:1.
+  await expect(struck).toHaveCSS("font-weight", "700");
+  expect(await fontSizeOf(struck)).toBeGreaterThanOrEqual(20);
+  const struckContrast = await contrastOf(struck);
+  expect(struckContrast).toBeGreaterThanOrEqual(3);
+  expect(struckContrast).toBeLessThan((await contrastOf(cell(page, openCell!))) / 4);
+});
+
+test("once solved, the circles go so the numbers that stay stand plain, and struck digits stay readable", async ({
+  page,
+  today,
+}) => {
+  const { struck, kept } = cellsOf(today.definition);
+  const [keptByMistake, circledByPlayer, neverCircled] = kept;
+
+  await cell(page, keptByMistake!).click();
+  await modeSwitch(page).click();
+  await cell(page, circledByPlayer!).click();
+  await modeSwitch(page).click();
+  await tapCells(page, struck);
+  await expect(result(page)).toContainText("Solved!");
+
+  await expect(cell(page, keptByMistake!)).toHaveAccessibleName(/, circled for you$/);
+  await expect(cell(page, circledByPlayer!)).toHaveAccessibleName(/, circled$/);
+  const plainLook = await circleLookOf(cell(page, neverCircled!));
+  expect(await circleLookOf(cell(page, keptByMistake!))).toEqual(plainLook);
+  expect(await circleLookOf(cell(page, circledByPlayer!))).toEqual(plainLook);
+  await expect(cell(page, struck[0]!)).toHaveAccessibleName(/, struck out$/);
+  expect(await contrastOf(cell(page, struck[0]!))).toBeGreaterThanOrEqual(3);
 });
 
 test("with forced colours (Windows High Contrast), struck, circled and open numbers still look different", async ({
@@ -439,4 +470,10 @@ function circleLookOf(locator: Locator) {
     const { borderRadius, backgroundColor, boxShadow, color } = getComputedStyle(element);
     return { borderRadius, backgroundColor, boxShadow, color };
   });
+}
+
+/** How a target's text looks: its weight and colour. */
+function textLookOf(element: Element) {
+  const { fontWeight, color } = getComputedStyle(element);
+  return { fontWeight, color };
 }

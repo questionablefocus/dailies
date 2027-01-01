@@ -13,7 +13,7 @@ export function SumStrikeRules() {
       <ul className="mt-1 list-disc space-y-1 pl-5">
         <li>Tap a number to strike it out.</li>
         <li>Sure a number stays in? Switch to Circle and tap it. Tap it again to uncircle it.</li>
-        <li>A target gets a tick when its row or column adds up.</li>
+        <li>A target turns green when its row or column adds up.</li>
       </ul>
       <h3 className="mt-4 font-semibold">Lives</h3>
       <p className="mt-1">

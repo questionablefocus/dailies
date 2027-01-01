@@ -7,7 +7,7 @@ import { type Board, cellState, type CellState, type LineSum } from "../../../ga
 import { type ByLine, type Cell, GRID_SIZE, type SumStrikePuzzle } from "../../../games/sum-strike/puzzle";
 
 /**
- * The 7×7 grid with each row's target on its left and each column's above it, a tick once a line meets its target.
+ * The 7×7 grid with each row's target on its left and each column's above it, green once a line meets its target.
  * The grid is one tab stop: arrow keys move between its cells, and Tab moves on past it.
  */
 export function Grid({
@@ -16,6 +16,7 @@ export function Grid({
   board,
   lineSums,
   locked,
+  solved,
   onTap,
 }: {
   ref?: Ref<GridHandle>;
@@ -24,6 +25,8 @@ export function Grid({
   lineSums: ByLine<LineSum>;
   /** True once the grid takes no more taps: solved, or out of lives. */
   locked: boolean;
+  /** True once every row and column meets its target: the grid settles into its calm, finished look. */
+  solved: boolean;
   onTap: (cell: Cell) => void;
 }) {
   const [tabStop, setTabStop] = useState<Cell>([0, 0]);
@@ -59,6 +62,7 @@ export function Grid({
                   state={cellState(board, [row, column])}
                   rovingProps={cellProps([row, column])}
                   locked={locked}
+                  solved={solved}
                   onTap={onTap}
                 />
               </td>
@@ -91,8 +95,6 @@ const CELL_SIZE_VARIABLES = {
   "--target": `max(calc(var(--cell) * ${ROW_TARGET_SHARE}), ${ROW_TARGET_FLOOR})`,
   "--digit-text": "min(calc(var(--cell) * 0.8), max(calc(var(--cell) * 0.65), 1.25rem))",
   "--target-text": "min(calc(min(var(--cell), var(--target)) * 0.65), max(calc(var(--cell) * 0.5), 0.875rem))",
-  "--tick": "max(calc(var(--cell) * 0.3), 0.625rem)",
-  "--tick-gap": "2px",
   borderSpacing: "var(--gap)",
 } as CSSProperties;
 
@@ -114,24 +116,40 @@ const CELL_STATE_LABELS: Record<CellState, string> = {
 };
 
 /**
- * A struck cell keeps its digit readable: muted and flat instead of a raised tile, with a slash behind the digit (at
- * least 3:1 against the fill) whose halo in the fill's colour stops it at the digit's strokes. So struck, open and
- * circled cells differ by shape and not only by colour. Forced colours (Windows High Contrast) drop backgrounds and
- * shadows, so there a struck digit is lined through and a circle is an outline. A circle a mistake leaves looks like
- * the player's own: the lost life and the message say what happened.
+ * A struck cell recedes behind open and circled ones but keeps its digit recognisable: a flat, muted cell instead of a
+ * raised tile, the digit a mid grey (at least 3:1 against the cell, which counts as large text at these bold sizes)
+ * and a light slash behind it, whose halo in the cell's colour stops it at the digit's strokes. The slash can be
+ * lighter than the digit, since the cell's name says it's struck. So struck, open and circled cells differ by shape
+ * and not only by colour. Forced colours (Windows High Contrast) drop backgrounds and shadows, so there a struck
+ * digit is lined through and a circle is an outline. A circle a mistake leaves looks like the player's own: the lost
+ * life and the message say what happened.
  */
-const STRUCK_FILL = "[--struck-fill:var(--color-stone-100)] bg-(--struck-fill)";
+const STRUCK_DIGIT = "font-bold text-[color-mix(in_oklab,var(--color-stone-400),var(--color-stone-500))]";
 const STRUCK_SLASH =
-  "bg-[linear-gradient(to_bottom_right,transparent_calc(50%_-_1px),var(--color-stone-500)_calc(50%_-_1px),var(--color-stone-500)_calc(50%_+_1px),transparent_calc(50%_+_1px))]";
+  "bg-[linear-gradient(to_bottom_right,transparent_calc(50%_-_1px),var(--color-stone-300)_calc(50%_-_1px),var(--color-stone-300)_calc(50%_+_1px),transparent_calc(50%_+_1px))]";
 const STRUCK_DIGIT_HALO =
   "[text-shadow:0_0_2px_var(--struck-fill),0_0_2px_var(--struck-fill),0_0_3px_var(--struck-fill),0_0_3px_var(--struck-fill)]";
+const STRUCK = `rounded-md [--struck-fill:var(--color-stone-100)] bg-(--struck-fill) ${STRUCK_SLASH} ${STRUCK_DIGIT_HALO} ${STRUCK_DIGIT} forced-colors:line-through`;
+const OPEN = "rounded-md bg-white font-bold text-stone-900 ring-1 ring-stone-200";
 const CIRCLED =
   "rounded-full bg-white font-bold text-violet-800 ring-2 ring-violet-600 forced-colors:outline-2 forced-colors:outline-solid";
 const CELL_STYLES: Record<CellState, string> = {
-  open: "rounded-md bg-white font-bold text-stone-900 shadow-sm ring-1 ring-stone-200",
-  struck: `rounded-md ${STRUCK_FILL} font-semibold text-stone-600 ${STRUCK_SLASH} ${STRUCK_DIGIT_HALO} forced-colors:line-through`,
+  open: `${OPEN} shadow-sm`,
+  struck: STRUCK,
   circled: CIRCLED,
   kept: CIRCLED,
+};
+
+/**
+ * Once solved, the grid settles: the numbers that stay in stand plain on flat tiles, the circles (notes that have done
+ * their job) gone, and struck cells lose their fill and slash, leaving only their muted digit on the page. Their
+ * names still say struck and circled.
+ */
+const SOLVED_CELL_STYLES: Record<CellState, string> = {
+  open: OPEN,
+  struck: `${STRUCK_DIGIT} forced-colors:line-through`,
+  circled: OPEN,
+  kept: OPEN,
 };
 
 function CellButton({
@@ -140,6 +158,7 @@ function CellButton({
   state,
   rovingProps,
   locked,
+  solved,
   onTap,
 }: {
   digit: number;
@@ -148,15 +167,17 @@ function CellButton({
   /** The grid's tab stop and arrow keys, from `useRovingGrid`. */
   rovingProps: RovingCellProps;
   locked: boolean;
+  solved: boolean;
   onTap: (cell: Cell) => void;
 }) {
+  const look = (solved ? SOLVED_CELL_STYLES : CELL_STYLES)[state];
   return (
     <GameButton
       {...rovingProps}
       aria-label={cellLabel(digit, cell, state)}
       disabled={locked}
       onClick={() => onTap(cell)}
-      className={`block size-(--cell) ${DIGIT_TEXT} tabular-nums ${CELL_STYLES[state]}`}
+      className={`block size-(--cell) ${DIGIT_TEXT} tabular-nums ${look}`}
     >
       {digit}
     </GameButton>
@@ -165,50 +186,33 @@ function CellButton({
 
 /**
  * Row targets sit beside their row, right-aligned, with their line ending where the row's digits' lines end, so they
- * read on the same line; the room above the number, less a small gap, is left for the tick. Column targets sit on top
- * of their column, as tall as the number (and the room its glyphs need below it), the gap and a tick above it.
+ * read on the same line. Column targets sit on top of their column, with room above and below the number for its glyphs.
  */
 const TARGET_PLACES: Record<"row" | "col", string> = {
-  row: "w-(--target) text-right align-bottom pb-[calc((var(--cell)_-_var(--digit-text))/2)] [--tick-room:calc((var(--cell)_+_var(--digit-text))/2_-_var(--target-text)_-_var(--tick-gap))]",
-  col: "h-[calc(var(--target-text)*1.15_+_var(--tick-gap)_+_var(--tick))] pb-[0.15em] text-center align-bottom [--tick-room:var(--tick)]",
+  row: "w-(--target) text-right align-bottom pb-[calc((var(--cell)_-_var(--digit-text))/2)]",
+  col: "py-[0.15em] text-center align-bottom",
 };
 
 /**
- * The tick (`--tick`) is 30% of a cell and at least 10 px (0.625 rem), but never bigger than the room above the
- * target's number, so it never touches the number: a zoomed-in phone shrinks a row's tick before its number. It's
- * drawn, not a text glyph, so no fallback font makes it taller than its room.
+ * A target turns green once its line adds up. Green alone isn't enough for every player, so a met target also drops
+ * from bold to regular, and an unmet one is near-black: the two differ in lightness by over 3:1 as well as in hue and
+ * weight. Both stay the same width, so meeting a target never moves the grid under the player's finger.
  */
-const TICK_SIZE = "size-[min(var(--tick-room),var(--tick))]";
+const TARGET_LOOKS = {
+  unmet: "font-bold text-stone-900",
+  met: "font-normal text-emerald-700",
+};
 
-/**
- * A row's or column's target, heading its line. The tick sits in a corner, out of the flow, so a line meeting its
- * target never changes the target's width or moves the grid under the player's finger.
- */
+/** A row's or column's target, heading its line. */
 function LineTarget({ scope, label, line }: { scope: "row" | "col"; label: string; line: LineSum }) {
   const status = line.complete ? "complete" : `${line.sum} so far`;
   return (
     <th
       scope={scope}
       aria-label={`${label} target ${line.target}, ${status}`}
-      className={`relative ${TARGET_PLACES[scope]} ${TARGET_TEXT} font-bold tabular-nums ${
-        line.complete ? "text-emerald-700" : "text-stone-700"
-      }`}
+      className={`${TARGET_PLACES[scope]} ${TARGET_TEXT} tabular-nums ${TARGET_LOOKS[line.complete ? "met" : "unmet"]}`}
     >
       {line.target}
-      {line.complete && (
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 12 12"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className={`absolute top-0 right-0 ${TICK_SIZE}`}
-        >
-          <path d="M2 6.5l2.5 2.5L10 3" />
-        </svg>
-      )}
     </th>
   );
 }
