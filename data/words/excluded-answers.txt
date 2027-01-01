@@ -33,6 +33,7 @@ buttocks
 carnage
 carnal
 cocaine
+coloured
 condom
 condoms
 crotch
@@ -45,9 +46,11 @@ drunks
 dumb
 dunce
 dung
+dyking
 ebonies
 erect
 excrement
+faeces
 fatty
 feces
 fetus
@@ -134,3 +137,9 @@ virgin
 webcam
 yokel
 yokels
+
+# Less everyday British spellings, left out of the answers (the user's decision, 2027-01-01); they're still guesses.
+baulk
+mitre
+moult
+ochre

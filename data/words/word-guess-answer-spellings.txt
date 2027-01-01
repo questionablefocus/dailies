@@ -1,0 +1,4 @@
+# American spellings Britain uses only in a rarer sense, which give way to their British spelling as Guesswork
+# answers: "meter" is a gas meter in Britain, but a unit of length is a "metre". "american british" a line, each a
+# VarCon pair (the build fails otherwise).
+meter metre

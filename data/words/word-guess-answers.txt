@@ -78,6 +78,7 @@ amble
 amend
 amiss
 amity
+among
 ample
 amuse
 angel
@@ -97,6 +98,7 @@ aorta
 apace
 apart
 aphid
+appal
 apple
 apply
 apron
@@ -640,6 +642,7 @@ endow
 enemy
 enjoy
 ennui
+enrol
 ensue
 enter
 entry
@@ -696,6 +699,7 @@ fetal
 fetch
 fetid
 fever
+fibre
 field
 fiend
 fiery
@@ -1088,6 +1092,7 @@ liner
 lingo
 lipid
 lithe
+litre
 liven
 liver
 livid
@@ -1164,7 +1169,7 @@ merit
 merry
 messy
 metal
-meter
+metre
 metro
 midge
 midst
@@ -1202,6 +1207,7 @@ motel
 motif
 motor
 motto
+mould
 mound
 mount
 mourn
@@ -1268,6 +1274,7 @@ oaken
 oasis
 occur
 ocean
+odour
 offal
 offer
 often
@@ -1552,6 +1559,7 @@ rupee
 rural
 rusty
 sable
+sabre
 saint
 salad
 sally
@@ -2142,6 +2150,7 @@ whiny
 whirl
 whisk
 white
+whizz
 whole
 whoop
 whorl

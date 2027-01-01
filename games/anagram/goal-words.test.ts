@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { chooseGoalWords, goalWordsOf } from "./goal-words";
+import { chooseGoalWords, type GoalWordExclusions, goalWordsOf } from "./goal-words";
 import { GOLDEN_GOAL_WORDS } from "./goal-words.golden";
 import { GOAL_WORD_COUNT } from "./puzzle";
 import { centralPuzzle, puzzleWith } from "./test-puzzles";
@@ -14,8 +14,8 @@ const rainbowPuzzle = puzzleWith(
   ).split(" "),
 );
 
-/** No word held back from being a goal word. */
-const NONE: ReadonlySet<string> = new Set();
+/** No word held back from being a goal word, and no spellings paired. */
+const NONE: GoalWordExclusions = { neverGoalWords: new Set(), britishSpellings: new Map() };
 
 describe("goal words for a new puzzle", () => {
   it("picks seven of the puzzle's words, sorted by length", () => {
@@ -72,7 +72,7 @@ describe("goal words for a new puzzle", () => {
     const usual = chooseGoalWords(rainbowPuzzle, NONE);
     const heldBack = new Set([usual[0]!, usual[2]!]);
 
-    const goalWords = chooseGoalWords(rainbowPuzzle, heldBack);
+    const goalWords = chooseGoalWords(rainbowPuzzle, { ...NONE, neverGoalWords: heldBack });
 
     expect(goalWords.filter((word) => heldBack.has(word))).toEqual([]);
     expect(goalWords).toHaveLength(GOAL_WORD_COUNT);
@@ -84,6 +84,30 @@ describe("goal words for a new puzzle", () => {
     const reversed = { ...rainbowPuzzle, words: rainbowPuzzle.words.toReversed() };
 
     expect(chooseGoalWords(reversed, NONE)).toEqual(chooseGoalWords(rainbowPuzzle, NONE));
+  });
+
+  describe("a word with two spellings", () => {
+    // "color" is the puzzle's only 5-letter word.
+    const puzzle = puzzleWith(
+      "celorsu",
+      "color colour colours core course cure euro lose lure rose rule sole sore sour user".split(" "),
+    );
+    const colorToColour: GoalWordExclusions = { ...NONE, britishSpellings: new Map([["color", "colour"]]) };
+
+    it("can take its American spelling when no British spelling is paired with it", () => {
+      expect(chooseGoalWords(puzzle, NONE)).toContain("color");
+    });
+
+    it("never takes the American spelling while the puzzle lists the British one", () => {
+      const goalWords = chooseGoalWords(puzzle, colorToColour);
+
+      expect(goalWords).toHaveLength(GOAL_WORD_COUNT);
+      expect(goalWords).not.toContain("color");
+    });
+
+    it("can take the American spelling again when the British one is never a goal word", () => {
+      expect(chooseGoalWords(puzzle, { ...colorToColour, neverGoalWords: new Set(["colour"]) })).toContain("color");
+    });
   });
 });
 

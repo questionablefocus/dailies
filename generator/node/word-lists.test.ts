@@ -7,7 +7,7 @@ import { isSortedAndUnique } from "../sorted";
 import { containsBlockedStem } from "../words/bonus-word-exclusions";
 import { formsOf } from "../words/word-forms";
 import { parseWordList } from "../words/word-lists";
-import { ANAGRAM_POOL_DIR, loadExcludedAnswers, loadWordLists } from "./load-word-lists";
+import { ANAGRAM_POOL_DIR, loadExcludedAnswers, loadSpellingPairs, loadWordLists } from "./load-word-lists";
 
 const wordsDir = join(import.meta.dirname, "..", "..", "data", "words");
 const { wordGuessAnswers, wordGuessGuesses, anagramDictionary, anagramBonusWords } = loadWordLists();
@@ -90,6 +90,28 @@ describe("word lists", () => {
     expect(["nanny", "prep", "hippo", "tarot", "arctic"].filter((word) => !bonusWords.has(word))).toEqual([]);
     expect(rescuedBonusWords.filter((word) => !bonusWords.has(word))).toEqual([]);
     expect(rescuedBonusWords.filter((word) => neverAllowed.has(word))).toEqual([]);
+  });
+
+  it("spells the Guesswork answers the British way, and accepts British spellings in Wordsmith", () => {
+    const answers = new Set(wordGuessAnswers);
+    const dictionary = new Set(anagramDictionary);
+    expect(["metre", "fibre", "litre", "odour", "mould"].filter((word) => !answers.has(word))).toEqual([]);
+    expect(["meter", "fiber", "liter", "odor", "color"].filter((word) => answers.has(word))).toEqual([]);
+    expect(
+      ["colour", "colourful", "centre", "centimetre", "organise", "travelled", "licence", "grey", "tyre"].filter(
+        (word) => !dictionary.has(word),
+      ),
+    ).toEqual([]);
+    expect(["color", "center", "organize", "traveled", "gray", "tire"].filter((word) => !dictionary.has(word))).toEqual(
+      [],
+    );
+  });
+
+  it("pairs only spellings that are both in the Wordsmith dictionary", () => {
+    const dictionary = new Set(anagramDictionary);
+    const pairs = loadSpellingPairs();
+    expect(pairs.filter(({ american, british }) => !dictionary.has(american) || !dictionary.has(british))).toEqual([]);
+    expect(pairs).toContainEqual({ american: "color", british: "colour" });
   });
 
   it("adds everyday words ENABLE lacks, such as email, online and blog, to the Wordsmith dictionary", () => {

@@ -11,8 +11,10 @@ import { join } from "node:path";
 
 import { isSortedAndUnique } from "../sorted";
 import { containsBlockedStem } from "../words/bonus-word-exclusions";
+import { formatSpellingPairs, parseSpellingPairs, type SpellingPair } from "../words/spelling-pairs";
+import { parseVarcon, type Varcon } from "../words/varcon";
 import { formsOf } from "../words/word-forms";
-import { loadExcludedAnswers } from "./load-word-lists";
+import { ANAGRAM_AMERICAN_SPELLINGS_FILE, ANAGRAM_SPELLING_PAIRS_FILE, loadExcludedAnswers } from "./load-word-lists";
 
 interface Source {
   fileName: string;
@@ -45,6 +47,11 @@ const sources = {
     fileName: "profane-words.json",
     url: "https://raw.githubusercontent.com/zautumnz/profane-words/5640f4b87c2bc1f47996637c4670facaefefc1b6/words.json",
     sha256: "d5c219eb74e02a0b790ac3f1e3d6579c69a174347fb87f019f2fa8b78be336a4",
+  },
+  varcon: {
+    fileName: "varcon-2020.12.07.tar.gz",
+    url: "https://downloads.sourceforge.net/project/wordlist/VarCon/2020.12.07/varcon-2020.12.07.tar.gz",
+    sha256: "3b0720c5718008f37c02658a83d51d5598dd86531f0a2206d410c854006cb184",
   },
   profanityList: {
     fileName: "profanity-list-en.json",
@@ -82,6 +89,11 @@ async function main(): Promise<void> {
     execFileSync("unzip", ["-oq", archive, "-d", target]);
     return target;
   });
+  const varconFile = await downloadAndExtract(sources.varcon, (archive) => {
+    execFileSync("tar", ["-xzf", archive, "-C", cacheDir]);
+    return join(cacheDir, "varcon-2020.12.07", "varcon.txt");
+  });
+  const varcon = parseVarcon(readFileSync(varconFile, "latin1"));
   const enable = new Set(readWords(await download(sources.enable)));
   const blocklistFile = await download(sources.blockedWords);
   const isBlocked = createBlockedWordCheck(blocklistFile);
@@ -89,11 +101,11 @@ async function main(): Promise<void> {
   const excludedAnswers = new Set(loadExcludedAnswers());
   const isAllowedAnswer = (word: string) => isAllowed(word) && !excludedAnswers.has(word);
 
-  const answers = buildAnswers(twelveDictsDir, scowlDir, isAllowedAnswer);
+  const answers = buildAnswers(twelveDictsDir, scowlDir, isAllowedAnswer, varcon);
   const guesses = buildGuesses(scowlDir, enable, isBlocked, answers);
   const commonWords = buildAnagramDictionary(scowlDir, isAllowed);
-  const { dictionary, bonusWords } = buildAnagramWordLists({
-    scowl: readScowlWords(scowlDir, SCOWL_SPELLINGS, ANAGRAM_BONUS_MAX_SCOWL_LEVEL),
+  const { dictionary, bonusWords, spellingPairs } = buildAnagramWordLists({
+    scowl: readScowlWords(scowlDir, SCOWL_SPELLINGS, ANAGRAM_BONUS_MAX_SCOWL_LEVEL, "words"),
     enable,
     commonWords,
     properNames: readScowlProperNames(scowlDir),
@@ -101,6 +113,12 @@ async function main(): Promise<void> {
     leftOut: createLeftOutCheck([
       ...readWords(join(outputDir, "excluded-bonus-words.txt")),
       ...readProfaneWords(await download(sources.profaneWords), await download(sources.profanityList)),
+    ]),
+    britishSpellings: varcon.pairs,
+    // SCOWL files a few British spellings ("maths") as abbreviations.
+    commonBritishSpellings: new Set([
+      ...readScowlWords(scowlDir, ["english", "british"], ANAGRAM_DICTIONARY_MAX_SCOWL_LEVEL, "words"),
+      ...readScowlWords(scowlDir, ["british"], ANAGRAM_DICTIONARY_MAX_SCOWL_LEVEL, "abbreviations"),
     ]),
     handPicked: {
       rescued: readHandPickedWords("anagram-rescued-bonus-words.txt"),
@@ -113,13 +131,48 @@ async function main(): Promise<void> {
   writeWordList("word-guess-guesses.txt", guesses);
   writeWordList("anagram-dictionary.txt", dictionary);
   writeWordList("anagram-bonus-words.txt", bonusWords);
+  writeFileSync(join(outputDir, ANAGRAM_SPELLING_PAIRS_FILE), formatSpellingPairs(spellingPairs));
+  console.log(`${ANAGRAM_SPELLING_PAIRS_FILE}: ${spellingPairs.length} pairs`);
+  writeWordList(
+    ANAGRAM_AMERICAN_SPELLINGS_FILE,
+    dictionary.filter((word) => varcon.americanOnly.has(word)),
+  );
 }
 
-/** Familiar 5-letter base forms (no plurals or past tenses), most frequent first. */
-function buildAnswers(twelveDictsDir: string, scowlDir: string, isAllowed: (word: string) => boolean): string[] {
-  const commonSpellings = readScowlWords(scowlDir, ["english"], ANSWER_MAX_SCOWL_LEVEL);
+/**
+ * Familiar 5-letter base forms (no plurals or past tenses), most frequent first, in British spelling: a frequent word
+ * spelled only the American way takes its British spelling instead ("fiber" gives "fibre", "odor" gives "odour"), as
+ * does an American spelling Britain uses only in a rarer sense (`word-guess-answer-spellings.txt`: "meter", a gas
+ * meter in Britain, gives "metre"), so no answer is a spelling British players would call wrong.
+ */
+function buildAnswers(
+  twelveDictsDir: string,
+  scowlDir: string,
+  isAllowed: (word: string) => boolean,
+  { pairs, americanOnly }: Varcon,
+): string[] {
+  const commonSpellings = readScowlWords(scowlDir, ["english", "british"], ANSWER_MAX_SCOWL_LEVEL, "words");
+  const answerSpellings = parseSpellingPairs(readFileSync(join(outputDir, "word-guess-answer-spellings.txt"), "utf8"));
+  requireEvery(
+    "word-guess-answer-spellings.txt",
+    answerSpellings.map((pair) => `${pair.american} ${pair.british}`),
+    "VarCon pairs",
+    (line) => pairs.some(({ american, british }) => `${american} ${british}` === line),
+  );
+  const britishSpellingsOf = (word: string) => {
+    const override = answerSpellings.filter(({ american }) => american === word);
+    if (override.length > 0) return override.map(({ british }) => british);
+    if (!americanOnly.has(word)) return [];
+    return pairs.filter(({ american }) => american === word).map(({ british }) => british);
+  };
   const lemmas = readFrequentLemmas(join(twelveDictsDir, "Lemmatized", "2+2+3frq.txt"), ANSWER_MAX_FREQUENCY_TIER);
-  return lemmas.filter((word) => word.length === 5 && commonSpellings.has(word) && isAllowed(word));
+  const inBritishSpelling = lemmas.flatMap((word) => {
+    const british = britishSpellingsOf(word);
+    return british.length > 0 ? british : [word];
+  });
+  return [...new Set(inBritishSpelling)].filter(
+    (word) => word.length === 5 && commonSpellings.has(word) && isAllowed(word),
+  );
 }
 
 /** Every reasonable 5-letter word, including inflections and less common words. */
@@ -129,14 +182,14 @@ function buildGuesses(
   isBlocked: (word: string) => boolean,
   answers: string[],
 ): string[] {
-  const scowl = readScowlWords(scowlDir, SCOWL_SPELLINGS, GUESS_LIST_MAX_SCOWL_LEVEL);
+  const scowl = readScowlWords(scowlDir, SCOWL_SPELLINGS, GUESS_LIST_MAX_SCOWL_LEVEL, "words");
   const candidates = new Set([...enable, ...scowl, ...answers]);
   return [...candidates].filter((word) => word.length === 5 && !isBlocked(word));
 }
 
 /** Common words of 4+ letters, in any of the main English spellings. */
 function buildAnagramDictionary(scowlDir: string, isAllowed: (word: string) => boolean): string[] {
-  const scowl = readScowlWords(scowlDir, SCOWL_SPELLINGS, ANAGRAM_DICTIONARY_MAX_SCOWL_LEVEL);
+  const scowl = readScowlWords(scowlDir, SCOWL_SPELLINGS, ANAGRAM_DICTIONARY_MAX_SCOWL_LEVEL, "words");
   return [...scowl].filter((word) => word.length >= 4 && isAllowed(word));
 }
 
@@ -152,6 +205,10 @@ interface AnagramWordSources {
   neverAllowed: (word: string) => boolean;
   /** Any form of a word in `excluded-bonus-words.txt` or the profanity lists, or a word containing strong profanity. */
   leftOut: (word: string) => boolean;
+  /** Preferred British and American spellings of the same word, from VarCon. */
+  britishSpellings: readonly SpellingPair[];
+  /** SCOWL's common words up to the dictionary's size, in any spelling Britain uses. */
+  commonBritishSpellings: ReadonlySet<string>;
   handPicked: HandPickedWords;
 }
 
@@ -179,6 +236,8 @@ function buildAnagramWordLists({
   properNames,
   neverAllowed,
   leftOut,
+  britishSpellings,
+  commonBritishSpellings,
   handPicked,
 }: AnagramWordSources) {
   requireSortedUniqueAndApart(handPicked);
@@ -211,9 +270,45 @@ function buildAnagramWordLists({
       !neverAllowed(word) &&
       (properNames.has(word) || leftOut(word)),
   );
-  const dictionary = [...commonWords, ...handPicked.added, ...handPicked.promoted];
+  const scoringWords = new Set([...commonWords, ...handPicked.added, ...handPicked.promoted]);
+  const britishWords = britishSpellingsToAdd(
+    britishSpellings,
+    scoringWords,
+    commonBritishSpellings,
+    (word) => neverAllowed(word) || leftOut(word),
+  );
+  const dictionary = [...new Set([...scoringWords, ...britishWords])];
   const inDictionary = new Set(dictionary);
-  return { dictionary, bonusWords: [...candidates, ...handPicked.rescued].filter((word) => !inDictionary.has(word)) };
+  return {
+    dictionary,
+    bonusWords: [...candidates, ...handPicked.rescued].filter((word) => !inDictionary.has(word)),
+    spellingPairs: spellingPairsIn(britishSpellings, inDictionary),
+  };
+}
+
+/**
+ * The British spellings of scoring words that score too: each preferred British spelling VarCon pairs with a scoring
+ * American spelling, if SCOWL lists it among its common words, it has 4+ letters and it isn't offensive.
+ */
+function britishSpellingsToAdd(
+  pairs: readonly SpellingPair[],
+  scoringWords: ReadonlySet<string>,
+  commonBritishSpellings: ReadonlySet<string>,
+  isOffensive: (word: string) => boolean,
+): string[] {
+  return pairs
+    .filter(({ american, british }) => scoringWords.has(american) && commonBritishSpellings.has(british))
+    .map(({ british }) => british)
+    .filter((british) => british.length >= 4 && !isOffensive(british));
+}
+
+/** The pairs whose two spellings are both in the dictionary and could both be in one puzzle. */
+function spellingPairsIn(pairs: readonly SpellingPair[], dictionary: ReadonlySet<string>): SpellingPair[] {
+  const both = pairs.filter(
+    ({ british, american }) =>
+      dictionary.has(british) && dictionary.has(american) && fitsAPuzzle(british) && fitsAPuzzle(american),
+  );
+  return both.toSorted((a, b) => a.american.localeCompare(b.american) || a.british.localeCompare(b.british));
 }
 
 /** 4+ letters, with at most 7 different ones: no puzzle can make a word with more. */
@@ -289,11 +384,14 @@ function readProfaneWords(profaneWordsFile: string, profanityListFile: string): 
     .filter((word) => LOWERCASE_WORD.test(word));
 }
 
-function readScowlWords(scowlDir: string, spellings: string[], maxLevel: number): Set<string> {
+/** SCOWL's kinds of list: words, and abbreviations (where it files a few British spellings, such as "maths"). */
+type ScowlListKind = "words" | "abbreviations";
+
+function readScowlWords(scowlDir: string, spellings: string[], maxLevel: number, kind: ScowlListKind): Set<string> {
   const words = new Set<string>();
   for (const spelling of spellings) {
     for (const level of SCOWL_LEVELS.filter((candidate) => candidate <= maxLevel)) {
-      const file = join(scowlDir, `${spelling}-words.${level}`);
+      const file = join(scowlDir, `${spelling}-${kind}.${level}`);
       if (!existsSync(file)) continue;
       for (const word of readWords(file, "latin1")) words.add(word);
     }

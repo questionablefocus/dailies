@@ -28,7 +28,7 @@ export async function validateAnagramPuzzleFromPool(
   const poolPuzzle = await pool.puzzleFor(letterSet);
   if (!poolPuzzle) return [`letters "${letterSet}" aren't in the puzzle pool`];
   if (!isSamePuzzle(definition, poolPuzzle)) return [`must be the pool's puzzle for "${letterSet}"`];
-  const goalWords = chooseGoalWords(poolPuzzle, pool.neverGoalWords);
+  const goalWords = chooseGoalWords(poolPuzzle, pool);
   return isSameList(definition.goalWords, goalWords) ? [] : [`goal words must be ${goalWords.join(", ")}`];
 }
 
