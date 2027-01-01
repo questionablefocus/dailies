@@ -54,7 +54,7 @@ describe("an invite link", () => {
     expect(page).toMatch(/Choose the name your friends see .* Follow Go to Friends$/);
     expect(page).not.toContain("Get my friend code");
     expect(await answerTo(followed)).toContain("You're following Sam.");
-    expect(mainText(await newcomer.page("/friends"))).toContain("They see you as Bea");
+    expect(mainText(await newcomer.page("/friends/settings"))).toContain("They see you as Bea");
   });
 
   it("is your own, said so, with Invite a friend", async () => {

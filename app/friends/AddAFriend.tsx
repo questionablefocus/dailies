@@ -1,9 +1,11 @@
-import { Form, Link, useNavigation } from "react-router";
+import { useEffect, useRef } from "react";
+import { Form, useNavigation } from "react-router";
 
 import { MOST_TYPED_CODE_LENGTH } from "../../server/social/friend-codes";
 import type { ChangeAnswer } from "../../server/social/social";
 import { CARD_CLASS, PRIMARY_BUTTON_CLASS } from "./classes";
 import { FriendsAnswer } from "./FriendsAnswer";
+import { InviteAFriend } from "./InviteAFriend";
 
 /**
  * What following by code answered, with the code kept in the box when there's something to fix, and an ID of its own,
@@ -11,15 +13,46 @@ import { FriendsAnswer } from "./FriendsAnswer";
  */
 export type FollowAnswerShown = ChangeAnswer & { code: string; id: string };
 
-/** Following someone by their code, what that answered, and the ways to the people you follow and who follow you. */
-export function AddAFriend({ following, result }: { following: number; result?: FollowAnswerShown }) {
-  const submitting = useNavigation().state === "submitting";
+/** What leads the page for someone who follows nobody yet: following by code, and inviting a friend. */
+export function AddFriendsCard({ friendCode, result }: { friendCode: string; result?: FollowAnswerShown }) {
   return (
     <section aria-labelledby="add-a-friend" className={CARD_CLASS}>
+      <h2 id="add-a-friend" className="text-lg font-semibold">
+        Add friends to see how you compare
+      </h2>
+      <FollowByCode result={result} />
+      <div className="mt-4">
+        <InviteAFriend friendCode={friendCode} />
+      </div>
+    </section>
+  );
+}
+
+/** Following someone else by their code: one row under the board. */
+export function AddAFriend({ result }: { result?: FollowAnswerShown }) {
+  return (
+    <section aria-labelledby="add-a-friend">
       <h2 id="add-a-friend" className="font-semibold">
         Add a friend
       </h2>
-      <Form method="post" className="mt-3 flex flex-wrap gap-2">
+      <FollowByCode result={result} />
+    </section>
+  );
+}
+
+/**
+ * The code box, Follow, and what following answered. Shown afresh with an answer, as the first follow swaps the page's
+ * layout around it (or the page loaded from the form), it moves focus to the answer, so it's said and focus isn't lost.
+ */
+function FollowByCode({ result }: { result?: FollowAnswerShown }) {
+  const submitting = useNavigation().state === "submitting";
+  const shownWithAnAnswer = useRef(result !== undefined);
+  useEffect(() => {
+    if (shownWithAnAnswer.current) document.getElementById(FOLLOW_ANSWER_ID)?.focus();
+  }, []);
+  return (
+    <>
+      <Form method="post" className="mt-2 flex gap-2">
         <input type="hidden" name="intent" value="follow" />
         <label htmlFor="friend-code" className="sr-only">
           Your friend's code
@@ -33,25 +66,16 @@ export function AddAFriend({ following, result }: { following: number; result?: 
           autoCapitalize="characters"
           spellCheck={false}
           maxLength={MOST_TYPED_CODE_LENGTH}
-          aria-describedby={result ? "follow-answer" : undefined}
-          className="min-h-11 w-40 rounded-md border border-stone-300 px-3 font-mono text-base uppercase focus-visible:outline-2 focus-visible:outline-stone-700"
+          aria-describedby={result ? FOLLOW_ANSWER_ID : undefined}
+          className="min-h-11 w-40 min-w-0 rounded-md border border-stone-300 bg-white px-3 font-mono text-base uppercase focus-visible:outline-2 focus-visible:outline-stone-700"
         />
         <button type="submit" disabled={submitting} className={PRIMARY_BUTTON_CLASS}>
           Follow
         </button>
       </Form>
-      {result && <FriendsAnswer answer={result} id="follow-answer" className="mt-2" />}
-      <nav aria-label="Your friends" className="mt-4 flex flex-wrap gap-x-6">
-        <Link to="/friends/following" className="inline-flex min-h-11 items-center font-medium underline">
-          {`Following · ${following}`}
-        </Link>
-        <Link to="/friends/followers" className="inline-flex min-h-11 items-center font-medium underline">
-          Followers
-        </Link>
-        <Link to="/friends/settings" className="inline-flex min-h-11 items-center font-medium underline">
-          Settings
-        </Link>
-      </nav>
-    </section>
+      {result && <FriendsAnswer answer={result} id={FOLLOW_ANSWER_ID} focusable className="mt-2" />}
+    </>
   );
 }
+
+const FOLLOW_ANSWER_ID = "follow-answer";

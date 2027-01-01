@@ -91,33 +91,33 @@ body {
 
 /*
  * The Friends board's rows, styled once here rather than on each of up to 101 rows, so the board stays small at the
- * caps. Each row is a rank, the name (with, on every game's board, the streaks under it), and the week's count last.
+ * caps. Each row is a rank, the name (with, on one game's board, its streak), and the week's count last: yours shaded,
+ * and anyone with nothing this week quiet.
  */
 .board-rows > li {
   @apply flex min-h-11 items-center gap-3 py-2;
 }
+.board-rows > li.board-you {
+  @apply -mx-2 rounded-md bg-stone-100 px-2;
+}
+.board-rows > li.board-quiet {
+  @apply text-stone-600;
+}
+.board-you .board-name {
+  @apply font-semibold;
+}
 .board-rank {
-  @apply w-8 shrink-0 text-right text-stone-500 tabular-nums;
+  @apply w-8 shrink-0 text-right text-stone-600 tabular-nums;
 }
 .board-name {
-  @apply min-w-0 flex-1;
-}
-.board-person {
-  @apply block truncate;
+  @apply min-w-0 flex-1 truncate;
 }
 .board-streak {
   @apply shrink-0 text-sm text-stone-600 tabular-nums;
 }
 .board-done {
-  @apply w-6 shrink-0 text-right font-semibold tabular-nums;
+  @apply w-8 shrink-0 text-right text-lg font-semibold tabular-nums;
 }
-/*
- * Each streak is an icon and its length, with no element of its own: each icon's left margin spaces the pairs, and
- * the row's matching negative margin lines every wrapped line up with the name.
- */
-.board-streaks {
-  @apply mt-0.5 -ml-3 flex flex-wrap items-center text-sm text-stone-600 tabular-nums;
-}
-.board-streaks svg {
-  @apply mr-1 ml-3 size-4;
+.board-quiet .board-done {
+  @apply text-base font-normal;
 }

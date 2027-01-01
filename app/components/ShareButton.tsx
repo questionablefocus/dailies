@@ -2,12 +2,16 @@ import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useIsHydrated } from "../hooks/useIsHydrated";
 import { GameButton } from "./GameButton";
 
+const MAIN_LOOK = "bg-stone-900 text-white hover:bg-stone-700";
+const QUIET_LOOK = "border border-stone-300 hover:bg-stone-100";
+
 /**
  * Shares some text and a link with the Web Share API where available, giving each its own field so the share target
  * places the link once; otherwise copies the text to the clipboard with the link on its last line. `url` may be a
  * path, resolved against the page's address when shared. Centred where a game puts it (`align="start"` to line it up
  * with what's above), with room kept under it for the copied message so nothing moves when it shows. It waits for the
- * page's JavaScript, which sharing needs, rather than doing nothing when pressed.
+ * page's JavaScript, which sharing needs, rather than doing nothing when pressed. A dark pill, unless `quiet` asks for an
+ * outlined one, for a page where it isn't the main action.
  */
 export function ShareButton({
   text,
@@ -15,6 +19,7 @@ export function ShareButton({
   label = "Share",
   whenCopyFails = "Couldn't copy your result",
   align = "center",
+  quiet = false,
 }: {
   text: string;
   url: string;
@@ -22,6 +27,7 @@ export function ShareButton({
   /** What to say when copying fails: a game's result by default. */
   whenCopyFails?: string;
   align?: "center" | "start";
+  quiet?: boolean;
 }) {
   const { status, copy } = useCopyToClipboard();
   const hydrated = useIsHydrated();
@@ -44,7 +50,7 @@ export function ShareButton({
       <GameButton
         onClick={share}
         disabled={!hydrated}
-        className="min-h-11 rounded-full bg-stone-900 px-5 py-2 font-medium text-white hover:bg-stone-700 disabled:opacity-60"
+        className={`min-h-11 rounded-full px-5 py-2 font-medium disabled:opacity-60 ${quiet ? QUIET_LOOK : MAIN_LOOK}`}
       >
         {label}
       </GameButton>

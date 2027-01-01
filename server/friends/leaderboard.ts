@@ -1,4 +1,4 @@
-import { type GameSlug, games } from "../../games/catalog";
+import type { GameSlug } from "../../games/catalog";
 import { accountPlayerId } from "../players/players";
 import { type CalendarDate, weekAround } from "../shared/calendar-date";
 import type { FollowedAccount } from "../social/social";
@@ -7,12 +7,6 @@ import type { Stats } from "../stats/stats";
 
 /** Which board: every game together, or one game's. */
 export type BoardView = "all" | GameSlug;
-
-/** A game with a current streak, and its length. */
-export interface GameStreak {
-  game: GameSlug;
-  length: number;
-}
 
 /** One person on the board: you, or someone you follow. */
 export interface BoardRow {
@@ -24,8 +18,8 @@ export interface BoardRow {
   rank: number | null;
   /** Puzzles dated this week done on their day: every game's, or the one game's. */
   done: number;
-  /** Each game with a current streak, in catalog order. */
-  streaks: GameStreak[];
+  /** On one game's board, their current streak in it (0 for none); always 0 on every game's, as no streak spans games. */
+  streak: number;
 }
 
 /** Someone on the board before the board is ranked. */
@@ -68,35 +62,24 @@ export async function boardFor(
       ),
     ),
   ];
-  return { view, following: followed.length, rows: ranked(rows, view) };
+  return { view, following: followed.length, rows: ranked(rows) };
 }
 
 function rowOf(person: Pick<BoardRow, "id" | "name" | "you">, standings: Standing[], view: BoardView): UnrankedRow {
-  const inView = view === "all" ? standings : standings.filter((standing) => standing.game === view);
-  const streakOf = new Map(standings.map((standing) => [standing.game, standing.currentStreak]));
-  return {
-    ...person,
-    done: inView.reduce((total, standing) => total + standing.doneInTheWeek, 0),
-    streaks: games.flatMap(({ slug }) => {
-      const length = streakOf.get(slug) ?? 0;
-      return length > 0 ? [{ game: slug, length }] : [];
-    }),
-  };
-}
-
-/** A row's current streak in one game, or 0. */
-export function streakIn(row: Pick<BoardRow, "streaks">, game: GameSlug): number {
-  return row.streaks.find((streak) => streak.game === game)?.length ?? 0;
+  if (view === "all") {
+    return { ...person, done: standings.reduce((total, standing) => total + standing.doneInTheWeek, 0), streak: 0 };
+  }
+  const inGame = standings.find((standing) => standing.game === view);
+  return { ...person, done: inGame?.doneInTheWeek ?? 0, streak: inGame?.currentStreak ?? 0 };
 }
 
 /**
- * The rows in board order with their ranks: first everyone who's done something this week in this view, by how much
- * (and, in one game's view, then by its streak), ties sharing a rank (1, 1, 3) with you first within yours, then by
+ * The rows in board order with their ranks: first everyone who's done something this week in this view, by how much,
+ * then by streak (which only one game's view has), ties sharing a rank (1, 1, 3) with you first within yours, then by
  * name; then everyone else, unranked, you first, then by name, so everyone you follow is always there.
  */
-export function ranked(rows: readonly UnrankedRow[], view: BoardView): BoardRow[] {
-  const streakInView = (row: UnrankedRow) => (view === "all" ? 0 : streakIn(row, view));
-  const behind = (a: UnrankedRow, b: UnrankedRow) => b.done - a.done || streakInView(b) - streakInView(a);
+export function ranked(rows: readonly UnrankedRow[]): BoardRow[] {
+  const behind = (a: UnrankedRow, b: UnrankedRow) => b.done - a.done || b.streak - a.streak;
   const youThenName = (a: UnrankedRow, b: UnrankedRow) => Number(b.you) - Number(a.you) || a.name.localeCompare(b.name);
   const someDone = rows.filter((row) => row.done > 0).toSorted((a, b) => behind(a, b) || youThenName(a, b));
   const noneDone = rows.filter((row) => row.done === 0).toSorted(youThenName);

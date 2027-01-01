@@ -14,11 +14,14 @@ import { test } from "./support/test";
 const friendsPanel = (page: Page) => page.getByRole("region", { name: "Friends" });
 const friendRows = (page: Page) => friendsPanel(page).getByRole("listitem");
 
-/** Solves today's Guesswork through the API, as another device would, then opens it (solved, it needs no word list). */
+/**
+ * Solves today's Guesswork through the API, as another device would, then opens it by its date (solved, it needs no word
+ * list), so a new day starting mid-test can't open another puzzle.
+ */
 async function solveTodaysGuessworkAndOpenIt(page: Page) {
   const today = await todaysGuesswork(page);
   await saveProgressViaApi(page, "word-guess", today.date, { guesses: [today.answer] });
-  await page.goto("/word-guess");
+  await page.goto(`/word-guess/${today.date}`);
 }
 
 declare global {
@@ -57,7 +60,7 @@ test("a friend finishes, you finish, and you see how they did below How everyone
   const today = await todaysGuesswork(samsPhone);
   await saveProgressViaApi(samsPhone, "word-guess", today.date, { guesses: [today.wrongGuesses[0], today.answer] });
 
-  await openGuesswork(page);
+  await openGuesswork(page, `/word-guess/${today.date}`);
   await expect(friendsPanel(page)).toBeHidden();
   const saved = progressSaved(page, today.date);
   await guess(page, today.answer);
@@ -78,7 +81,7 @@ test("a friend's Target play that isn't solved yet shows as Playing, with no res
   const date = await todaysDate(page, "target");
   await saveProgressViaApi(samsPhone, "target", date, { started: true, steps: [] });
 
-  await openTarget(page);
+  await openTarget(page, `/target/${date}`);
   const puzzle = withParSolution((await puzzleFor<PublicTargetPuzzle>(page, "target", date)).definition);
   await playSteps(page, puzzle, puzzle.solution);
 
@@ -181,8 +184,8 @@ test("a session that ended since the page loaded shows no Friends panel, not eve
 }) => {
   await signInFromTheHeader(page, newEmail());
   await sessionEndsMidVisit(page);
-  await openGuesswork(page);
   const today = await todaysGuesswork(page);
+  await openGuesswork(page, `/word-guess/${today.date}`);
   const friendsAnswered = page.waitForResponse((response) => response.url().endsWith("/friends"));
 
   await guess(page, today.answer);
@@ -196,8 +199,8 @@ test("a fresh Guesswork finish fades Friends in together with How everyone did, 
   page,
 }) => {
   await signInFromTheHeader(page, newEmail());
-  await openGuesswork(page);
   const today = await todaysGuesswork(page);
+  await openGuesswork(page, `/word-guess/${today.date}`);
   const howEveryoneDid = page.getByRole("region", { name: "How everyone did" });
   await recordWhenResultsFadeIn(page);
   // A slow answer, as on a slow network: the fade mustn't wait for it.
