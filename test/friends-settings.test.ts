@@ -159,8 +159,9 @@ describe("leaving Friends", () => {
 
     expect(tooSoon.status).toBe(400);
     expect(await answerTo(tooSoon)).toContain("You left Friends less than a day ago.");
-    expect(aDayLater).toContain("They see you as Sam .");
+    expect(aDayLater).toMatch(/Your friend code \S+ Copy/);
     expect(aDayLater).not.toContain(sam.code);
+    expect(await sam.settings()).toContain("They see you as Sam .");
   });
 
   it("holds both limits through a leave-and-start loop", async () => {

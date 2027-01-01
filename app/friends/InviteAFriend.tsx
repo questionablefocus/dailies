@@ -8,8 +8,11 @@ export function inviteLinkPath(friendCode: string): string {
   return `/friends/add/${friendCode}`;
 }
 
-/** "Invite a friend": shares your invite link, with the Web Share API where there is one, or copies it. */
-export function InviteAFriend({ friendCode }: { friendCode: string }) {
+/**
+ * "Invite a friend": shares your invite link, with the Web Share API where there is one, or copies it; outlined when
+ * `quiet`, where it isn't the main action.
+ */
+export function InviteAFriend({ friendCode, quiet = false }: { friendCode: string; quiet?: boolean }) {
   return (
     <ShareButton
       text={INVITE_MESSAGE}
@@ -17,6 +20,7 @@ export function InviteAFriend({ friendCode }: { friendCode: string }) {
       label="Invite a friend"
       whenCopyFails="Couldn't copy your invite link"
       align="start"
+      quiet={quiet}
     />
   );
 }

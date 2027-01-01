@@ -31,6 +31,30 @@ async function solvesTodaysGuesswork(page: Page, guesses: (answer: string, wrong
   await saveProgressViaApi(page, "word-guess", today.date, { guesses: guesses(today.answer, today.wrongGuesses) });
 }
 
+test("someone following nobody is led to add and invite friends; a first follow brings the board first, focusing the answer", async ({
+  browser,
+  page,
+}) => {
+  const samsPhone = await browser.newPage({ viewport: PHONE });
+  const samsCode = await startFriendsAs(samsPhone, "Sam");
+  await startFriendsAs(page, "Alex");
+  const sections = page.getByRole("main").getByRole("heading", { level: 2 });
+
+  await expect(sections).toHaveText(["Add friends to see how you compare", "Your friend code"]);
+  await expect(page.getByRole("button", { name: "Invite a friend" })).toBeVisible();
+
+  await page.getByRole("textbox", { name: "Your friend's code" }).fill(samsCode);
+  await page.getByRole("textbox", { name: "Your friend's code" }).press("Enter");
+
+  await expect(sections).toHaveText(["This week", "Add a friend", "Your friend code"]);
+  await expect(page.getByText("You're following Sam.")).toBeFocused();
+  await expect(standings(page)).toHaveText(["–You (your own row): 0 done this week0", "–Sam: 0 done this week0"]);
+  await expect(page.getByRole("button", { name: "Invite a friend" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Following · 1" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
+  await samsPhone.close();
+});
+
 test("two friends who both solved today see each other on the week's board, all games and Guesswork's", async ({
   browser,
   page,
@@ -46,10 +70,7 @@ test("two friends who both solved today see each other on the week's board, all 
 
   await page.goto("/friends");
 
-  await expect(standings(page)).toHaveText([
-    /^1You \(your own row\): 1 done this week; day streaks: Guesswork 1/,
-    /^1Sam: 1 done this week; day streaks: Guesswork 1/,
-  ]);
+  await expect(standings(page)).toHaveText(["1You (your own row): 1 done this week1", "1Sam: 1 done this week1"]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
 
   await page.getByRole("link", { name: "Guesswork" }).click();

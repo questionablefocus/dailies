@@ -16,7 +16,9 @@ describe("following by code", () => {
     const response = await alex.follow(sam.code);
 
     expect(response.status).toBe(200);
-    expect(await answerTo(response)).toContain("You're following Sam. Following · 1");
+    const answer = await answerTo(response);
+    expect(answer).toContain("You're following Sam.");
+    expect(answer).toContain("Following · 1");
     expect(await alex.following()).toContain(followingRow("Sam"));
   });
 
@@ -36,7 +38,8 @@ describe("following by code", () => {
 
     const again = await answerTo(await alex.follow(sam.code));
 
-    expect(again).toContain("You already follow Sam. Following · 1");
+    expect(again).toContain("You already follow Sam.");
+    expect(again).toContain("Following · 1");
   });
 
   it("shows the real count when Friends is started again from a stale tab", async () => {
@@ -48,8 +51,9 @@ describe("following by code", () => {
       await alex.browser.submitForm("/friends?index", { intent: "start", name: "Alexander" }),
     );
 
-    expect(startedAgain).toContain("They see you as Alex . ");
+    expect(startedAgain).toContain(`Your friend code ${alex.code}`);
     expect(startedAgain).toContain("Following · 1");
+    expect(await alex.settings()).toContain("They see you as Alex .");
   });
 
   it("answers your own code without following yourself", async () => {
@@ -57,7 +61,8 @@ describe("following by code", () => {
 
     const answer = await answerTo(await sam.follow(sam.code));
 
-    expect(answer).toContain("That's your code. Share it so friends can follow you. Following · 0");
+    expect(answer).toContain("That's your code. Share it so friends can follow you.");
+    expect(answer).toContain("Following · 0");
   });
 
   it.each([
@@ -91,8 +96,10 @@ describe("following by code", () => {
     const full = await answerTo(await alex.follow(sam.code));
     const unknown = await answerTo(await alex.follow("ZZZZZ"));
 
-    expect(full).toContain(`${NOBODY_WITH_THAT_CODE} Following · 0`);
-    expect(unknown).toContain(`${NOBODY_WITH_THAT_CODE} Following · 0`);
+    for (const answer of [full, unknown]) {
+      expect(answer).toContain(NOBODY_WITH_THAT_CODE);
+      expect(answer).toContain("Following · 0");
+    }
   });
 
   it("answers someone following 100 people the same, whatever the code, before looking it up", async () => {
@@ -104,8 +111,10 @@ describe("following by code", () => {
     const withSamsCode = await answerTo(await alex.follow(sam.code));
     const withNobodysCode = await answerTo(await alex.follow("ZZZZZ"));
 
-    expect(withSamsCode).toContain(`${AT_THE_CAP} Following · 100`);
-    expect(withNobodysCode).toContain(`${AT_THE_CAP} Following · 100`);
+    for (const answer of [withSamsCode, withNobodysCode]) {
+      expect(answer).toContain(AT_THE_CAP);
+      expect(answer).toContain("Following · 100");
+    }
   });
 });
 

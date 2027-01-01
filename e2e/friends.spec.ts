@@ -35,7 +35,7 @@ test("a signed-in player chooses their name, gets a friend code and copies it, o
   await getCode.click();
 
   const yourCode = page.getByRole("region", { name: "Your friend code" });
-  await expect(yourCode).toContainText("They see you as Sam.");
+  await expect(yourCode.getByText(FRIEND_CODE_PATTERN)).toBeVisible();
   const code = (await yourCode.getByText(FRIEND_CODE_PATTERN).textContent()) ?? "";
 
   const copy = page.getByRole("button", { name: "Copy" });
@@ -61,7 +61,7 @@ test("a player who has used up their Friends page loads still sees the code they
   await page.getByRole("textbox", { name: "Choose the name your friends see" }).fill("Sam");
   await page.getByRole("button", { name: "Get my friend code" }).click();
 
-  await expect(page.getByRole("region", { name: "Your friend code" })).toContainText("They see you as Sam.");
+  await expect(page.getByRole("region", { name: "Your friend code" }).getByText(FRIEND_CODE_PATTERN)).toBeVisible();
   await expect(page.getByText("Too many requests")).toHaveCount(0);
 });
 

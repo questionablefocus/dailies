@@ -1,8 +1,8 @@
 import { gameUis } from ".";
 import type { GameSlug } from "../../games/catalog";
 
-/** How every game icon is drawn: outlines in the text colour, so icons drawn elsewhere (the Friends board) match. */
-export const ICON_STROKE = {
+/** How every game icon is drawn: outlines in the text colour. */
+const ICON_STROKE = {
   fill: "none",
   stroke: "currentColor",
   strokeWidth: 1.5,

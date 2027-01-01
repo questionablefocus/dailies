@@ -8,15 +8,16 @@ import { createServices } from "../../server/services";
 import { suggestedDisplayName } from "../../server/social/display-name";
 import { MOST_TYPED_CODE_LENGTH } from "../../server/social/friend-codes";
 import type { FollowedAccount, FriendProfile } from "../../server/social/social";
-import { AddAFriend, type FollowAnswerShown } from "../friends/AddAFriend";
+import { AddAFriend, AddFriendsCard, type FollowAnswerShown } from "../friends/AddAFriend";
 import { nameStepAfter, nameStepFirst, type NameStepPage } from "../friends/friends-changes.server";
 import { accountMakingTheChange, refuseUnknownFriendsChange } from "../friends/friends-guard.server";
 import { friendsVisitor, type SignedOutPage } from "../friends/friends-visitor.server";
 import { FriendsSignedOut } from "../friends/FriendsSignedOut";
+import { InviteAFriend } from "../friends/InviteAFriend";
 import { Leaderboard } from "../friends/Leaderboard";
+import { ManageFriends } from "../friends/ManageFriends";
 import { NameStep } from "../friends/NameStep";
 import { noReloadAfterAChange } from "../friends/no-reload-after-a-change";
-import { YourFriendCode } from "../friends/YourFriendCode";
 import type { Route } from "./+types/friends";
 
 export function meta(): Route.MetaDescriptors {
@@ -25,16 +26,24 @@ export function meta(): Route.MetaDescriptors {
 
 export const shouldRevalidate = noReloadAfterAChange;
 
+/**
+ * Someone in Friends: their code, this week's board (none while they follow nobody, as there's no one to compare with)
+ * and what following by code just answered, if they did.
+ */
+interface ProfilePageData {
+  view: "profile";
+  friendCode: string;
+  board: Board | null;
+  follow?: FollowAnswerShown;
+}
+
 /** What `/friends` shows. Its loader and its actions all answer with one of these, so the page is always whole. */
-type FriendsPageData =
-  | SignedOutPage
-  | NameStepPage
-  | { view: "profile"; displayName: string; friendCode: string; board: Board; follow?: FollowAnswerShown };
+type FriendsPageData = SignedOutPage | NameStepPage | ProfilePageData;
 
 /**
  * The page for whoever's visiting. The people followed are read with the profile (none for the name step, which reads
- * and writes nothing else), then, for a profile, everyone's standings for the board. A `?game` that isn't a game goes
- * back to the board of every game.
+ * and writes nothing else), then, for a profile following someone, everyone's standings for the board. A `?game` that
+ * isn't a game goes back to the board of every game.
  */
 export async function loader({ request, context }: Route.LoaderArgs): Promise<FriendsPageData> {
   const view = boardViewAsked(request);
@@ -63,18 +72,19 @@ export async function action({ request, context }: Route.ActionArgs) {
 
 /**
  * This week's board for the account, in the view the URL asks for (`?game=word-guess`, or every game), judged by the
- * viewer's own today: `followed` as read already, or read now.
+ * viewer's own today: `followed` as read already, or read now. None, and no standings read, while it follows nobody.
  */
 async function boardOf(
   request: Request,
   accountId: string,
   { displayName }: FriendProfile,
   followed?: readonly FollowedAccount[],
-): Promise<Board> {
+): Promise<Board | null> {
   const now = new Date();
   const today = playerToday(playerTimeZone(request), now);
   const services = createServices(env);
   const people = followed ?? (await services.social.followedAccounts(accountId));
+  if (people.length === 0) return null;
   return boardFor(services.stats, people, { accountId, displayName, today }, boardViewAsked(request) ?? "all", now);
 }
 
@@ -104,8 +114,8 @@ async function follow(request: Request, accountId: string, accountName: string |
   return data<FriendsPageData>(page, { status: answer.isProblem ? 400 : 200 });
 }
 
-function profilePage({ displayName, friendCode }: FriendProfile, board: Board): FriendsPageData {
-  return { view: "profile", displayName, friendCode, board };
+function profilePage({ friendCode }: FriendProfile, board: Board | null): ProfilePageData {
+  return { view: "profile", friendCode, board };
 }
 
 export default function FriendsPage({ loaderData, actionData }: Route.ComponentProps) {
@@ -115,13 +125,33 @@ export default function FriendsPage({ loaderData, actionData }: Route.ComponentP
       <h1 className="mb-4 text-2xl font-semibold">Friends</h1>
       {(page.view === "signed-out" || page.view === "unavailable") && <FriendsSignedOut signIn={page.view} />}
       {page.view === "name-step" && <NameStep name={page.name} problem={page.problem} answer={page.answer} />}
-      {page.view === "profile" && (
-        <div className="grid gap-4">
-          <Leaderboard board={page.board} />
-          <YourFriendCode displayName={page.displayName} friendCode={page.friendCode} />
-          <AddAFriend following={page.board.following} result={page.follow} />
-        </div>
-      )}
+      {page.view === "profile" && <ProfilePage page={page} />}
     </>
+  );
+}
+
+/**
+ * The board first, with a row to add a friend under it, and the rest quiet below; for someone who follows nobody yet,
+ * adding and inviting friends first instead.
+ */
+function ProfilePage({ page: { board, friendCode, follow: followAnswer } }: { page: ProfilePageData }) {
+  if (board === null) {
+    return (
+      <div className="grid gap-6">
+        <AddFriendsCard friendCode={friendCode} result={followAnswer} />
+        <ManageFriends friendCode={friendCode} following={0} />
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-6">
+      <Leaderboard board={board} />
+      <AddAFriend result={followAnswer} />
+      <ManageFriends
+        friendCode={friendCode}
+        following={board.following}
+        invite={<InviteAFriend friendCode={friendCode} quiet />}
+      />
+    </div>
   );
 }

@@ -32,15 +32,17 @@ function mainText(html: string): string {
   return visibleText(html.slice(html.indexOf("<main"), html.indexOf("</main>")));
 }
 
-/** The name and code `/friends` shows a player who has started Friends. */
+/** The name and code Settings shows a player who has started Friends. */
 async function yourProfile(browser: Browser): Promise<{ name: string; code: string } | undefined> {
-  return profileIn(await friendsPage(browser));
+  const settings = mainText(await browser.page("/friends/settings"));
+  const name = settings.match(/They see you as (.+?) \./u)?.[1];
+  const code = codeIn(settings);
+  return name && code ? { name, code } : undefined;
 }
 
-/** The name and code a Friends page's text shows, if it shows them. */
-function profileIn(text: string): { name: string; code: string } | undefined {
-  const match = text.match(/They see you as (.+) \. (\S+) Copy/u);
-  return match ? { name: match[1]!, code: match[2]! } : undefined;
+/** The friend code a Friends page's text shows, if it shows one. */
+function codeIn(text: string): string | undefined {
+  return text.match(/Your friend code (\S+)/u)?.[1];
 }
 
 /** The value the name step's box starts with. */
@@ -76,12 +78,11 @@ describe("the name step", () => {
     const browser = await signedIn({ asTestPerson: true });
 
     const response = await chooseName(browser, "Sam");
-    const shown = profileIn(mainText(await response.text()));
+    const code = codeIn(mainText(await response.text()));
 
     expect(response.status).toBe(200);
-    expect(shown?.name).toBe("Sam");
-    expect(shown?.code).toMatch(FRIEND_CODE_PATTERN);
-    expect(await yourProfile(browser)).toEqual(shown);
+    expect(code).toMatch(FRIEND_CODE_PATTERN);
+    expect(await yourProfile(browser)).toEqual({ name: "Sam", code });
   });
 
   it.each([
@@ -163,7 +164,7 @@ describe("starting Friends", () => {
 
     expect(refusal?.status).toBe(429);
     expect(started.status).toBe(200);
-    expect(profileIn(mainText(await started.text()))?.name).toBe("Sam");
+    expect(codeIn(mainText(await started.text()))).toMatch(FRIEND_CODE_PATTERN);
   });
 
   it("makes one profile from a form submitted twice at once", async () => {
