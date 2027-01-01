@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { isSortedAndUnique } from "../sorted";
 import { containsBlockedStem } from "../words/bonus-word-exclusions";
 import { formsOf } from "../words/word-forms";
 import { loadExcludedAnswers } from "./load-word-lists";
@@ -90,19 +91,23 @@ async function main(): Promise<void> {
 
   const answers = buildAnswers(twelveDictsDir, scowlDir, isAllowedAnswer);
   const guesses = buildGuesses(scowlDir, enable, isBlocked, answers);
-  const dictionary = buildAnagramDictionary(scowlDir, isAllowed);
-  const mayBeBonusWord = createBonusWordCheck({
+  const commonWords = buildAnagramDictionary(scowlDir, isAllowed);
+  const { dictionary, bonusWords } = buildAnagramWordLists({
+    scowl: readScowlWords(scowlDir, SCOWL_SPELLINGS, ANAGRAM_BONUS_MAX_SCOWL_LEVEL),
     enable,
-    dictionary,
+    commonWords,
     properNames: readScowlProperNames(scowlDir),
-    blockedWords: [
-      ...readWords(blocklistFile),
-      ...readWords(join(outputDir, "excluded.txt")),
+    neverAllowed: createFormsCheck([...readWords(blocklistFile), ...readWords(join(outputDir, "excluded.txt"))]),
+    leftOut: createLeftOutCheck([
       ...readWords(join(outputDir, "excluded-bonus-words.txt")),
       ...readProfaneWords(await download(sources.profaneWords), await download(sources.profanityList)),
-    ],
+    ]),
+    handPicked: {
+      rescued: readHandPickedWords("anagram-rescued-bonus-words.txt"),
+      added: readHandPickedWords("anagram-added-words.txt"),
+      promoted: readHandPickedWords("anagram-promoted-words.txt"),
+    },
   });
-  const bonusWords = buildAnagramBonusWords(scowlDir, mayBeBonusWord);
 
   writeWordList("word-guess-answers.txt", answers);
   writeWordList("word-guess-guesses.txt", guesses);
@@ -135,36 +140,123 @@ function buildAnagramDictionary(scowlDir: string, isAllowed: (word: string) => b
   return [...scowl].filter((word) => word.length >= 4 && isAllowed(word));
 }
 
-/** Valid but less common words of 4+ letters, accepted as bonus words when a puzzle's letters make them. */
-function buildAnagramBonusWords(scowlDir: string, mayBeBonusWord: (word: string) => boolean): string[] {
-  return [...readScowlWords(scowlDir, SCOWL_SPELLINGS, ANAGRAM_BONUS_MAX_SCOWL_LEVEL)].filter(mayBeBonusWord);
-}
-
-interface BonusWordSources {
+interface AnagramWordSources {
+  /** SCOWL's words up to the bonus words' size. */
+  scowl: ReadonlySet<string>;
   enable: ReadonlySet<string>;
-  dictionary: readonly string[];
+  /** The dictionary's common words, from SCOWL up to its own size. */
+  commonWords: readonly string[];
   /** Proper names, trademarks and abbreviations, lowercased. */
   properNames: ReadonlySet<string>;
-  /** Every blocked, excluded or profane word; each is left out in all its forms. */
-  blockedWords: readonly string[];
+  /** Any form of a word in the LDNOOBW blocklist or `excluded.txt`: never allowed, whatever the hand-picked lists say. */
+  neverAllowed: (word: string) => boolean;
+  /** Any form of a word in `excluded-bonus-words.txt` or the profanity lists, or a word containing strong profanity. */
+  leftOut: (word: string) => boolean;
+  handPicked: HandPickedWords;
+}
+
+/** The three hand-picked Wordsmith lists in `data/words/`. */
+interface HandPickedWords {
+  /** Everyday words only a proper name or a left-out word's forms catch: bonus words after all. */
+  rescued: readonly string[];
+  /** Everyday words ENABLE lacks: scoring words. */
+  added: readonly string[];
+  /** Bonus words common enough to score. */
+  promoted: readonly string[];
 }
 
 /**
- * Whether a word may be a bonus word: 4+ letters, in ENABLE, not already in the dictionary, with at most 7 different
- * letters (no puzzle can make more), not a proper name or trademark, not any form of a blocked word, and not containing
- * strong profanity. Leaving out a borderline word costs nothing; accepting a slur can't be undone once published.
+ * The Wordsmith dictionary and bonus words. Bonus word candidates are SCOWL's words up to size 70 that fit a puzzle (4+
+ * letters, at most 7 different ones), are in ENABLE, and are neither a proper name nor never allowed nor left out;
+ * leaving out a borderline word costs nothing, while accepting a slur can't be undone once published. The dictionary
+ * is the common words plus the added and promoted words; the bonus words are the candidates and the rescued words
+ * not in it. Fails the build if a hand-picked word isn't what its list says, so a slip can't reach a puzzle.
  */
-function createBonusWordCheck({ enable, dictionary, properNames, blockedWords }: BonusWordSources) {
-  const common = new Set(dictionary);
-  const blocked = new Set(blockedWords.flatMap(formsOf));
-  return (word: string) =>
-    word.length >= 4 &&
-    new Set(word).size <= 7 &&
-    enable.has(word) &&
-    !common.has(word) &&
-    !properNames.has(word) &&
-    !blocked.has(word) &&
-    !containsBlockedStem(word);
+function buildAnagramWordLists({
+  scowl,
+  enable,
+  commonWords,
+  properNames,
+  neverAllowed,
+  leftOut,
+  handPicked,
+}: AnagramWordSources) {
+  requireSortedUniqueAndApart(handPicked);
+  const common = new Set(commonWords);
+  const candidates = [...scowl].filter(
+    (word) => fitsAPuzzle(word) && enable.has(word) && !properNames.has(word) && !neverAllowed(word) && !leftOut(word),
+  );
+  const isCandidate = new Set(candidates);
+  requireEvery(
+    "anagram-promoted-words.txt",
+    handPicked.promoted,
+    "bonus words that pass every filter",
+    (word) => isCandidate.has(word) && !common.has(word),
+  );
+  requireEvery(
+    "anagram-added-words.txt",
+    handPicked.added,
+    "inoffensive words of 4+ letters ENABLE lacks",
+    (word) => word.length >= 4 && !enable.has(word) && !neverAllowed(word) && !leftOut(word),
+  );
+  requireEvery(
+    "anagram-rescued-bonus-words.txt",
+    handPicked.rescued,
+    "bonus words caught only as a proper name or a left-out word's form",
+    (word) =>
+      fitsAPuzzle(word) &&
+      scowl.has(word) &&
+      enable.has(word) &&
+      !common.has(word) &&
+      !neverAllowed(word) &&
+      (properNames.has(word) || leftOut(word)),
+  );
+  const dictionary = [...commonWords, ...handPicked.added, ...handPicked.promoted];
+  const inDictionary = new Set(dictionary);
+  return { dictionary, bonusWords: [...candidates, ...handPicked.rescued].filter((word) => !inDictionary.has(word)) };
+}
+
+/** 4+ letters, with at most 7 different ones: no puzzle can make a word with more. */
+function fitsAPuzzle(word: string): boolean {
+  return word.length >= 4 && new Set(word).size <= 7;
+}
+
+/** Any form of one of the words. */
+function createFormsCheck(words: readonly string[]): (word: string) => boolean {
+  const forms = new Set(words.flatMap(formsOf));
+  return (word) => forms.has(word);
+}
+
+/** Any form of one of the words, or any word containing strong profanity. */
+function createLeftOutCheck(words: readonly string[]): (word: string) => boolean {
+  const isForm = createFormsCheck(words);
+  return (word) => isForm(word) || containsBlockedStem(word);
+}
+
+/** A hand-picked list's words, failing the build on a line that is neither a comment nor one lowercase word. */
+function readHandPickedWords(fileName: string): string[] {
+  const lines = readFileSync(join(outputDir, fileName), "utf8")
+    .split(/\r?\n/)
+    .filter((line) => line !== "" && !line.startsWith("#"));
+  const malformed = lines.filter((line) => !LOWERCASE_WORD.test(line));
+  if (malformed.length > 0) throw new Error(`${fileName}: not one lowercase word a line: ${malformed.join(", ")}`);
+  return lines;
+}
+
+/** Fails the build if a hand-picked list names a word that isn't what the list says, such as a typo. */
+function requireEvery(fileName: string, words: readonly string[], what: string, isOk: (word: string) => boolean) {
+  const wrong = words.filter((word) => !isOk(word));
+  if (wrong.length > 0) throw new Error(`${fileName}: not ${what}: ${wrong.join(", ")}`);
+}
+
+/** Fails the build unless each hand-picked list is sorted with no repeats, and no word is on two of them. */
+function requireSortedUniqueAndApart(lists: HandPickedWords): void {
+  for (const [name, words] of Object.entries(lists)) {
+    if (!isSortedAndUnique(words)) throw new Error(`The ${name} words' list must be sorted, with no repeats`);
+  }
+  const onTwo = lists.rescued.filter((word) => lists.added.includes(word) || lists.promoted.includes(word));
+  onTwo.push(...lists.added.filter((word) => lists.promoted.includes(word)));
+  if (onTwo.length > 0) throw new Error(`Words on two hand-picked lists: ${onTwo.join(", ")}`);
 }
 
 function isProperNameFile(name: string): boolean {

@@ -1,3 +1,7 @@
+abscess
+abscessed
+abscesses
+abscessing
 addict
 addicted
 addicting
@@ -68,6 +72,7 @@ dung
 dunged
 dunging
 dungs
+ebonies
 erect
 erected
 erecting
@@ -86,6 +91,9 @@ fondled
 fondles
 fondling
 fondly
+frat
+frats
+funner
 gayer
 gayest
 gays
@@ -185,6 +193,7 @@ nuder
 obese
 opium
 orgies
+orifice
 ovaries
 ovary
 pantie
@@ -251,6 +260,10 @@ uglier
 ugliest
 ugliness
 ugly
+unzip
+unzipped
+unzipping
+unzips
 urinate
 urinated
 urinates
@@ -261,5 +274,7 @@ vaginae
 vaginal
 virgin
 virgins
+webcam
+webcams
 yokel
 yokels

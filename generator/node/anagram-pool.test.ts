@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { chooseGoalWords } from "../../games/anagram/goal-words";
 import { MAX_BONUS_WORDS } from "../../games/anagram/progress";
 import { type AnagramPuzzle, GOAL_WORD_COUNT, parsePuzzle } from "../../games/anagram/puzzle";
+import { checkWord } from "../../games/anagram/word-check";
 import {
   type AnagramWordSources,
   findNeverGoalWords,
@@ -94,6 +95,26 @@ describe("the Wordsmith puzzle pool", () => {
 
     expect(withTheUsualLengths.length / expectedPuzzles.length).toBeGreaterThan(0.85);
     expect(withTwoLongWords).toEqual([]);
+  });
+
+  it.each([
+    {
+      word: "nanny",
+      list: "an everyday word the bonus filters no longer catch",
+      check: { accepted: true, kind: "bonus" },
+    },
+    { word: "arctic", list: "a rescued everyday word", check: { accepted: true, kind: "bonus" } },
+    { word: "salsa", list: "a promoted word", check: { accepted: true, kind: "scoring", points: 5 } },
+    { word: "email", list: "an added modern word", check: { accepted: true, kind: "scoring", points: 5 } },
+  ])("accepts $word, $list, in the pool puzzles whose letters make it", ({ word, check }) => {
+    const puzzlesMakingIt = expectedPuzzles.filter((puzzle) =>
+      [...word].every((letter) => puzzle.letters.includes(letter)),
+    );
+
+    expect(puzzlesMakingIt.length).toBeGreaterThan(0);
+    for (const puzzle of puzzlesMakingIt) {
+      expect(checkWord(puzzle, { foundWords: [], bonusWords: [] }, word)).toMatchObject(check);
+    }
   });
 
   it("publishes aciknpy without nappy among its goal words, as the maker picks and validates them", async () => {

@@ -2,7 +2,8 @@
 # "gypped", "scrotal"), on top of excluded.txt, the LDNOOBW blocklist and the
 # two profanity lists the build downloads. Moving a word to excluded.txt would
 # also take it out of Guesswork's lists. One word per line, and comment lines
-# like this one.
+# like this one. Everyday words it listed by mistake were deleted by hand on
+# 2027-01-01 ("nanny", "hippo", "fridge", "grandma"), from both parts below.
 #
 # By hand: slurs, crude, sexual and bodily words, and trademarks the lists and
 # the categories below miss.
@@ -1272,7 +1273,6 @@ adenitis
 adenoid
 adenoma
 adenosine
-adrenaline
 adynamia
 aesthete
 aftercare
@@ -1280,7 +1280,6 @@ agenesis
 agraphia
 ague
 airhead
-airship
 albumin
 algolagnia
 alkalosis
@@ -1315,7 +1314,6 @@ arrhythmia
 arriviste
 arse
 arteritis
-arty
 asbestosis
 asepsis
 asshole
@@ -1353,7 +1351,6 @@ batty
 bawd
 bazooka
 beanbag
-beau
 beaverboard
 benny
 berberine
@@ -1366,7 +1363,6 @@ biff
 bilharzia
 bilious
 bimbo
-birdie
 birl
 bitch
 bitched
@@ -1374,11 +1370,9 @@ bitchily
 bitching
 bitchy
 blackface
-blah
 blather
 bleb
 bleeder
-bloat
 bloodbath
 blowjob
 bluebottle
@@ -1426,9 +1420,7 @@ butch
 butt
 butted
 butterball
-buzzword
 byssinosis
-cabal
 cachexia
 cager
 calculous
@@ -1455,7 +1447,6 @@ cesspool
 cham
 chancre
 chaser
-cheeky
 chichi
 chigger
 chiliast
@@ -1476,14 +1467,11 @@ cissoid
 clacker
 clambake
 clamshell
-clingy
 clitoris
 cloaca
-clobber
 clonidine
 clop
 clopping
-clunk
 coccidiosis
 cock
 cocked
@@ -1495,10 +1483,8 @@ coitus
 colchicine
 colitis
 cologne
-combo
 commie
 commies
-conch
 concubine
 condescension
 conformer
@@ -1512,19 +1498,15 @@ cornpone
 corona
 coronal
 cossack
-coworker
 cowpox
 crap
 crapper
 crappy
 craps
-creeper
 crepey
 cretin
-crinkly
 cripple
 crippled
-crossover
 croup
 cuckold
 cully
@@ -1543,7 +1525,6 @@ dago
 damn
 damned
 darkie
-darkroom
 dauber
 deadbeat
 deflower
@@ -1552,7 +1533,6 @@ demimondaine
 demimonde
 dengue
 desmoid
-deuce
 diastema
 diazepam
 dick
@@ -1561,7 +1541,6 @@ diddly
 digger
 dildo
 dimwit
-ding
 dingus
 dink
 diplopia
@@ -1579,14 +1558,11 @@ doings
 dolt
 domination
 dong
-doorknob
-doormat
 doper
 dork
 douche
 doxy
 dribbler
-drifter
 drongo
 dropsy
 drub
@@ -1647,7 +1623,6 @@ exudate
 fadge
 faggot
 fakir
-familial
 fanny
 fart
 fascistic
@@ -1685,7 +1660,6 @@ foursome
 frap
 freeboot
 freeload
-fridge
 frig
 frit
 fritz
@@ -1701,7 +1675,6 @@ fungous
 furuncle
 futz
 gadfly
-gaff
 galoot
 gamester
 gamete
@@ -1714,8 +1687,6 @@ gasbag
 gasper
 gastritis
 gayness
-gazebo
-geeky
 geezer
 genitalia
 gestapo
@@ -1745,12 +1716,9 @@ golly
 gonorrhea
 goofball
 gook
-goop
 gooseberry
 goyish
 gramps
-grandma
-grandpa
 gravelly
 greaseball
 greaser
@@ -1764,13 +1732,11 @@ grope
 guano
 gumma
 gunfight
-gunk
 gunplay
 gunsel
 gussy
 gypsy
 hackwork
-hairbrush
 hajji
 halitosis
 halothane
@@ -1795,7 +1761,6 @@ henry
 heparin
 hetaera
 hidrotic
-hippo
 hireling
 hirsutism
 homo
@@ -1803,13 +1768,11 @@ homophile
 homophobe
 homophobia
 honky
-hoodie
 hooker
 horniness
 horny
 horseshit
 hostilities
-hotshot
 houseboy
 hummer
 humoral
@@ -1819,7 +1782,6 @@ hunky
 hussy
 hydrops
 hydroxy
-hyper
 hypoxia
 ichor
 idiot
@@ -1834,7 +1796,6 @@ infarct
 inkhorn
 inotropic
 intersex
-invasive
 iodism
 ipecac
 iritis
@@ -1861,7 +1822,6 @@ juke
 junker
 kafir
 kamikaze
-kebab
 keck
 keister
 keloid
@@ -1885,10 +1845,8 @@ labia
 lama
 lamming
 lanolin
-lanyard
 lapidate
 lardy
-larval
 laudanum
 leaper
 leatherette
@@ -1916,7 +1874,6 @@ lupus
 luxate
 lymphoma
 lysis
-macro
 maenad
 maggoty
 magus
@@ -1929,7 +1886,6 @@ masochism
 mastitis
 mastoid
 mastoiditis
-mayo
 maypole
 mecca
 medlar
@@ -1967,8 +1923,6 @@ mongol
 mongolism
 mongoloid
 monkery
-mono
-monolith
 monomania
 moocher
 moralism
@@ -1992,11 +1946,9 @@ myxedema
 myxoma
 nance
 nancy
-nanny
 napoleon
 narceine
 narcosis
-natal
 nates
 nativism
 necrose
@@ -2006,9 +1958,6 @@ negroid
 nelly
 neology
 neomycin
-neoprene
-nerd
-nerdy
 neuritis
 neuroma
 nevus
@@ -2016,13 +1965,11 @@ nicker
 nifedipine
 nigger
 nimrod
-ninja
 nodule
 noma
 nonce
 nonunion
 nosebag
-nosh
 nosology
 nubbin
 nubile
@@ -2102,7 +2049,6 @@ piggy
 pigskin
 pimp
 piney
-ping
 pinhead
 pinko
 pintle
@@ -2113,7 +2059,6 @@ pisser
 pissing
 placeman
 playbill
-playroom
 pleb
 plebeian
 plebs
@@ -2138,13 +2083,10 @@ porker
 porn
 porphyria
 poser
-posh
 potentate
 pothead
 prat
 pratfall
-prep
-preppy
 prepuce
 priapism
 prick
@@ -2159,7 +2101,6 @@ psoriasis
 psycho
 puerperium
 puke
-pullout
 pulmotor
 puritan
 purpura
@@ -2168,7 +2109,6 @@ pustule
 putz
 pyaemia
 pygmy
-pylon
 pyuria
 quadroon
 quango
@@ -2268,7 +2208,6 @@ sheeny
 sheepshead
 shiksa
 shill
-shim
 shit
 shithead
 shits
@@ -2305,11 +2244,8 @@ slut
 sluttish
 smegma
 smiley
-smoggy
-smooch
 smut
 snatch
-snit
 snivel
 sniveler
 snook
@@ -2317,7 +2253,6 @@ snoot
 soapbox
 sodomite
 sodomy
-softy
 solarism
 sonneteer
 sonny
@@ -2332,7 +2267,6 @@ spic
 spiky
 spinner
 spitter
-splay
 spunk
 sputum
 squaw
@@ -2370,11 +2304,9 @@ taeniasis
 taffy
 tagger
 tampon
-tarmac
 tartlet
 taxman
 tearaway
-telex
 telium
 tendinitis
 teratism
@@ -2389,7 +2321,6 @@ threesome
 thuggish
 thwack
 tinea
-tiptop
 tits
 titty
 toadeater
@@ -2406,7 +2337,6 @@ tramp
 tret
 trine
 trollop
-trucker
 trumpery
 tubby
 tubercle
@@ -2418,9 +2348,7 @@ tush
 twat
 twirly
 tyke
-umpteenth
 uncoil
-unisex
 untuck
 uraemic
 uranic
@@ -2481,7 +2409,6 @@ whitehead
 whiteout
 whitey
 whitlow
-whoosh
 whore
 whoredom
 whorehouse

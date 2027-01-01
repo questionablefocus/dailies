@@ -11,9 +11,12 @@ import { ANAGRAM_POOL_DIR, loadExcludedAnswers, loadWordLists } from "./load-wor
 
 const wordsDir = join(import.meta.dirname, "..", "..", "data", "words");
 const { wordGuessAnswers, wordGuessGuesses, anagramDictionary, anagramBonusWords } = loadWordLists();
-const readExclusions = (fileName: string) =>
+const readHandPickedWords = (fileName: string) =>
   parseWordList(readFileSync(join(wordsDir, fileName), "utf8")).filter((line) => !line.startsWith("#"));
-const excluded = readExclusions("excluded.txt");
+const excluded = readHandPickedWords("excluded.txt");
+const rescuedBonusWords = readHandPickedWords("anagram-rescued-bonus-words.txt");
+const addedWords = readHandPickedWords("anagram-added-words.txt");
+const promotedWords = readHandPickedWords("anagram-promoted-words.txt");
 
 describe("word lists", () => {
   it("has a couple of thousand sorted, unique five-letter Guesswork answers", () => {
@@ -73,11 +76,66 @@ describe("word lists", () => {
     expect(isSortedAndUnique(anagramBonusWords)).toBe(true);
   });
 
-  it("leaves every excluded word out of the bonus words in all its forms, and every word containing strong profanity", () => {
-    const bonusWords = new Set(anagramBonusWords);
-    const exclusions = [...excluded, ...readExclusions("excluded-bonus-words.txt")];
+  it("leaves every excluded word out of the bonus words in all its forms, and every word containing strong profanity, except the everyday words rescued by hand", () => {
+    const rescued = new Set(rescuedBonusWords);
+    const bonusWords = new Set(anagramBonusWords.filter((word) => !rescued.has(word)));
+    const exclusions = [...excluded, ...readHandPickedWords("excluded-bonus-words.txt")];
     expect(exclusions.flatMap(formsOf).filter((form) => bonusWords.has(form))).toEqual([]);
-    expect(anagramBonusWords.filter(containsBlockedStem)).toEqual([]);
+    expect([...bonusWords].filter(containsBlockedStem)).toEqual([]);
+  });
+
+  it("accepts everyday words the bonus filters caught by accident as bonus words, rescuing none of the words never allowed anywhere", () => {
+    const bonusWords = new Set(anagramBonusWords);
+    const neverAllowed = new Set(excluded.flatMap(formsOf));
+    expect(["nanny", "prep", "hippo", "tarot", "arctic"].filter((word) => !bonusWords.has(word))).toEqual([]);
+    expect(rescuedBonusWords.filter((word) => !bonusWords.has(word))).toEqual([]);
+    expect(rescuedBonusWords.filter((word) => neverAllowed.has(word))).toEqual([]);
+  });
+
+  it("adds everyday words ENABLE lacks, such as email, online and blog, to the Wordsmith dictionary", () => {
+    const dictionary = new Set(anagramDictionary);
+    expect(addedWords.filter((word) => !dictionary.has(word))).toEqual([]);
+    expect(["email", "online", "blog"].filter((word) => !dictionary.has(word))).toEqual([]);
+  });
+
+  it("promotes the hand-picked common bonus words to the Wordsmith dictionary, so none is a bonus word any more", () => {
+    const dictionary = new Set(anagramDictionary);
+    const bonusWords = new Set(anagramBonusWords);
+    expect(promotedWords.filter((word) => !dictionary.has(word) || bonusWords.has(word))).toEqual([]);
+    expect(promotedWords).toEqual(expect.arrayContaining(["mini", "salsa", "stats", "condo", "tofu", "laptop"]));
+  });
+
+  it("scores no added or promoted word that is a form of an excluded word or contains strong profanity", () => {
+    const exclusions = new Set([...excluded, ...readHandPickedWords("excluded-bonus-words.txt")].flatMap(formsOf));
+    const offensive = [...addedWords, ...promotedWords].filter(
+      (word) => exclusions.has(word) || containsBlockedStem(word),
+    );
+    expect(offensive).toEqual([]);
+  });
+
+  it("keeps each hand-picked Wordsmith list sorted with no repeats, and no word on two of them", () => {
+    for (const words of [rescuedBonusWords, addedWords, promotedWords]) expect(isSortedAndUnique(words)).toBe(true);
+    const all = [...rescuedBonusWords, ...addedWords, ...promotedWords];
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it("splits no word family between scoring and bonus words through the hand-picked lists", () => {
+    const dictionary = new Set(anagramDictionary);
+    const bonusWords = new Set(anagramBonusWords);
+    const handPickedScoring = new Set([...addedWords, ...promotedWords]);
+    const rescued = new Set(rescuedBonusWords);
+    const isSplit = (scoring: string, bonus: string) =>
+      dictionary.has(scoring) && bonusWords.has(bonus) && (handPickedScoring.has(scoring) || rescued.has(bonus));
+    const splits = new Set(
+      [...dictionary, ...bonusWords].flatMap((word) =>
+        formsOf(word).flatMap((form) => {
+          if (isSplit(word, form)) return [`${word}/${form}`];
+          if (isSplit(form, word)) return [`${form}/${word}`];
+          return [];
+        }),
+      ),
+    );
+    expect([...splits].filter((split) => !SPLIT_ON_PURPOSE.has(split)).toSorted()).toEqual([]);
   });
 
   it.each(Object.entries(REVIEWED_LEAKS))("leaves out the %s that reviews found in earlier bonus lists", (_, words) => {
@@ -173,3 +231,20 @@ const REVIEWED_LEAKS: Record<string, string[]> = {
     stenoses zymoses epistaxes dialyses ptoses
   `),
 };
+
+/**
+ * Pairs `formsOf` relates that aren't split on the lists by mistake: look-alikes that aren't one family ("dorm"/"dormer",
+ * "test"/"testy") or a form too rare to promote ("gutsinesses"), and forms only a rescue lets in, which the filters keep
+ * from scoring ("logos", a SCOWL proper name; "bluish", a form of "bluey" in `excluded-bonus-words.txt`).
+ */
+const SPLIT_ON_PURPOSE = new Set(
+  wordsIn(`
+    belled/belle belling/belle belly/belle brew/brewer brewery/brewer carve/carver chive/chivy crimp/crimper
+    crimp/crimpers crimp/crimpy cyclical/cyclicals dorm/dormer dorm/dormers eastern/easterner elate/elater
+    elate/elaters frat/frater grad/graders gutsiness/gutsinesses hype/hyper login/loginess login/loginesses
+    millennial/millennialism mist/mister nonfat/nonfatal northern/northerner oldie/oldish sweetie/sweetish test/testy
+    testified/testy testifies/testy testify/testy testifying/testy tracer/tracery wary/ware western/westerner
+    white/whiting
+    blue/bluish herd/herder logo/logos stoical/stoic
+  `),
+);

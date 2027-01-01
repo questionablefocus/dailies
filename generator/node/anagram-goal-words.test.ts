@@ -17,7 +17,7 @@ import { diskDataFiles } from "./disk-data-files";
  * Rebuilding the pool also changes the digest; then check the explicit golden lines in
  * `games/anagram/goal-words.golden.ts` still pass before updating it.
  */
-const POOL_GOAL_WORDS_SHA256 = "99f72cbd0ffb0762bcae82863eef6e054313909f3eb377af780b3fbc91598649";
+const POOL_GOAL_WORDS_SHA256 = "84fa2f46787648d25eec37e2354ea1f096c7b6ff975ad320ec892a820a5c7a96";
 
 it("works out the same goal words for every pool puzzle as when goal words shipped", async () => {
   const pool = await readAnagramPool(diskDataFiles);
@@ -29,6 +29,6 @@ it("works out the same goal words for every pool puzzle as when goal words shipp
     }),
   );
 
-  expect(lines).toHaveLength(1919);
+  expect(lines).toHaveLength(1883);
   expect(createHash("sha256").update(lines.join("\n")).digest("hex")).toBe(POOL_GOAL_WORDS_SHA256);
 });
