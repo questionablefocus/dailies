@@ -2,90 +2,145 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { GameSlug } from "../games/catalog";
-import { leaderboardFor } from "../server/friends/leaderboard";
+import { boardFor } from "../server/friends/leaderboard";
 import { earliestDateOnEarth } from "../server/players/local-date";
 import { accountPlayerId } from "../server/players/players";
 import { createServices } from "../server/services";
-import { onTheRealClock } from "./browser";
+import { Browser, onTheRealClock } from "./browser";
+import { d1With } from "./d1-with";
 import { guessworkPlays, targetPlays } from "./fixture-plays";
 import { inFriendsAs, mainText } from "./friends";
-import { day, noonOn, solvedOnTheirDays, weekFrom } from "./standings";
-import { type ProgressOn, publishFixturePuzzle } from "./support";
+import { day, noonOn, solvedOnTheirDays } from "./standings";
+import { type ProgressOn, publishFixturePuzzle, visibleText } from "./support";
 
 type InFriends = Awaited<ReturnType<typeof inFriendsAs>>;
 
-// Signing in needs the real clock, so everyone here plays the earliest date on Earth, and the board's viewer lives at
-// UTC−12, whose today it is, so that date is always in the viewer's week.
-const AT_THE_EARLIEST_DATE = { timeZone: "Etc/GMT+12" };
-let first: string;
-
-async function publishTheEarliestDate() {
-  onTheRealClock();
-  first = earliestDateOnEarth(new Date());
-  await Promise.all([publishFixturePuzzle("word-guess", first), publishFixturePuzzle("target", first)]);
+/**
+ * The earliest date on Earth, with its Guesswork and Target published: signing in needs the real clock, and it's always
+ * today at UTC−12, where the board's viewers here live, so it's always in their week.
+ */
+async function theEarliestDatePublished(): Promise<string> {
+  const date = earliestDateOnEarth(new Date());
+  await Promise.all([publishFixturePuzzle("word-guess", date), publishFixturePuzzle("target", date)]);
+  return date;
 }
 
-async function solves(person: InFriends, game: GameSlug, progress: ProgressOn) {
-  const saved = await person.browser.saveProgress(game, first, progress(first), first);
+const AT_THE_EARLIEST_DATE = { timeZone: "Etc/GMT+12" };
+
+async function solves(person: InFriends, game: GameSlug, date: string, progress: ProgressOn) {
+  const saved = await person.browser.saveProgress(game, date, progress(date), date);
   if (saved.status !== 200) throw new Error(`The save failed with ${saved.status}: ${await saved.text()}`);
 }
 
+/** The board's heading and its rows, as text. */
 async function boardOf(person: InFriends, search = "") {
-  const page = mainText(await person.browser.page(`/friends${search}`));
-  return page.slice(page.indexOf("This week"), page.indexOf("Your friend code"));
+  const html = await person.browser.page(`/friends${search}`);
+  const rows = html.match(/<ol aria-label="Standings this week".*?<\/ol>/s)?.[0] ?? "";
+  return { heading: mainText(html).split(" Puzzles done")[0], rows: visibleText(rows) };
 }
 
 describe("the Friends board", () => {
-  beforeEach(publishTheEarliestDate);
+  beforeEach(onTheRealClock);
 
-  it("asks someone who follows nobody to add friends", async () => {
+  it("asks someone who follows nobody to add friends, with no board of games to pick", async () => {
     const alex = await inFriendsAs("Alex", AT_THE_EARLIEST_DATE);
+    const page = mainText(await alex.browser.page("/friends"));
 
-    expect(await boardOf(alex)).toContain("Add friends to see how you compare.");
+    expect(page).toContain("Add friends to see how you compare.");
+    expect(page).not.toContain("All games");
   });
 
   it("ranks you and the people you follow by this week's puzzles done on their day, across every game", async () => {
+    const first = await theEarliestDatePublished();
     const alex = await inFriendsAs("Alex", AT_THE_EARLIEST_DATE);
     const sam = await inFriendsAs("Sam");
     const bea = await inFriendsAs("Bea");
     await alex.follow(sam.code);
     await alex.follow(bea.code);
-    await solves(sam, "word-guess", guessworkPlays.solvedInOne);
-    await solves(sam, "target", targetPlays.solvedOnPar);
-    await solves(alex, "word-guess", guessworkPlays.solvedInTwo);
+    await solves(sam, "word-guess", first, guessworkPlays.solvedInOne);
+    await solves(sam, "target", first, targetPlays.solvedOnPar);
+    await solves(alex, "word-guess", first, guessworkPlays.solvedInTwo);
 
-    const board = await boardOf(alex);
+    const { heading, rows } = await boardOf(alex);
 
-    expect(board).toMatch(/1 Sam .*2 puzzles done this week.*2 You .*1 puzzle done this week.*– Bea 0/);
+    expect(heading).toContain("This week");
+    expect(rows).toBe(
+      "1 Sam : 2 done this week; day streaks: Guesswork 1, Target 1 1 1 2 " +
+        "2 You (your own row): 1 done this week; day streaks: Guesswork 1 1 1 " +
+        "– Bea : 0 done this week 0",
+    );
   });
 
-  it("shows one game's board, with its streaks, at /friends?game=", async () => {
+  it("shows one game's board, named, with its streaks, at /friends?game= in any case", async () => {
+    const first = await theEarliestDatePublished();
     const alex = await inFriendsAs("Alex", AT_THE_EARLIEST_DATE);
     const sam = await inFriendsAs("Sam");
     await alex.follow(sam.code);
-    await solves(sam, "target", targetPlays.solvedOnPar);
-    await solves(alex, "word-guess", guessworkPlays.solvedInTwo);
+    await solves(sam, "target", first, targetPlays.solvedOnPar);
+    await solves(alex, "word-guess", first, guessworkPlays.solvedInTwo);
 
-    const targetBoard = await boardOf(alex, "?game=target");
+    const { heading, rows } = await boardOf(alex, "?game=Target");
 
-    expect(targetBoard).toMatch(/1 Sam 1-day streak 1 puzzle done this week.*– You No streak 0/);
+    expect(heading).toContain("Target this week");
+    expect(rows).toBe("1 Sam : 1 done this week 1-day streak 1 – You (your own row): 0 done this week No streak 0");
+  });
+
+  it("sends a ?game that isn't a game back to every game's board", async () => {
+    const alex = await inFriendsAs("Alex", AT_THE_EARLIEST_DATE);
+
+    const response = await alex.browser.request("/friends?game=chess");
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("Location")).toBe("/friends");
+  });
+
+  it("reads nothing and repairs nothing for someone who hasn't started Friends", async () => {
+    const first = await theEarliestDatePublished();
+    const browser = new Browser();
+    await browser.signIn({ email: `player-${crypto.randomUUID()}@example.com` });
+    await browser.saveProgress("word-guess", first, guessworkPlays.solvedInOne(first), first);
+    await env.DB.exec("DELETE FROM player_standings");
+
+    const page = mainText(await browser.page("/friends"));
+
+    expect(page).toContain("Choose the name your friends see");
+    expect(await env.DB.prepare("SELECT COUNT(*) AS count FROM player_standings").first()).toEqual({ count: 0 });
   });
 });
 
 describe("your own row", () => {
-  it("takes your streak by your own today, as your stats page does, not by the earliest date on Earth", async () => {
-    // Through the application services, as sign-in can't move the clock: you played 1 March on its day and, far east
-    // at UTC+14, it's already 3 March for you, so yesterday went unplayed and your streak is over; a friend looking at
-    // the same moment still sees it, as their standing is judged by the earliest date on Earth (2 March).
-    const you = accountPlayerId("far-east");
-    await solvedOnTheirDays(you, [0]);
-    const now = noonOn(day(1));
-    const services = createServices(env);
+  // Through the application services, as sign-in can't move the clock between days.
+  const ACCOUNT = "own-row";
+  const you = accountPlayerId(ACCOUNT);
+  const viewerOn = (today: string) => ({ accountId: ACCOUNT, displayName: "Alex", today });
 
-    const board = await leaderboardFor(services, { accountId: "far-east", today: day(2) }, "all", now);
-    const asAFriendSeesIt = await services.stats.standingsOf([you], weekFrom(0), now);
+  it("matches your stats page's current streak, judged by your own today", async () => {
+    await solvedOnTheirDays(you, [0, 1]);
+    const { stats } = createServices(env);
 
-    expect(board.rows).toMatchObject([{ you: true, done: 1, streaks: [] }]);
-    expect(asAFriendSeesIt.get(you)).toMatchObject([{ currentStreak: 1 }]);
+    // Today open with yesterday played; then, far east, the day after a missed one, though friends still see it.
+    const stillOpen = await boardFor(stats, [], viewerOn(day(2)), "all", noonOn(day(2)));
+    const afterAMissedDay = await boardFor(stats, [], viewerOn(day(3)), "all", noonOn(day(2)));
+    const statsPages = await Promise.all([day(2), day(3)].map((today) => stats.forPlayer(you, today)));
+
+    expect(stillOpen.rows[0]?.streaks).toEqual([{ game: "word-guess", length: 2 }]);
+    expect(afterAMissedDay.rows[0]?.streaks).toEqual([]);
+    expect(statsPages.map((page) => page.find((game) => game.game === "word-guess")?.currentStreak)).toEqual([2, 0]);
+  });
+
+  it("reads no plays, however long your history, only everyone's standings", async () => {
+    await solvedOnTheirDays(you, [0, 1, 2]);
+    const queriesOfPlays: string[] = [];
+    const db = d1With(env.DB, {
+      prepare: (sql: string) => {
+        if (/\bplays\b/.test(sql)) queriesOfPlays.push(sql);
+        return env.DB.prepare(sql);
+      },
+    });
+
+    const board = await boardFor(createServices({ ...env, DB: db }).stats, [], viewerOn(day(2)), "all", noonOn(day(2)));
+
+    expect(board.rows[0]).toMatchObject({ you: true, done: 3 });
+    expect(queriesOfPlays).toEqual([]);
   });
 });

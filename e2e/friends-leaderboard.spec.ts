@@ -31,12 +31,43 @@ test("two friends who both solved today see each other on the week's board, all 
 
   await page.goto("/friends");
 
-  await expect(standings(page)).toHaveText([/^1You.*1/, /^1Sam.*1/]);
+  await expect(standings(page)).toHaveText([
+    /^1You \(your own row\): 1 done this week; day streaks: Guesswork 1/,
+    /^1Sam: 1 done this week; day streaks: Guesswork 1/,
+  ]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
 
   await page.getByRole("link", { name: "Guesswork" }).click();
 
   await expect(page).toHaveURL(/\/friends\?game=word-guess$/);
-  await expect(standings(page)).toHaveText([/^1You1-day streak1/, /^1Sam1-day streak1/]);
+  await expect(page.getByRole("heading", { name: "Guesswork this week" })).toBeVisible();
+  await expect(standings(page)).toHaveText([/^1You.*1-day streak1$/, /^1Sam.*1-day streak1$/]);
+  await samsPhone.close();
+});
+
+test("the board's game icons are named by tooltips that show in full, not clipped by the row that scrolls", async ({
+  browser,
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "tooltips show for a mouse or keyboard");
+  const samsPhone = await browser.newPage();
+  const samsCode = await startFriendsAs(samsPhone, "Sam");
+  await startFriendsAs(page, "Alex");
+  await page.getByRole("textbox", { name: "Your friend's code" }).fill(samsCode);
+  await page.getByRole("button", { name: "Follow", exact: true }).click();
+  await expect(page.getByText("You're following Sam.")).toBeVisible();
+
+  await page.getByRole("link", { name: "All games" }).focus();
+  await page.keyboard.press("Tab");
+  const tooltip = page.getByRole("tooltip", { name: "Guesswork" });
+  await expect(tooltip).toBeVisible();
+  const box = (await tooltip.boundingBox())!;
+  const drawnThere = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.closest("[role=tooltip]")?.textContent,
+    { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+
+  expect(drawnThere).toBe("Guesswork");
   await samsPhone.close();
 });

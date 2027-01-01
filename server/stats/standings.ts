@@ -68,13 +68,22 @@ export function createStandingsProjection(db: D1Database) {
     /**
      * Some players' standings in the games they've done a puzzle of on its day, in one query, with each week's count
      * for `week` (the viewer's Monday to Sunday). A streak stays current until its last day is more than a day behind
-     * the earliest date on Earth, so it depends only on the moment, not on who's looking (PLAN.md §1.9).
+     * the earliest date on Earth, so it depends only on the moment, not on who's looking (PLAN.md §1.9), except the
+     * viewer's own (`viewer`, when among them): theirs is judged by their own today, as their stats page judges it,
+     * current while its last day is today or yesterday (or later, from a device further east).
      */
-    async standingsOf(playerIds: readonly string[], week: DateRange, now: Date): Promise<Map<string, Standing[]>> {
-      const lapsedBefore = addDays(earliestDateOnEarth(now), -1);
+    async standingsOf(
+      playerIds: readonly string[],
+      week: DateRange,
+      now: Date,
+      viewer?: { playerId: string; today: CalendarDate },
+    ): Promise<Map<string, Standing[]>> {
+      const everyonesLapsedBefore = addDays(earliestDateOnEarth(now), -1);
+      const lapsedBeforeFor = (playerId: string) =>
+        playerId === viewer?.playerId ? addDays(viewer.today, -1) : everyonesLapsedBefore;
       const byPlayer = new Map<string, Standing[]>(playerIds.map((playerId) => [playerId, []]));
       for (const stored of await repository.listByPlayers(playerIds)) {
-        byPlayer.get(stored.playerId)?.push(standingOf(stored, week, lapsedBefore));
+        byPlayer.get(stored.playerId)?.push(standingOf(stored, week, lapsedBeforeFor(stored.playerId)));
       }
       return byPlayer;
     },

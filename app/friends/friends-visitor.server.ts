@@ -20,8 +20,9 @@ export type FriendsVisitor<T> =
 /**
  * Works out who is visiting a Friends page, for its loader. For an account, it reads the profile and, at the same
  * time, whatever else the page shows (`readPageData`), so a page is one round of reads. That read runs for an account
- * that hasn't started Friends too (it finds nothing, as such an account has no follows or blocks), the price of one
- * round.
+ * that hasn't started Friends too, the price of one round, so it must be one that finds nothing and writes nothing for
+ * such an account (its follows, or its blocks: it has none); a page that needs more reads it once it has the profile,
+ * as `/friends` reads the board.
  */
 export async function friendsVisitor<T>(
   context: Readonly<RouterContextProvider>,

@@ -1,13 +1,13 @@
 import { env } from "cloudflare:workers";
-import { data } from "react-router";
+import { data, redirect } from "react-router";
 
 import { findGame } from "../../games/catalog";
-import { type Board, type BoardView, leaderboardFor } from "../../server/friends/leaderboard";
+import { type Board, type BoardView, boardFor } from "../../server/friends/leaderboard";
 import { playerTimeZone, playerToday } from "../../server/players/local-date";
 import { createServices } from "../../server/services";
 import { nameToShowBack, suggestedDisplayName } from "../../server/social/display-name";
 import { MOST_TYPED_CODE_LENGTH } from "../../server/social/friend-codes";
-import type { ChangeAnswer, FriendProfile } from "../../server/social/social";
+import type { ChangeAnswer, FollowedAccount, FriendProfile } from "../../server/social/social";
 import { AddAFriend, type FollowAnswerShown } from "../friends/AddAFriend";
 import { accountMakingTheChange, refuseUnknownFriendsChange } from "../friends/friends-guard.server";
 import { friendsVisitor, type SignedOutPage } from "../friends/friends-visitor.server";
@@ -30,11 +30,19 @@ type FriendsPageData =
   | { view: "name-step"; name: string; problem?: string; answer?: ChangeAnswer }
   | { view: "profile"; displayName: string; friendCode: string; board: Board; follow?: FollowAnswerShown };
 
+/**
+ * The page for whoever's visiting. The people followed are read with the profile (none for the name step, which reads
+ * and writes nothing else), then, for a profile, everyone's standings for the board. A `?game` that isn't a game goes
+ * back to the board of every game.
+ */
 export async function loader({ request, context }: Route.LoaderArgs): Promise<FriendsPageData> {
-  const visitor = await friendsVisitor(context, (_, accountId) => boardFor(request, accountId));
+  const view = boardViewAsked(request);
+  if (view === undefined) throw redirect("/friends");
+  const visitor = await friendsVisitor(context, (social, accountId) => social.followedAccounts(accountId));
   if (visitor.kind === "signed-out") return visitor.page;
   if (visitor.kind === "not-started") return { view: "name-step", name: suggestedDisplayName(visitor.session.name) };
-  return profilePage(visitor.profile, visitor.pageData);
+  const { session, profile, pageData: followed } = visitor;
+  return profilePage(profile, await boardOf(request, session.accountId, profile, followed));
 }
 
 /**
@@ -54,17 +62,26 @@ export async function action({ request, context }: Route.ActionArgs) {
 
 /**
  * This week's board for the account, in the view the URL asks for (`?game=word-guess`, or every game), judged by the
- * viewer's own today.
+ * viewer's own today: `followed` as read already, or read now.
  */
-function boardFor(request: Request, accountId: string): Promise<Board> {
+async function boardOf(
+  request: Request,
+  accountId: string,
+  { displayName }: FriendProfile,
+  followed?: readonly FollowedAccount[],
+): Promise<Board> {
   const now = new Date();
   const today = playerToday(playerTimeZone(request), now);
-  return leaderboardFor(createServices(env), { accountId, today }, boardViewAsked(request), now);
+  const services = createServices(env);
+  const people = followed ?? (await services.social.followedAccounts(accountId));
+  return boardFor(services.stats, people, { accountId, displayName, today }, boardViewAsked(request) ?? "all", now);
 }
 
-function boardViewAsked(request: Request): BoardView {
-  const game = findGame(new URL(request.url).searchParams.get("game") ?? "");
-  return game ? game.slug : "all";
+/** The board the URL asks for: one game's (`?game=`, in any case), every game's, or undefined for one that isn't a game. */
+function boardViewAsked(request: Request): BoardView | undefined {
+  const asked = new URL(request.url).searchParams.get("game");
+  if (asked === null) return "all";
+  return findGame(asked.toLowerCase())?.slug;
 }
 
 async function start(request: Request, accountId: string, typedName: string) {
@@ -72,7 +89,7 @@ async function start(request: Request, accountId: string, typedName: string) {
   const name = nameToShowBack(typedName);
   switch (started.kind) {
     case "started":
-      return profilePage(started.profile, await boardFor(request, accountId));
+      return profilePage(started.profile, await boardOf(request, accountId, started.profile));
     case "refused-name":
       return data<FriendsPageData>({ view: "name-step", name, problem: started.problem }, 400);
     case "left-too-recently":
@@ -95,7 +112,7 @@ async function follow(request: Request, accountId: string, accountName: string |
   // The code stays in the box when there's something to fix, unless it's too long to be anyone's.
   const code = answer.isProblem && typedCode.length <= MOST_TYPED_CODE_LENGTH ? typedCode : "";
   const page = {
-    ...profilePage(result.profile, await boardFor(request, accountId)),
+    ...profilePage(result.profile, await boardOf(request, accountId, result.profile)),
     follow: { ...answer, code, id: crypto.randomUUID() },
   };
   return data<FriendsPageData>(page, { status: answer.isProblem ? 400 : 200 });
