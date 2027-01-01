@@ -217,6 +217,50 @@ export async function inkSizeOf(element: Locator): Promise<{ width: number; heig
   });
 }
 
+/**
+ * Where an element's own text (its first text node, leaving out any child such as a badge) is inked on the page: its
+ * glyphs' outlines, without line spacing, in CSS px.
+ */
+export async function inkBoxOf(element: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  return element.evaluate((node) => {
+    const text = [...node.childNodes].find((child) => child.nodeType === Node.TEXT_NODE)!;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const line = range.getBoundingClientRect();
+    const style = getComputedStyle(node);
+    const context = document.createElement("canvas").getContext("2d")!;
+    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const ink = context.measureText(text.textContent ?? "");
+    const baseline = line.top + ink.fontBoundingBoxAscent;
+    return {
+      x: line.left - ink.actualBoundingBoxLeft,
+      y: baseline - ink.actualBoundingBoxAscent,
+      width: ink.actualBoundingBoxLeft + ink.actualBoundingBoxRight,
+      height: ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent,
+    };
+  });
+}
+
+/** The WCAG contrast ratio between an element's text colour and its background colour. */
+export async function contrastOf(element: Locator): Promise<number> {
+  return element.evaluate((node) => {
+    const { color, backgroundColor } = getComputedStyle(node);
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    const luminance = (cssColour: string) => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = cssColour;
+      context.fillRect(0, 0, 1, 1);
+      const [red, green, blue] = [...context.getImageData(0, 0, 1, 1).data].map((channel) => {
+        const value = channel / 255;
+        return value <= 0.040_45 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+    };
+    const [darker, lighter] = [luminance(color), luminance(backgroundColor)].toSorted((a, b) => a - b);
+    return (lighter! + 0.05) / (darker! + 0.05);
+  });
+}
+
 /** Checks the Share button sits in the middle of the page's main column, to within a pixel. */
 export async function expectShareButtonCentred(page: Page) {
   const share = await boxOf(page.getByRole("button", { name: "Share" }));
