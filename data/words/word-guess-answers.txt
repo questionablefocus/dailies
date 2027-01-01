@@ -108,7 +108,6 @@ arise
 aroma
 array
 arrow
-arson
 artsy
 ascot
 ashen
@@ -192,7 +191,6 @@ beset
 besot
 bevel
 bible
-bigot
 biker
 bilge
 binge
@@ -241,11 +239,9 @@ bonny
 bonus
 boost
 booth
-booze
 boozy
 borer
 boron
-bosom
 bossy
 botch
 bough
@@ -606,7 +602,6 @@ ducal
 duchy
 dummy
 dumpy
-dunce
 dusky
 dusty
 duvet
@@ -654,7 +649,6 @@ epoxy
 equal
 equip
 erase
-erect
 erode
 error
 erupt
@@ -688,7 +682,6 @@ false
 fancy
 farce
 fatal
-fatty
 fault
 fauna
 feast
@@ -702,7 +695,6 @@ ferry
 fetal
 fetch
 fetid
-fetus
 fever
 field
 fiend
@@ -880,7 +872,6 @@ grind
 gripe
 grist
 groan
-groin
 groom
 gross
 group
@@ -1109,7 +1100,6 @@ lodge
 lofty
 logic
 loner
-loony
 loopy
 loose
 lorry
@@ -1129,7 +1119,6 @@ lunge
 lupus
 lurch
 lurid
-lusty
 lymph
 lyric
 macaw
@@ -1223,7 +1212,6 @@ mover
 movie
 mower
 mucky
-mucus
 muddy
 mufti
 muggy
@@ -1241,7 +1229,6 @@ myrrh
 nacho
 nadir
 naive
-naked
 nanny
 nasal
 nasty
@@ -1279,7 +1266,6 @@ nylon
 nymph
 oaken
 oasis
-obese
 occur
 ocean
 offal
@@ -1293,7 +1279,6 @@ onion
 onset
 opera
 opine
-opium
 optic
 orbit
 order
@@ -1304,7 +1289,6 @@ ought
 ounce
 outdo
 outer
-ovary
 overt
 ovoid
 owner
@@ -1519,7 +1503,6 @@ reply
 rerun
 reset
 resin
-retch
 retry
 reuse
 revel
@@ -1613,7 +1596,6 @@ scout
 scowl
 scram
 scrap
-screw
 scrip
 scrub
 scuba
@@ -1963,7 +1945,6 @@ thigh
 thing
 think
 third
-thong
 thorn
 three
 throb
@@ -2083,7 +2064,6 @@ upend
 upper
 upset
 urban
-urine
 usage
 usher
 usual

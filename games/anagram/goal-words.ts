@@ -55,8 +55,8 @@ export function goalWordsOf(puzzle: AnagramPuzzle): readonly string[] {
 const derivedGoalWordsByPuzzle = new WeakMap<AnagramPuzzle, readonly string[]>();
 
 /**
- * The lengths the goal words aim for, weighted towards 4-letter words (play-testing, 2027-01-01: 4, 4, 5, 5, 5, 6, 7
- * still made the day hard to finish). Puzzles published before keep the goal words they stored.
+ * The lengths the goal words aim for, weighted towards 4-letter words. Puzzles already published keep the goal words
+ * they stored.
  */
 const GOAL_WORD_LENGTHS = [4, 4, 4, 4, 5, 6, 7] as const;
 

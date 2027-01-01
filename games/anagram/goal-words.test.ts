@@ -27,15 +27,16 @@ describe("goal words for a new puzzle", () => {
     expect(goalWords.map((word) => word.length)).toEqual(goalWords.map((word) => word.length).toSorted());
   });
 
-  it("leans towards 4-letter words: four of 4 letters, two of 5 and one of 6, without the pangram", () => {
+  it("leans towards 4-letter words: four of 4 letters, one of 5, one of 6 and one of 7, without the pangram", () => {
     const goalWords = chooseGoalWords(rainbowPuzzle, NONE);
 
-    expect(goalWords.map((word) => word.length)).toEqual([4, 4, 4, 4, 5, 5, 6]);
+    expect(goalWords.map((word) => word.length)).toEqual([4, 4, 4, 4, 5, 6, 7]);
     expect(goalWords).not.toContain("rainbow");
   });
 
   it("takes the closest length left when a length runs out, so lengths can repeat", () => {
-    // Two 4-letter words, so two of the 4-letter goals are 5-letter words, and the last 5-letter goal a 6-letter word.
+    // Two 4-letter words, so two of the 4-letter goals are 5-letter words, the 5-letter goal takes the last one, and with
+    // no 7-letter word but the pangram, the 7-letter goal takes the second 6-letter word.
     const puzzle = puzzleWith("acelnrt", ["central", "crane", "lace", "lancer", "race", "react", "rental", "trace"]);
 
     expect(chooseGoalWords(puzzle, NONE).map((word) => word.length)).toEqual([4, 4, 5, 5, 5, 6, 6]);
@@ -49,11 +50,19 @@ describe("goal words for a new puzzle", () => {
   });
 
   it("takes a word that isn't another word plus an ending over one that is, within a length", () => {
-    // "racer" is "race" plus "r"; the other two 5-letter words aren't, and there are two 5-letter goals.
-    const puzzle = puzzleWith(
-      "acelnrt",
-      [...centralPuzzle.words.filter((word) => word !== "trace"), "racer"].toSorted(),
-    );
+    // "racer" is "race" plus "r"; "crane" and "react" aren't. Two goals take a 5-letter word: the 5-letter goal, and the
+    // 7-letter goal once the one 6-letter word is taken, as the only 7-letter word is the pangram.
+    const puzzle = puzzleWith("acelnrt", [
+      "acre",
+      "care",
+      "central",
+      "crane",
+      "lace",
+      "race",
+      "racer",
+      "react",
+      "rental",
+    ]);
 
     expect(chooseGoalWords(puzzle, NONE)).not.toContain("racer");
     expect(chooseGoalWords(puzzle, NONE).map((word) => word.length)).toEqual([4, 4, 4, 4, 5, 5, 6]);
@@ -67,7 +76,7 @@ describe("goal words for a new puzzle", () => {
 
     expect(goalWords.filter((word) => heldBack.has(word))).toEqual([]);
     expect(goalWords).toHaveLength(GOAL_WORD_COUNT);
-    expect(goalWords.map((word) => word.length)).toEqual([4, 4, 4, 4, 5, 5, 6]);
+    expect(goalWords.map((word) => word.length)).toEqual([4, 4, 4, 4, 5, 6, 7]);
     expect(goalWords.filter((word) => !usual.includes(word))).toHaveLength(2);
   });
 

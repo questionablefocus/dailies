@@ -4,12 +4,12 @@ Used by the puzzle generators and validators; the Guesswork lists and the Wordsm
 
 | File | Words | What it is |
 |---|---|---|
-| `word-guess-answers.txt` | 2,210 | Guesswork answers: familiar 5-letter base forms (no plurals or past tenses) |
+| `word-guess-answers.txt` | 2,190 | Guesswork answers: familiar 5-letter base forms (no plurals or past tenses) |
 | `word-guess-guesses.txt` | 11,314 | Guesswork valid guesses: a broad 5-letter dictionary, a superset of the answers |
 | `anagram-dictionary.txt` | 39,151 | Wordsmith dictionary: common words of 4+ letters, in US and British spellings |
 | `anagram-bonus-words.txt` | 30,251 | Wordsmith bonus words: valid but less common words of 4+ letters that aren't in the dictionary, accepted when a puzzle's letters make them but never scoring |
 | `excluded.txt` | hand-curated | Never allowed anywhere: words kept out of every list on top of the blocklist (slurs, insults, crude, sexual or bodily words), listed as base words |
-| `excluded-answers.txt` | hand-curated | Allowed as a Guesswork guess, never the day's word: everyday words with a well-known offensive or crude sense ("welsh", "fanny") |
+| `excluded-answers.txt` | hand-curated | Never the day's word, nor a Wordsmith goal word, though still a Guesswork guess (if 5 letters) and a Wordsmith scoring word: everyday words with a well-known offensive or crude sense ("welsh", "fanny"), and sexual, bodily, drug, insulting and violent words ("naked", "urine", "booze", "obese", "arson"), each with its forms |
 | `excluded-bonus-words.txt` | curated | Words kept out of the bonus words, in all their forms, on top of `excluded.txt` and the profanity lists: a snapshot of Wiktionary categories (slurs, sex, the body, drugs, disease, violence, hate, trademarks) among the bonus candidates, and words added by hand |
 | `allowed.txt` | hand-curated | Innocent words the blocklist's inflection rule would otherwise drop ("spices") |
 | `anagram-pool/` | 1,919 puzzles | Wordsmith puzzle pool, built from the dictionary: every 7-letter set with a pangram that makes 20–80 words and a max score of 50–400, with its words and bonus words. `letter-sets.txt` lists the letter sets; `shard-NN.txt` hold 128 puzzles each, one per line (the letter set, its words, `|`, then its bonus words). `never-goal-words.txt` lists the dictionary words never chosen as goal words: each word in `excluded-answers.txt` and its forms with up to two endings ("spankings") |
