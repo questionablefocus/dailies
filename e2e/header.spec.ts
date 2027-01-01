@@ -37,14 +37,36 @@ test("the header's Stats icon is named by a tooltip that keyboard focus shows an
   await expect(page).toHaveURL("/stats");
 });
 
+test("the header's Friends icon, beside Stats, is named by its tooltip and opens Friends", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => "__reactRouterDataRouter" in window);
+  const friends = page.getByRole("link", { name: "Friends" });
+  const tooltip = page.getByRole("tooltip", { name: "Friends" });
+
+  await page.getByRole("link", { name: "Stats" }).focus();
+  await page.keyboard.press("Tab");
+
+  await expect(friends).toBeFocused();
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toBeInViewport({ ratio: 1 });
+
+  await page.keyboard.press("Enter");
+
+  await expect(page).toHaveURL("/friends");
+});
+
 test("the signed-out header's controls share one text size and are at least 44px high", async ({ page }) => {
   await page.goto("/");
   const stats = page.getByRole("link", { name: "Stats" });
+  const friends = page.getByRole("link", { name: "Friends" });
   const signIn = page.getByRole("link", { name: "Sign in", exact: true });
 
   expect(await fontSize(signIn)).toBe(await fontSize(stats));
-  expect((await stats.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-  expect((await signIn.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  expect(await fontSize(friends)).toBe(await fontSize(stats));
+  for (const control of [stats, friends, signIn]) {
+    // oxlint-disable-next-line no-await-in-loop -- one control after another
+    expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
 });
 
 test("Guesswork's Backspace key shows its name in a tooltip on keyboard focus", async ({ page }) => {

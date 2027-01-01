@@ -242,6 +242,32 @@ for (const size of ["small", "large"] as const) {
   });
 }
 
+base(
+  "on a keyboard, each arrow key goes to the nearest number square its way, past symbols and empty squares",
+  async ({ page, isMobile }) => {
+    base.skip(isMobile, "Phones have no physical keyboard");
+    const date = layoutFixtureDates(toCalendarDate(new Date())).large;
+    await openNumberCross(page, `/number-cross/${date}`);
+    expect((await puzzleFor<NumberCrossPuzzle>(page, "number-cross", date)).definition.size).toBe("large");
+    // The Large fixture's rows 7 to 9 read "77 − 67 = 10 · 4 · ·", "· · · · · · = · ·" and "· · · · 1 + 91 = 92":
+    // a loop through all four keys, two of its moves past an empty square.
+    const loop: [key: string, landsOn: Cell][] = [
+      ["ArrowRight", [6, 6]],
+      ["ArrowDown", [8, 6]],
+      ["ArrowLeft", [8, 4]],
+      ["ArrowUp", [6, 4]],
+    ];
+    await square(page, [6, 4]).focus();
+
+    for (const [key, landsOn] of loop) {
+      // oxlint-disable-next-line no-await-in-loop -- one key after another
+      await page.keyboard.press(key);
+      // oxlint-disable-next-line no-await-in-loop -- one key after another
+      await expect(square(page, landsOn)).toBeFocused();
+    }
+  },
+);
+
 test("moves made offline are saved once the browser is back online", async ({ page, context, today }) => {
   const [first] = solvingMoves(today.definition);
   await context.setOffline(true);

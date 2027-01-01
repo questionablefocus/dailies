@@ -1,7 +1,10 @@
 import { pluralise } from "../counts";
 import { isOnPar, type TargetOutcome } from "./outcome";
 
-/** What friends get of a solved Target play: the numbers used and par. No steps. */
+/**
+ * What friends get of a solved Target play: deliberately the whole outcome (solved, the numbers used and par), copied
+ * field by field so nothing else stored with it goes along.
+ */
 export function outcomeForFriends(outcome: TargetOutcome): TargetOutcome {
   return outcome.solved
     ? { solved: true, numbersUsed: outcome.numbersUsed, par: outcome.par }

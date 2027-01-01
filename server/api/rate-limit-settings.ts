@@ -15,7 +15,10 @@ export const RATE_LIMITS = {
   /** Every Friends change by one account, in one bucket (PLAN.md §1.9 "Rate limits"): following is spread out in use. */
   FRIENDS_CHANGES_PER_ACCOUNT: { limit: 10, periodSeconds: 60 },
   FRIENDS_CHANGES_PER_ADDRESS: { limit: 20, periodSeconds: 60 },
-  /** Every Friends page load: room for a class opening the board together behind one address. */
+  /**
+   * Every signed-in Friends page load and friends' results for a puzzle (`GET …/friends`): room for a class opening
+   * the board together behind one address.
+   */
   FRIENDS_READS_PER_ACCOUNT: { limit: 20, periodSeconds: 60 },
   FRIENDS_READS_PER_ADDRESS: { limit: 120, periodSeconds: 60 },
 } as const;

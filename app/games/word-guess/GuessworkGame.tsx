@@ -85,4 +85,5 @@ export const guessworkBundle: GameBundle<"word-guess"> = {
   Rules: GuessworkRules,
   PuzzleStatsDetail: GuessworkPuzzleStats,
   summarizeOutcome,
+  resultsWaitForTheFinish: true,
 };
