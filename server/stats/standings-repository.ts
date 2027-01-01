@@ -1,5 +1,5 @@
 import type { GameSlug } from "../../games/catalog";
-import type { CalendarDate } from "../shared/calendar-date";
+import { type CalendarDate, daysBetween } from "../shared/calendar-date";
 
 /** How many dates `recent_days` holds, ending at `last_date`: enough for any viewer's week. */
 const RECENT_DAYS = 14;
@@ -33,9 +33,8 @@ const ADD_DAY = `
     revision = player_standings.revision + 1,
     updated_at = excluded.updated_at`;
 
-/** A player's standing in a game, as stored. */
-export interface StoredStanding {
-  playerId: string;
+/** A player's standing in a game: the latest date done on its day, the streak ending there and the last 14 days. */
+export interface StandingRow {
   game: GameSlug;
   lastDate: CalendarDate;
   streak: number;
@@ -43,12 +42,58 @@ export interface StoredStanding {
   recentDays: number;
 }
 
-/** The dates among the 14 ending at a standing's `lastDate` that were done on their day, by how many days before it. */
-export function daysBackDone(recentDays: number): number[] {
-  return Array.from({ length: RECENT_DAYS }, (_, daysBack) => daysBack).filter(
-    (daysBack) => (recentDays & (1 << daysBack)) !== 0,
-  );
+/** A player's standing as stored, with the revision every write moves. */
+export interface StoredStanding extends StandingRow {
+  playerId: string;
+  revision: number;
 }
+
+/** A standing a repair writes, over the revision it read, or none if it found the row missing. */
+export interface StandingRepair {
+  standing: StandingRow;
+  revisionRead: number | undefined;
+}
+
+/**
+ * How many of a standing's days from `from` to `to` (inclusive) were done on their day: the set bits of `recentDays`
+ * between those dates' positions, worked out once per standing rather than once per bit.
+ */
+export function daysDoneBetween(standing: StandingRow, from: CalendarDate, to: CalendarDate): number {
+  const newest = Math.max(0, daysBetween(to, standing.lastDate));
+  const oldest = Math.min(RECENT_DAYS - 1, daysBetween(from, standing.lastDate));
+  let done = 0;
+  for (let daysBack = newest; daysBack <= oldest; daysBack += 1) {
+    if ((standing.recentDays & (1 << daysBack)) !== 0) done += 1;
+  }
+  return done;
+}
+
+/**
+ * `recentDays` for days done on their day (sorted, without repeats, ending at the standing's `lastDate`), as the UPSERT
+ * keeps it: bit n for `lastDate` minus n, within 14 days. Only the last 14 days are read, however long the history.
+ */
+export function recentDaysOf(sortedDays: readonly CalendarDate[]): number {
+  const lastDate = sortedDays.at(-1);
+  if (lastDate === undefined) return 0;
+  let recentDays = 0;
+  for (let index = sortedDays.length - 1; index >= 0; index -= 1) {
+    const daysBack = daysBetween(sortedDays[index]!, lastDate);
+    if (daysBack >= RECENT_DAYS) break;
+    recentDays |= 1 << daysBack;
+  }
+  return recentDays;
+}
+
+/** Puts in a repaired standing only if no save has written it since the repair read it (at `?7`). */
+const REPAIR_STANDING = `
+  UPDATE player_standings SET last_date = ?3, streak = ?4, recent_days = ?5, revision = revision + 1, updated_at = ?6
+  WHERE player_id = ?1 AND game = ?2 AND revision = ?7`;
+
+/** Starts a standing from a repair only if it's still missing (a save may have started it since the repair read). */
+const INSERT_REPAIRED_STANDING = `
+  INSERT INTO player_standings (player_id, game, last_date, streak, recent_days, revision, updated_at)
+  VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6)
+  ON CONFLICT (player_id, game) DO NOTHING`;
 
 /** The Stats context's `player_standings` table: each account player's standing in each game. */
 export function createStandingsRepository(db: D1Database) {
@@ -57,21 +102,45 @@ export function createStandingsRepository(db: D1Database) {
       return db.prepare(ADD_DAY).bind(playerId, game, date, at);
     },
 
+    /**
+     * Writes a repair's standings in one batch: each over the revision it read only if that revision hasn't moved,
+     * and each it found missing only if it still is.
+     */
+    async storeRepaired(playerId: string, repairs: readonly StandingRepair[], at: string): Promise<void> {
+      if (repairs.length === 0) return;
+      await db.batch(
+        repairs.map(({ standing: { game, lastDate, streak, recentDays }, revisionRead }) => {
+          const values = [playerId, game, lastDate, streak, recentDays, at];
+          return revisionRead === undefined
+            ? db.prepare(INSERT_REPAIRED_STANDING).bind(...values)
+            : db.prepare(REPAIR_STANDING).bind(...values, revisionRead);
+        }),
+      );
+    },
+
     /** Some players' standings in every game, in one query (the IDs bound as one JSON parameter). */
     async listByPlayers(playerIds: readonly string[]): Promise<StoredStanding[]> {
       const { results } = await db
         .prepare(
-          `SELECT player_id, game, last_date, streak, recent_days FROM player_standings
+          `SELECT player_id, game, last_date, streak, recent_days, revision FROM player_standings
            WHERE player_id IN (SELECT value FROM json_each(?1))`,
         )
         .bind(JSON.stringify(playerIds))
-        .all<{ player_id: string; game: GameSlug; last_date: CalendarDate; streak: number; recent_days: number }>();
+        .all<{
+          player_id: string;
+          game: GameSlug;
+          last_date: CalendarDate;
+          streak: number;
+          recent_days: number;
+          revision: number;
+        }>();
       return results.map((row) => ({
         playerId: row.player_id,
         game: row.game,
         lastDate: row.last_date,
         streak: row.streak,
         recentDays: row.recent_days,
+        revision: row.revision,
       }));
     },
   };
