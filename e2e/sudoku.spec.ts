@@ -1,6 +1,7 @@
-import { expect } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 import { MAX_MOVES } from "../games/sudoku/progress";
+import type { Cell } from "../games/sudoku/puzzle";
 import { difficultyName } from "../games/sudoku/share";
 import { boxOf, flushProgressSave, hidePage, progressSaved } from "./support/daily-puzzle";
 import { howToPlaySeen } from "./support/how-to-play";
@@ -102,6 +103,33 @@ test("notes pencil digits into an empty cell, and stay under a digit placed over
   await expect(cell(page, target!)).toHaveAccessibleName(/^empty, notes 1 7, row /);
 });
 
+test("each note keeps its own place in the cell, 1 top left, 5 in the centre and 9 bottom right", async ({
+  page,
+  today,
+}) => {
+  const [target] = emptyCells(today.definition);
+  await select(page, target!);
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await digitButton(page, 1).click();
+  await digitButton(page, 9).click();
+  const one = await boxOf(noteIn(page, target!, 1));
+  const nine = await boxOf(noteIn(page, target!, 9));
+
+  await digitButton(page, 5).click();
+
+  await expect(cell(page, target!)).toHaveAccessibleName(/^empty, notes 1 5 9, row /);
+  expect(await boxOf(noteIn(page, target!, 1))).toEqual(one);
+  expect(await boxOf(noteIn(page, target!, 9))).toEqual(nine);
+  const cellBox = await boxOf(cell(page, target!));
+  const five = await boxOf(noteIn(page, target!, 5));
+  expect(Math.abs(centreOf(five).x - centreOf(cellBox).x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(centreOf(five).y - centreOf(cellBox).y)).toBeLessThanOrEqual(1);
+  expect(one.x + one.width).toBeLessThanOrEqual(five.x);
+  expect(one.y + one.height).toBeLessThanOrEqual(five.y);
+  expect(five.x + five.width).toBeLessThanOrEqual(nine.x);
+  expect(five.y + five.height).toBeLessThanOrEqual(nine.y);
+});
+
 test("undo takes back the last move, one at a time", async ({ page, today }) => {
   const [first, second] = solvingMoves(today);
   const undo = page.getByRole("button", { name: "Undo" });
@@ -166,8 +194,8 @@ test("the grid is one tab stop, on the selected cell, and arrows outside it leav
   await expect(cell(page, target!)).toBeFocused();
 });
 
-for (const width of [320, 360]) {
-  test(`the grid and number pad fit a ${width} px wide phone, centred, and a message doesn't move them`, async ({
+for (const width of [320, 360, 375]) {
+  test(`the grid and number pad fit a ${width} px wide phone, centred, with every digit inside its square, and a message doesn't move them`, async ({
     page,
     today,
   }) => {
@@ -182,6 +210,8 @@ for (const width of [320, 360]) {
     expect(gridBefore.x).toBeGreaterThanOrEqual(0);
     expect(padBefore.x + padBefore.width).toBeLessThanOrEqual(width);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expectTextInside(cell(page, givenCell(today.definition)));
+    await expectTextInside(digitButton(page, 1));
 
     // The longest message a move can raise, wrapped over two lines on a phone.
     await enter(page, target!, clashingDigit(today, target!));
@@ -258,3 +288,28 @@ test("How to play explains filling in, notes and the keyboard", async ({ page, t
   await expect(dialog).toContainText("each 3×3 box holds every digit once");
   await expect(dialog).toContainText("N turns Notes on and off");
 });
+
+/** A note's digit in a cell, drawn for sight only (the cell's name reads its notes out). */
+function noteIn(page: Page, cellIndex: Cell, digit: number) {
+  return cell(page, cellIndex).getByText(String(digit), { exact: true });
+}
+
+function centreOf(box: { x: number; y: number; width: number; height: number }) {
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** Checks an element's text, glyphs and line spacing, lies within its box, so it isn't cut off or spilling over. */
+async function expectTextInside(element: Locator) {
+  const box = await boxOf(element);
+  const text = await element.evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const { x, y, width, height } = range.getBoundingClientRect();
+    return { x, y, width, height };
+  });
+  expect(text.width).toBeGreaterThan(0);
+  expect(text.x).toBeGreaterThanOrEqual(box.x);
+  expect(text.y).toBeGreaterThanOrEqual(box.y);
+  expect(text.x + text.width).toBeLessThanOrEqual(box.x + box.width);
+  expect(text.y + text.height).toBeLessThanOrEqual(box.y + box.height);
+}

@@ -31,7 +31,7 @@ export function NumberPad({
             key={digit}
             disabled={disabled}
             onClick={() => onDigit(digit)}
-            className={`h-12 rounded-md border-2 text-xl font-semibold tabular-nums disabled:opacity-60 ${
+            className={`h-12 rounded-md border-2 text-2xl font-bold tabular-nums sm:h-14 sm:text-3xl disabled:opacity-60 ${
               notesMode ? "border-sky-300 bg-sky-50 text-sky-800" : "border-stone-300 bg-white text-stone-900"
             }`}
           >

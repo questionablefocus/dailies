@@ -47,7 +47,11 @@ export function Grid({
   useImperativeHandle(ref, () => ({ focus: focusSelected }));
 
   return (
-    <table ref={container} aria-label="Grid" className="mx-auto border-collapse border-2 border-stone-800">
+    <table
+      ref={container}
+      aria-label="Grid"
+      className={`mx-auto border-collapse border-2 border-stone-800 ${CELL_SIZE}`}
+    >
       <tbody>
         {ROWS.map((row) => (
           <tr key={row}>
@@ -109,10 +113,22 @@ function boxEdges(row: number, column: number): string {
 }
 
 /**
- * Every cell is the same square, 36 px, or smaller on a narrow phone so that 9 of them and the 14 px of lines fit the
- * game's column (the game is a size container, so `cqw` is the column's width); 48 px from the `sm` breakpoint.
+ * Every cell is the same square, `--cell` wide: as wide as 9 of them and the 14 px of lines can be in the game's column
+ * (the game is a size container, so `cqw` is the column's width), up to 44 px on a phone and 48 px from the `sm`
+ * breakpoint. Digits and notes are sized from it, so they fill the cell on every screen.
  */
-const SQUARE_SIZE = "size-[min(2.25rem,calc((100cqw_-_16px)/9))] sm:size-12";
+const CELL_SIZE = "[--cell:min(2.75rem,calc((100cqw_-_16px)/9))] sm:[--cell:3rem]";
+
+/** A digit nearly fills its cell's height; notes are as large as three to a row allows, and never under 10 px. */
+const DIGIT_TEXT = "text-[length:calc(var(--cell)*0.75)] leading-none";
+const NOTE_TEXT = "text-[length:max(10px,calc(var(--cell)*0.34))] leading-none";
+
+/** Givens are black and heavy; the player's digits are sky blue and lighter, so the two differ in more than colour. */
+function digitStyle(given: boolean, clashes: boolean): string {
+  const weight = given ? "font-black" : "font-semibold";
+  const colour = clashes ? "text-red-700" : given ? "text-stone-950" : "text-sky-800";
+  return `${weight} ${colour}`;
+}
 
 function CellButton({
   cell,
@@ -136,22 +152,18 @@ function CellButton({
   locked: boolean;
   onSelect: (cell: Cell) => void;
 }) {
-  const digitColour = clashes ? "text-red-700" : given ? "text-stone-900" : "text-sky-800";
   return (
     <GameButton
       {...rovingProps}
       aria-label={cellLabel(cell, given, digit, notes, clashes)}
       disabled={locked}
       onClick={() => onSelect(cell)}
-      className={`relative flex ${SQUARE_SIZE} items-center justify-center tabular-nums outline-offset-[-3px] ${
+      className={`relative flex size-(--cell) items-center justify-center tabular-nums outline-offset-[-3px] ${
         clashes ? "bg-red-100" : HIGHLIGHT_STYLES[highlight]
       } ${highlight === "selected" ? "ring-2 ring-sky-600 ring-inset" : ""}`}
     >
       {digit !== 0 ? (
-        <span
-          aria-hidden="true"
-          className={`text-xl sm:text-2xl ${given ? "font-bold" : "font-medium"} ${digitColour}`}
-        >
+        <span aria-hidden="true" className={`${DIGIT_TEXT} ${digitStyle(given, clashes)}`}>
           {digit}
         </span>
       ) : (
@@ -163,13 +175,16 @@ function CellButton({
 
 const NOTE_DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-/** A cell's notes, each digit in its own place of a 3×3 grid, as players pencil them. */
+/**
+ * A cell's notes, each digit in its own place of a fixed 3×3 grid, as players pencil them: 1 top left, 5 in the centre
+ * and 9 bottom right. The rows and columns are equal thirds whichever notes are there, so a note never moves.
+ */
 function Notes({ notes }: { notes: readonly number[] }) {
   if (notes.length === 0) return null;
   return (
     <span
       aria-hidden="true"
-      className="grid h-full w-full grid-cols-3 p-px text-[10px] leading-none text-stone-600 sm:text-xs"
+      className={`grid size-full grid-cols-3 grid-rows-3 p-px font-semibold text-stone-700 ${NOTE_TEXT}`}
     >
       {NOTE_DIGITS.map((digit) => (
         <span key={digit} className="flex items-center justify-center">
