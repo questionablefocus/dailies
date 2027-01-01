@@ -87,18 +87,20 @@ const CELL_SIZE_VARIABLES = {
   "--gap": GAP,
   "--cell": `min(3.5rem, calc((100cqw - ${GAPS_ACROSS} * var(--gap)) / ${GRID_SIZE + ROW_TARGET_SHARE}), calc((100cqw - ${GAPS_ACROSS} * var(--gap) - ${ROW_TARGET_FLOOR}) / ${GRID_SIZE}))`,
   "--target": `max(calc(var(--cell) * ${ROW_TARGET_SHARE}), ${ROW_TARGET_FLOOR})`,
+  "--digit-text": "min(calc(var(--cell) * 0.8), max(calc(var(--cell) * 0.65), 1.25rem))",
   "--target-text": "min(calc(min(var(--cell), var(--target)) * 0.65), max(calc(var(--cell) * 0.5), 0.875rem))",
   "--tick": "max(calc(var(--cell) * 0.3), 0.625rem)",
+  "--tick-gap": "2px",
   borderSpacing: "var(--gap)",
 } as CSSProperties;
 
 /**
- * A digit is 65% of its cell, and at least 20 px (1.25 rem, so it grows with zoom and a larger default font) up to 0.8
+ * A digit (`--digit-text`) is 65% of its cell, and at least 20 px (1.25 rem, so it grows with zoom and a larger default font) up to 0.8
  * of the cell, where its glyph's box still fits: 23 px on a 320 px phone, 27 px at 375 px and 36 px on a desktop, and
  * 20 px on a 375 px phone zoomed to 150%. A target is half a cell and at least 14 px (`--target-text`), up to 0.65 of
  * the narrower of a cell and the row targets, so two digits fit both its column and the row targets' column.
  */
-const DIGIT_TEXT = "text-[length:min(calc(var(--cell)*0.8),max(calc(var(--cell)*0.65),1.25rem))] leading-none";
+const DIGIT_TEXT = "text-(length:--digit-text) leading-none";
 const TARGET_TEXT = "text-(length:--target-text) leading-none";
 
 /** How a cell is read out to screen readers. */
@@ -160,13 +162,13 @@ function CellButton({
 }
 
 /**
- * Row targets sit beside their row, right-aligned and centred in its height, so the room above the number is what
- * the row leaves. Column targets sit on top of their column, as tall as the number (and the room its glyphs need below
- * it) and a tick above it.
+ * Row targets sit beside their row, right-aligned, with their line ending where the row's digits' lines end, so they
+ * read on the same line; the room above the number, less a small gap, is left for the tick. Column targets sit on top
+ * of their column, as tall as the number (and the room its glyphs need below it), the gap and a tick above it.
  */
 const TARGET_PLACES: Record<"row" | "col", string> = {
-  row: "w-(--target) text-right [--tick-room:calc((var(--cell)_-_var(--target-text))/2)]",
-  col: "h-[calc(var(--target-text)*1.15_+_var(--tick))] pb-[0.15em] text-center align-bottom [--tick-room:var(--tick)]",
+  row: "w-(--target) text-right align-bottom pb-[calc((var(--cell)_-_var(--digit-text))/2)] [--tick-room:calc((var(--cell)_+_var(--digit-text))/2_-_var(--target-text)_-_var(--tick-gap))]",
+  col: "h-[calc(var(--target-text)*1.15_+_var(--tick-gap)_+_var(--tick))] pb-[0.15em] text-center align-bottom [--tick-room:var(--tick)]",
 };
 
 /**

@@ -124,11 +124,12 @@ for (const width of [250, 320, 375, 1280]) {
       await expect(target).toHaveAccessibleName(/, complete$/);
       // oxlint-disable-next-line no-await-in-loop -- one target after the other
       const [number, tick] = await Promise.all([inkBoxOf(target), boxOf(target.locator("svg"))]);
+      const clear = 1;
       const apart =
-        tick.y + tick.height < number.y ||
-        tick.x > number.x + number.width ||
-        number.y + number.height < tick.y ||
-        number.x > tick.x + tick.width;
+        tick.y + tick.height + clear <= number.y ||
+        tick.x >= number.x + number.width + clear ||
+        number.y + number.height + clear <= tick.y ||
+        number.x >= tick.x + tick.width + clear;
       expect(apart, `tick ${JSON.stringify(tick)} against number ${JSON.stringify(number)}`).toBe(true);
     }
   });
