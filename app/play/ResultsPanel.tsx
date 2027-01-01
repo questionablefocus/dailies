@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { GameButton } from "~/components/GameButton";
 
@@ -6,7 +6,9 @@ import type { Loaded } from "./load-once";
 
 /**
  * A panel of results shown once the player's play counts (How everyone did, Friends): its heading, "Loading…", a
- * failure with Try again, or what was loaded. `delayReveal` fades it in after the finish's animation.
+ * failure with Try again, or what was loaded. `delayReveal` fades it in after the finish's animation. A panel shown
+ * later than the others (when its first answer came) gives `othersShownAt`, when they were shown (`performance.now()`),
+ * and takes the time it was late off its fade's delay, so it still fades in with them.
  */
 export function ResultsPanel<T>({
   headingId,
@@ -15,6 +17,7 @@ export function ResultsPanel<T>({
   delayReveal,
   loaded,
   tryAgain,
+  othersShownAt,
   children,
 }: {
   headingId: string;
@@ -23,12 +26,17 @@ export function ResultsPanel<T>({
   delayReveal: boolean;
   loaded: Loaded<T>;
   tryAgain: () => void;
+  othersShownAt?: number;
   children: (value: T) => ReactNode;
 }) {
+  const [lateByMs] = useState(() => (othersShownAt === undefined ? 0 : performance.now() - othersShownAt));
   return (
     <section
       aria-labelledby={headingId}
       className={`mt-6 rounded-lg border border-stone-200 bg-white p-4${delayReveal ? " motion-safe:animate-results-in" : ""}`}
+      style={
+        delayReveal && lateByMs > 0 ? { animationDelay: `calc(var(--results-in-delay) - ${lateByMs}ms)` } : undefined
+      }
     >
       <h2 id={headingId} className="text-lg font-semibold">
         {title}

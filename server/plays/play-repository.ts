@@ -245,11 +245,16 @@ export function createPlayRepository(db: D1Database) {
 
   /**
    * Runs a play write, and `alongside` in order straight after it, in one batch (a transaction), so they land together
-   * or not at all. True when the play write changed a row.
+   * or not at all. True when the play write changed a row. Throws when `alongside` broke the chain rule
+   * (`StatementsAfterPlayWrite`): every statement must change a row exactly when the play write did.
    */
   async function writeChangedRow(write: D1PreparedStatement, alongside: readonly D1PreparedStatement[]) {
-    const [result] = await db.batch([write, ...alongside]);
-    return result !== undefined && result.meta.changes > 0;
+    const [result, ...after] = await db.batch([write, ...alongside]);
+    const wroteThePlay = result !== undefined && result.meta.changes > 0;
+    if (after.some((statement) => statement.meta.changes > 0 !== wroteThePlay)) {
+      throw new Error(`A statement after a play write ${wroteThePlay ? "changed nothing" : "ran without it"}`);
+    }
+    return wroteThePlay;
   }
 }
 

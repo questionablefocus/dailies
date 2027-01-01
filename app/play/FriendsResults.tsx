@@ -13,10 +13,10 @@ type SummarizeOutcome<G extends GameSlug> = GameBundle<G>["summarizeOutcome"];
 
 /**
  * The people the player follows and how they did on the puzzle, below How everyone did: for someone signed in, once
- * their play counts (`OnceYourPlayCounts`), asked for once. Nothing shows until the answer comes (unless the panel
- * fades in after the finish's animation, when it's there from the start, hidden until then, so it fades in with How
- * everyone did), and nothing at all when there's nothing to show yet; a failure, a 429 included, shows Try again
- * rather than asking again by itself, as every ask spends the account's Friends reads.
+ * their play counts (`OnceYourPlayCounts`), asked for once. The panel shows nothing until the first answer comes, and
+ * nothing at all when there's nothing to show yet, so it never shows "Loading…" and then vanishes. After a fresh
+ * finish it still fades in with How everyone did, taking the time its answer took off its fade's delay. A failure, a
+ * 429 included, shows Try again rather than asking again by itself, as every ask spends the account's Friends reads.
  */
 export function FriendsResults<G extends GameSlug>({
   game,
@@ -31,9 +31,13 @@ export function FriendsResults<G extends GameSlug>({
 }) {
   const load = useCallback((signal: AbortSignal) => fetchFriendsResults(game, date, signal), [game, date]);
   const { loaded, tryAgain } = useLoadOnce(load);
-  const [answered, setAnswered] = useState(false);
-  if (!answered && loaded.status !== "loading") setAnswered(true);
-  const shown = panelShowing(loaded, { showLoading: answered || delayReveal });
+  const [shownWithHowEveryoneDidAt] = useState(() => performance.now());
+  const [retried, setRetried] = useState(false);
+  const retry = useCallback(() => {
+    setRetried(true);
+    tryAgain();
+  }, [tryAgain]);
+  const shown = panelShowing(loaded, { showLoading: retried });
   if (shown === null) return null;
   return (
     <ResultsPanel
@@ -42,7 +46,8 @@ export function FriendsResults<G extends GameSlug>({
       failedText="Couldn't load how your friends did."
       delayReveal={delayReveal}
       loaded={shown}
-      tryAgain={tryAgain}
+      tryAgain={retry}
+      othersShownAt={shownWithHowEveryoneDidAt}
     >
       {(friends) => <FriendsList friends={friends} summarizeOutcome={summarizeOutcome} />}
     </ResultsPanel>
@@ -51,8 +56,7 @@ export function FriendsResults<G extends GameSlug>({
 
 /**
  * What the panel shows of a load, or null for no panel: when there's nothing to show, and while an ask is on its way
- * unless `showLoading` (after an answer, as on Try again, or while the panel is still hidden by its fade's delay), so a
- * "nothing yet" never flashes a panel up.
+ * unless `showLoading` (on Try again, when the panel is already showing the failure).
  */
 function panelShowing<T>(loaded: Loaded<T | null>, { showLoading }: { showLoading: boolean }): Loaded<T> | null {
   if (loaded.status === "loading") return showLoading ? loaded : null;

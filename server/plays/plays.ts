@@ -63,13 +63,19 @@ export interface SaveProgressOptions {
 
 export type SaveRejection = ProgressRejection | "conflict";
 
-/** A save that writes a play, as Plays tells other contexts about it. */
+/** A save about to write a play, as Plays tells other contexts about it. */
 export type PlayChange = PlayChangeOf<GameSlug>;
 
+/** A play of game `G` as other contexts see it change: its outcome, and whether it counted on the puzzle's day. */
+interface PlayStateOf<G extends GameSlug> {
+  outcome: OutcomeOf<G>;
+  onTheDay: boolean;
+}
+
 /**
- * A save writing a play of one of the games in `G`, discriminated by `game`: its outcome and whether it counted on the
- * puzzle's day, before and after. Either can change without the other: `on_the_day` turns on when a play that already
- * counts is saved again on the puzzle's own local date.
+ * A save about to write a play of one of the games in `G`, discriminated by `game`: the play before (none for a new
+ * play) and after. Either part can change without the other: `onTheDay` turns on when a play that already counts is
+ * saved again on the puzzle's own local date.
  */
 type PlayChangeOf<Games extends GameSlug> = {
   [G in Games]: {
@@ -77,11 +83,8 @@ type PlayChangeOf<Games extends GameSlug> = {
     puzzleId: string;
     game: G;
     puzzleDate: CalendarDate;
-    /** The outcome before the save, or undefined for a new play. */
-    before: OutcomeOf<G> | undefined;
-    after: OutcomeOf<G>;
-    onTheDayBefore: boolean;
-    onTheDayAfter: boolean;
+    before: PlayStateOf<G> | undefined;
+    after: PlayStateOf<G>;
     /** When the save happened, as an ISO timestamp. */
     savedAt: string;
   };
@@ -91,11 +94,17 @@ type PlayChangeOf<Games extends GameSlug> = {
  * Statements other contexts write in the same D1 batch as a play, in order, straight after the play write, so none can
  * drift from it. The play write may change nothing (a concurrent save got there first), so each statement must take
  * effect only when the statement before it changed a row (`WHERE changes() > 0`), and must change a row whenever it
- * does take effect, so the chain holds from the play write down.
+ * does take effect, so the chain holds from the play write down. The play repository checks this on every batch and
+ * throws when it breaks. So no statement in the chain may be a plain SELECT (it leaves `changes()` as it was), and an
+ * UPSERT's `DO UPDATE` may not have a WHERE (it could change nothing when it runs).
  */
 export type StatementsAfterPlayWrite = readonly D1PreparedStatement[];
 
-/** What other contexts write when a save writes a play: nothing, or statements chained after the play write. */
+/**
+ * What other contexts write alongside a save: nothing, or statements chained after the play write. It's asked before
+ * the write, so it also hears saves that then lose a race and write nothing: it must act only through the statements
+ * it returns, which the chain then skips.
+ */
 export type WriteOnPlayChange = (change: PlayChange) => StatementsAfterPlayWrite;
 
 export type SaveResult =
@@ -107,8 +116,8 @@ export type SaveResult =
 
 /**
  * Plays application service: a player's progress and outcome on a puzzle. `writeOnPlayChange`, Plays' one port for
- * other contexts' writes, lets them (Stats) write alongside every save that writes a play without Plays knowing about
- * them.
+ * other contexts' writes, lets them (Stats) write alongside every save that writes a play, in the same batch, without
+ * Plays knowing about them.
  */
 export function createPlays(db: D1Database, { writeOnPlayChange }: { writeOnPlayChange: WriteOnPlayChange }) {
   const repository = createPlayRepository(db);
@@ -269,17 +278,15 @@ function normalizePlay<G extends GameSlug>(puzzle: { game: G; definition: unknow
   return { ...stored, game: puzzle.game, progress, outcome, status };
 }
 
-/** What a save that writes `saved` changes, with the outcomes read by the game's rules. */
+/** What a save about to write `saved` changes, with the outcomes read by the game's rules. */
 function playChangeOf<G extends GameSlug>(game: G, stored: Play | undefined, saved: Play): PlayChangeOf<G> {
   return {
     playerId: saved.playerId,
     puzzleId: saved.puzzleId,
     game,
     puzzleDate: saved.puzzleDate,
-    before: stored && outcomeOf(game, stored.outcome),
-    after: outcomeOf(game, saved.outcome),
-    onTheDayBefore: stored?.onTheDay ?? false,
-    onTheDayAfter: saved.onTheDay,
+    before: stored && { outcome: outcomeOf(game, stored.outcome), onTheDay: stored.onTheDay },
+    after: { outcome: outcomeOf(game, saved.outcome), onTheDay: saved.onTheDay },
     savedAt: saved.updatedAt,
   };
 }

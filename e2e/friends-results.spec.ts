@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Response } from "@playwright/test";
 
 import type { NumberCrossPuzzle } from "../games/number-cross/puzzle";
 import type { PublicTargetPuzzle } from "../games/target/puzzle";
@@ -25,6 +25,8 @@ declare global {
   interface Window {
     /** When each results panel's fade began, by its heading's ID, from `recordWhenResultsFadeIn`. */
     resultsFadedInAt: Record<string, number>;
+    /** Whether the Friends panel has appeared on the page at all, from `sessionEndsMidVisit`. */
+    friendsPanelShown: boolean;
   }
 }
 
@@ -138,20 +140,54 @@ test("on a 375px phone, a long result goes under the friend's name rather than c
   await theirPhone.close();
 });
 
-test("a session that ended since the page loaded shows no Friends panel, and no Try again that can't work", async ({
-  page,
-}) => {
-  await signInFromTheHeader(page, newEmail());
+/**
+ * Answers `page`'s asks for friends' results with a 401, as after the session ended in another tab, and records in
+ * `window.friendsPanelShown` whether the Friends panel ever appears, even for a moment.
+ */
+async function sessionEndsMidVisit(page: Page) {
   await page.route("**/api/v1/games/*/puzzles/*/friends", (route) =>
     route.fulfill({ status: 401, json: { error: "sign_in_required" } }),
   );
+  await page.addInitScript(() => {
+    window.friendsPanelShown = false;
+    new MutationObserver(() => {
+      if (document.getElementById("friends-results")) window.friendsPanelShown = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
+}
+
+/** Waits until the page has had its friends' results answered and drawn whatever it draws for the answer. */
+async function friendsAnswerHandled(page: Page, answered: Promise<Response>) {
+  await (await answered).finished();
+  await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+}
+
+test("a session that ended since the page loaded shows no Friends panel on a finished puzzle", async ({ page }) => {
+  await signInFromTheHeader(page, newEmail());
+  await sessionEndsMidVisit(page);
   const friendsAnswered = page.waitForResponse((response) => response.url().endsWith("/friends"));
 
   await solveTodaysGuessworkAndOpenIt(page);
-  await friendsAnswered;
+  await friendsAnswerHandled(page, friendsAnswered);
 
   await expect(page.getByRole("region", { name: "How everyone did" })).toBeVisible();
-  await expect(friendsPanel(page)).toBeHidden();
+  expect(await page.evaluate(() => window.friendsPanelShown)).toBe(false);
+});
+
+test("a session that ended since the page loaded shows no Friends panel, not even for a moment, on a fresh finish", async ({
+  page,
+}) => {
+  await signInFromTheHeader(page, newEmail());
+  await sessionEndsMidVisit(page);
+  await openGuesswork(page);
+  const today = await todaysGuesswork(page);
+  const friendsAnswered = page.waitForResponse((response) => response.url().endsWith("/friends"));
+
+  await guess(page, today.answer);
+  await friendsAnswerHandled(page, friendsAnswered);
+
+  await expect(page.getByRole("region", { name: "How everyone did" })).toBeAttached();
+  expect(await page.evaluate(() => window.friendsPanelShown)).toBe(false);
 });
 
 test("a fresh Guesswork finish fades Friends in together with How everyone did, and a reload shows both at once", async ({

@@ -7,9 +7,9 @@ import { type CountInto, PUZZLE_TALLY_VERSION, type PuzzleTally, tallyCountedBy 
 
 /**
  * Everyone's stats for each puzzle, kept as a tally per puzzle (the `puzzle_stats` projection) so reading them reads
- * one row. Plays hands every save that writes a play to `writeOnPlayChange`, which adds an outcome's change to the
- * puzzle's tally in the same batch as the play. A tally that can't be trusted (none yet, one a save started, or one
- * kept under older tally rules) is rebuilt from every play of the puzzle when it is read.
+ * one row. Every save that writes a play adds its outcome's change to the puzzle's tally in the same batch
+ * (`tallyStatementsFor`, through Stats' `writeOnPlayChange`). A tally that can't be trusted (none yet, one a save
+ * started, or one kept under older tally rules) is rebuilt from every play of the puzzle when it is read.
  */
 export function createPuzzleStatsProjection(db: D1Database) {
   const repository = createPuzzleStatsRepository(db);
@@ -17,12 +17,12 @@ export function createPuzzleStatsProjection(db: D1Database) {
   return {
     /**
      * The statement adding a play's outcome change to its puzzle's tally, or none if the tally stays the same. The
-     * tally's UPSERT runs only if the play write changed a row, and then always changes one itself.
+     * tally's UPSERT runs only if the statement before it changed a row, and then always changes one itself.
      */
-    writeOnPlayChange(change: PlayChange): StatementsAfterPlayWrite {
+    tallyStatementsFor(change: PlayChange): StatementsAfterPlayWrite {
       const difference = tallyCountedBy((count) => {
-        if (change.before !== undefined) countPlay(change.game, change.before, (key, amount) => count(key, -amount));
-        countPlay(change.game, change.after, count);
+        if (change.before) countPlay(change.game, change.before.outcome, (key, amount) => count(key, -amount));
+        countPlay(change.game, change.after.outcome, count);
       });
       if (Object.keys(difference).length === 0) return [];
       const puzzle = { id: change.puzzleId, game: change.game };

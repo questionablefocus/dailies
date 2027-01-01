@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* How long results wait for Guesswork's last row to flip; a panel shown later takes off the time it was late. */
+:root {
+  --results-in-delay: 1100ms;
+}
+
 @theme {
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
@@ -12,7 +17,7 @@
    * How everyone did (Guesswork fresh finish only): fades in once Guesswork's last row has finished flipping (about a
    * second), so the stats never give the reveal away first. `backwards` keeps it hidden until then.
    */
-  --animate-results-in: results-in 300ms ease-out 1100ms backwards;
+  --animate-results-in: results-in 300ms ease-out var(--results-in-delay) backwards;
   /* Wordsmith: a single celebratory hop for a pangram, rather than bouncing forever. */
   --animate-pangram-pop: pangram-pop 500ms ease-out;
 
