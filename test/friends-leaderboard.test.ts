@@ -160,7 +160,7 @@ describe("your own row", () => {
   });
 
   it("shows a long streak behind a day after your today as the 12 days its record holds", async () => {
-    // 16 days up to yesterday (the 20th is today, not done yet), then the 22nd from a device further east.
+    // 16 days up to yesterday (the 21st is today, not done yet), then the 22nd from a device further east.
     const sixteenDays = Array.from({ length: 16 }, (_, index) => 4 + index);
 
     expect(await yourStreaks("ahead-of-a-long-streak", [...sixteenDays, 21], 20)).toEqual({

@@ -30,7 +30,10 @@ export async function answerListChange<List extends object>(change: FriendsListC
   return data<Page>({ ...list, answer: change.answer }, change.answer.isProblem ? 400 : 200);
 }
 
-/** A page asking for the name friends see: with the name kept, and why the last try didn't start Friends, if it didn't. */
+/**
+ * A page asking for the name friends see: with the name kept, and why the last try didn't start Friends, if it
+ * didn't.
+ */
 export type NameStepPage = { view: "name-step"; name: string; problem?: string; answer?: ChangeAnswer };
 
 /** The name step again after a start that didn't start Friends (400): the name refused, or starting again too soon. */

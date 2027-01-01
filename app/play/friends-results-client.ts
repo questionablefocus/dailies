@@ -6,8 +6,8 @@ import type { CalendarDate } from "../../server/shared/calendar-date";
  * The people the signed-in player follows and their results for a puzzle, from
  * `GET /api/v1/games/:game/puzzles/:date/friends` (or, following nobody, the player's own code), or null when there's
  * nothing to show yet: the server doesn't have the player's finished play (`403 finish_first`), or the session has
- * ended since the page loaded (`401`, which Try again couldn't mend). Throws when the results can't be loaded, a 429 included: each ask spends the account's
- * Friends reads, so nothing here asks again by itself.
+ * ended since the page loaded (`401`, which Try again couldn't mend). Throws when the results can't be loaded, a 429
+ * included: each ask spends the account's Friends reads, so nothing here asks again by itself.
  */
 export async function fetchFriendsResults<G extends GameSlug>(
   game: G,
