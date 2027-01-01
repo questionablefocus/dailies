@@ -70,9 +70,11 @@ export function Grid({
   );
 }
 
-/** The gap between squares, and the 22 px (1.375 rem) a two-digit target needs at its smallest. */
+/** The gap between squares, across and down. */
 const GAP = "2px";
+/** How wide the row targets' column is, as a share of a cell. */
 const ROW_TARGET_SHARE = 0.75;
+/** The narrowest the row targets' column gets: 22 px, what a two-digit target needs at its smallest. */
 const ROW_TARGET_FLOOR = "1.375rem";
 /** Border spacing puts a gap before each column (the row targets, then the cells) and one after the last. */
 const GAPS_ACROSS = GRID_SIZE + 2;
@@ -154,7 +156,7 @@ function CellButton({
       aria-label={cellLabel(digit, cell, state)}
       disabled={locked}
       onClick={() => onTap(cell)}
-      className={`size-(--cell) ${DIGIT_TEXT} tabular-nums ${CELL_STYLES[state]}`}
+      className={`block size-(--cell) ${DIGIT_TEXT} tabular-nums ${CELL_STYLES[state]}`}
     >
       {digit}
     </GameButton>

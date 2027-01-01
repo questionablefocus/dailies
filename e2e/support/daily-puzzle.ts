@@ -219,7 +219,8 @@ export async function inkSizeOf(element: Locator): Promise<{ width: number; heig
 
 /**
  * Where an element's own text (its first text node, leaving out any child such as a badge) is inked on the page: its
- * glyphs' outlines, without line spacing, in CSS px.
+ * glyphs' outlines, without line spacing, in CSS px. Approximate to about a pixel: the canvas that measures the ink
+ * can't apply `font-variant-numeric` (such as tabular figures) or letter spacing, so allow a pixel's slack.
  */
 export async function inkBoxOf(element: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
   return element.evaluate((node) => {
@@ -241,24 +242,35 @@ export async function inkBoxOf(element: Locator): Promise<{ x: number; y: number
   });
 }
 
-/** The WCAG contrast ratio between an element's text colour and its background colour. */
+/**
+ * The WCAG contrast ratio between an element's text colour and its own background colour, which must be opaque: it
+ * throws for a transparent or translucent background (what shows through isn't measured), and it ignores background
+ * images.
+ */
 export async function contrastOf(element: Locator): Promise<number> {
-  return element.evaluate((node) => {
+  const ratio = await element.evaluate((node) => {
     const { color, backgroundColor } = getComputedStyle(node);
     const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
     const luminance = (cssColour: string) => {
       context.clearRect(0, 0, 1, 1);
       context.fillStyle = cssColour;
       context.fillRect(0, 0, 1, 1);
-      const [red, green, blue] = [...context.getImageData(0, 0, 1, 1).data].map((channel) => {
+      const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
+      const [r, g, b] = [red!, green!, blue!].map((channel) => {
         const value = channel / 255;
         return value <= 0.040_45 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
       });
-      return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+      return { luminance: 0.2126 * r! + 0.7152 * g! + 0.0722 * b!, opaque: alpha === 255 };
     };
-    const [darker, lighter] = [luminance(color), luminance(backgroundColor)].toSorted((a, b) => a - b);
+    const background = luminance(backgroundColor);
+    if (!background.opaque) return { backgroundColor };
+    const [darker, lighter] = [luminance(color).luminance, background.luminance].toSorted((a, b) => a - b);
     return (lighter! + 0.05) / (darker! + 0.05);
   });
+  if (typeof ratio !== "number") {
+    throw new Error(`contrastOf needs an opaque background, but the element's is ${ratio.backgroundColor}`);
+  }
+  return ratio;
 }
 
 /** Checks the Share button sits in the middle of the page's main column, to within a pixel. */

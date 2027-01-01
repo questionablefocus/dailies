@@ -72,7 +72,7 @@ base("each row's target is on its left and each column's above it", async ({ pag
 
 // 250 px is a 375 px phone zoomed to 150%.
 for (const width of [250, 320, 360, 375]) {
-  test(`the grid fits a ${width} px wide phone, centred, with every number inside its square, and stays put as lines are completed`, async ({
+  test(`the grid fits a ${width} px wide phone, centred, with a digit and two-digit targets inside their squares, and stays put as lines are completed`, async ({
     page,
     today,
   }) => {
@@ -109,6 +109,33 @@ for (const { width, digitAtLeast, targetAtLeast } of [
     await expect(cell(page, [3, 3])).toHaveCSS("font-weight", "700");
     expect(await fontSizeOf(rowTarget(page, 3))).toBeGreaterThanOrEqual(targetAtLeast);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+// A larger default font (24 px, as a player with poorer eyesight might set) grows the text, but rows stay a cell tall.
+for (const width of [250, 320]) {
+  test(`with a 24 px default font at ${width} px, rows are one cell tall, row targets sit on their row's line, and the grid fits`, async ({
+    page,
+    today,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addStyleTag({ content: "html { font-size: 24px; }" });
+    const { row, column } = twoDigitLines(today.definition);
+    const lastCell = cell(page, [row.index, 6]);
+
+    const [target, cellBox] = await Promise.all([boxOf(rowTarget(page, row.index)), boxOf(lastCell)]);
+    expect(Math.abs(target.height - cellBox.height)).toBeLessThanOrEqual(0.5);
+    const [targetInk, digitInk] = await Promise.all([inkBoxOf(rowTarget(page, row.index)), inkBoxOf(lastCell)]);
+    expect(Math.abs(targetInk.y + targetInk.height - (digitInk.y + digitInk.height))).toBeLessThanOrEqual(1);
+    const [grid, main] = await Promise.all([
+      boxOf(page.getByRole("table", { name: "Grid" })),
+      boxOf(page.getByRole("main")),
+    ]);
+    expect(grid.x).toBeGreaterThanOrEqual(main.x);
+    expect(grid.x + grid.width).toBeLessThanOrEqual(main.x + main.width);
+    await expectTextInside(cell(page, [3, 3]));
+    await expectTextInside(rowTarget(page, row.index));
+    await expectTextInside(columnTarget(page, column.index));
   });
 }
 
