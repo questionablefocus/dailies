@@ -47,12 +47,12 @@ export async function action({ request, context }: Route.ActionArgs) {
   const typedName = String(form.get("name") ?? "");
   const person = String(form.get("person") ?? "");
   const { social } = createServices(env);
-  const page = { request, social, accountId };
+  const asker = { request, social, accountId };
   const change = changeAsked(
     {
-      rename: () => settingsChanged(page, social.rename(accountId, typedName), refusedName(typedName)),
-      "new-code": () => settingsChanged(page, social.newCode(accountId, new Date())),
-      unblock: () => settingsChanged(page, social.unblock(accountId, person)),
+      rename: () => settingsChanged(asker, social.rename(accountId, typedName), refusedName(typedName)),
+      "new-code": () => settingsChanged(asker, social.newCode(accountId, new Date())),
+      unblock: () => settingsChanged(asker, social.unblock(accountId, person)),
       leave: () => leave(social, accountId),
     },
     form.get("intent"),

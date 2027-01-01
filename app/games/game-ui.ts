@@ -3,6 +3,7 @@ import type { ComponentType } from "react";
 import type { GameSlug } from "../../games/catalog";
 import type { ProgressRules } from "../../games/game-rules";
 import type { OutcomeOf, ProgressOf, PublicPuzzleOf } from "../../games/rules";
+import type { FriendsOutcomeOf } from "../../games/summaries";
 import type { PlayerGameStatsOf, PuzzleStatsOf } from "../../server/stats/stats";
 
 /** What a game's component gets on its daily puzzle page. */
@@ -65,9 +66,9 @@ export interface GameBundle<G extends GameSlug> {
   PuzzleStatsDetail: PuzzleStatsDetail<G>;
   /**
    * A finished play as friends see it ("Solved in 4", "Done · Wordy · 23 words"): the game's `summarizeOutcome` from
-   * `games/<game>/summary.ts`, so the Friends panel never branches on the game. Only ever asked for a finished play
-   * (`rules.isFinished`): the server sends an outcome only once its play is finished, and the panel says "Playing"
-   * otherwise.
+   * `games/<game>/summary.ts`, so the Friends panel never branches on the game. It reads only what friends get of a
+   * play (the game's `outcomeForFriends`), which the server sends only once the play is finished (`rules.isFinished`,
+   * as `status: "finished"`); the panel says "Playing" otherwise.
    */
-  summarizeOutcome: (outcome: OutcomeOf<G>) => string;
+  summarizeOutcome: (outcome: FriendsOutcomeOf<G>) => string;
 }

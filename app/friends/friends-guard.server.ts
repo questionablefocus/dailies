@@ -5,10 +5,11 @@ import { createContext, type MiddlewareFunction, type RouterContextProvider } fr
 import {
   type AccountLimits,
   friendsChangeLimits,
+  friendsReadCountsAddress,
   friendsReadLimits,
   waitBeforeAllowed,
 } from "../../server/api/rate-limits";
-import { isAskedForByAnotherSite, isFromThisSite } from "../../server/api/same-origin";
+import { isFromThisSite } from "../../server/api/same-origin";
 import { sessionContext } from "../auth/session-context";
 import { pageRefusal } from "../components/ErrorPage";
 
@@ -59,7 +60,7 @@ const guardFriendsRequests: MiddlewareFunction<Response> = async ({ request, con
   }
   // Only reads another site asks for are spared the address limit: a change's Sec-Fetch-Site could be forged by a script.
   const wait = await waitBeforeAllowed(request, KINDS[kind].limits(env), session?.accountId, {
-    countAddress: kind === "change" || !isAskedForByAnotherSite(request),
+    countAddress: kind === "change" || friendsReadCountsAddress(request),
   });
   if (wait !== undefined) {
     notes.retryAfterSeconds = wait;

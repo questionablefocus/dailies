@@ -1,9 +1,8 @@
 import { gameBySlug } from "../catalog";
 import { pluralise } from "../counts";
-import { hasReachedMilestone, SCORING_MILESTONES } from "./milestones";
+import { hasReachedMilestone, milestoneAndWords, SCORING_MILESTONES } from "./milestones";
 import { type AnagramOutcome, isDone } from "./outcome";
 import { GOAL_WORD_COUNT } from "./puzzle";
-import { milestoneAndWords } from "./summary";
 
 const GAME_NAME = gameBySlug.anagram.name;
 const REACHED_SEGMENT = "🟨";
