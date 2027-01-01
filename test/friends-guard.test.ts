@@ -57,10 +57,15 @@ describe("Friends, signed out", () => {
 });
 
 describe("the guard on every Friends page", () => {
-  it("keeps Friends pages out of every cache", async () => {
+  it("keeps Friends pages out of every cache, and out of any other page's frames", async () => {
     const response = await (await signedIn()).request("/friends");
+    const inviteLink = await new Browser().request("/friends/add/ABCDE");
 
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect([response, inviteLink].map((each) => each.headers.get("Content-Security-Policy"))).toEqual([
+      "frame-ancestors 'none'",
+      "frame-ancestors 'none'",
+    ]);
   });
 
   it("lets a change from the site's own pages through to the page", async () => {

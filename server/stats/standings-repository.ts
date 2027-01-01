@@ -78,7 +78,8 @@ export function isDoneDaysBack(standing: StandingRow, daysBack: number): boolean
  * done, counted through the 14 days: exact when the run ends within them, whatever the stored streak says (a day that
  * arrived late sets its bit but leaves the streak). A run that reaches the 14th day may be longer than 14 days can
  * show: then it's the stored streak less the days after it, if that's more. Behind a day dated after it, the stored
- * streak no longer covers it, so such a run shows as at most 12 or 13 days.
+ * streak no longer covers it, so such a run shows as at most 11 to 13 days (as the later day is 2 days ahead or 1,
+ * and today is done or not).
  */
 export function streakEndingDaysBack(standing: StandingRow, daysBack: number): number {
   let run = 0;

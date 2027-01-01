@@ -11,6 +11,7 @@ export default [
       route("following", "routes/friends.following.tsx"),
       route("followers", "routes/friends.followers.tsx"),
       route("settings", "routes/friends.settings.tsx"),
+      route("add/:code", "routes/friends.add.$code.tsx"),
     ]),
     route("archive/:game/:month?", "routes/archive.game.tsx"),
   ]),

@@ -90,7 +90,7 @@ export function WordsmithGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
       <GoalWords goalWords={goalWords} foundWords={progress.foundWords} goalWordsFound={outcome.goalWordsFound} />
       <FoundWordsList words={progress.foundWords} />
       <BonusWordsList words={progress.bonusWords} />
-      <ShareButton result={shareText(puzzleNumber, outcome)} url={puzzleUrl} />
+      <ShareButton text={shareText(puzzleNumber, outcome)} url={puzzleUrl} />
     </div>
   );
 }

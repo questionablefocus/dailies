@@ -61,7 +61,7 @@ describe("friends' results for a puzzle", () => {
     expect(whilePlaying.status).toBe(403);
     expect(onceSolved.status).toBe(200);
     expect(onceSolved.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(await onceSolved.json()).toEqual({ friends: [] });
+    expect(await onceSolved.json()).toEqual({ friends: [], yourCode: alex.code });
   });
 
   it("list only the people you follow: finished first, then playing, then not played, by name within each", async () => {

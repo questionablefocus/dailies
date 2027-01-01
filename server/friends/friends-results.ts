@@ -21,15 +21,22 @@ export interface FriendResultOf<G extends GameSlug> {
   play: FriendPlayOf<G> | null;
 }
 
-/** What an account may see of friends' results for a puzzle: them, or nothing until its own play is done. */
-export type FriendsResultsOf<G extends GameSlug> = { friends: FriendResultOf<G>[] } | { refusal: "finish_first" };
+/**
+ * What an account may see of friends' results for a puzzle: them, or nothing until its own play is done. Following
+ * nobody, it gets its own friend code instead, for the panel's "Invite a friend".
+ */
+export type FriendsResultsOf<G extends GameSlug> =
+  | { friends: FriendResultOf<G>[] }
+  | { friends: []; yourCode: string }
+  | { refusal: "finish_first" };
 
 const ORDER_OF_PLAYS = { finished: 0, in_progress: 1, none: 2 } as const;
 
 /**
  * The people an account follows and their plays of one puzzle, once the account's own play of it is done (PLAN.md
  * §1.9's spoiler rule): finished first, then in progress, then none, by name within each. Reads the account's play,
- * then the follows with their profiles, then their plays in one query (none when it follows nobody).
+ * then the follows with their profiles, then their plays in one query (or, when it follows nobody, its own profile
+ * for its code).
  */
 export async function friendsResultsFor<G extends GameSlug>(
   services: Pick<Services, "social" | "plays">,
@@ -43,7 +50,10 @@ export async function friendsResultsFor<G extends GameSlug>(
     person,
     playerId: accountPlayerId(friend),
   }));
-  if (followed.length === 0) return { friends: [] };
+  if (followed.length === 0) {
+    const profile = await services.social.profileOf(accountId);
+    return profile ? { friends: [], yourCode: profile.friendCode } : { friends: [] };
+  }
 
   const plays = await services.plays.listForPuzzleByPlayers(
     puzzle,

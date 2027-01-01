@@ -5,10 +5,11 @@ import { findGame } from "../../games/catalog";
 import { type Board, type BoardView, boardFor } from "../../server/friends/leaderboard";
 import { playerTimeZone, playerToday } from "../../server/players/local-date";
 import { createServices } from "../../server/services";
-import { nameToShowBack, suggestedDisplayName } from "../../server/social/display-name";
+import { suggestedDisplayName } from "../../server/social/display-name";
 import { MOST_TYPED_CODE_LENGTH } from "../../server/social/friend-codes";
-import type { ChangeAnswer, FollowedAccount, FriendProfile } from "../../server/social/social";
+import type { FollowedAccount, FriendProfile } from "../../server/social/social";
 import { AddAFriend, type FollowAnswerShown } from "../friends/AddAFriend";
+import { nameStepAfter, nameStepFirst, type NameStepPage } from "../friends/friends-changes.server";
 import { accountMakingTheChange, refuseUnknownFriendsChange } from "../friends/friends-guard.server";
 import { friendsVisitor, type SignedOutPage } from "../friends/friends-visitor.server";
 import { FriendsSignedOut } from "../friends/FriendsSignedOut";
@@ -27,7 +28,7 @@ export const shouldRevalidate = noReloadAfterAChange;
 /** What `/friends` shows. Its loader and its actions all answer with one of these, so the page is always whole. */
 type FriendsPageData =
   | SignedOutPage
-  | { view: "name-step"; name: string; problem?: string; answer?: ChangeAnswer }
+  | NameStepPage
   | { view: "profile"; displayName: string; friendCode: string; board: Board; follow?: FollowAnswerShown };
 
 /**
@@ -86,28 +87,13 @@ function boardViewAsked(request: Request): BoardView | undefined {
 
 async function start(request: Request, accountId: string, typedName: string) {
   const started = await createServices(env).social.startFriends(accountId, typedName, new Date());
-  const name = nameToShowBack(typedName);
-  switch (started.kind) {
-    case "started":
-      return profilePage(started.profile, await boardOf(request, accountId, started.profile));
-    case "refused-name":
-      return data<FriendsPageData>({ view: "name-step", name, problem: started.problem }, 400);
-    case "left-too-recently":
-      // A page message: the name is fine, it's the start that's too soon.
-      return data<FriendsPageData>({ view: "name-step", name, answer: started.answer }, 400);
-  }
+  if (started.kind !== "started") return nameStepAfter(started, typedName);
+  return profilePage(started.profile, await boardOf(request, accountId, started.profile));
 }
 
 async function follow(request: Request, accountId: string, accountName: string | null, typedCode: string) {
   const result = await createServices(env).social.followByCode(accountId, typedCode, new Date());
-  if (result.kind === "not-started") {
-    const page: FriendsPageData = {
-      view: "name-step",
-      name: suggestedDisplayName(accountName),
-      problem: "Choose your name first.",
-    };
-    return data<FriendsPageData>(page, { status: 400 });
-  }
+  if (result.kind === "not-started") return nameStepFirst(accountName);
   const { answer } = result;
   // The code stays in the box when there's something to fix, unless it's too long to be anyone's.
   const code = answer.isProblem && typedCode.length <= MOST_TYPED_CODE_LENGTH ? typedCode : "";

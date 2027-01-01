@@ -110,7 +110,7 @@ function everyonesCurrentStreak(stored: StandingRow, lapsedBefore: CalendarDate)
 /**
  * Your current streak as your home and stats pages count it by your today: the run ending at today, or at yesterday
  * while today isn't done, read from the standing's 14 days, so days dated after your today (saved on a device further
- * east) don't count yet. It matches your pages up to about 12 days behind such a day (`streakEndingDaysBack`).
+ * east) don't count yet. It matches your pages up to 11 to 13 days behind such a day (`streakEndingDaysBack`).
  */
 function yourCurrentStreak(stored: StandingRow, today: CalendarDate): number {
   const todayDaysBack = daysBetween(today, stored.lastDate);

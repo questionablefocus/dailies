@@ -31,9 +31,10 @@ const KINDS: Record<RequestKind, { limits: (env: Env) => AccountLimits; tooMany:
 };
 
 /**
- * Writes what every Friends response must say: never cached or shared (it's about who you are to your friends), and
- * when to try again after a refusal over a limit. It runs outside `guardFriendsRequests`, as a
- * middleware can't change the answer to an error it throws itself; the guard's refusals reach it already rendered.
+ * Writes what every Friends response must say: never cached or shared (it's about who you are to your friends), never
+ * framed by another page, and when to try again after a refusal over a limit. It runs outside `guardFriendsRequests`,
+ * as a middleware can't change the answer to an error it throws itself; the guard's refusals reach it already
+ * rendered.
  */
 const setFriendsResponseHeaders: MiddlewareFunction<Response> = async ({ context }, next) => {
   const notes: ResponseNotes = { retryAfterSeconds: null };
@@ -41,6 +42,8 @@ const setFriendsResponseHeaders: MiddlewareFunction<Response> = async ({ context
   const response = await next();
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", "private, no-store");
+  // No page may frame a Friends page, so none can trick a click on Follow (an invite link's one-press change).
+  headers.set("Content-Security-Policy", "frame-ancestors 'none'");
   if (notes.retryAfterSeconds !== null) headers.set("Retry-After", String(notes.retryAfterSeconds));
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 };

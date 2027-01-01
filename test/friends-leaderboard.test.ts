@@ -145,8 +145,8 @@ describe("your own row", () => {
     expect(statsPages.map((page) => page.find((game) => game.game === "word-guess")?.currentStreak)).toEqual([2, 0]);
   });
 
-  // Today is the 10th; a day dated after it (the 11th) was saved on a device further east, and your home and stats pages
-  // don't count it yet.
+  // Today is the 10th; a day dated after it (the 11th) was saved on a device further east, and your home and stats
+  // pages don't count it yet.
   it.each([
     ["today not done yet", [6, 7, 8, 10], 3],
     ["today done", [7, 8, 9, 10], 3],
@@ -160,7 +160,7 @@ describe("your own row", () => {
   });
 
   it("shows a long streak behind a day after your today as the 12 days its record holds", async () => {
-    // 16 days up to yesterday (the 20th is today, not done yet), then the 22nd from a device further east.
+    // 16 days up to yesterday (the 21st is today, not done yet), then the 22nd from a device further east.
     const sixteenDays = Array.from({ length: 16 }, (_, index) => 4 + index);
 
     expect(await yourStreaks("ahead-of-a-long-streak", [...sixteenDays, 21], 20)).toEqual({

@@ -8,7 +8,8 @@ interface WatchedQuery {
 
 /**
  * Watches the database the Worker's own requests use (`env.DB`), from now until `vi.restoreAllMocks()`: each query's
- * SQL and the values bound to it. For rules about what a request reads that its answer can't show.
+ * SQL and the values bound to it. For rules about what a request reads that its answer can't show; to make the
+ * database behave differently for services a test builds, see `d1With`.
  */
 export function watchD1() {
   const queries: WatchedQuery[] = [];
