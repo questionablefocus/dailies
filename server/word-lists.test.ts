@@ -11,6 +11,23 @@ describe("checking a Guesswork guess against the bundled guess list", () => {
     expect(wordGuessGuesses.filter((word) => !isValidWordGuess(word))).toEqual([]);
   });
 
+  it("accepts British and American spellings alike", () => {
+    const spellings = [
+      "metre",
+      "meter",
+      "fibre",
+      "fiber",
+      "litre",
+      "liter",
+      "sabre",
+      "ochre",
+      "mould",
+      "odour",
+      "color",
+    ];
+    expect(spellings.filter((word) => !isValidWordGuess(word))).toEqual([]);
+  });
+
   it("rejects words that aren't in the list", () => {
     const notInList = ["aaaaa", "xyzzy", "zzzzz", "", "slat", "slates", "SLATE"];
     expect(notInList.filter((word) => isValidWordGuess(word))).toEqual([]);

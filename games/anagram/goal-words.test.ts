@@ -85,6 +85,21 @@ describe("goal words for a new puzzle", () => {
 
     expect(chooseGoalWords(reversed, NONE)).toEqual(chooseGoalWords(rainbowPuzzle, NONE));
   });
+
+  it("never takes two spellings of one word, and takes the British one", () => {
+    // "color" is the only 5-letter word, so it's the 5-letter goal unless "colour" keeps it out.
+    const puzzle = puzzleWith(
+      "celorsu",
+      "color colour colours core course cure euro lose lure rose rule sole sore sour user".split(" "),
+    );
+    const britishSpellings = new Map([["color", ["colour"]]]);
+
+    expect(chooseGoalWords(puzzle, NONE)).toContain("color");
+    const goalWords = chooseGoalWords(puzzle, NONE, britishSpellings);
+    expect(goalWords).toHaveLength(GOAL_WORD_COUNT);
+    expect(goalWords).not.toContain("color");
+    expect(chooseGoalWords(puzzle, new Set(["colour"]), britishSpellings)).toContain("color");
+  });
 });
 
 describe("a puzzle's goal words", () => {

@@ -12,19 +12,21 @@ import {
   findNeverGoalWords,
   findPlayablePuzzles,
   findPoolPuzzleProblems,
+  findSpellingPairsInPuzzles,
 } from "../anagram/build-pool";
 import { createWordsmithMaker } from "../anagram/maker";
 import {
   ANAGRAM_POOL_PATH,
   type AnagramPool,
   formatAnagramPool,
+  POOL_BRITISH_SPELLINGS_FILE,
   POOL_LETTER_SETS_FILE,
   POOL_NEVER_GOAL_WORDS_FILE,
   poolShardFile,
   readAnagramPool,
 } from "../anagram/pool";
 import { diskDataFiles } from "./disk-data-files";
-import { ANAGRAM_POOL_DIR, loadAnagramWordSources, loadExcludedAnswers } from "./load-word-lists";
+import { ANAGRAM_POOL_DIR, loadAnagramWordSources, loadExcludedAnswers, loadSpellingPairs } from "./load-word-lists";
 
 let wordSources: AnagramWordSources;
 let pool: AnagramPool;
@@ -38,7 +40,9 @@ beforeAll(async () => {
   expectedPuzzles = findPlayablePuzzles(wordSources);
   expectedNeverGoalWords = findNeverGoalWords(loadExcludedAnswers(), wordSources.dictionary);
   pool = await readAnagramPool(diskDataFiles);
-  goalWordsOfPuzzles = expectedPuzzles.map((puzzle) => chooseGoalWords(puzzle, pool.neverGoalWords));
+  goalWordsOfPuzzles = expectedPuzzles.map((puzzle) =>
+    chooseGoalWords(puzzle, pool.neverGoalWords, pool.britishSpellings),
+  );
 });
 
 function committedPoolFile(fileName: string): string {
@@ -47,10 +51,15 @@ function committedPoolFile(fileName: string): string {
 
 describe("the Wordsmith puzzle pool", () => {
   it("is every playable puzzle the dictionary makes, with the never-goal words, so a word-list change needs `pnpm puzzles:build-pool`", () => {
-    const expected = formatAnagramPool(expectedPuzzles, expectedNeverGoalWords);
+    const expected = formatAnagramPool(
+      expectedPuzzles,
+      expectedNeverGoalWords,
+      findSpellingPairsInPuzzles(expectedPuzzles, loadSpellingPairs()),
+    );
     const expectedFiles = [
       POOL_LETTER_SETS_FILE,
       POOL_NEVER_GOAL_WORDS_FILE,
+      POOL_BRITISH_SPELLINGS_FILE,
       ...expected.shards.map((_, shard) => poolShardFile(shard)),
     ];
 
@@ -58,6 +67,7 @@ describe("the Wordsmith puzzle pool", () => {
     // Compared as booleans and file names: a diff of the whole 650 KB pool would drown the test output.
     expect(committedPoolFile(POOL_LETTER_SETS_FILE) === expected.letterSets).toBe(true);
     expect(committedPoolFile(POOL_NEVER_GOAL_WORDS_FILE)).toBe(expected.neverGoalWords);
+    expect(committedPoolFile(POOL_BRITISH_SPELLINGS_FILE)).toBe(expected.britishSpellings);
     const staleShards = expected.shards.flatMap((shard, index) =>
       committedPoolFile(poolShardFile(index)) === shard ? [] : [poolShardFile(index)],
     );
@@ -88,6 +98,26 @@ describe("the Wordsmith puzzle pool", () => {
     expect(shortOfGoalWords).toEqual([]);
   });
 
+  it("never takes two spellings of one word as goal words in a puzzle, and takes the British one", () => {
+    const pairs = loadSpellingPairs();
+    const bothSpellings = goalWordsOfPuzzles.flatMap((goalWords, index) =>
+      pairs
+        .filter(({ american, british }) => goalWords.includes(american) && goalWords.includes(british))
+        .map(({ american, british }) => `${expectedPuzzles[index]!.letters.join("")}: ${american}/${british}`),
+    );
+    const americanOverBritish = goalWordsOfPuzzles.flatMap((goalWords, index) =>
+      pairs
+        .filter(
+          ({ american, british }) => goalWords.includes(american) && expectedPuzzles[index]!.words.includes(british),
+        )
+        .map(({ american }) => `${expectedPuzzles[index]!.letters.join("")}: ${american}`),
+    );
+
+    expect(bothSpellings).toEqual([]);
+    expect(americanOverBritish).toEqual([]);
+    expect(pairs.length).toBeGreaterThan(0);
+  });
+
   it("gives most pool puzzles four 4-letter goal words, one of 5, one of 6 and one of 7, and none two of 7 or more", () => {
     const lengthsOfGoalWords = goalWordsOfPuzzles.map((goalWords) => goalWords.map((word) => word.length));
     const withTheUsualLengths = lengthsOfGoalWords.filter((lengths) => lengths.join() === "4,4,4,4,5,6,7");
@@ -106,6 +136,14 @@ describe("the Wordsmith puzzle pool", () => {
     { word: "arctic", list: "a rescued everyday word", check: { accepted: true, kind: "bonus" } },
     { word: "salsa", list: "a promoted word", check: { accepted: true, kind: "scoring", points: 5 } },
     { word: "email", list: "an added modern word", check: { accepted: true, kind: "scoring", points: 5 } },
+    { word: "colour", list: "a British spelling", check: { accepted: true, kind: "scoring", points: 6 } },
+    { word: "color", list: "its American spelling", check: { accepted: true, kind: "scoring", points: 5 } },
+    { word: "centre", list: "a British spelling", check: { accepted: true, kind: "scoring", points: 6 } },
+    {
+      word: "colourful",
+      list: "a British spelling ENABLE lacks",
+      check: { accepted: true, kind: "scoring", points: 9 },
+    },
   ])("accepts $word, $list, in the pool puzzles whose letters make it", ({ word, check }) => {
     const puzzlesMakingIt = expectedPuzzles.filter((puzzle) =>
       [...word].every((letter) => puzzle.letters.includes(letter)),
@@ -136,6 +174,7 @@ describe("the Wordsmith puzzle pool", () => {
       read: async (path) => {
         if (path === `${ANAGRAM_POOL_PATH}/${POOL_LETTER_SETS_FILE}`) return "abcdefg\n";
         if (path === `${ANAGRAM_POOL_PATH}/${POOL_NEVER_GOAL_WORDS_FILE}`) return "";
+        if (path === `${ANAGRAM_POOL_PATH}/${POOL_BRITISH_SPELLINGS_FILE}`) return "";
         shardReads += 1;
         if (shardReads === 1) throw new Error("transient shard error");
         return "abcdefg abcd abcdefg | abcde\n";
@@ -152,6 +191,7 @@ describe("the Wordsmith puzzle pool", () => {
       read: async (path) => {
         if (path === `${ANAGRAM_POOL_PATH}/${POOL_LETTER_SETS_FILE}`) return "abcdefg\n";
         if (path === `${ANAGRAM_POOL_PATH}/${POOL_NEVER_GOAL_WORDS_FILE}`) return "";
+        if (path === `${ANAGRAM_POOL_PATH}/${POOL_BRITISH_SPELLINGS_FILE}`) return "";
         return "abcdefg abcd abcdefg\n";
       },
     });

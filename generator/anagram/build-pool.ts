@@ -2,7 +2,7 @@ import { MIN_WORD_LENGTH, type AnagramPuzzle } from "../../games/anagram/puzzle"
 import { isSortedAndUnique } from "../sorted";
 import { formsOf } from "../words/word-forms";
 import type { AnagramDictionary } from "./dictionary";
-import { puzzleFromWords } from "./pool";
+import { puzzleFromWords, type SpellingPair } from "./pool";
 
 /** How big a puzzle may be and still be fun: enough words to find, not an endless slog. */
 export interface PlayabilityBounds {
@@ -26,6 +26,15 @@ export const DEFAULT_PLAYABILITY_BOUNDS: PlayabilityBounds = {
 export interface AnagramWordSources {
   dictionary: AnagramDictionary;
   bonusWords: AnagramDictionary;
+}
+
+/**
+ * The pairs of American and British spellings that some puzzle lists both of, so `chooseGoalWords` never takes both.
+ */
+export function findSpellingPairsInPuzzles(puzzles: readonly AnagramPuzzle[], pairs: readonly SpellingPair[]) {
+  const listedTogether = (pair: SpellingPair) =>
+    puzzles.some((puzzle) => puzzle.words.includes(pair.american) && puzzle.words.includes(pair.british));
+  return pairs.filter(listedTogether);
 }
 
 /**

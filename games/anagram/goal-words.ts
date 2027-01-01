@@ -66,13 +66,24 @@ const GOAL_WORD_LENGTHS = [4, 4, 4, 4, 5, 6, 7] as const;
  * close. A pangram is taken only when nothing else is left. Within a length, a word that isn't another listed word plus
  * an ending ("races", "raced", "racer") comes first, then fewer repeated letters, then a hash of the letters and the
  * word. Sorted by length, then by preference. A word in `neverGoalWords` is never chosen (it still scores): a goal
- * word is shown to every player, like the day's Guesswork word, so it's held to the same bar.
+ * word is shown to every player, like the day's Guesswork word, so it's held to the same bar. Nor is an American
+ * spelling whose British spelling the puzzle also lists (`britishSpellings`, American to British: "color" to
+ * "colour"), so one word never takes two goals, and the British spelling is the one that can.
  *
  * It runs in the publishing Cron Trigger, inside the Workers Free plan's 10 ms of CPU, so each word's attributes are
  * worked out once and each slot is one pass over the words left.
  */
-export function chooseGoalWords(puzzle: AnagramPuzzle, neverGoalWords: ReadonlySet<string>): string[] {
-  const unchosen = candidatesInPreferenceOrder(puzzle).filter(({ word }) => !neverGoalWords.has(word));
+export function chooseGoalWords(
+  puzzle: AnagramPuzzle,
+  neverGoalWords: ReadonlySet<string>,
+  britishSpellings: ReadonlyMap<string, readonly string[]> = NO_SPELLING_PAIRS,
+): string[] {
+  const listed = new Set(puzzle.words);
+  const hasBritishSpellingListed = (word: string) =>
+    britishSpellings.get(word)?.some((british) => listed.has(british) && !neverGoalWords.has(british)) ?? false;
+  const unchosen = candidatesInPreferenceOrder(puzzle).filter(
+    ({ word }) => !neverGoalWords.has(word) && !hasBritishSpellingListed(word),
+  );
   const chosen: Candidate[] = [];
   for (const length of GOAL_WORD_LENGTHS) {
     const best = bestForSlot(unchosen, length);
@@ -82,6 +93,8 @@ export function chooseGoalWords(puzzle: AnagramPuzzle, neverGoalWords: ReadonlyS
   }
   return chosen.toSorted((a, b) => a.length - b.length || a.preference - b.preference).map(({ word }) => word);
 }
+
+const NO_SPELLING_PAIRS: ReadonlyMap<string, readonly string[]> = new Map();
 
 interface Candidate {
   word: string;

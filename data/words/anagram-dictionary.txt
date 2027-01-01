@@ -1091,6 +1091,8 @@ amphibians
 amphibious
 amphitheater
 amphitheaters
+amphitheatre
+amphitheatres
 ample
 ampler
 amplest
@@ -1286,6 +1288,10 @@ answerable
 answered
 answering
 answers
+antagonise
+antagonised
+antagonises
+antagonising
 antagonism
 antagonisms
 antagonist
@@ -2088,6 +2094,8 @@ authenticity
 author
 authored
 authoring
+authorisation
+authorisations
 authorise
 authorised
 authorises
@@ -2841,6 +2849,7 @@ behaving
 behavior
 behavioral
 behaviour
+behavioural
 behead
 beheaded
 beheading
@@ -4720,6 +4729,7 @@ capes
 capillaries
 capillary
 capital
+capitalisation
 capitalise
 capitalised
 capitalises
@@ -5153,6 +5163,8 @@ centerpieces
 centers
 centimeter
 centimeters
+centimetre
+centimetres
 centipede
 centipedes
 central
@@ -5168,6 +5180,8 @@ centrally
 centrals
 centre
 centred
+centrepiece
+centrepieces
 centres
 centrifuge
 centring
@@ -5300,6 +5314,11 @@ chapter
 chapters
 char
 character
+characterisation
+characterise
+characterised
+characterises
+characterising
 characteristic
 characteristically
 characteristics
@@ -5444,9 +5463,11 @@ chemist
 chemistry
 chemists
 cheque
+chequed
 chequer
 chequers
 cheques
+chequing
 cherish
 cherished
 cherishes
@@ -6314,7 +6335,6 @@ colons
 colony
 color
 colored
-coloreds
 colorful
 coloring
 colorless
@@ -6322,7 +6342,9 @@ colors
 colossal
 colour
 coloured
+colourful
 colouring
+colourless
 colours
 colt
 colts
@@ -8149,6 +8171,7 @@ crypt
 cryptic
 crypts
 crystal
+crystallisation
 crystallise
 crystallised
 crystallises
@@ -8310,6 +8333,7 @@ custom
 customary
 customer
 customers
+customisation
 customise
 customised
 customises
@@ -8655,6 +8679,11 @@ decencies
 decency
 decent
 decently
+decentralisation
+decentralise
+decentralised
+decentralises
+decentralising
 decentralization
 decentralize
 decentralized
@@ -8805,7 +8834,10 @@ defective
 defectives
 defects
 defence
+defenced
+defenceless
 defences
+defencing
 defend
 defendant
 defendants
@@ -9042,6 +9074,10 @@ demonstrative
 demonstratives
 demonstrator
 demonstrators
+demoralise
+demoralised
+demoralises
+demoralising
 demoralize
 demoralized
 demoralizes
@@ -9098,6 +9134,10 @@ deny
 denying
 deodorant
 deodorants
+deodorise
+deodorised
+deodorises
+deodorising
 deodorize
 deodorized
 deodorizes
@@ -9299,6 +9339,7 @@ despotic
 despots
 dessert
 desserts
+destabilise
 destabilize
 destination
 destinations
@@ -9563,6 +9604,10 @@ digging
 digit
 digital
 digitally
+digitise
+digitised
+digitises
+digitising
 digitize
 digitized
 digitizes
@@ -9803,6 +9848,10 @@ discolorations
 discolored
 discoloring
 discolors
+discolour
+discoloured
+discolouring
+discolours
 discomfort
 discomforted
 discomforting
@@ -9909,6 +9958,10 @@ disfavor
 disfavored
 disfavoring
 disfavors
+disfavour
+disfavoured
+disfavouring
+disfavours
 disfigure
 disfigured
 disfigures
@@ -9947,6 +10000,11 @@ dishonorable
 dishonored
 dishonoring
 dishonors
+dishonour
+dishonourable
+dishonoured
+dishonouring
+dishonours
 dishwasher
 dishwashers
 disillusion
@@ -11732,6 +11790,8 @@ enrolling
 enrollment
 enrollments
 enrolls
+enrolment
+enrolments
 enrols
 ensemble
 ensembles
@@ -12694,6 +12754,7 @@ factored
 factorial
 factories
 factoring
+factorisation
 factorization
 factors
 factory
@@ -12920,8 +12981,13 @@ favorites
 favoritism
 favors
 favour
+favourable
+favourably
 favoured
 favouring
+favourite
+favourites
+favouritism
 favours
 fawn
 fawned
@@ -13054,6 +13120,13 @@ ferries
 ferry
 ferrying
 fertile
+fertilisation
+fertilise
+fertilised
+fertiliser
+fertilisers
+fertilises
+fertilising
 fertility
 fertilization
 fertilize
@@ -13476,6 +13549,7 @@ flavors
 flavour
 flavoured
 flavouring
+flavourings
 flavours
 flaw
 flawed
@@ -14178,6 +14252,10 @@ frantic
 frantically
 frat
 fraternal
+fraternise
+fraternised
+fraternises
+fraternising
 fraternities
 fraternity
 fraternize
@@ -14403,6 +14481,7 @@ fulfilled
 fulfilling
 fulfillment
 fulfills
+fulfilment
 fulfils
 full
 fulled
@@ -15861,6 +15940,8 @@ gymnast
 gymnastics
 gymnasts
 gyms
+gynaecologist
+gynaecologists
 gynaecology
 gynecologist
 gynecologists
@@ -15896,6 +15977,12 @@ hacksaw
 hacksaws
 haddock
 haddocks
+haemoglobin
+haemophilia
+haemorrhage
+haemorrhaged
+haemorrhages
+haemorrhaging
 haggard
 haggle
 haggled
@@ -16911,6 +16998,8 @@ hosiery
 hosing
 hospitable
 hospital
+hospitalisation
+hospitalisations
 hospitalise
 hospitalised
 hospitalises
@@ -17207,6 +17296,10 @@ hyping
 hypnosis
 hypnotic
 hypnotics
+hypnotise
+hypnotised
+hypnotises
+hypnotising
 hypnotism
 hypnotist
 hypnotists
@@ -17226,6 +17319,10 @@ hypotenuse
 hypotenuses
 hypotheses
 hypothesis
+hypothesise
+hypothesised
+hypothesises
+hypothesising
 hypothesize
 hypothesized
 hypothesizes
@@ -17412,6 +17509,10 @@ immigration
 imminent
 imminently
 immobile
+immobilise
+immobilised
+immobilises
+immobilising
 immobilize
 immobilized
 immobilizes
@@ -17424,6 +17525,8 @@ immortality
 immortals
 immovable
 immune
+immunisation
+immunisations
 immunise
 immunised
 immunises
@@ -17956,6 +18059,7 @@ indulgent
 indulges
 indulging
 industrial
+industrialisation
 industrialise
 industrialised
 industrialises
@@ -18187,6 +18291,11 @@ inhumanity
 initial
 initialed
 initialing
+initialisation
+initialise
+initialised
+initialises
+initialising
 initialization
 initialize
 initialized
@@ -19441,6 +19550,8 @@ kilogram
 kilograms
 kilometer
 kilometers
+kilometre
+kilometres
 kilos
 kilowatt
 kilowatts
@@ -19621,6 +19732,7 @@ lack
 lacked
 lacking
 lackluster
+lacklustre
 lacks
 lacquer
 lacquered
@@ -20136,6 +20248,7 @@ libellous
 libelous
 libels
 liberal
+liberalisation
 liberalise
 liberalised
 liberalises
@@ -21439,6 +21552,10 @@ mechanic
 mechanical
 mechanically
 mechanics
+mechanise
+mechanised
+mechanises
+mechanising
 mechanism
 mechanisms
 mechanize
@@ -21728,6 +21845,8 @@ microfilming
 microfilms
 micrometer
 micrometers
+micrometre
+micrometres
 microorganism
 microorganisms
 microphone
@@ -21829,6 +21948,8 @@ milligram
 milligrams
 millimeter
 millimeters
+millimetre
+millimetres
 milliner
 milliners
 millinery
@@ -21967,6 +22088,7 @@ misbehaved
 misbehaves
 misbehaving
 misbehavior
+misbehaviour
 miscarriage
 miscarriages
 miscarried
@@ -21991,6 +22113,8 @@ misdeed
 misdeeds
 misdemeanor
 misdemeanors
+misdemeanour
+misdemeanours
 misdirect
 misdirected
 misdirecting
@@ -22145,6 +22269,8 @@ mobbed
 mobbing
 mobile
 mobiles
+mobilisation
+mobilisations
 mobilise
 mobilised
 mobilises
@@ -22175,6 +22301,7 @@ modeling
 modelings
 modelled
 modelling
+modellings
 models
 modem
 modems
@@ -22870,6 +22997,7 @@ nattier
 nattiest
 natty
 natural
+naturalisation
 naturalise
 naturalised
 naturalises
@@ -23013,7 +23141,11 @@ neighborly
 neighbors
 neighbour
 neighboured
+neighbourhood
+neighbourhoods
 neighbouring
+neighbourliness
+neighbourly
 neighbours
 neighed
 neighing
@@ -23919,6 +24051,7 @@ organ
 organic
 organics
 organisation
+organisational
 organisations
 organise
 organised
@@ -24512,6 +24645,9 @@ pairs
 pajamas
 palace
 palaces
+palaeontologist
+palaeontologists
+palaeontology
 palatable
 palate
 palates
@@ -24853,6 +24989,7 @@ pasted
 pastel
 pastels
 pastes
+pasteurisation
 pasteurise
 pasteurised
 pasteurises
@@ -26130,6 +26267,7 @@ pokiest
 poking
 poky
 polar
+polarisation
 polarise
 polarised
 polarises
@@ -26867,6 +27005,7 @@ privates
 privatest
 privation
 privations
+privatisation
 privatise
 privatised
 privatises
@@ -28058,6 +28197,7 @@ ration
 rational
 rationale
 rationales
+rationalisation
 rationalise
 rationalised
 rationalises
@@ -28165,6 +28305,7 @@ readying
 real
 realer
 realest
+realisation
 realise
 realised
 realises
@@ -28354,6 +28495,7 @@ reclines
 reclining
 recluse
 recluses
+recognisable
 recognise
 recognised
 recognises
@@ -29044,6 +29186,11 @@ reopen
 reopened
 reopening
 reopens
+reorganisation
+reorganise
+reorganised
+reorganises
+reorganising
 reorganization
 reorganize
 reorganized
@@ -32534,6 +32681,8 @@ snoring
 snorkel
 snorkeled
 snorkeling
+snorkelled
+snorkelling
 snorkels
 snort
 snorted
@@ -32558,6 +32707,8 @@ snowier
 snowiest
 snowing
 snowman
+snowplough
+snowploughs
 snowplow
 snowplowed
 snowplowing
@@ -33419,6 +33570,10 @@ squirts
 stab
 stabbed
 stabbing
+stabilise
+stabilised
+stabilises
+stabilising
 stability
 stabilize
 stabilized
@@ -33521,6 +33676,7 @@ stanchest
 stanching
 stand
 standard
+standardisation
 standardise
 standardised
 standardises
@@ -33722,6 +33878,11 @@ stereotyped
 stereotypes
 stereotyping
 sterile
+sterilisation
+sterilise
+sterilised
+sterilises
+sterilising
 sterilization
 sterilize
 sterilized
@@ -34801,6 +34962,7 @@ sweepers
 sweeping
 sweepings
 sweeps
+sweepstake
 sweepstakes
 sweet
 sweeten
@@ -34970,6 +35132,10 @@ syntactically
 syntax
 syntheses
 synthesis
+synthesise
+synthesised
+synthesises
+synthesising
 synthesize
 synthesized
 synthesizer
@@ -35433,6 +35599,10 @@ tendered
 tenderer
 tenderest
 tendering
+tenderise
+tenderised
+tenderises
+tenderising
 tenderize
 tenderized
 tenderizes
@@ -36364,6 +36534,12 @@ tranquilizer
 tranquilizers
 tranquilizes
 tranquilizing
+tranquillise
+tranquillised
+tranquilliser
+tranquillisers
+tranquillises
+tranquillising
 tranquillity
 transact
 transacted
@@ -37075,6 +37251,7 @@ unattached
 unattainable
 unattended
 unattractive
+unauthorised
 unauthorized
 unavailable
 unavoidable
@@ -37317,6 +37494,7 @@ unfastened
 unfastening
 unfastens
 unfavorable
+unfavourable
 unfeasible
 unfeeling
 unfilled
@@ -37446,6 +37624,7 @@ unkindly
 unknown
 unknowns
 unlabeled
+unlabelled
 unlawful
 unleash
 unleashed
@@ -37534,6 +37713,7 @@ unreal
 unrealistic
 unreasonable
 unreasonably
+unrecognised
 unrecognized
 unrelated
 unrelenting
@@ -37562,6 +37742,7 @@ unsanitary
 unsatisfactory
 unsatisfied
 unsavory
+unsavoury
 unsay
 unsaying
 unsays
@@ -37801,6 +37982,7 @@ utensil
 utensils
 uteri
 uterus
+utilisation
 utilise
 utilised
 utilises
@@ -38636,6 +38818,8 @@ watchwords
 water
 watercolor
 watercolors
+watercolour
+watercolours
 watered
 waterfall
 waterfalls
