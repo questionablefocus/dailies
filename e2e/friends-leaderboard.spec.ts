@@ -1,0 +1,42 @@
+import { expect, type Page } from "@playwright/test";
+
+import { saveProgressViaApi } from "./support/daily-puzzle";
+import { startFriendsAs } from "./support/friends";
+import { todaysGuesswork } from "./support/guesswork";
+import { test } from "./support/test";
+
+const PHONE = { width: 375, height: 812 };
+
+test.use({ viewport: PHONE });
+
+const standings = (page: Page) => page.getByRole("list", { name: "Standings this week" }).getByRole("listitem");
+
+async function solvesTodaysGuesswork(page: Page, guesses: (answer: string, wrong: string[]) => string[]) {
+  const today = await todaysGuesswork(page);
+  await saveProgressViaApi(page, "word-guess", today.date, { guesses: guesses(today.answer, today.wrongGuesses) });
+}
+
+test("two friends who both solved today see each other on the week's board, all games and Guesswork's", async ({
+  browser,
+  page,
+}) => {
+  const samsPhone = await browser.newPage({ viewport: PHONE });
+  const samsCode = await startFriendsAs(samsPhone, "Sam");
+  await startFriendsAs(page, "Alex");
+  await page.getByRole("textbox", { name: "Your friend's code" }).fill(samsCode);
+  await page.getByRole("button", { name: "Follow", exact: true }).click();
+  await expect(page.getByText("You're following Sam.")).toBeVisible();
+  await solvesTodaysGuesswork(samsPhone, (answer) => [answer]);
+  await solvesTodaysGuesswork(page, (answer, [wrong]) => [wrong!, answer]);
+
+  await page.goto("/friends");
+
+  await expect(standings(page)).toHaveText([/^1You.*1/, /^1Sam.*1/]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
+
+  await page.getByRole("link", { name: "Guesswork" }).click();
+
+  await expect(page).toHaveURL(/\/friends\?game=word-guess$/);
+  await expect(standings(page)).toHaveText([/^1You1-day streak1/, /^1Sam1-day streak1/]);
+  await samsPhone.close();
+});

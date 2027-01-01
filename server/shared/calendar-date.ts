@@ -63,3 +63,10 @@ export function datesTodaySomewhere(now: Date): CalendarDate[] {
   const dateAtOffset = (hours: number) => toCalendarDate(new Date(now.getTime() + hours * MILLISECONDS_PER_HOUR));
   return datesBetween(dateAtOffset(EARLIEST_UTC_OFFSET_HOURS), dateAtOffset(LATEST_UTC_OFFSET_HOURS));
 }
+
+/** The week, Monday to Sunday, that `date` falls in. */
+export function weekAround(date: CalendarDate): DateRange {
+  const daysSinceMonday = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const from = addDays(date, -daysSinceMonday);
+  return { from, to: addDays(from, 6) };
+}
