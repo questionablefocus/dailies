@@ -5,7 +5,7 @@ import { type GamePlayerStats, type GamePuzzleStats, statsFor } from "./game-sta
 import type { PuzzleStatsProjection } from "./puzzle-stats";
 import { countIn, type PuzzleTally } from "./puzzle-tally";
 import type { StandingsProjection } from "./standings";
-import { currentStreakOver, streaksOver } from "./streaks";
+import { currentStreakOver, onTheDayDates, streaksOver } from "./streaks";
 
 interface StatsEveryGameHas {
   /** Puzzles the player has started, whenever they played them. */
@@ -107,10 +107,6 @@ function puzzleStatsFrom<G extends GameSlug>(game: G, tally: PuzzleTally): Puzzl
 /** Runs of consecutive puzzle dates whose play counted toward the streak on the day. */
 function dailyStreaks(plays: readonly StreakPlay[], today: CalendarDate) {
   return streaksOver(onTheDayDates(plays), today);
-}
-
-function onTheDayDates(plays: readonly StreakPlay[]): CalendarDate[] {
-  return plays.filter((play) => play.onTheDay).map((play) => play.puzzleDate);
 }
 
 export type Stats = ReturnType<typeof createStats>;

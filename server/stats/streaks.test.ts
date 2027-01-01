@@ -65,18 +65,32 @@ describe("the current streak alone", () => {
     expect(currentStreakOver(["2027-03-09", "2027-03-10", "2027-03-11"], "2027-03-10")).toBe(2);
   });
 
+  it("counts a streak up to yesterday while today is still open, and none once it's closed", () => {
+    const upToYesterday = ["2027-03-07", "2027-03-08", "2027-03-09"];
+
+    expect(currentStreakOver(upToYesterday, "2027-03-10")).toBe(3);
+    expect(currentStreakOver(upToYesterday, "2027-03-10", { todayStillOpen: false })).toBe(0);
+  });
+
+  it("counts nothing once a day has gone unplayed", () => {
+    expect(currentStreakOver(["2027-03-06", "2027-03-07", "2027-03-08"], "2027-03-10")).toBe(0);
+  });
+
   it("counts a streak of ten years ending today", () => {
     const days = Array.from({ length: 3653 }, (_, index) => addDays("2027-03-10", -index));
 
     expect(currentStreakOver(days, "2027-03-10")).toBe(3653);
   });
 
-  it("agrees with counting day by day on random histories, today open or closed", () => {
+  it("agrees with counting day by day on varied histories, with repeats and in any order, today open or closed", () => {
     const today = "2027-03-10";
     for (let trial = 0; trial < 500; trial += 1) {
-      const days = Array.from({ length: 1 + (trial % 40) }, (_, index) =>
+      const spread = Array.from({ length: 1 + (trial % 40) }, (_, index) =>
         addDays(today, -((index * 7 + trial * 13) % 45) + (trial % 3)),
       );
+      // Some histories end in a long unbroken run, and every third has repeats and comes in reverse order.
+      const run = Array.from({ length: trial % 90 }, (_, index) => addDays(today, -index - (trial % 2)));
+      const days = trial % 3 === 0 ? [...spread, ...run, ...spread].toReversed() : [...spread, ...run];
       for (const todayStillOpen of [true, false]) {
         expect(currentStreakOver(days, today, { todayStillOpen })).toBe(countedDayByDay(days, today, todayStillOpen));
       }

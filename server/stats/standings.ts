@@ -4,7 +4,7 @@ import { isAccountPlayerId } from "../players/players";
 import type { PlayChange, StatementsAfterPlayWrite, StreakPlay } from "../plays/plays";
 import { addDays, type CalendarDate, type DateRange } from "../shared/calendar-date";
 import { createStandingsRepository, daysDoneBetween, recentDaysOf, type StandingRow } from "./standings-repository";
-import { runEndingAt, sortedDistinct } from "./streaks";
+import { onTheDayDates, runLengthEndingAt, sortedDistinct } from "./streaks";
 
 /** How a player stands in a game on the Friends board. */
 export interface Standing {
@@ -95,10 +95,10 @@ function standingOf(stored: StandingRow, week: DateRange, lapsedBefore: Calendar
  * reads only those, so it grows with the history only as the sort does.
  */
 function standingFromPlays(game: GameSlug, plays: readonly StreakPlay[]): StandingRow | undefined {
-  const days = sortedDistinct(plays.filter((play) => play.onTheDay).map((play) => play.puzzleDate));
+  const days = sortedDistinct(onTheDayDates(plays));
   const lastDate = days.at(-1);
   if (lastDate === undefined) return undefined;
-  return { game, lastDate, streak: runEndingAt(days, days.length - 1), recentDays: recentDaysOf(days) };
+  return { game, lastDate, streak: runLengthEndingAt(days, days.length - 1), recentDays: recentDaysOf(days) };
 }
 
 /** Whether the stored row already says what the repair would write. */
