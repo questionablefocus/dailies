@@ -148,13 +148,12 @@ describe("a standing's days", () => {
     );
   });
 
-  it("keep the last 14 days, enough for any viewer's week", async () => {
-    await solvedOnTheirDays(0, 13, 14);
+  it("count only the days inside the viewer's week, not a friend's days after its Sunday", async () => {
+    await solvedOnTheirDays(5, 6, 7);
 
-    expect(await guessworkStanding(PLAYER, weekFrom(8), noonOn(day(14)))).toMatchObject(
-      expectedStanding([day(13), day(14)], weekFrom(8)),
+    expect(await guessworkStanding(PLAYER, weekFrom(0), noonOn(day(7)))).toMatchObject(
+      expectedStanding([day(5), day(6), day(7)], weekFrom(0)),
     );
-    expect(await guessworkStanding(PLAYER, weekFrom(0), noonOn(day(14)))).toMatchObject({ doneInTheWeek: 0 });
   });
 
   it("show no current streak once its last day is more than a day behind every date on Earth", async () => {

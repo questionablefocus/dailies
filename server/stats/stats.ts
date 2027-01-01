@@ -43,9 +43,15 @@ export function createStats(plays: Plays, puzzleStats: PuzzleStatsProjection, st
     /** Some account players' standings for the Friends board (`StandingsProjection.standingsOf`). */
     standingsOf: standings.standingsOf,
 
-    /** The player's stats for every game, with streaks measured up to their local `today`. */
-    async forPlayer(playerId: string, today: CalendarDate): Promise<PlayerGameStats[]> {
-      const playsByGame = await plays.listAllByPlayer(playerId);
+    /** A player's plays, read with their standings repaired from them (`StandingsProjection.withStandingsRepaired`). */
+    withStandingsRepaired: standings.withStandingsRepaired,
+
+    /**
+     * The player's stats for every game, with streaks measured up to their local `today`, repairing their standings from
+     * the plays it reads.
+     */
+    async forPlayer(playerId: string, today: CalendarDate, now = new Date()): Promise<PlayerGameStats[]> {
+      const playsByGame = await standings.withStandingsRepaired(playerId, () => plays.listAllByPlayer(playerId), now);
       return games.map(({ slug }) => playerGameStats(slug, playsByGame[slug], today));
     },
 

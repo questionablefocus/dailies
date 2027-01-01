@@ -24,14 +24,19 @@ export type TodaysGame = TodaysGameFor<GameSlug>;
 
 /**
  * Each game with its puzzle for the player's today, the last week of puzzles, how far they've got with each, and
- * their current daily streak. Used by `GET /api/v1/games` and the home page.
+ * their current daily streak. Used by `GET /api/v1/games` and the home page, which repair the player's standings from
+ * the plays that did their puzzles on their day.
  */
 export async function todaysGames(services: Services, player: PlayerContext): Promise<TodaysGame[]> {
   const freeWindow = services.access.freeWindow(player.today);
   const [publishedByGame, recentPlaysByGame, streakPlaysByGame] = await Promise.all([
     services.puzzles.listAllPublished(freeWindow.from, freeWindow.to),
     services.plays.listByPlayerSince(player.playerId, freeWindow.from),
-    services.plays.listStreakPlays(player.playerId),
+    services.stats.withStandingsRepaired(
+      player.playerId,
+      () => services.plays.listStreakPlays(player.playerId),
+      new Date(),
+    ),
   ]);
   return games.map((game) =>
     todaysGame(
