@@ -191,8 +191,8 @@ describe("stats page", () => {
 
     const text = sectionText(await player.page("/stats"), "Wordsmith");
 
-    expect(text).toContain("You haven't played Wordsmith yet.");
     expect(text).toContain("Play today's Wordsmith");
+    expect(text).not.toContain("Played");
   });
 
   it("is never cached", async () => {

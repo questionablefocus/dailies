@@ -57,7 +57,6 @@ function NoStatsYet() {
   return (
     <div className="rounded-lg border border-stone-200 bg-white p-4 shadow-sm">
       <p className="font-semibold">No stats yet</p>
-      <p className="mt-1 text-stone-600">Play today's puzzles and your streaks and stats will show up here.</p>
       <ul className="mt-3 flex flex-wrap gap-2">
         {games.map((game) => (
           <li key={game.slug}>

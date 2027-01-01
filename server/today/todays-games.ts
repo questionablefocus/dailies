@@ -9,7 +9,6 @@ import type { CalendarDate } from "../shared/calendar-date";
 export interface TodaysGameOf<G extends GameSlug> {
   slug: G;
   name: string;
-  tagline: string;
   /** The player's today, and its puzzle once published (the newest entry of `recent`). */
   today: { date: CalendarDate; puzzle: PuzzleWithPlay<G> | null };
   /** Published puzzles in the free window, newest (today's) first. */
@@ -47,11 +46,10 @@ function todaysGame<G extends GameSlug>(
   player: PlayerContext,
 ): TodaysGameFor<G> {
   const recent = withPlays(published, recentPlays);
-  const { name, tagline } = gameBySlug[slug];
+  const { name } = gameBySlug[slug];
   const game: TodaysGameOf<G> = {
     slug,
     name,
-    tagline,
     today: { date: player.today, puzzle: recent[0]?.date === player.today ? recent[0] : null },
     recent,
     currentStreak,

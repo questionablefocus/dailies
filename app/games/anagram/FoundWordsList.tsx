@@ -9,7 +9,7 @@ export function FoundWordsList({ words }: { words: readonly string[] }) {
   return (
     <CollapsibleWordList
       label="Found words"
-      heading={`You have found ${pluralise(words.length, "word")}`}
+      heading={`${pluralise(words.length, "word")} found`}
       words={words}
       tone={{ section: "border-stone-200 bg-white", divider: "border-stone-100", muted: "text-stone-500" }}
     />
@@ -22,7 +22,7 @@ export function BonusWordsList({ words }: { words: readonly string[] }) {
   return (
     <CollapsibleWordList
       label="Bonus words"
-      heading={`${pluralise(words.length, "bonus word")}, which don't score`}
+      heading={pluralise(words.length, "bonus word")}
       words={words}
       tone={{ section: "border-sky-200 bg-sky-50 text-sky-950", divider: "border-sky-100", muted: "text-sky-700" }}
     />

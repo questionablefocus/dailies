@@ -67,7 +67,6 @@ describe("home page", () => {
     for (const game of games) {
       const text = cardText(html, game.slug);
       expect(text).toContain(game.name);
-      expect(text).toContain(game.tagline);
       expect(text).toContain("Play");
       expect(text).not.toContain("In progress");
       expect(text).not.toContain("Done");

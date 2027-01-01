@@ -65,13 +65,10 @@ function GameCard<G extends GameSlug>({ game }: { game: TodaysGameOf<G> }) {
       to={`/${game.slug}`}
       className="flex h-full flex-col gap-3 rounded-lg border border-stone-200 bg-white p-4 shadow-sm hover:border-stone-400"
     >
-      <div>
-        <h2 className="flex items-center gap-2 text-lg font-semibold">
-          <GameIcon game={game.slug} />
-          {game.name}
-        </h2>
-        <p className="mt-1 text-stone-600">{game.tagline}</p>
-      </div>
+      <h2 className="flex items-center gap-2 text-lg font-semibold">
+        <GameIcon game={game.slug} />
+        {game.name}
+      </h2>
       {puzzle === null && <p className="text-sm text-stone-500">Today's puzzle is on its way</p>}
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1">
         <PlayStateBadge state={playStateOf(puzzle?.play ?? null)} theme={theme} />

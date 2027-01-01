@@ -223,7 +223,7 @@ describe("the Wordsmith page", () => {
 
     const html = await player.page("/anagram");
 
-    expect(visibleText(html)).toContain("You have found 2 words");
+    expect(visibleText(html)).toContain("2 words found");
     expect(visibleText(html)).toContain("Score 15");
   });
 });

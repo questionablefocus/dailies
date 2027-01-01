@@ -14,13 +14,9 @@ export function TargetRules() {
         <li>Each number can be used once, and you don't have to use them all.</li>
       </ul>
       <h3 className="mt-4 font-semibold">Solving</h3>
-      <p className="mt-1">
-        Undo a step or reset and start again as often as you like. Make the target to solve the puzzle. There's no time
-        limit.
-      </p>
+      <p className="mt-1">Make the target to solve the puzzle. Undo or reset as often as you like.</p>
       <h3 className="mt-4 font-semibold">Par</h3>
       <p className="mt-1">Par is the fewest numbers that make the target. Solve it with that many to finish on par.</p>
-      <p className="mt-4">There's a new puzzle every day.</p>
     </>
   );
 }

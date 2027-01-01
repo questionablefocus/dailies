@@ -34,7 +34,7 @@ test("a move made just before going to the stats page is counted there", async (
   await page.getByRole("link", { name: "Stats" }).click();
 
   const guesswork = page.getByRole("region", { name: "Guesswork" });
-  await expect(guesswork).not.toContainText("You haven't played Guesswork yet");
+  await expect(guesswork).not.toContainText("Play today's Guesswork");
   await expect(guesswork).toContainText("Played");
 });
 

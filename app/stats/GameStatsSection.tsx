@@ -23,8 +23,7 @@ export function GameStatsSection<G extends GameSlug>({ stats }: { stats: PlayerG
         {game.name}
       </h2>
       {stats.puzzlesPlayed === 0 ? (
-        <p className="mt-2 text-stone-600">
-          {`You haven't played ${game.name} yet. `}
+        <p className="mt-2">
           <Link to={`/${game.slug}`} className={`font-semibold underline ${theme.text}`}>
             {`Play today's ${game.name}`}
           </Link>
