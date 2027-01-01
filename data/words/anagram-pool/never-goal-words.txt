@@ -230,6 +230,7 @@ enrollments
 enrolls
 enthrall
 enthralls
+eons
 epaulet
 epaulets
 equaled
@@ -304,10 +305,12 @@ goring
 gory
 graveled
 graveling
+gray
 grayed
 grayer
 grayest
 graying
+grays
 groin
 groins
 groping
@@ -488,6 +491,8 @@ naked
 nakedness
 nappies
 nappy
+naught
+naughts
 neighbor
 neighbored
 neighborhood
@@ -545,7 +550,9 @@ pervert
 perverted
 perverting
 perverts
+phonied
 phony
+phonying
 pimplier
 pimpliest
 pimply
@@ -557,6 +564,8 @@ practiced
 practicing
 pretense
 pretenses
+prized
+prizing
 pummeled
 pummeling
 pussier
@@ -680,6 +689,7 @@ succor
 succored
 succoring
 succors
+sulfur
 swiveled
 swiveling
 tasseled
@@ -755,6 +765,7 @@ weaseled
 weaseling
 webcam
 webcams
+whiskey
 whiskeys
 whiz
 willful

@@ -105,7 +105,7 @@ async function main(): Promise<void> {
   const guesses = buildGuesses(scowlDir, enable, isBlocked, answers);
   const commonWords = buildAnagramDictionary(scowlDir, isAllowed);
   const { dictionary, bonusWords, spellingPairs } = buildAnagramWordLists({
-    scowl: readScowlWords(scowlDir, SCOWL_SPELLINGS, ANAGRAM_BONUS_MAX_SCOWL_LEVEL),
+    scowl: readScowlWords(scowlDir, SCOWL_SPELLINGS, ANAGRAM_BONUS_MAX_SCOWL_LEVEL, "words"),
     enable,
     commonWords,
     properNames: readScowlProperNames(scowlDir),
@@ -117,7 +117,7 @@ async function main(): Promise<void> {
     britishSpellings: varcon.pairs,
     // SCOWL files a few British spellings ("maths") as abbreviations.
     commonBritishSpellings: new Set([
-      ...readScowlWords(scowlDir, ["english", "british"], ANAGRAM_DICTIONARY_MAX_SCOWL_LEVEL),
+      ...readScowlWords(scowlDir, ["english", "british"], ANAGRAM_DICTIONARY_MAX_SCOWL_LEVEL, "words"),
       ...readScowlWords(scowlDir, ["british"], ANAGRAM_DICTIONARY_MAX_SCOWL_LEVEL, "abbreviations"),
     ]),
     handPicked: {
@@ -151,7 +151,7 @@ function buildAnswers(
   isAllowed: (word: string) => boolean,
   { pairs, americanOnly }: Varcon,
 ): string[] {
-  const commonSpellings = readScowlWords(scowlDir, ["english", "british"], ANSWER_MAX_SCOWL_LEVEL);
+  const commonSpellings = readScowlWords(scowlDir, ["english", "british"], ANSWER_MAX_SCOWL_LEVEL, "words");
   const answerSpellings = parseSpellingPairs(readFileSync(join(outputDir, "word-guess-answer-spellings.txt"), "utf8"));
   requireEvery(
     "word-guess-answer-spellings.txt",
@@ -182,14 +182,14 @@ function buildGuesses(
   isBlocked: (word: string) => boolean,
   answers: string[],
 ): string[] {
-  const scowl = readScowlWords(scowlDir, SCOWL_SPELLINGS, GUESS_LIST_MAX_SCOWL_LEVEL);
+  const scowl = readScowlWords(scowlDir, SCOWL_SPELLINGS, GUESS_LIST_MAX_SCOWL_LEVEL, "words");
   const candidates = new Set([...enable, ...scowl, ...answers]);
   return [...candidates].filter((word) => word.length === 5 && !isBlocked(word));
 }
 
 /** Common words of 4+ letters, in any of the main English spellings. */
 function buildAnagramDictionary(scowlDir: string, isAllowed: (word: string) => boolean): string[] {
-  const scowl = readScowlWords(scowlDir, SCOWL_SPELLINGS, ANAGRAM_DICTIONARY_MAX_SCOWL_LEVEL);
+  const scowl = readScowlWords(scowlDir, SCOWL_SPELLINGS, ANAGRAM_DICTIONARY_MAX_SCOWL_LEVEL, "words");
   return [...scowl].filter((word) => word.length >= 4 && isAllowed(word));
 }
 
@@ -384,7 +384,10 @@ function readProfaneWords(profaneWordsFile: string, profanityListFile: string): 
     .filter((word) => LOWERCASE_WORD.test(word));
 }
 
-function readScowlWords(scowlDir: string, spellings: string[], maxLevel: number, kind = "words"): Set<string> {
+/** SCOWL's kinds of list: words, and abbreviations (where it files a few British spellings, such as "maths"). */
+type ScowlListKind = "words" | "abbreviations";
+
+function readScowlWords(scowlDir: string, spellings: string[], maxLevel: number, kind: ScowlListKind): Set<string> {
   const words = new Set<string>();
   for (const spelling of spellings) {
     for (const level of SCOWL_LEVELS.filter((candidate) => candidate <= maxLevel)) {

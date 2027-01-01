@@ -133,16 +133,15 @@ describe("the Wordsmith puzzle pool", () => {
   });
 
   it("holds the British spelling of a word never the day's Guesswork word back too, unless it's another word", () => {
-    const americanOnly = new Set(loadAmericanOnlySpellings());
+    const neverTheDaysWord = new Set(findNeverGoalWords(loadExcludedAnswers(), [], wordSources.dictionary));
     const anotherWord = new Set(["groyne", "groynes", "lustre"]);
     const britishLeftIn = loadSpellingPairs()
-      .filter(({ american }) => pool.neverGoalWords.has(american) && !americanOnly.has(american))
-      .filter(({ british }) => !pool.neverGoalWords.has(british))
+      .filter(({ american, british }) => neverTheDaysWord.has(american) && !pool.neverGoalWords.has(british))
       .map(({ british }) => british)
       .filter((british) => !anotherWord.has(british));
 
+    expect(neverTheDaysWord.has("feces")).toBe(true);
     expect(britishLeftIn).toEqual([]);
-    expect(pool.neverGoalWords.has("faeces")).toBe(true);
   });
 
   it("gives most pool puzzles four 4-letter goal words, one of 5, one of 6 and one of 7, and none two of 7 or more", () => {

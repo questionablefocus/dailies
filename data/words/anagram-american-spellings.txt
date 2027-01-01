@@ -149,6 +149,7 @@ enrollments
 enrolls
 enthrall
 enthralls
+eons
 epaulet
 epaulets
 equaled
@@ -192,10 +193,12 @@ furors
 glycerin
 graveled
 graveling
+gray
 grayed
 grayer
 grayest
 graying
+grays
 groveled
 groveling
 grueling
@@ -293,6 +296,8 @@ molts
 moms
 mustache
 mustaches
+naught
+naughts
 neighbor
 neighbored
 neighborhood
@@ -333,7 +338,9 @@ penciled
 penciling
 periled
 periling
+phonied
 phony
+phonying
 plow
 plowed
 plowing
@@ -342,6 +349,8 @@ practiced
 practicing
 pretense
 pretenses
+prized
+prizing
 pummeled
 pummeling
 quarreled
@@ -421,6 +430,7 @@ succor
 succored
 succoring
 succors
+sulfur
 swiveled
 swiveling
 tasseled
@@ -468,6 +478,7 @@ watercolor
 watercolors
 weaseled
 weaseling
+whiskey
 whiskeys
 whiz
 willful
