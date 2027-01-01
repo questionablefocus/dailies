@@ -20,7 +20,7 @@ export function createServices(env: Env) {
     players: createPlayers(env.DB, plays),
     access: createAccess(everyoneHasTheArchive),
     plays,
-    stats: createStats(plays, puzzleStats),
+    stats: createStats(plays, puzzleStats, standings),
     social: createSocial(env.DB),
   };
 }

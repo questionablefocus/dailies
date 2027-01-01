@@ -4,6 +4,7 @@ import type { CalendarDate } from "../shared/calendar-date";
 import { type GamePlayerStats, type GamePuzzleStats, statsFor } from "./game-stats";
 import type { PuzzleStatsProjection } from "./puzzle-stats";
 import { countIn, type PuzzleTally } from "./puzzle-tally";
+import type { StandingsProjection } from "./standings";
 import { streaksOver } from "./streaks";
 
 interface StatsEveryGameHas {
@@ -35,10 +36,13 @@ export type PuzzleStatsFor<G extends GameSlug> = { [K in G]: PuzzleStatsOf<K> }[
 
 /**
  * Stats application service: read models over Plays. A player's stats are worked out from their plays when asked for;
- * a puzzle's come from its tally in the puzzle stats projection.
+ * a puzzle's come from its tally in the puzzle stats projection, and account players' standings from theirs.
  */
-export function createStats(plays: Plays, puzzleStats: PuzzleStatsProjection) {
+export function createStats(plays: Plays, puzzleStats: PuzzleStatsProjection, standings: StandingsProjection) {
   return {
+    /** Some account players' standings for the Friends board (`StandingsProjection.standingsOf`). */
+    standingsOf: standings.standingsOf,
+
     /** The player's stats for every game, with streaks measured up to their local `today`. */
     async forPlayer(playerId: string, today: CalendarDate): Promise<PlayerGameStats[]> {
       const playsByGame = await plays.listAllByPlayer(playerId);

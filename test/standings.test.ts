@@ -2,35 +2,25 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { earliestDateOnEarth } from "../server/players/local-date";
+import { PLAYER_COOKIE } from "../server/players/player-cookie";
+import { accountPlayerId } from "../server/players/players";
 import { createServices } from "../server/services";
-import { addDays } from "../server/shared/calendar-date";
+import { addDays, type CalendarDate, type DateRange } from "../server/shared/calendar-date";
+import { streaksOver } from "../server/stats/streaks";
 import { Browser, onTheRealClock } from "./browser";
 import { guessworkPlays } from "./fixture-plays";
-import { daysFromToday, publishFixturePuzzle } from "./support";
+import { inFriendsAs } from "./friends";
+import { anotherSaveGetsThereFirst, daysFromToday, publishFixturePuzzle } from "./support";
 
-const ACCOUNT_PLAYER = "account:standings-test";
+/** The player and dates of the tests that save through the application services, on any dates. */
+const PLAYER = accountPlayerId("standings-test");
 const day = (offset: number) => addDays("2027-03-01", offset);
+const noonOn = (date: CalendarDate) => new Date(`${date}T12:00:00Z`);
+const weekFrom = (offset: number): DateRange => ({ from: day(offset), to: day(offset + 6) });
+/** The tally of the test's one puzzle. */
+const tally = () => env.DB.prepare("SELECT tally FROM puzzle_stats").first<{ tally: string }>();
 
-interface Standing {
-  player_id: string;
-  last_date: string;
-  streak: number;
-  recent_days: number;
-  revision: number;
-}
-
-async function standings(): Promise<Standing[]> {
-  const { results } = await env.DB.prepare(
-    "SELECT player_id, last_date, streak, recent_days, revision FROM player_standings WHERE game = 'word-guess'",
-  ).all<Standing>();
-  return results;
-}
-
-/** The earliest date on Earth and the day after: always today somewhere, so a signed-in player can save on them. */
-const firstDay = () => earliestDateOnEarth(new Date());
-const secondDay = () => addDays(firstDay(), 1);
-
-/** Each puzzle `offsets` days after the 1st of March solved on its day by an account player, one after another. */
+/** Each puzzle `offsets` days after the 1st of March solved on its day by the player, one after another. */
 async function solvedOnTheirDays(...offsets: number[]) {
   const { plays } = createServices(env);
   for (const offset of offsets) {
@@ -38,19 +28,35 @@ async function solvedOnTheirDays(...offsets: number[]) {
     const puzzle = await publishFixturePuzzle("word-guess", day(offset));
     // oxlint-disable-next-line no-await-in-loop -- one day after another
     await plays.saveProgress({
-      playerId: ACCOUNT_PLAYER,
+      playerId: PLAYER,
       puzzle,
       snapshot: guessworkPlays.solvedInOne(day(offset)),
       localDate: day(offset),
     });
   }
 }
-/** A signed-in player whose saves are made on `localDate`, a date that is today somewhere on Earth. */
-async function signedInPlayer() {
-  const browser = new Browser();
-  await browser.signIn({ email: `player-${crypto.randomUUID()}@example.com` });
+
+/** A player's Guesswork standing for the Friends board, or undefined if they have none. */
+async function guessworkStanding(playerId: string, week: DateRange, now = new Date()) {
+  const standings = await createServices(env).stats.standingsOf([playerId], week, now);
+  return standings.get(playerId)?.find((standing) => standing.game === "word-guess");
+}
+
+/** What a standing should say, from the days done on their day as the stats page works out a streak. */
+function expectedStanding(days: CalendarDate[], week: DateRange) {
+  const lastDate = days.toSorted().at(-1)!;
   return {
-    solves: async (date: string, localDate: string) => {
+    currentStreak: streaksOver(days, lastDate, { todayStillOpen: false }).current,
+    doneInTheWeek: days.filter((date) => date >= week.from && date <= week.to).length,
+  };
+}
+
+/** A player in Friends, with their player ID, who solves Guesswork puzzles through the API. */
+async function signedInPlayer() {
+  const { browser, accountId } = await inFriendsAs("Sam");
+  return {
+    playerId: accountPlayerId(accountId),
+    solves: async (date: CalendarDate, localDate: CalendarDate) => {
       const saved = await browser.saveProgress("word-guess", date, guessworkPlays.solvedInOne(date), localDate);
       if (saved.status !== 200) throw new Error(`The save failed with ${saved.status}: ${await saved.text()}`);
     },
@@ -58,97 +64,127 @@ async function signedInPlayer() {
 }
 
 describe("standings, kept up to date by saves", () => {
-  // Signing in needs the real clock, so these use the two dates that are always today somewhere: the earliest on
-  // Earth and the day after.
-  beforeEach(onTheRealClock);
+  // Signing in needs the real clock, so these save on the two dates that are always today somewhere: the earliest on
+  // Earth and the day after, read once per test.
+  let first: CalendarDate;
+  let second: CalendarDate;
+  let week: DateRange;
+  beforeEach(() => {
+    onTheRealClock();
+    first = earliestDateOnEarth(new Date());
+    second = addDays(first, 1);
+    week = { from: first, to: second };
+  });
 
-  it("start when a signed-in player's play counts on its day; a save that changes nothing writes nothing", async () => {
-    await publishFixturePuzzle("word-guess", firstDay());
+  it("start when a signed-in player's play counts on its day", async () => {
+    await publishFixturePuzzle("word-guess", first);
     const player = await signedInPlayer();
 
-    await player.solves(firstDay(), firstDay());
-    await player.solves(firstDay(), firstDay());
+    await player.solves(first, first);
 
-    expect(await standings()).toMatchObject([{ last_date: firstDay(), streak: 1, recent_days: 1, revision: 1 }]);
+    expect(await guessworkStanding(player.playerId, week)).toEqual({
+      game: "word-guess",
+      ...expectedStanding([first], week),
+    });
   });
 
   it("take the day when a play already solved is saved again on its day, its outcome the same", async () => {
-    await publishFixturePuzzle("word-guess", firstDay());
+    await publishFixturePuzzle("word-guess", first);
     const player = await signedInPlayer();
 
-    await player.solves(firstDay(), secondDay());
-    const solvedLate = await standings();
-    await player.solves(firstDay(), firstDay());
+    await player.solves(first, second);
+    const solvedLate = await guessworkStanding(player.playerId, week);
+    await player.solves(first, first);
 
-    expect(solvedLate).toEqual([]);
-    expect(await standings()).toMatchObject([{ last_date: firstDay(), streak: 1, recent_days: 1 }]);
+    expect(solvedLate).toBeUndefined();
+    expect(await guessworkStanding(player.playerId, week)).toMatchObject(expectedStanding([first], week));
   });
 
   it("add the next day to the streak", async () => {
-    await Promise.all([
-      publishFixturePuzzle("word-guess", firstDay()),
-      publishFixturePuzzle("word-guess", secondDay()),
-    ]);
+    await Promise.all([publishFixturePuzzle("word-guess", first), publishFixturePuzzle("word-guess", second)]);
     const player = await signedInPlayer();
 
-    await player.solves(firstDay(), firstDay());
-    await player.solves(secondDay(), secondDay());
+    await player.solves(first, first);
+    await player.solves(second, second);
 
-    expect(await standings()).toMatchObject([{ last_date: secondDay(), streak: 2, recent_days: 0b11, revision: 2 }]);
+    expect(await guessworkStanding(player.playerId, week)).toMatchObject(expectedStanding([first, second], week));
   });
 
-  it("are only for account players, not a device's anonymous one", async () => {
-    await publishFixturePuzzle("word-guess", firstDay());
+  it("are only for account players: the same solve on its day gives a device's anonymous player none", async () => {
+    await publishFixturePuzzle("word-guess", first);
+    const device = new Browser();
+    const player = await signedInPlayer();
 
-    const saved = await new Browser().saveProgress("word-guess", firstDay(), guessworkPlays.solvedInOne(firstDay()));
+    const saved = await device.saveProgress("word-guess", first, guessworkPlays.solvedInOne(first), first);
+    await player.solves(first, first);
+    const devicePlay = await (
+      await device.request(`/api/v1/games/word-guess/puzzles/${first}`)
+    ).json<{
+      play: { onTheDay: boolean };
+    }>();
 
     expect(saved.status).toBe(200);
-    expect(await standings()).toEqual([]);
+    expect(devicePlay.play.onTheDay).toBe(true);
+    expect(await guessworkStanding(device.cookie(PLAYER_COOKIE)!, week)).toBeUndefined();
+    expect(await guessworkStanding(player.playerId, week)).toMatchObject(expectedStanding([first], week));
   });
 });
 
 describe("a standing's days", () => {
   // Through the application services with an account player, as sign-in can't move the clock between days.
-
-  it("start the streak again after a missed day, keeping the days before in the last 14", async () => {
+  it("start the streak again after a missed day, and count every day in the week", async () => {
     await solvedOnTheirDays(0, 1, 3);
 
-    expect(await standings()).toMatchObject([{ last_date: day(3), streak: 1, recent_days: 0b1101 }]);
+    expect(await guessworkStanding(PLAYER, weekFrom(0), noonOn(day(3)))).toMatchObject(
+      expectedStanding([day(0), day(1), day(3)], weekFrom(0)),
+    );
   });
 
-  it("keep only the last 14 days", async () => {
-    await solvedOnTheirDays(0, 13);
-    const withBothDays = await standings();
-    await solvedOnTheirDays(14);
-
-    expect(withBothDays).toMatchObject([{ last_date: day(13), streak: 1, recent_days: (1 << 13) | 1 }]);
-    expect(await standings()).toMatchObject([{ last_date: day(14), streak: 2, recent_days: 0b11 }]);
-  });
-
-  it("change only the revision for a day before the latest, which the owner's next repair puts in", async () => {
+  it("count a day that arrives late in its week at once", async () => {
     await solvedOnTheirDays(3, 1);
 
-    expect(await standings()).toMatchObject([{ last_date: day(3), streak: 1, recent_days: 1, revision: 2 }]);
+    expect(await guessworkStanding(PLAYER, weekFrom(0), noonOn(day(3)))).toMatchObject(
+      expectedStanding([day(1), day(3)], weekFrom(0)),
+    );
+  });
+
+  it("keep the last 14 days, enough for any viewer's week", async () => {
+    await solvedOnTheirDays(0, 13, 14);
+
+    expect(await guessworkStanding(PLAYER, weekFrom(8), noonOn(day(14)))).toMatchObject(
+      expectedStanding([day(13), day(14)], weekFrom(8)),
+    );
+    expect(await guessworkStanding(PLAYER, weekFrom(0), noonOn(day(14)))).toMatchObject({ doneInTheWeek: 0 });
+  });
+
+  it("show no current streak once its last day is more than a day behind every date on Earth", async () => {
+    await solvedOnTheirDays(0, 1);
+
+    expect(await guessworkStanding(PLAYER, weekFrom(0), noonOn(day(2)))).toMatchObject({ currentStreak: 2 });
+    expect(await guessworkStanding(PLAYER, weekFrom(0), noonOn(day(3)))).toMatchObject({ currentStreak: 0 });
   });
 });
 
 describe("a save that loses a race", () => {
-  it("writes neither its puzzle's tally nor the player's standing", async () => {
+  it("writes neither its puzzle's tally nor the player's standing, and the same save again writes both", async () => {
     const today = daysFromToday(0);
+    const week = { from: today, to: today };
+    const player = accountPlayerId("racer");
     const puzzle = await publishFixturePuzzle("word-guess", today);
     const { plays } = createServices(env);
     const save = (snapshot: unknown, ensurePlayerStored?: () => Promise<void>) =>
-      plays.saveProgress({ playerId: "account:racer", puzzle, snapshot, localDate: today }, { ensurePlayerStored });
+      plays.saveProgress({ playerId: player, puzzle, snapshot, localDate: today }, { ensurePlayerStored });
     await save(guessworkPlays.oneGuess(today));
-    const tallyBefore = await env.DB.prepare("SELECT tally, revision FROM puzzle_stats").first();
+    const tallyBefore = await tally();
 
-    const lost = await save(guessworkPlays.solvedInTwo(today), async () => {
-      // Another save gets to the play first, just before this one writes.
-      await env.DB.prepare("UPDATE plays SET version = version + 1 WHERE player_id = 'account:racer'").run();
-    });
+    const lost = await save(guessworkPlays.solvedInTwo(today), anotherSaveGetsThereFirst(player));
+    const afterTheLostSave = { tally: await tally(), standing: await guessworkStanding(player, week) };
+    const retried = await save(guessworkPlays.solvedInTwo(today));
 
     expect(lost).toEqual({ saved: false, reason: "conflict" });
-    expect(await env.DB.prepare("SELECT tally, revision FROM puzzle_stats").first()).toEqual(tallyBefore);
-    expect(await standings()).toEqual([]);
+    expect(afterTheLostSave).toEqual({ tally: tallyBefore, standing: undefined });
+    expect(retried.saved).toBe(true);
+    expect(await tally()).not.toEqual(tallyBefore);
+    expect(await guessworkStanding(player, week)).toMatchObject({ currentStreak: 1, doneInTheWeek: 1 });
   });
 });

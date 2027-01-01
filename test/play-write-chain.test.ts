@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { createPlays, type WriteOnPlayChange } from "../server/plays/plays";
 import { guessworkPlays } from "./fixture-plays";
-import { daysFromToday, publishFixturePuzzle } from "./support";
+import { anotherSaveGetsThereFirst, daysFromToday, publishFixturePuzzle } from "./support";
 
 // The play repository's check on the statements a port returns, through Plays with a port of the test's own, writing
 // to a table of the test's own: the chain rule (`StatementsAfterPlayWrite`) for any statements, not only Stats'.
@@ -27,9 +27,7 @@ async function aSaveThatLosesTheRace(statements: WriteOnPlayChange) {
   const save = (snapshot: unknown, ensurePlayerStored?: () => Promise<void>) =>
     plays.saveProgress({ playerId: PLAYER, puzzle, snapshot, localDate: today }, { ensurePlayerStored });
   const first = await save(guessworkPlays.oneGuess(today));
-  const lost = save(guessworkPlays.threeGuesses(today), async () => {
-    await env.DB.prepare("UPDATE plays SET version = version + 1 WHERE player_id = ?").bind(PLAYER).run();
-  });
+  const lost = save(guessworkPlays.threeGuesses(today), anotherSaveGetsThereFirst(PLAYER));
   return { first, lost };
 }
 
@@ -53,6 +51,7 @@ describe("the statements a save writes after its play", () => {
 
     expect(first.saved).toBe(true);
     await expect(lost).rejects.toThrow("ran without it (the batch has landed)");
+    // The first save's 1 and 3, then the lost save's stray 3: it landed, though the save failed.
     expect(await stepsWritten()).toEqual([1, 3, 3]);
   });
 });
