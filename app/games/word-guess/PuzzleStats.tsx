@@ -22,7 +22,7 @@ export function GuessworkPuzzleStats({
           ["Solved %", stats.solveRate],
         ]}
       />
-      <h3 className="mt-4 mb-2 text-sm font-semibold text-stone-700">Guesses taken (%)</h3>
+      <h3 className="mt-4 mb-2 text-sm font-semibold text-stone-700">Guesses taken (% of finished)</h3>
       <BarChart
         label="Everyone's guesses taken"
         max={100}

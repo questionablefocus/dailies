@@ -3,7 +3,7 @@ import { ResultCard } from "~/components/ResultCard";
 import { GOAL_WORD_COUNT } from "../../../games/anagram/puzzle";
 import { wordsmithUi } from "./ui";
 
-/** Every goal word found: a compact note that the day is done. The milestone track above shows the score. */
+/** Every goal word found: a compact note that the day is done. */
 export function ResultPanel() {
   return (
     <ResultCard

@@ -36,8 +36,7 @@ describe("the archive's front page", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(html).toContain("<title>Archive | Dailies</title>");
-    for (const game of games) expect(linksIn(html)).toContain(`/archive/${game.slug}`);
-    expect(visibleText(html)).toContain("Guesswork");
+    for (const game of games) expect(linkNamed(html, game.name)).toBe(`/archive/${game.slug}`);
   });
 
   it("lists a game whose first puzzle is after the player's today as coming soon, without a link", async () => {
