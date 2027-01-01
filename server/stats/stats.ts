@@ -43,21 +43,30 @@ export function createStats(plays: Plays, puzzleStats: PuzzleStatsProjection, st
     /** Some account players' standings for the Friends board (`StandingsProjection.standingsOf`). */
     standingsOf: standings.standingsOf,
 
-    /** A player's plays, read with their standings repaired from them (`StandingsProjection.withStandingsRepaired`). */
-    withStandingsRepaired: standings.withStandingsRepaired,
-
     /**
      * The player's stats for every game, with streaks measured up to their local `today`, repairing their standings from
      * the plays it reads.
      */
-    async forPlayer(playerId: string, today: CalendarDate, now = new Date()): Promise<PlayerGameStats[]> {
-      const playsByGame = await standings.withStandingsRepaired(playerId, () => plays.listAllByPlayer(playerId), now);
+    async forPlayer(playerId: string, today: CalendarDate): Promise<PlayerGameStats[]> {
+      const playsByGame = await standings.withStandingsRepaired(
+        playerId,
+        () => plays.listAllByPlayer(playerId),
+        new Date(),
+      );
       return games.map(({ slug }) => playerGameStats(slug, playsByGame[slug], today));
     },
 
-    /** The player's current daily streak in one game, from every play of it that counted on the day (others are ignored). */
-    currentStreak(playsOfGame: readonly StreakPlay[], today: CalendarDate): number {
-      return dailyStreaks(playsOfGame, today).current;
+    /**
+     * The player's current daily streak in each game, up to their local `today`, from every play that counted on its
+     * day, repairing their standings from those plays (the home page and `GET /api/v1/games`).
+     */
+    async currentStreaks(playerId: string, today: CalendarDate): Promise<Map<GameSlug, number>> {
+      const streakPlays = await standings.withStandingsRepaired(
+        playerId,
+        () => plays.listStreakPlays(playerId),
+        new Date(),
+      );
+      return new Map(games.map(({ slug }) => [slug, dailyStreaks(streakPlays[slug], today).current]));
     },
 
     /** Everyone's stats for one puzzle. */
