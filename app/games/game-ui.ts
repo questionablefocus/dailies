@@ -71,4 +71,9 @@ export interface GameBundle<G extends GameSlug> {
    * as `status: "finished"`); the panel says "Playing" otherwise.
    */
   summarizeOutcome: (outcome: FriendsOutcomeOf<G>) => string;
+  /**
+   * True for a game whose finish ends with an animation (Guesswork's last row flipping): the panels a finish brings up
+   * fade in after it (`animate-results-in`). Absent for games without one.
+   */
+  resultsWaitForTheFinish?: true;
 }

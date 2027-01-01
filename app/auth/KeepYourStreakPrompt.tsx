@@ -1,11 +1,9 @@
-import { useRouteLoaderData } from "react-router";
-
-import type { loader as rootLoader } from "../root";
 import { useSignInHref } from "./sign-in-href";
+import { useAccount } from "./use-account";
 
 /** The one place Dailies suggests signing in, on the stats page: only to someone signed out, where signing in works. */
 export function KeepYourStreakPrompt() {
-  const account = useRouteLoaderData<typeof rootLoader>("root")?.account;
+  const account = useAccount();
   const href = useSignInHref();
   if (account?.signIn !== "signed-out") return null;
   return (

@@ -1,5 +1,5 @@
 import { addSessionCookies } from "@questionablefocus/auth-client/cookies";
-import { Link, Links, Meta, Outlet, Scripts, ScrollRestoration, useRouteLoaderData } from "react-router";
+import { Link, Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 
 import { timeZoneCookieScript } from "../server/players/local-date";
 import type { Route } from "./+types/root";
@@ -7,6 +7,7 @@ import { accountState } from "./auth/account";
 import { AccountMenu } from "./auth/AccountMenu";
 import { authClient } from "./auth/auth.server";
 import { sessionContext } from "./auth/session-context";
+import { useAccount } from "./auth/use-account";
 import { ErrorPage } from "./components/ErrorPage";
 import { FriendsLink } from "./components/FriendsLink";
 import { StatsLink } from "./components/StatsLink";
@@ -56,7 +57,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 function SiteHeader() {
-  const account = useRouteLoaderData<typeof loader>("root")?.account;
+  const account = useAccount();
   return (
     <header className="border-b border-stone-200 bg-white">
       <nav className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">

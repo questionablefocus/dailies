@@ -48,7 +48,10 @@ const setFriendsResponseHeaders: MiddlewareFunction<Response> = async ({ context
 /**
  * What every request to a Friends page goes through before its loader or action (PLAN.md §1.9): a change (any method
  * but GET and HEAD) must come from the site's own pages and a signed-in account, and counts against the Friends
- * changes limits; anything else counts against the reads limits. A refusal is thrown as a page refusal.
+ * changes limits; anything else counts against the reads limits when someone is signed in. A signed-out read counts
+ * against nothing: it reads nothing from D1 (the page says what Friends is), and the header's Friends icon, shown to
+ * everyone, mustn't let curious signed-out players use up an address's reads that signed-in players behind it need. A
+ * refusal is thrown as a page refusal.
  */
 const guardFriendsRequests: MiddlewareFunction<Response> = async ({ request, context }, next) => {
   const notes = context.get(responseNotesContext)!;
@@ -58,6 +61,7 @@ const guardFriendsRequests: MiddlewareFunction<Response> = async ({ request, con
     if (!isFromThisSite(request)) throw friendsRefusal("Changes in Friends can only be made on Dailies.", 403);
     if (!session) throw friendsRefusal(SIGN_IN_TO_CHANGE, 401);
   }
+  if (!session) return next();
   // Only reads another site asks for are spared the address limit: a change's Sec-Fetch-Site could be forged by a script.
   const wait = await waitBeforeAllowed(request, KINDS[kind].limits(env), session?.accountId, {
     countAddress: kind === "change" || friendsReadCountsAddress(request),

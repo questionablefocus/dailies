@@ -30,6 +30,16 @@ function makeAChange(browser: Browser, options?: FormSubmission): Promise<Respon
 
 const LET_THROUGH = 422;
 
+/**
+ * Signed-in browsers on one address, enough that none reaches its own reads limit in twice the address's limit of
+ * reads shared between them.
+ */
+function aClassBehindOneAddress(): Promise<Browser[]> {
+  const address = newClientAddress();
+  const size = Math.ceil((2 * FRIENDS_READS_PER_ADDRESS.limit + 1) / (FRIENDS_READS_PER_ACCOUNT.limit - 1));
+  return Promise.all(Array.from({ length: size }, () => signedIn({ address })));
+}
+
 /** What a page shows, as text, leaving out the header. */
 async function mainText(response: Response): Promise<string> {
   const html = await response.text();
@@ -147,28 +157,34 @@ describe("Friends rate limits", () => {
   });
 
   it("don't count reads another site's pages ask for against the address, so they can't lock a network out", async () => {
-    const browser = new Browser();
+    const classroom = await aClassBehindOneAddress();
     const fromAnotherSite = { headers: { "Sec-Fetch-Site": "cross-site" } };
 
-    const { refusal: refusedFromAnotherSite } = await requestUntilRefused(2 * FRIENDS_READS_PER_ADDRESS.limit + 1, () =>
-      browser.request("/friends", fromAnotherSite),
-    );
-    const { letThrough } = await requestUntilRefused(2 * FRIENDS_READS_PER_ADDRESS.limit + 1, () =>
-      browser.request("/friends", { headers: { "Sec-Fetch-Site": "same-origin" } }),
+    const { refusal } = await requestUntilRefused(2 * FRIENDS_READS_PER_ADDRESS.limit + 1, (attempt) =>
+      classroom[attempt % classroom.length]!.request("/friends", fromAnotherSite),
     );
 
-    expect(refusedFromAnotherSite).toBeUndefined();
-    expect(letThrough.length).toBeGreaterThanOrEqual(FRIENDS_READS_PER_ADDRESS.limit);
+    expect(refusal).toBeUndefined();
   });
 
   it("let a class behind one address load Friends together, up to the address's limit", async () => {
-    const classroom = new Browser();
+    const classroom = await aClassBehindOneAddress();
 
-    const { letThrough, refusal } = await requestUntilRefused(2 * FRIENDS_READS_PER_ADDRESS.limit + 1, () =>
-      classroom.request("/friends"),
+    const { letThrough, refusal } = await requestUntilRefused(2 * FRIENDS_READS_PER_ADDRESS.limit + 1, (attempt) =>
+      classroom[attempt % classroom.length]!.request("/friends"),
     );
 
     expect(letThrough.length).toBeGreaterThanOrEqual(FRIENDS_READS_PER_ADDRESS.limit);
     expect(refusal?.status).toBe(429);
+  });
+
+  it("count nothing for someone signed out, whose Friends page reads nothing", async () => {
+    const signedOut = new Browser();
+
+    const { refusal } = await requestUntilRefused(2 * FRIENDS_READS_PER_ADDRESS.limit + 1, () =>
+      signedOut.request("/friends"),
+    );
+
+    expect(refusal).toBeUndefined();
   });
 });

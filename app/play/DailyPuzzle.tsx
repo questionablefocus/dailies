@@ -1,17 +1,18 @@
-import { Link, useRouteLoaderData } from "react-router";
+import { Link } from "react-router";
 
 import { gameBySlug, type GameSlug } from "../../games/catalog";
 import { monthOf } from "../../server/shared/calendar-month";
 import { archiveMonthPath } from "../archive/archive-paths";
+import { useAccount } from "../auth/use-account";
 import { formatShortPuzzleDate } from "../components/puzzle-date";
 import type { GameBundle } from "../games/game-ui";
 import { GameIcon } from "../games/icons";
 import { useTodayInThisBrowser } from "../hooks/useTodayInThisBrowser";
-import type { loader as rootLoader } from "../root";
 import type { DailyPuzzlePage } from "./daily-puzzle.server";
 import { FriendsResults } from "./FriendsResults";
 import { HowEveryoneDid } from "./HowEveryoneDid";
 import { HowToPlay } from "./HowToPlay";
+import { OnceYourPlayCounts } from "./OnceYourPlayCounts";
 import { SavedProgress } from "./SavedProgress";
 
 /**
@@ -23,7 +24,7 @@ export function DailyPuzzle<G extends GameSlug>({ page, bundle }: { page: DailyP
   useTodayInThisBrowser({ followsToday: page.isTodayPage, date: page.date });
   const { name } = gameBySlug[page.game];
   const { Game, rules, Rules, PuzzleStatsDetail, summarizeOutcome } = bundle;
-  const signedIn = useRouteLoaderData<typeof rootLoader>("root")?.account.signIn === "signed-in";
+  const signedIn = useAccount()?.signIn === "signed-in";
 
   return (
     <>
@@ -47,19 +48,31 @@ export function DailyPuzzle<G extends GameSlug>({ page, bundle }: { page: DailyP
               progress={progress}
               onProgress={onProgress}
             />
-            <HowEveryoneDid
+            <OnceYourPlayCounts
               game={page.game}
               date={page.date}
               confirmedPlayCounts={confirmedPlayCounts}
-              PuzzleStatsDetail={PuzzleStatsDetail}
-            />
-            <FriendsResults
-              game={page.game}
-              date={page.date}
-              confirmedPlayCounts={confirmedPlayCounts}
-              signedIn={signedIn}
-              summarizeOutcome={summarizeOutcome}
-            />
+              waitsForTheFinish={bundle.resultsWaitForTheFinish === true}
+            >
+              {(delayReveal) => (
+                <>
+                  <HowEveryoneDid
+                    game={page.game}
+                    date={page.date}
+                    delayReveal={delayReveal}
+                    PuzzleStatsDetail={PuzzleStatsDetail}
+                  />
+                  {signedIn && (
+                    <FriendsResults
+                      game={page.game}
+                      date={page.date}
+                      delayReveal={delayReveal}
+                      summarizeOutcome={summarizeOutcome}
+                    />
+                  )}
+                </>
+              )}
+            </OnceYourPlayCounts>
           </>
         )}
       </SavedProgress>

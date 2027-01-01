@@ -46,6 +46,7 @@ export default defineConfig({
         "**/sum-strike.spec.ts",
         "**/sudoku.spec.ts",
         "**/number-cross.spec.ts",
+        "**/friends-results.spec.ts",
       ],
     },
   ],
