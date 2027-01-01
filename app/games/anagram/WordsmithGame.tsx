@@ -86,7 +86,7 @@ export function WordsmithGame({ puzzle, puzzleNumber, puzzleUrl, progress, onPro
         </div>
       </div>
 
-      {isDone(outcome) && outcome.milestone !== "every-word" && <ResultPanel outcome={outcome} />}
+      {isDone(outcome) && outcome.milestone !== "every-word" && <ResultPanel />}
       <GoalWords goalWords={goalWords} foundWords={progress.foundWords} goalWordsFound={outcome.goalWordsFound} />
       <FoundWordsList words={progress.foundWords} />
       <BonusWordsList words={progress.bonusWords} />
@@ -119,7 +119,7 @@ function EveryWordCelebration({ wordCount }: { wordCount: number }) {
   return (
     <div className="rounded-lg bg-amber-100 p-4 text-center text-amber-950">
       <p className="text-xl font-bold">Every word!</p>
-      <p>You found all {wordCount} words. Come back tomorrow for a new puzzle.</p>
+      <p>You found all {wordCount} words.</p>
     </div>
   );
 }

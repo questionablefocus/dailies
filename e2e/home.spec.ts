@@ -34,7 +34,7 @@ test("the home page shows today's date once, then a card for each game with its 
     }),
   );
   const guessworkCard = page.getByRole("link", { name: /^Guesswork / });
-  await expect(guessworkCard).toHaveAccessibleName("Guesswork Find the hidden five-letter word in six guesses. Play");
+  await expect(guessworkCard).toHaveAccessibleName("Guesswork Play");
   await expect(guessworkCard).not.toContainText("#");
 
   await guessworkCard.click();

@@ -13,9 +13,8 @@ export function WordsmithRules() {
       </p>
       <h3 className="mt-4 font-semibold">Goal words</h3>
       <p className="mt-1">
-        Every puzzle has {GOAL_WORD_COUNT} goal words, shown as empty boxes, one per letter. Find all {GOAL_WORD_COUNT}{" "}
-        and you're done for the day: it counts toward your streak. You can keep going after that, and every word you
-        find still scores.
+        {GOAL_WORD_COUNT} goal words are shown as empty boxes, one per letter. Find them all to finish the day and keep
+        your streak. Every word still scores after that.
       </p>
       <h3 className="mt-4 font-semibold">Points</h3>
       <ul className="mt-1 list-disc space-y-1 pl-5">
@@ -27,15 +26,13 @@ export function WordsmithRules() {
       </ul>
       <h3 className="mt-4 font-semibold">Bonus words</h3>
       <p className="mt-1">
-        Less common words count as bonus words, listed on their own: they don't score or count toward goal words,
-        milestones or your streak.
+        Less common words are bonus words. They don't score or count toward goal words, milestones or your streak.
       </p>
       <h3 className="mt-4 font-semibold">Milestones</h3>
       <p className="mt-1">
-        As your score grows you pass milestones, from {milestoneNames.at(0)} to {milestoneNames.at(-1)}. They're set
-        from each puzzle's total points, so they mean the same on every puzzle.
+        As your score grows you pass milestones, from {milestoneNames.at(0)} to {milestoneNames.at(-1)}, set by each
+        puzzle's total points.
       </p>
-      <p className="mt-4">There's a new puzzle every day.</p>
     </>
   );
 }

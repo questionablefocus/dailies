@@ -22,8 +22,7 @@ export function GuessworkRules() {
   return (
     <>
       <p>
-        Guess the hidden {WORD_LENGTH}-letter word in {MAX_GUESSES} tries. Each guess must be a real word. After each
-        guess, the tiles show how close you are.
+        Guess the hidden {WORD_LENGTH}-letter word in {MAX_GUESSES} tries. Each guess must be a real word.
       </p>
       <ul className="mt-4 space-y-4">
         {EXAMPLES.map((example) => (
@@ -33,7 +32,6 @@ export function GuessworkRules() {
           </li>
         ))}
       </ul>
-      <p className="mt-4">There's a new puzzle every day.</p>
     </>
   );
 }

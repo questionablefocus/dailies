@@ -71,13 +71,13 @@ export async function tapLetters(page: Page, word: string) {
 
 /** Checks the found words list; on a small screen (`smallScreen`) it starts collapsed, so this opens it first. */
 export async function expectFoundWords(page: Page, smallScreen: boolean, words: string[]) {
-  const summary = `You have found ${words.length} ${words.length === 1 ? "word" : "words"}`;
+  const summary = `${words.length} ${words.length === 1 ? "word" : "words"} found`;
   await expectWordList(foundWords(page), smallScreen, summary, words);
 }
 
 /** Checks the bonus words list, which, like the found words, starts collapsed on a small screen. */
 export async function expectBonusWords(page: Page, smallScreen: boolean, words: string[]) {
-  const summary = `${words.length} ${words.length === 1 ? "bonus word" : "bonus words"}, which don't score`;
+  const summary = `${words.length} ${words.length === 1 ? "bonus word" : "bonus words"}`;
   await expectWordList(bonusWords(page), smallScreen, summary, words);
 }
 
