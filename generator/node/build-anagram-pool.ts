@@ -16,13 +16,19 @@ import {
   POOL_NEVER_GOAL_WORDS_FILE,
   poolShardFile,
 } from "../anagram/pool";
-import { ANAGRAM_POOL_DIR, loadAnagramWordSources, loadExcludedAnswers, loadSpellingPairs } from "./load-word-lists";
+import {
+  ANAGRAM_POOL_DIR,
+  loadAmericanOnlySpellings,
+  loadAnagramWordSources,
+  loadExcludedAnswers,
+  loadSpellingPairs,
+} from "./load-word-lists";
 
 const wordSources = loadAnagramWordSources();
 const puzzles = findPlayablePuzzles(wordSources);
 const files = formatAnagramPool(
   puzzles,
-  findNeverGoalWords(loadExcludedAnswers(), wordSources.dictionary),
+  findNeverGoalWords(loadExcludedAnswers(), loadAmericanOnlySpellings(), wordSources.dictionary),
   findSpellingPairsInPuzzles(puzzles, loadSpellingPairs()),
 );
 rmSync(ANAGRAM_POOL_DIR, { recursive: true, force: true });

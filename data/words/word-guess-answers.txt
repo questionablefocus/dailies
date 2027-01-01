@@ -166,7 +166,6 @@ bathe
 batik
 baton
 batty
-baulk
 bawdy
 bayou
 beach
@@ -1185,7 +1184,6 @@ minus
 mirth
 miser
 misty
-mitre
 mixer
 mocha
 modal
@@ -1210,7 +1208,6 @@ motif
 motor
 motto
 mould
-moult
 mound
 mount
 mourn
@@ -1277,7 +1274,6 @@ oaken
 oasis
 occur
 ocean
-ochre
 odour
 offal
 offer

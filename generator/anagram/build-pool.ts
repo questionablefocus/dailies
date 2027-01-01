@@ -1,8 +1,9 @@
 import { MIN_WORD_LENGTH, type AnagramPuzzle } from "../../games/anagram/puzzle";
 import { isSortedAndUnique } from "../sorted";
+import type { SpellingPair } from "../words/spelling-pairs";
 import { formsOf } from "../words/word-forms";
 import type { AnagramDictionary } from "./dictionary";
-import { puzzleFromWords, type SpellingPair } from "./pool";
+import { puzzleFromWords } from "./pool";
 
 /** How big a puzzle may be and still be fun: enough words to find, not an endless slog. */
 export interface PlayabilityBounds {
@@ -38,19 +39,22 @@ export function findSpellingPairsInPuzzles(puzzles: readonly AnagramPuzzle[], pa
 }
 
 /**
- * The words never chosen as goal words: every dictionary word that is a word never the day's Guesswork word
+ * The words never chosen as goal words, sorted: every dictionary word that is a word never the day's Guesswork word
  * (`excluded-answers.txt`: "nappy", "spank", "noose"...) or one of its forms with up to two endings ("spankings"),
- * sorted. A goal word is shown to every player, like the day's word, so it's held to the same bar; the words still
- * score.
+ * and every spelling only American English uses ("color", "math"). A goal word is shown to every player, like the
+ * day's word, so it's held to the same bar; the words still score.
  */
-export function findNeverGoalWords(excludedAnswers: readonly string[], dictionary: AnagramDictionary): string[] {
-  const forms = new Set(
-    excludedAnswers
-      .flatMap(formsOf)
-      .flatMap(formsOf)
-      .filter((word) => dictionary.has(word)),
+export function findNeverGoalWords(
+  excludedAnswers: readonly string[],
+  americanOnlySpellings: readonly string[],
+  dictionary: AnagramDictionary,
+): string[] {
+  const words = new Set(
+    [...excludedAnswers.flatMap(formsOf).flatMap(formsOf), ...americanOnlySpellings].filter((word) =>
+      dictionary.has(word),
+    ),
   );
-  return [...forms].toSorted();
+  return [...words].toSorted();
 }
 
 /**

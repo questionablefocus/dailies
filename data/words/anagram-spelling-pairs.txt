@@ -264,6 +264,7 @@ lupine lupin
 lupines lupins
 luster lustre
 marveled marvelled
+math maths
 mats matts
 matte matt
 maximize maximise

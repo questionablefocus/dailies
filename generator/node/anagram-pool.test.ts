@@ -26,7 +26,13 @@ import {
   readAnagramPool,
 } from "../anagram/pool";
 import { diskDataFiles } from "./disk-data-files";
-import { ANAGRAM_POOL_DIR, loadAnagramWordSources, loadExcludedAnswers, loadSpellingPairs } from "./load-word-lists";
+import {
+  ANAGRAM_POOL_DIR,
+  loadAmericanOnlySpellings,
+  loadAnagramWordSources,
+  loadExcludedAnswers,
+  loadSpellingPairs,
+} from "./load-word-lists";
 
 let wordSources: AnagramWordSources;
 let pool: AnagramPool;
@@ -38,11 +44,13 @@ let goalWordsOfPuzzles: string[][];
 beforeAll(async () => {
   wordSources = loadAnagramWordSources();
   expectedPuzzles = findPlayablePuzzles(wordSources);
-  expectedNeverGoalWords = findNeverGoalWords(loadExcludedAnswers(), wordSources.dictionary);
-  pool = await readAnagramPool(diskDataFiles);
-  goalWordsOfPuzzles = expectedPuzzles.map((puzzle) =>
-    chooseGoalWords(puzzle, pool.neverGoalWords, pool.britishSpellings),
+  expectedNeverGoalWords = findNeverGoalWords(
+    loadExcludedAnswers(),
+    loadAmericanOnlySpellings(),
+    wordSources.dictionary,
   );
+  pool = await readAnagramPool(diskDataFiles);
+  goalWordsOfPuzzles = expectedPuzzles.map((puzzle) => chooseGoalWords(puzzle, pool));
 });
 
 function committedPoolFile(fileName: string): string {
@@ -98,24 +106,43 @@ describe("the Wordsmith puzzle pool", () => {
     expect(shortOfGoalWords).toEqual([]);
   });
 
-  it("never takes two spellings of one word as goal words in a puzzle, and takes the British one", () => {
+  it("never takes an American spelling as a goal word while its puzzle lists a British spelling that can be one", () => {
     const pairs = loadSpellingPairs();
-    const bothSpellings = goalWordsOfPuzzles.flatMap((goalWords, index) =>
-      pairs
-        .filter(({ american, british }) => goalWords.includes(american) && goalWords.includes(british))
-        .map(({ american, british }) => `${expectedPuzzles[index]!.letters.join("")}: ${american}/${british}`),
-    );
     const americanOverBritish = goalWordsOfPuzzles.flatMap((goalWords, index) =>
       pairs
         .filter(
-          ({ american, british }) => goalWords.includes(american) && expectedPuzzles[index]!.words.includes(british),
+          ({ american, british }) =>
+            goalWords.includes(american) &&
+            expectedPuzzles[index]!.words.includes(british) &&
+            !pool.neverGoalWords.has(british),
         )
         .map(({ american }) => `${expectedPuzzles[index]!.letters.join("")}: ${american}`),
     );
 
-    expect(bothSpellings).toEqual([]);
     expect(americanOverBritish).toEqual([]);
     expect(pairs.length).toBeGreaterThan(0);
+  });
+
+  it("never takes a spelling only American English uses as a goal word, though it scores", () => {
+    const americanOnly = loadAmericanOnlySpellings();
+    const chosen = new Set(goalWordsOfPuzzles.flat());
+
+    expect(americanOnly).toEqual(expect.arrayContaining(["color", "labor", "math", "analyze", "plow"]));
+    expect(americanOnly.filter((word) => !pool.neverGoalWords.has(word))).toEqual([]);
+    expect(americanOnly.filter((word) => chosen.has(word))).toEqual([]);
+  });
+
+  it("holds the British spelling of a word never the day's Guesswork word back too, unless it's another word", () => {
+    const americanOnly = new Set(loadAmericanOnlySpellings());
+    const anotherWord = new Set(["groyne", "groynes", "lustre"]);
+    const britishLeftIn = loadSpellingPairs()
+      .filter(({ american }) => pool.neverGoalWords.has(american) && !americanOnly.has(american))
+      .filter(({ british }) => !pool.neverGoalWords.has(british))
+      .map(({ british }) => british)
+      .filter((british) => !anotherWord.has(british));
+
+    expect(britishLeftIn).toEqual([]);
+    expect(pool.neverGoalWords.has("faeces")).toBe(true);
   });
 
   it("gives most pool puzzles four 4-letter goal words, one of 5, one of 6 and one of 7, and none two of 7 or more", () => {
@@ -136,6 +163,11 @@ describe("the Wordsmith puzzle pool", () => {
     { word: "arctic", list: "a rescued everyday word", check: { accepted: true, kind: "bonus" } },
     { word: "salsa", list: "a promoted word", check: { accepted: true, kind: "scoring", points: 5 } },
     { word: "email", list: "an added modern word", check: { accepted: true, kind: "scoring", points: 5 } },
+    {
+      word: "maths",
+      list: "a British spelling SCOWL files as an abbreviation",
+      check: { accepted: true, kind: "scoring", points: 5 },
+    },
     { word: "colour", list: "a British spelling", check: { accepted: true, kind: "scoring", points: 6 } },
     { word: "color", list: "its American spelling", check: { accepted: true, kind: "scoring", points: 5 } },
     { word: "centre", list: "a British spelling", check: { accepted: true, kind: "scoring", points: 6 } },

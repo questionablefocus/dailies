@@ -3,7 +3,8 @@ import { join } from "node:path";
 
 import type { AnagramWordSources } from "../anagram/build-pool";
 import { createAnagramDictionary } from "../anagram/dictionary";
-import { ANAGRAM_POOL_PATH, type SpellingPair } from "../anagram/pool";
+import { ANAGRAM_POOL_PATH } from "../anagram/pool";
+import { parseSpellingPairs, type SpellingPair } from "../words/spelling-pairs";
 import { parseWordList, type WordLists } from "../words/word-lists";
 import { dataFilePath } from "./disk-data-files";
 
@@ -14,6 +15,9 @@ export const ANAGRAM_POOL_DIR = dataFilePath(ANAGRAM_POOL_PATH);
 
 /** The pairs of American and British spellings both in the Wordsmith dictionary, "american british" a line. */
 export const ANAGRAM_SPELLING_PAIRS_FILE = "anagram-spelling-pairs.txt";
+
+/** The Wordsmith dictionary's spellings that only American English uses ("color", "math"), one a line. */
+export const ANAGRAM_AMERICAN_SPELLINGS_FILE = "anagram-american-spellings.txt";
 
 /** Reads the committed word lists from `data/words/`. */
 export function loadWordLists(): WordLists {
@@ -43,13 +47,12 @@ export function loadExcludedAnswers(): string[] {
 
 /** The American and British spellings both in the Wordsmith dictionary (`anagram-spelling-pairs.txt`). */
 export function loadSpellingPairs(): SpellingPair[] {
-  return readFileSync(join(wordsDir, ANAGRAM_SPELLING_PAIRS_FILE), "utf8")
-    .split(/\r?\n/)
-    .filter((line) => line.length > 0)
-    .map((line) => {
-      const [american = "", british = ""] = line.split(" ");
-      return { american, british };
-    });
+  return parseSpellingPairs(readFileSync(join(wordsDir, ANAGRAM_SPELLING_PAIRS_FILE), "utf8"));
+}
+
+/** The Wordsmith dictionary's American-only spellings (`anagram-american-spellings.txt`). */
+export function loadAmericanOnlySpellings(): string[] {
+  return parseWordList(readFileSync(join(wordsDir, ANAGRAM_AMERICAN_SPELLINGS_FILE), "utf8"));
 }
 
 /** The Wordsmith pool's word sources, indexed from the committed word lists. */

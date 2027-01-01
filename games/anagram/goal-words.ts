@@ -60,6 +60,14 @@ const derivedGoalWordsByPuzzle = new WeakMap<AnagramPuzzle, readonly string[]>()
  */
 const GOAL_WORD_LENGTHS = [4, 4, 4, 4, 5, 6, 7] as const;
 
+/** What keeps a word from being a goal word, though it still scores. */
+export interface GoalWordExclusions {
+  /** Words never the day's Guesswork word, their forms, and spellings only American English uses ("color"). */
+  neverGoalWords: ReadonlySet<string>;
+  /** Each American spelling's British spelling ("color" to "colour"), where a puzzle could list both. */
+  britishSpellings: ReadonlyMap<string, string>;
+}
+
 /**
  * Goal words for a new puzzle, which the maker stores in its definition: one word for each of `GOAL_WORD_LENGTHS`,
  * filled shortest first. A slot with no word of its length left takes the closest length, the shorter of two equally
@@ -67,20 +75,21 @@ const GOAL_WORD_LENGTHS = [4, 4, 4, 4, 5, 6, 7] as const;
  * an ending ("races", "raced", "racer") comes first, then fewer repeated letters, then a hash of the letters and the
  * word. Sorted by length, then by preference. A word in `neverGoalWords` is never chosen (it still scores): a goal
  * word is shown to every player, like the day's Guesswork word, so it's held to the same bar. Nor is an American
- * spelling whose British spelling the puzzle also lists (`britishSpellings`, American to British: "color" to
- * "colour"), so one word never takes two goals, and the British spelling is the one that can.
+ * spelling whose British spelling the puzzle also lists (`britishSpellings`), so one word never takes two goals, and
+ * the British spelling is the one that can.
  *
  * It runs in the publishing Cron Trigger, inside the Workers Free plan's 10 ms of CPU, so each word's attributes are
  * worked out once and each slot is one pass over the words left.
  */
 export function chooseGoalWords(
   puzzle: AnagramPuzzle,
-  neverGoalWords: ReadonlySet<string>,
-  britishSpellings: ReadonlyMap<string, readonly string[]> = NO_SPELLING_PAIRS,
+  { neverGoalWords, britishSpellings }: GoalWordExclusions,
 ): string[] {
   const listed = new Set(puzzle.words);
-  const hasBritishSpellingListed = (word: string) =>
-    britishSpellings.get(word)?.some((british) => listed.has(british) && !neverGoalWords.has(british)) ?? false;
+  const hasBritishSpellingListed = (word: string) => {
+    const british = britishSpellings.get(word);
+    return british !== undefined && listed.has(british) && !neverGoalWords.has(british);
+  };
   const unchosen = candidatesInPreferenceOrder(puzzle).filter(
     ({ word }) => !neverGoalWords.has(word) && !hasBritishSpellingListed(word),
   );
@@ -93,8 +102,6 @@ export function chooseGoalWords(
   }
   return chosen.toSorted((a, b) => a.length - b.length || a.preference - b.preference).map(({ word }) => word);
 }
-
-const NO_SPELLING_PAIRS: ReadonlyMap<string, readonly string[]> = new Map();
 
 interface Candidate {
   word: string;

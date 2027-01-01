@@ -1,23 +1,21 @@
+import type { GoalWordExclusions } from "../../games/anagram/goal-words";
 import type { AnagramPuzzle } from "../../games/anagram/puzzle";
 import { isPangram, totalScore } from "../../games/anagram/scoring";
 import { gameBySlug } from "../../games/catalog";
 import type { DataFiles } from "../data-files";
 import { binarySearch } from "../sorted";
+import { formatSpellingPairs, parseSpellingPairs, type SpellingPair } from "../words/spelling-pairs";
 
 /**
  * Every playable Wordsmith puzzle, worked out from the dictionary ahead of time (`pnpm puzzles:build-pool`, see
  * `build-pool.ts`), so publishing a puzzle is a pick from the pool rather than a search of the dictionary. This module
  * is what the Worker needs: reading the pool, never building it.
  */
-export interface AnagramPool {
+export interface AnagramPool extends GoalWordExclusions {
   /** Every letter set in the pool, as sorted letter strings such as "acelnrt", in alphabetical order. */
   letterSets: readonly string[];
   /** The pool's puzzle for a letter set, or undefined if the letter set isn't in the pool. */
   puzzleFor(letterSet: string): Promise<AnagramPuzzle | undefined>;
-  /** Words never chosen as goal words, though they still score (`chooseGoalWords`). */
-  neverGoalWords: ReadonlySet<string>;
-  /** The British spellings of American spellings, where a pool puzzle lists both (`chooseGoalWords`). */
-  britishSpellings: ReadonlyMap<string, readonly string[]>;
 }
 
 /**
@@ -48,12 +46,6 @@ export const POOL_NEVER_GOAL_WORDS_FILE = "never-goal-words.txt";
 /** The file of American and British spellings of one word, in the pool's directory. */
 export const POOL_BRITISH_SPELLINGS_FILE = "british-spellings.txt";
 
-/** An American spelling and its British spelling, both in the dictionary. */
-export interface SpellingPair {
-  american: string;
-  british: string;
-}
-
 /** A shard's file name in the pool's directory, such as "shard-03.txt". */
 export function poolShardFile(shard: number): string {
   return `shard-${String(shard).padStart(2, "0")}.txt`;
@@ -75,7 +67,7 @@ export function formatAnagramPool(
       lines.slice(shard * POOL_SHARD_SIZE, (shard + 1) * POOL_SHARD_SIZE).join(""),
     ),
     neverGoalWords: neverGoalWords.map((word) => `${word}\n`).join(""),
-    britishSpellings: britishSpellings.map(({ american, british }) => `${american} ${british}\n`).join(""),
+    britishSpellings: formatSpellingPairs(britishSpellings),
   };
 }
 
@@ -111,7 +103,7 @@ export async function readAnagramPool(files: DataFiles): Promise<AnagramPool> {
   return {
     letterSets,
     neverGoalWords: new Set(neverGoalWordsFile.split("\n").filter((line) => line.length > 0)),
-    britishSpellings: readBritishSpellings(britishSpellingsFile),
+    britishSpellings: britishSpellingByAmerican(parseSpellingPairs(britishSpellingsFile)),
     async puzzleFor(letterSet) {
       const position = binarySearch(letterSets, letterSet);
       if (position === -1) return undefined;
@@ -133,12 +125,9 @@ export function puzzleFromWords(letterSet: string, words: string[], bonusWords: 
   return { letters: [...letterSet], words, pangrams: words.filter(isPangram), maxScore: totalScore(words), bonusWords };
 }
 
-/** American spellings to their British spellings, from the pool's "american british" lines. */
-function readBritishSpellings(text: string): Map<string, string[]> {
-  const britishSpellings = new Map<string, string[]>();
-  for (const line of text.split("\n").filter((pairLine) => pairLine.length > 0)) {
-    const [american = "", british = ""] = line.split(" ");
-    britishSpellings.set(american, [...(britishSpellings.get(american) ?? []), british]);
-  }
-  return britishSpellings;
+/** Each American spelling's British spelling; the pool pairs each American spelling with one British spelling. */
+function britishSpellingByAmerican(pairs: readonly SpellingPair[]): Map<string, string> {
+  const byAmerican = new Map(pairs.map(({ american, british }) => [american, british]));
+  if (byAmerican.size !== pairs.length) throw new Error("The pool's British spellings pair an American spelling twice");
+  return byAmerican;
 }

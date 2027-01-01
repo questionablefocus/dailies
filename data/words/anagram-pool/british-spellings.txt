@@ -79,6 +79,7 @@ libeled libelled
 libeling libelling
 liter litre
 livable liveable
+math maths
 mats matts
 matte matt
 maximize maximise

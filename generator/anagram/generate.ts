@@ -20,5 +20,5 @@ export async function generateAnagramPuzzle(
   const letterSet = pickUnusedOrWarn(seed, pool.letterSets, usedLetterSets, gameName);
   const puzzle = letterSet === undefined ? undefined : await pool.puzzleFor(letterSet);
   if (!puzzle) throw new PoolExhaustedError(`Every ${gameName} letter set in the pool has been used`);
-  return { ...puzzle, goalWords: chooseGoalWords(puzzle, pool.neverGoalWords, pool.britishSpellings) };
+  return { ...puzzle, goalWords: chooseGoalWords(puzzle, pool) };
 }
