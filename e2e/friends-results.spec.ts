@@ -129,7 +129,9 @@ test("on a 375px phone, a long result goes under the friend's name rather than c
     { moves: restartedThenSolved },
     addDays(yesterday, 1),
   );
-  await saveProgressViaApi(page, "number-cross", yesterday, { moves: solvingMoves(definition) });
+  // Played today, as the friend did: after 12:00 UTC no one on Earth is still on yesterday, so a save dated
+  // yesterday would be refused.
+  await saveProgressViaApi(page, "number-cross", yesterday, { moves: solvingMoves(definition) }, addDays(yesterday, 1));
 
   await page.goto(`/number-cross/${yesterday}`);
 
