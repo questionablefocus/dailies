@@ -102,6 +102,12 @@ body {
 .board-name {
   @apply min-w-0 flex-1;
 }
+.board-person {
+  @apply block truncate;
+}
+.board-streak {
+  @apply shrink-0 text-sm text-stone-600 tabular-nums;
+}
 .board-done {
   @apply w-6 shrink-0 text-right font-semibold tabular-nums;
 }

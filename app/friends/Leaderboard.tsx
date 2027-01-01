@@ -50,21 +50,19 @@ function GamePicker({ current }: { current: GameSlug | undefined }) {
       >
         All games
       </Link>
-      {games.map(({ slug }, index) => (
-        <GamePickerLink key={slug} game={slug} current={current === slug} nearTheEnd={index >= games.length - 2} />
+      {games.map(({ slug }) => (
+        <GamePickerLink key={slug} game={slug} current={current === slug} />
       ))}
     </nav>
   );
 }
 
 /**
- * One game's board, shown as the game's icon, named by its tooltip: lined up with the icon's end for the last icons, so
- * the row doesn't clip it on a narrow screen.
+ * One game's board, shown as the game's icon, named by its tooltip: lined up with the icon's end and growing back over
+ * the row (which "All games" starts), so the row, which scrolls, never clips it on the right.
  */
-function GamePickerLink({ game, current, nearTheEnd }: { game: GameSlug; current: boolean; nearTheEnd: boolean }) {
-  const { triggerProps, tooltip } = useIconTooltip(gameBySlug[game].name, {
-    placement: nearTheEnd ? "below-end" : "below",
-  });
+function GamePickerLink({ game, current }: { game: GameSlug; current: boolean }) {
+  const { triggerProps, tooltip } = useIconTooltip(gameBySlug[game].name, { placement: "below-end" });
   return (
     <Link
       to={`/friends?game=${game}`}
@@ -117,7 +115,7 @@ function Rank({ rank }: { rank: number | null }) {
  */
 function Name({ row, spokenAfter }: { row: BoardRow; spokenAfter: string }) {
   return (
-    <span className={`block truncate${row.you ? " font-semibold" : ""}`}>
+    <span className={row.you ? "board-person font-semibold" : "board-person"}>
       {row.you ? "You" : row.name}
       <span className="sr-only">{`${row.you ? " (your own row)" : ""}: ${spokenAfter}`}</span>
     </span>
@@ -164,9 +162,7 @@ function OneGameRow({ row, game }: { row: BoardRow; game: GameSlug }) {
       <span className="board-name">
         <Name row={row} spokenAfter={doneThisWeek(row.done)} />
       </span>
-      <span className="shrink-0 text-sm text-stone-600 tabular-nums">
-        {streak > 0 ? `${streak}-day streak` : "No streak"}
-      </span>
+      <span className="board-streak">{streak > 0 ? `${streak}-day streak` : "No streak"}</span>
       <Done done={row.done} />
     </li>
   );

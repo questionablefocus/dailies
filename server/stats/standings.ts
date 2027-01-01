@@ -6,11 +6,9 @@ import { addDays, type CalendarDate, type DateRange, daysBetween } from "../shar
 import {
   createStandingsRepository,
   daysDoneBetween,
-  isDoneDaysBack,
   recentDaysOf,
   type StandingRow,
   streakEndingDaysBack,
-  type StoredStanding,
 } from "./standings-repository";
 import { onTheDayDates, runLengthEndingAt, sortedDistinct } from "./streaks";
 
@@ -87,35 +85,36 @@ export function createStandingsProjection(db: D1Database) {
       viewer?: { playerId: string; today: CalendarDate },
     ): Promise<Map<string, Standing[]>> {
       const lapsedBefore = addDays(earliestDateOnEarth(now), -1);
-      const currentStreakOf = (stored: StoredStanding) =>
-        stored.playerId === viewer?.playerId
-          ? yourCurrentStreak(stored, viewer.today)
-          : stored.lastDate >= lapsedBefore
-            ? stored.streak
-            : 0;
       const byPlayer = new Map<string, Standing[]>(playerIds.map((playerId) => [playerId, []]));
       for (const stored of await repository.listByPlayers(playerIds)) {
-        byPlayer.get(stored.playerId)?.push({
-          game: stored.game,
-          currentStreak: currentStreakOf(stored),
-          doneInTheWeek: daysDoneBetween(stored, week.from, week.to),
-        });
+        const currentStreak =
+          stored.playerId === viewer?.playerId
+            ? yourCurrentStreak(stored, viewer.today)
+            : everyonesCurrentStreak(stored, lapsedBefore);
+        byPlayer.get(stored.playerId)?.push(standingOf(stored, week, currentStreak));
       }
       return byPlayer;
     },
   };
 }
 
+function standingOf(stored: StandingRow, week: DateRange, currentStreak: number): Standing {
+  return { game: stored.game, currentStreak, doneInTheWeek: daysDoneBetween(stored, week.from, week.to) };
+}
+
+/** Someone's current streak as everyone sees it: current until its last day is behind `lapsedBefore`. */
+function everyonesCurrentStreak(stored: StandingRow, lapsedBefore: CalendarDate): number {
+  return stored.lastDate >= lapsedBefore ? stored.streak : 0;
+}
+
 /**
  * Your current streak as your home and stats pages count it by your today: the run ending at today, or at yesterday
- * while today isn't done. Days dated after your today (saved on a device further east) don't count yet, so a standing
- * whose last day is after today is read from its 14 days.
+ * while today isn't done, read from the standing's 14 days, so days dated after your today (saved on a device further
+ * east) don't count yet. It matches your pages up to about 12 days behind such a day (`streakEndingDaysBack`).
  */
 function yourCurrentStreak(stored: StandingRow, today: CalendarDate): number {
   const todayDaysBack = daysBetween(today, stored.lastDate);
-  if (todayDaysBack <= 0) return stored.lastDate >= addDays(today, -1) ? stored.streak : 0;
-  const runEnd = isDoneDaysBack(stored, todayDaysBack) ? todayDaysBack : todayDaysBack + 1;
-  return isDoneDaysBack(stored, runEnd) ? streakEndingDaysBack(stored, runEnd) : 0;
+  return streakEndingDaysBack(stored, todayDaysBack) || streakEndingDaysBack(stored, todayDaysBack + 1);
 }
 
 /**

@@ -63,7 +63,7 @@ export function daysDoneBetween(standing: StandingRow, from: CalendarDate, to: C
   const oldest = Math.min(RECENT_DAYS - 1, daysBetween(from, standing.lastDate));
   let done = 0;
   for (let daysBack = newest; daysBack <= oldest; daysBack += 1) {
-    if ((standing.recentDays & (1 << daysBack)) !== 0) done += 1;
+    if (isDoneDaysBack(standing, daysBack)) done += 1;
   }
   return done;
 }
@@ -74,16 +74,17 @@ export function isDoneDaysBack(standing: StandingRow, daysBack: number): boolean
 }
 
 /**
- * The run of days done on their day ending `daysBack` days before a standing's `lastDate` (a day done): the stored
- * streak less `daysBack` when every day from there to `lastDate` was done, else counted back through the 14 days.
+ * The run of days done on their day ending `daysBack` days before a standing's `lastDate`, or 0 if that day wasn't
+ * done, counted through the 14 days: exact when the run ends within them, whatever the stored streak says (a day that
+ * arrived late sets its bit but leaves the streak). A run that reaches the 14th day may be longer than 14 days can
+ * show: then it's the stored streak less the days after it, if that's more. Behind a day dated after it, the stored
+ * streak no longer covers it, so such a run shows as at most 12 or 13 days.
  */
 export function streakEndingDaysBack(standing: StandingRow, daysBack: number): number {
-  let allDoneToTheLast = true;
-  for (let day = 0; day < daysBack; day += 1) allDoneToTheLast &&= isDoneDaysBack(standing, day);
-  if (allDoneToTheLast) return standing.streak - daysBack;
   let run = 0;
   while (isDoneDaysBack(standing, daysBack + run)) run += 1;
-  return run;
+  if (run === 0 || daysBack + run < RECENT_DAYS) return run;
+  return Math.max(standing.streak - daysBack, run);
 }
 
 /**

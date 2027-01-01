@@ -11,7 +11,10 @@ test.use({ viewport: PHONE });
 
 const standings = (page: Page) => page.getByRole("list", { name: "Standings this week" }).getByRole("listitem");
 
-/** What's drawn just inside each end of the tooltip named `name`: the tooltip itself, unless something clips it. */
+/**
+ * What's drawn just inside each end of the tooltip named `name`: the tooltip itself, unless something clips it or it's
+ * off the screen.
+ */
 async function edgesDrawnOf(page: Page, name: string) {
   const tooltip = page.getByRole("tooltip", { name });
   await expect(tooltip).toBeVisible();
@@ -71,12 +74,23 @@ test("the board's game icons are named by tooltips that show in full, not clippe
   await expect(page.getByText("You're following Sam.")).toBeVisible();
 
   await page.waitForFunction(() => "__reactRouterDataRouter" in window);
-  await page.getByRole("link", { name: "Guesswork" }).hover();
-  const firstIcon = await edgesDrawnOf(page, "Guesswork");
-  await page.getByRole("link", { name: "Number Cross" }).hover();
-  const lastIcon = await edgesDrawnOf(page, "Number Cross");
+  const drawn: (string | null)[][] = [];
+  for (const width of [PHONE.width, 1024]) {
+    // oxlint-disable-next-line no-await-in-loop -- one width after the other
+    await page.setViewportSize({ width, height: PHONE.height });
+    for (const game of ["Guesswork", "Number Cross"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one tooltip at a time
+      await page.getByRole("link", { name: game }).hover();
+      // oxlint-disable-next-line no-await-in-loop -- one tooltip at a time
+      drawn.push(await edgesDrawnOf(page, game));
+    }
+  }
 
-  expect(firstIcon).toEqual(["Guesswork", "Guesswork"]);
-  expect(lastIcon).toEqual(["Number Cross", "Number Cross"]);
+  expect(drawn).toEqual([
+    ["Guesswork", "Guesswork"],
+    ["Number Cross", "Number Cross"],
+    ["Guesswork", "Guesswork"],
+    ["Number Cross", "Number Cross"],
+  ]);
   await samsPhone.close();
 });
