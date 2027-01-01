@@ -82,3 +82,8 @@ export async function tapCells(page: Page, cells: readonly Cell[]) {
 export async function savedMoves(page: Page, date: string): Promise<SumStrikeProgress["moves"] | undefined> {
   return (await savedProgress<SumStrikeProgress>(page, "sum-strike", date))?.moves;
 }
+
+/** The cells the solution strikes out in one row: striking them all meets the row's target. */
+export function strikesInRow(puzzle: SumStrikePuzzle, row: number): Cell[] {
+  return cellsOf(puzzle).struck.filter(([cellRow]) => cellRow === row);
+}

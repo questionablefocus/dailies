@@ -25,6 +25,7 @@ import {
   result,
   rowTarget,
   savedMoves,
+  strikesInRow,
   tapCells,
   test,
   twoDigitLines,
@@ -142,25 +143,22 @@ for (const width of [250, 320]) {
   });
 }
 
-test("a met target shows no tick, is announced as complete, and differs from an unmet one by weight as well as colour", async ({
+test("a met target turns green with no tick, is announced as complete, and differs from an unmet one by weight as well", async ({
   page,
   today,
 }) => {
-  const { row } = twoDigitLines(today.definition);
-  const unmetRow = row.index === 0 ? 1 : 0;
+  await tapCells(page, strikesInRow(today.definition, 0));
 
-  await tapCells(page, row.strikes);
-
-  const met = rowTarget(page, row.index);
-  const unmet = rowTarget(page, unmetRow);
+  const met = rowTarget(page, 0);
+  const unmet = rowTarget(page, 1);
   await expect(met).toHaveAccessibleName(/, complete$/);
   await expect(unmet).toHaveAccessibleName(/ so far$/);
-  await expect(met).toHaveText(String(targetsOf(today.definition).rows[row.index]));
-  await expect(met.locator("svg")).toHaveCount(0);
-  expect(await contrastOf(met)).toBeGreaterThanOrEqual(4.5);
+  await expect(met).toHaveText(String(targetsOf(today.definition).rows[0]));
   const [metLook, unmetLook] = await Promise.all([met.evaluate(textLookOf), unmet.evaluate(textLookOf)]);
+  expect(isGreen(metLook.colour), `${JSON.stringify(metLook.colour)} is green`).toBe(true);
+  expect(isGreen(unmetLook.colour), `${JSON.stringify(unmetLook.colour)} isn't green`).toBe(false);
   expect(metLook.fontWeight).not.toBe(unmetLook.fontWeight);
-  expect(metLook.color).not.toBe(unmetLook.color);
+  expect(await contrastOf(met, { throughTransparent: true })).toBeGreaterThanOrEqual(4.5);
 });
 
 test("on a 360 px wide phone, no message moves the grid", async ({ page, today }) => {
@@ -215,26 +213,52 @@ test("a number circled after a mistake looks like one the player circled", async
   expect(await circleLookOf(cell(page, keptByMistake!))).toEqual(await circleLookOf(cell(page, circledByPlayer!)));
 });
 
-test("a struck number recedes behind open ones, but its digit stays readable as large text", async ({
+// A struck digit's muted grey is 3:1, enough only for large text: bold and at least 14 pt (18.67 px). A larger default
+// font (24 px, as a player with poorer eyesight might set) widens the row targets' floor, but mustn't shrink the digit.
+for (const { width, defaultFont } of [
+  { width: 375, defaultFont: 16 },
+  { width: 250, defaultFont: 16 },
+  { width: 250, defaultFont: 24 },
+  { width: 320, defaultFont: 24 },
+]) {
+  test(`at ${width} px with a ${defaultFont} px default font, a struck number recedes behind open ones, but its digit stays readable as large text`, async ({
+    page,
+    today,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addStyleTag({ content: `html { font-size: ${defaultFont}px; }` });
+    const [struckCell] = cellsOf(today.definition).struck;
+    const [openCell] = cellsOf(today.definition).kept;
+    const [row, column] = struckCell!;
+
+    await cell(page, struckCell!).click();
+
+    const struck = cell(page, struckCell!);
+    await expect(struck).toHaveAccessibleName(/, struck out$/);
+    await expect(struck).toHaveText(String(today.definition.grid[row]![column]));
+    await expectTextInside(struck);
+    await expect(struck).toHaveCSS("font-weight", "700");
+    expect(await fontSizeOf(struck)).toBeGreaterThanOrEqual(LARGE_BOLD_TEXT_PX);
+    const struckContrast = await contrastOf(struck);
+    expect(struckContrast).toBeGreaterThanOrEqual(3);
+    expect(struckContrast).toBeLessThan((await contrastOf(cell(page, openCell!))) / 4);
+  });
+}
+
+// 187 px is a 375 px phone zoomed to 200%, where seven digits can't all be large text.
+test("on a page too narrow for large digits, a struck digit is dark enough for normal text", async ({
   page,
   today,
 }) => {
+  await page.setViewportSize({ width: 187, height: 900 });
   const [struckCell] = cellsOf(today.definition).struck;
-  const [openCell] = cellsOf(today.definition).kept;
-  const [row, column] = struckCell!;
 
   await cell(page, struckCell!).click();
 
   const struck = cell(page, struckCell!);
   await expect(struck).toHaveAccessibleName(/, struck out$/);
-  await expect(struck).toHaveText(String(today.definition.grid[row]![column]));
-  await expectTextInside(struck);
-  // Bold and at least 20 px counts as large text, whose floor is 3:1.
-  await expect(struck).toHaveCSS("font-weight", "700");
-  expect(await fontSizeOf(struck)).toBeGreaterThanOrEqual(20);
-  const struckContrast = await contrastOf(struck);
-  expect(struckContrast).toBeGreaterThanOrEqual(3);
-  expect(struckContrast).toBeLessThan((await contrastOf(cell(page, openCell!))) / 4);
+  expect(await fontSizeOf(struck)).toBeLessThan(LARGE_BOLD_TEXT_PX);
+  expect(await contrastOf(struck)).toBeGreaterThanOrEqual(4.5);
 });
 
 test("once solved, the circles go so the numbers that stay stand plain, and struck digits stay readable", async ({
@@ -257,23 +281,26 @@ test("once solved, the circles go so the numbers that stay stand plain, and stru
   expect(await circleLookOf(cell(page, keptByMistake!))).toEqual(plainLook);
   expect(await circleLookOf(cell(page, circledByPlayer!))).toEqual(plainLook);
   await expect(cell(page, struck[0]!)).toHaveAccessibleName(/, struck out$/);
-  expect(await contrastOf(cell(page, struck[0]!))).toBeGreaterThanOrEqual(3);
+  expect(await contrastOf(cell(page, struck[0]!), { throughTransparent: true })).toBeGreaterThanOrEqual(3);
 });
 
-test("with forced colours (Windows High Contrast), struck, circled and open numbers still look different", async ({
+test("with forced colours (Windows High Contrast), struck, circled and open numbers and met and unmet targets still look different", async ({
   page,
   today,
 }) => {
   await page.emulateMedia({ forcedColors: "active" });
-  const { struck, kept } = cellsOf(today.definition);
-  const [keptByMistake, circledByPlayer, open] = kept;
+  const [keptByMistake, circledByPlayer, open] = cellsOf(today.definition).kept;
+  const firstRowStrikes = strikesInRow(today.definition, 0);
 
-  await cell(page, struck[0]!).click();
+  await tapCells(page, firstRowStrikes);
   await cell(page, keptByMistake!).click();
   await modeSwitch(page).click();
   await cell(page, circledByPlayer!).click();
 
-  await expect(cell(page, struck[0]!)).toHaveCSS("text-decoration-line", "line-through");
+  await expect(cell(page, firstRowStrikes[0]!)).toHaveCSS("text-decoration-line", "line-through");
+  await expect(rowTarget(page, 0)).toHaveAccessibleName(/, complete$/);
+  await expect(rowTarget(page, 0)).toHaveCSS("text-decoration-line", "underline");
+  await expect(rowTarget(page, 1)).toHaveCSS("text-decoration-line", "none");
   for (const circled of [circledByPlayer!, keptByMistake!]) {
     // oxlint-disable-next-line no-await-in-loop -- one cell after the other
     await expect(cell(page, circled)).toHaveCSS("outline-style", "solid");
@@ -472,8 +499,20 @@ function circleLookOf(locator: Locator) {
   });
 }
 
-/** How a target's text looks: its weight and colour. */
+/** How a target's text looks: its weight, and its colour in sRGB channels (0 to 255). */
 function textLookOf(element: Element) {
   const { fontWeight, color } = getComputedStyle(element);
-  return { fontWeight, color };
+  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  context.fillStyle = color;
+  context.fillRect(0, 0, 1, 1);
+  const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+  return { fontWeight, colour: { red: red!, green: green!, blue: blue! } };
+}
+
+/** WCAG's large text, for bold: 14 pt. */
+const LARGE_BOLD_TEXT_PX = (14 * 96) / 72;
+
+/** Whether a colour is a green: its green channel well above its red and blue. */
+function isGreen({ red, green, blue }: { red: number; green: number; blue: number }): boolean {
+  return green > red + 40 && green > blue + 20;
 }
