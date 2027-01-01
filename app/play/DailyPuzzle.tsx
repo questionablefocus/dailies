@@ -54,19 +54,19 @@ export function DailyPuzzle<G extends GameSlug>({ page, bundle }: { page: DailyP
               confirmedPlayCounts={confirmedPlayCounts}
               waitsForTheFinish={bundle.resultsWaitForTheFinish === true}
             >
-              {(delayReveal) => (
+              {(fadeIn) => (
                 <>
                   <HowEveryoneDid
                     game={page.game}
                     date={page.date}
-                    delayReveal={delayReveal}
+                    fadeIn={fadeIn}
                     PuzzleStatsDetail={PuzzleStatsDetail}
                   />
                   {signedIn && (
                     <FriendsResults
                       game={page.game}
                       date={page.date}
-                      delayReveal={delayReveal}
+                      fadeIn={fadeIn}
                       summarizeOutcome={summarizeOutcome}
                     />
                   )}

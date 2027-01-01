@@ -15,8 +15,15 @@ export interface PlaysForPlayers extends Pick<PlayerLookups, "hasPlayedBefore"> 
  * ULIDs, and only a ULID is ever read from a cookie, so no cookie can name an account's player.
  */
 export function accountPlayerId(accountId: string): string {
-  return `account:${accountId}`;
+  return `${ACCOUNT_PLAYER_PREFIX}${accountId}`;
 }
+
+/** Whether a player is a signed-in account's (made by `accountPlayerId`), not a device's anonymous player. */
+export function isAccountPlayerId(playerId: string): boolean {
+  return playerId.startsWith(ACCOUNT_PLAYER_PREFIX);
+}
+
+const ACCOUNT_PLAYER_PREFIX = "account:";
 
 /**
  * Players application service: anonymous player identities, and the accounts that claim them. A device signed in to an

@@ -18,6 +18,7 @@ afterEach(async () => {
       "puzzles",
       "players",
       "puzzle_stats",
+      "player_standings",
       "account_players",
       "friend_profiles",
       "retired_friend_codes",

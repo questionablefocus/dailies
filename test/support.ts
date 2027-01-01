@@ -240,6 +240,16 @@ export function daysFromToday(days: number): string {
   return addDays(toCalendarDate(new Date()), days);
 }
 
+/**
+ * For a save's `ensurePlayerStored`, called just before it writes: moves the player's plays on, as another save landing
+ * first would, so the save loses the race.
+ */
+export function anotherSaveGetsThereFirst(playerId: string): () => Promise<void> {
+  return async () => {
+    await env.DB.prepare("UPDATE plays SET version = version + 1 WHERE player_id = ?").bind(playerId).run();
+  };
+}
+
 export function puzzleCatalog() {
   return createPuzzleCatalog(env.DB);
 }

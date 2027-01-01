@@ -246,13 +246,20 @@ export function createPlayRepository(db: D1Database) {
   /**
    * Runs a play write, and `alongside` in order straight after it, in one batch (a transaction), so they land together
    * or not at all. True when the play write changed a row. Throws when `alongside` broke the chain rule
-   * (`StatementsAfterPlayWrite`): every statement must change a row exactly when the play write did.
+   * (`StatementsAfterPlayWrite`: every statement must change a row exactly when the play write did). By then the batch
+   * has already landed: the throw reports a bug in a statement, it can't undo it. The save answers 500, and the
+   * browser's retry finds its progress saved and writes nothing.
    */
   async function writeChangedRow(write: D1PreparedStatement, alongside: readonly D1PreparedStatement[]) {
     const [result, ...after] = await db.batch([write, ...alongside]);
     const wroteThePlay = result !== undefined && result.meta.changes > 0;
-    if (after.some((statement) => statement.meta.changes > 0 !== wroteThePlay)) {
-      throw new Error(`A statement after a play write ${wroteThePlay ? "changed nothing" : "ran without it"}`);
+    const breaksTheChain = ({ meta }: D1Result) => {
+      const changedARow = meta.changes > 0;
+      return changedARow !== wroteThePlay;
+    };
+    if (after.some(breaksTheChain)) {
+      const broken = wroteThePlay ? "changed nothing" : "ran without it";
+      throw new Error(`A statement after a play write ${broken} (the batch has landed)`);
     }
     return wroteThePlay;
   }
