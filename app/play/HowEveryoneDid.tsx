@@ -5,6 +5,7 @@ import type { PuzzleStatsAnswerOf } from "../../server/api/stats";
 import type { CalendarDate } from "../../server/shared/calendar-date";
 import type { PuzzleStatsDetail } from "../games/game-ui";
 import { useLoadOnce, waitFor } from "./load-once";
+import type { FadeIn } from "./OnceYourPlayCounts";
 import { fetchPuzzleStats } from "./puzzle-stats-client";
 import { ResultsPanel } from "./ResultsPanel";
 
@@ -18,12 +19,12 @@ const MOST_SLOW_DOWNS = 3;
 export function HowEveryoneDid<G extends GameSlug>({
   game,
   date,
-  delayReveal,
+  fadeIn,
   PuzzleStatsDetail,
 }: {
   game: G;
   date: CalendarDate;
-  delayReveal: boolean;
+  fadeIn: FadeIn | undefined;
   PuzzleStatsDetail: PuzzleStatsDetail<G>;
 }) {
   const load = useCallback((signal: AbortSignal) => statsAskingAgainWhenTooMany(game, date, signal), [game, date]);
@@ -33,7 +34,7 @@ export function HowEveryoneDid<G extends GameSlug>({
       headingId="how-everyone-did"
       title="How everyone did"
       failedText="Couldn't load how everyone did."
-      delayReveal={delayReveal}
+      fadeIn={fadeIn}
       loaded={loaded}
       tryAgain={tryAgain}
     >

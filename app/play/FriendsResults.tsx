@@ -7,6 +7,7 @@ import type { CalendarDate } from "../../server/shared/calendar-date";
 import type { GameBundle } from "../games/game-ui";
 import { fetchFriendsResults } from "./friends-results-client";
 import { type Loaded, useLoadOnce } from "./load-once";
+import type { FadeIn } from "./OnceYourPlayCounts";
 import { ResultsPanel } from "./ResultsPanel";
 
 type SummarizeOutcome<G extends GameSlug> = GameBundle<G>["summarizeOutcome"];
@@ -14,24 +15,25 @@ type SummarizeOutcome<G extends GameSlug> = GameBundle<G>["summarizeOutcome"];
 /**
  * The people the player follows and how they did on the puzzle, below How everyone did: for someone signed in, once
  * their play counts (`OnceYourPlayCounts`), asked for once. The panel shows nothing until the first answer comes, and
- * nothing at all when there's nothing to show yet, so it never shows "Loading…" and then vanishes. After a fresh
- * finish it still fades in with How everyone did, taking the time its answer took off its fade's delay. A failure, a
- * 429 included, shows Try again rather than asking again by itself, as every ask spends the account's Friends reads.
+ * nothing at all when that answer has nothing to show, so a first ask never shows "Loading…" and then vanishes. After
+ * a fresh finish it fades in with How everyone did if its answer comes within the fade's delay, and otherwise simply
+ * appears (as it does with reduced motion). A failure, a 429 included, shows Try again rather than asking again by
+ * itself, as every ask spends the account's Friends reads; an ask made with Try again shows "Loading…", and if it then
+ * finds nothing to show, the panel goes.
  */
 export function FriendsResults<G extends GameSlug>({
   game,
   date,
-  delayReveal,
+  fadeIn,
   summarizeOutcome,
 }: {
   game: G;
   date: CalendarDate;
-  delayReveal: boolean;
+  fadeIn: FadeIn | undefined;
   summarizeOutcome: SummarizeOutcome<G>;
 }) {
   const load = useCallback((signal: AbortSignal) => fetchFriendsResults(game, date, signal), [game, date]);
   const { loaded, tryAgain } = useLoadOnce(load);
-  const [shownWithHowEveryoneDidAt] = useState(() => performance.now());
   const [retried, setRetried] = useState(false);
   const retry = useCallback(() => {
     setRetried(true);
@@ -44,10 +46,9 @@ export function FriendsResults<G extends GameSlug>({
       headingId="friends-results"
       title="Friends"
       failedText="Couldn't load how your friends did."
-      delayReveal={delayReveal}
+      fadeIn={fadeIn}
       loaded={shown}
       tryAgain={retry}
-      othersShownAt={shownWithHowEveryoneDidAt}
     >
       {(friends) => <FriendsList friends={friends} summarizeOutcome={summarizeOutcome} />}
     </ResultsPanel>

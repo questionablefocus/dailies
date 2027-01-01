@@ -4,6 +4,7 @@ import { createPlays } from "./plays/plays";
 import { createPuzzleCatalog } from "./puzzles/puzzle-catalog";
 import { createSocial } from "./social/social";
 import { createPuzzleStatsProjection } from "./stats/puzzle-stats";
+import { createStandingsProjection } from "./stats/standings";
 import { createStats } from "./stats/stats";
 import { statsWritesOnPlayChange } from "./stats/writes-on-play-change";
 
@@ -11,7 +12,8 @@ import { statsWritesOnPlayChange } from "./stats/writes-on-play-change";
 export function createServices(env: Env) {
   const puzzleStats = createPuzzleStatsProjection(env.DB);
   // Stats writes in the batch that saves a play, without Plays importing Stats.
-  const plays = createPlays(env.DB, { writeOnPlayChange: statsWritesOnPlayChange(puzzleStats) });
+  const standings = createStandingsProjection(env.DB);
+  const plays = createPlays(env.DB, { writeOnPlayChange: statsWritesOnPlayChange(puzzleStats, standings) });
   const puzzles = createPuzzleCatalog(env.DB);
   return {
     puzzles,
