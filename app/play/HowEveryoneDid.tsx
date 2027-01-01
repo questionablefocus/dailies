@@ -27,6 +27,24 @@ export function HowEveryoneDid<G extends GameSlug>({
   confirmedPlayCounts,
   PuzzleStatsDetail,
 }: HowEveryoneDidProps<G>) {
+  const delayReveal = useDelayedReveal(game, date, confirmedPlayCounts);
+  if (!confirmedPlayCounts) return null;
+  return (
+    <PuzzleStatsPanel
+      key={`${game}:${date}`}
+      game={game}
+      date={date}
+      delayReveal={delayReveal}
+      PuzzleStatsDetail={PuzzleStatsDetail}
+    />
+  );
+}
+
+/**
+ * Whether a panel shown once the player's play counts waits for Guesswork's last row to finish flipping: only for a
+ * Guesswork play that finished while the page was open, not one that was already done when it loaded.
+ */
+export function useDelayedReveal(game: GameSlug, date: CalendarDate, confirmedPlayCounts: boolean): boolean {
   const puzzleKey = `${game}:${date}`;
   const [trackedKey, setTrackedKey] = useState(puzzleKey);
   const [wasAlreadyConfirmed, setWasAlreadyConfirmed] = useState(confirmedPlayCounts);
@@ -34,17 +52,7 @@ export function HowEveryoneDid<G extends GameSlug>({
     setTrackedKey(puzzleKey);
     setWasAlreadyConfirmed(confirmedPlayCounts);
   }
-  if (!confirmedPlayCounts) return null;
-  const delayReveal = game === "word-guess" && !wasAlreadyConfirmed;
-  return (
-    <PuzzleStatsPanel
-      key={puzzleKey}
-      game={game}
-      date={date}
-      delayReveal={delayReveal}
-      PuzzleStatsDetail={PuzzleStatsDetail}
-    />
-  );
+  return game === "word-guess" && !wasAlreadyConfirmed;
 }
 
 type LoadedStats<G extends GameSlug> =

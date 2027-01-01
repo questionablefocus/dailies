@@ -8,6 +8,7 @@ import { AccountMenu } from "./auth/AccountMenu";
 import { authClient } from "./auth/auth.server";
 import { sessionContext } from "./auth/session-context";
 import { ErrorPage } from "./components/ErrorPage";
+import { FriendsLink } from "./components/FriendsLink";
 import { StatsLink } from "./components/StatsLink";
 
 import "./app.css";
@@ -64,6 +65,7 @@ function SiteHeader() {
         </Link>
         <div className="flex items-center gap-1">
           <StatsLink />
+          <FriendsLink />
           {account && <AccountMenu account={account} />}
         </div>
       </nav>

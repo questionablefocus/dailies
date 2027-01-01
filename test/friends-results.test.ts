@@ -61,6 +61,7 @@ describe("friends' results for a puzzle", () => {
     expect(whilePlaying.status).toBe(403);
     expect(onceSolved.status).toBe(200);
     expect(onceSolved.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await onceSolved.json()).toEqual({ friends: [] });
   });
 
   it("list only the people you follow: finished first, then playing, then not played, by name within each", async () => {
@@ -112,8 +113,6 @@ describe("friends' results for a puzzle", () => {
     ]);
   });
 
-  // Signing in runs on the real clock, so the earliest day before today with a puzzle for every run is 3 days ago, in the
-  // free week: Access opens archive puzzles alike, and these answers don't tell the two apart.
   it("give only what a finished play's summary reads, such as a Wordsmith play's milestone and words", async () => {
     const today = daysFromToday(0);
     await publishFixturePuzzle("anagram", today);
@@ -155,6 +154,8 @@ describe("friends' results for a puzzle", () => {
     ]);
   });
 
+  // Signing in runs on the real clock, so the earliest day before today with a puzzle for every run is 3 days ago, in the
+  // free week: Access opens archive puzzles alike, and these answers don't tell the two apart.
   it("work for an earlier day's puzzle, a play finished after its day not counting as on the day", async () => {
     const earlierDay = daysFromToday(-3);
     await publishFixturePuzzle("word-guess", earlierDay);

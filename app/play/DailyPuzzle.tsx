@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, useRouteLoaderData } from "react-router";
 
 import { gameBySlug, type GameSlug } from "../../games/catalog";
 import { monthOf } from "../../server/shared/calendar-month";
@@ -7,20 +7,23 @@ import { formatShortPuzzleDate } from "../components/puzzle-date";
 import type { GameBundle } from "../games/game-ui";
 import { GameIcon } from "../games/icons";
 import { useTodayInThisBrowser } from "../hooks/useTodayInThisBrowser";
+import type { loader as rootLoader } from "../root";
 import type { DailyPuzzlePage } from "./daily-puzzle.server";
+import { FriendsResults } from "./FriendsResults";
 import { HowEveryoneDid } from "./HowEveryoneDid";
 import { HowToPlay } from "./HowToPlay";
 import { SavedProgress } from "./SavedProgress";
 
 /**
  * A daily puzzle page: its heading ("Wordsmith · 30 Dec"), the game (from its lazy bundle in `game-components.ts`) with
- * the player's progress saved, how everyone did once the player's play counts, and a link to the game's archive for the
- * puzzle's month.
+ * the player's progress saved, how everyone did and how their friends did once the player's play counts, and a link to
+ * the game's archive for the puzzle's month.
  */
 export function DailyPuzzle<G extends GameSlug>({ page, bundle }: { page: DailyPuzzlePage<G>; bundle: GameBundle<G> }) {
   useTodayInThisBrowser({ followsToday: page.isTodayPage, date: page.date });
   const { name } = gameBySlug[page.game];
-  const { Game, rules, Rules, PuzzleStatsDetail } = bundle;
+  const { Game, rules, Rules, PuzzleStatsDetail, summarizeOutcome } = bundle;
+  const signedIn = useRouteLoaderData<typeof rootLoader>("root")?.account.signIn === "signed-in";
 
   return (
     <>
@@ -49,6 +52,13 @@ export function DailyPuzzle<G extends GameSlug>({ page, bundle }: { page: DailyP
               date={page.date}
               confirmedPlayCounts={confirmedPlayCounts}
               PuzzleStatsDetail={PuzzleStatsDetail}
+            />
+            <FriendsResults
+              game={page.game}
+              date={page.date}
+              confirmedPlayCounts={confirmedPlayCounts}
+              signedIn={signedIn}
+              summarizeOutcome={summarizeOutcome}
             />
           </>
         )}

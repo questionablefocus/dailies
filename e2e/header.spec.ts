@@ -37,6 +37,25 @@ test("the header's Stats icon is named by a tooltip that keyboard focus shows an
   await expect(page).toHaveURL("/stats");
 });
 
+test("the header's Friends icon, beside Stats, is named by its tooltip and opens Friends", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => "__reactRouterDataRouter" in window);
+  const friends = page.getByRole("link", { name: "Friends" });
+  const tooltip = page.getByRole("tooltip", { name: "Friends" });
+
+  await page.getByRole("link", { name: "Stats" }).focus();
+  await page.keyboard.press("Tab");
+
+  await expect(friends).toBeFocused();
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toBeInViewport({ ratio: 1 });
+  expect((await friends.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+
+  await page.keyboard.press("Enter");
+
+  await expect(page).toHaveURL("/friends");
+});
+
 test("the signed-out header's controls share one text size and are at least 44px high", async ({ page }) => {
   await page.goto("/");
   const stats = page.getByRole("link", { name: "Stats" });
