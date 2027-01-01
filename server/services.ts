@@ -5,12 +5,13 @@ import { createPuzzleCatalog } from "./puzzles/puzzle-catalog";
 import { createSocial } from "./social/social";
 import { createPuzzleStatsProjection } from "./stats/puzzle-stats";
 import { createStats } from "./stats/stats";
+import { statsWritesOnPlayChange } from "./stats/writes-on-play-change";
 
 /** The application services, for API handlers and React Router loaders and actions. */
 export function createServices(env: Env) {
   const puzzleStats = createPuzzleStatsProjection(env.DB);
-  // Stats keeps each puzzle's tally up to date in the batch that saves a play, without Plays importing Stats.
-  const plays = createPlays(env.DB, { writeOnOutcomeChange: puzzleStats.writeOnOutcomeChange });
+  // Stats writes in the batch that saves a play, without Plays importing Stats.
+  const plays = createPlays(env.DB, { writeOnPlayChange: statsWritesOnPlayChange(puzzleStats) });
   const puzzles = createPuzzleCatalog(env.DB);
   return {
     puzzles,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** A value loaded from the server: on its way (`again` after Try again), loaded, or failed. */
-export type Loaded<T> = { status: "loading"; again?: true } | { status: "loaded"; value: T } | { status: "failed" };
+/** A value loaded from the server: on its way, loaded, or failed. */
+export type Loaded<T> = { status: "loading" } | { status: "loaded"; value: T } | { status: "failed" };
 
 /**
  * Loads a value once, when the component mounts, with Try again after a failure. A load still on its way is aborted
@@ -34,7 +34,7 @@ export function useLoadOnce<T>(load: (signal: AbortSignal) => Promise<T>) {
   }, [start]);
 
   const tryAgain = useCallback(() => {
-    setLoaded({ status: "loading", again: true });
+    setLoaded({ status: "loading" });
     start();
   }, [start]);
 
