@@ -126,7 +126,9 @@ for (const width of [250, 320]) {
     const [target, cellBox] = await Promise.all([boxOf(rowTarget(page, row.index)), boxOf(lastCell)]);
     expect(Math.abs(target.height - cellBox.height)).toBeLessThanOrEqual(0.5);
     const [targetInk, digitInk] = await Promise.all([inkBoxOf(rowTarget(page, row.index)), inkBoxOf(lastCell)]);
-    expect(Math.abs(targetInk.y + targetInk.height - (digitInk.y + digitInk.height))).toBeLessThanOrEqual(1);
+    // The target's line ends where the digits' lines do, so the baselines differ only by a font-dependent fraction of
+    // the difference in size (0.7 px on macOS, 1.2 px on CI's Linux font), within inkBoxOf's pixel of slack.
+    expect(Math.abs(targetInk.y + targetInk.height - (digitInk.y + digitInk.height))).toBeLessThanOrEqual(1.5);
     const [grid, main] = await Promise.all([
       boxOf(page.getByRole("table", { name: "Grid" })),
       boxOf(page.getByRole("main")),
